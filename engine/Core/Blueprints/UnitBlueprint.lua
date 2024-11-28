@@ -825,6 +825,8 @@
 --- You will get a bonus if you rebuild this unit over the wreckage of these wreckages.
 --- Multible BonusID's can be added.
 ---@field RebuildBonusIds? string[]
+--- Reclaim speed in terms of build rate. Used by Megalith script to calculate its reclaim speed multiplier
+---@field ReclaimingBuildRate number
 --- The fraction of this unit's mass cost that is contributed to the work progress of the unit it is
 --- assisting. Once divided by that unit's mass cost, this is the percentage of the progress bar it
 --- completes, by mass. The smallest of this result and the one for energy is actually used.

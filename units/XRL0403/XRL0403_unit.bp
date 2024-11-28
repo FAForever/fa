@@ -179,7 +179,7 @@ UnitBlueprint{
     Economy = {
         BuildCostEnergy = 437500,
         BuildCostMass = 37500,
-        BuildRate = 45,
+        BuildRate = 240,
         BuildTime = 60625,
         BuildableCategory = {
             "xrl0002",
@@ -188,6 +188,7 @@ UnitBlueprint{
             "xrl0005",
             "drlk005",
         },
+        ReclaimingBuildRate = 45,
         MaxBuildDistance = 7,
     },
     General = {

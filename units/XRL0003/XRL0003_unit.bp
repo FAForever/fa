@@ -55,7 +55,7 @@ UnitBlueprint{
     Economy = {
         BuildCostEnergy = 800,
         BuildCostMass = 100,
-        BuildTime = 600,
+        BuildTime = 3200,
         BuildUnit = "xrl0305",
         BuildableCategory = { "xrl0305" },
         BuildRate = 90,

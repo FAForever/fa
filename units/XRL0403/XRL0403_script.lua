@@ -75,6 +75,9 @@ XRL0403 = ClassUnit(CWalkingLandUnit, CConstructionTemplate) {
         if self:IsValidBone('Missile_Turret') then
             self:HideBone('Missile_Turret', true)
         end
+
+        local bpEco = self.Blueprint.Economy
+        self.ReclaimTimeMultiplier = bpEco.BuildRate / bpEco.ReclaimingBuildRate
     end,
 
     ---@param self CConstructionUnit
