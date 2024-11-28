@@ -65,7 +65,13 @@ UnitBlueprint{
         SizeZ = 1,
     },
     General = {
-        CommandCaps = { RULEUCC_Stop = true },
+        CommandCaps = {
+            RULEUCC_Move = true,
+            RULEUCC_Patrol = true,
+            RULEUCC_Pause = true,
+            RULEUCC_RetaliateToggle = true,
+            RULEUCC_Stop = true,
+        },
         FactionName = "Cybran",
         Icon = "land",
     },
