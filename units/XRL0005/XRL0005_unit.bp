@@ -57,6 +57,8 @@ UnitBlueprint{
         BuildCostMass = 800,
         BuildTime = 2150,
         BuildUnit = "url0304",
+        BuildableCategory = { "url0304" },
+        BuildRate = 90,
     },
     Footprint = {
         SizeX = 1,

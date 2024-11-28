@@ -57,6 +57,8 @@ UnitBlueprint{
         BuildCostMass = 600,
         BuildTime = 1500,
         BuildUnit = "drlk001",
+        BuildableCategory = { "drlk001" },
+        BuildRate = 90,
     },
     Footprint = {
         SizeX = 1,
