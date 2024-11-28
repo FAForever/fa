@@ -188,7 +188,7 @@ UnitBlueprint{
             "xrl0005",
             "drlk005",
         },
-        MaxBuildDistance = 2,
+        MaxBuildDistance = 7,
     },
     General = {
         CommandCaps = {
