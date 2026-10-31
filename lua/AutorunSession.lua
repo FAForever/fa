@@ -218,12 +218,14 @@ function StartConfiguredSession(mapName)
         error("Each army needs its own spawn, found duplicates: "..table.concat(duplicates, "; "))
     end
 
+    local GetDefaultPlayerOptions = import("/lua/ui/lobby/lobbycomm.lua").GetDefaultPlayerOptions
     local numColors = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
     local humanFound = false
     for _, armyConfig in config.armies do
         local armyIndex = armyConfig.spawn
         local armyName = armies[armyIndex]
-        sessionInfo.teamInfo[armyIndex] = {}
+        -- the sim reads fields such as `Team` from every army
+        sessionInfo.teamInfo[armyIndex] = GetDefaultPlayerOptions(sessionInfo.playerName)
         sessionInfo.teamInfo[armyIndex].ArmyName = armyName
         sessionInfo.teamInfo[armyIndex].Faction = armyConfig.faction or SinglePlayerLaunch.GetRandomFaction()
         sessionInfo.teamInfo[armyIndex].PlayerColor = armyConfig.colourIndex or math.mod(armyIndex, numColors)
@@ -249,7 +251,7 @@ function StartConfiguredSession(mapName)
     if extras then
         for _, armyName in extras do
             local index = table.getn(sessionInfo.teamInfo) + 1
-            sessionInfo.teamInfo[index] = import("/lua/ui/lobby/lobbycomm.lua").GetDefaultPlayerOptions("civilian")
+            sessionInfo.teamInfo[index] = GetDefaultPlayerOptions("civilian")
             sessionInfo.teamInfo[index].PlayerName = 'civilian'
             sessionInfo.teamInfo[index].Civilian = true
             sessionInfo.teamInfo[index].ArmyName = armyName
