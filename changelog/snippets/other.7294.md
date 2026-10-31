@@ -1,1 +1,2 @@
-- Add a `/autorun <config>` command line option to launch a fully scripted single-player session (map, options, mods, armies, and an optional Lua script) from a config file, for automated/scripted testing (#7294).
+- Add a `/autorun <configPath>` command line option that starts a single-player session from a Lua config file: map, game options, mods, armies and teams, time limits and a sim script. It is meant for automated testing, such as AI matches (#7294).
+

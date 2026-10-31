@@ -169,6 +169,31 @@ You can start a singleplayer session quickly by adding the following command lin
 - `/map <pathOrFolder>`: the local path to the scenario file of the map you want to launch (ex: `"/maps/scmp_001/scmp_001_scenario.lua"`), or the folder name (ex: `"scmp_001"`). It is case insensitive.
 - `/noAi`: removes the AI that fill the map by default.
 
+### Launching from a config file
+
+`/autorun <configPath>` starts a single-player session from a Lua file instead of opening the main menu. Use a path the game has mounted, such as `/mods/my_ai/test/quick_match.lua`. The file sets a global `config` table. Its fields are annotated as `AutorunConfig` in [lua/AutorunSession.lua](../../lua/AutorunSession.lua).
+
+```lua
+config = {
+    mapName = "SCMP_007",
+    -- game options to change, the rest match a `/map` session
+    scenario = { Victory = "demoralization" },
+    armies = {
+        -- the army without `aikey` is the human player
+        { spawn = 1, faction = 1, team = 1 },
+        { spawn = 2, aikey = "rush", faction = 2, team = 2, data = { difficulty = "hard" } },
+    },
+    -- run at game speed +10 and end the session after 15 minutes of game time
+    sim = { targetSpeed = 10, maxGameSeconds = 900 },
+    -- sim module that can define `OnBeginSession(ScenarioInfo)` and `OnFirstGameTick(ScenarioInfo)`
+    script = "/mods/my_ai/test/quick_match_hooks.lua",
+    -- read in the sim with `AutorunGetGlobalData()`. Per-army `data` is read with `AutorunGetAIBrainData(brain)`
+    data = { logLevel = "verbose" },
+}
+```
+
+Add `/nomovie` to skip the intro movies. When the session ends, the game returns to the main menu.
+
 ## Multiple instances
 
 You can start several processes at once when the debug facilities are enabled. You can do this by adding the following line to your preference file:
