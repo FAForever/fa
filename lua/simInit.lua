@@ -352,7 +352,7 @@ function BeginSession()
     end
 
     -- run an autorun-config-provided script, if any (see
-    -- SinglePlayerLaunch.lua's StartConfiguredSession)
+    -- AutorunSession.lua's StartConfiguredSession)
     if ScenarioInfo.autorunScript then
         local scriptFile = import(ScenarioInfo.autorunScript)
         if scriptFile.OnBeginSession then

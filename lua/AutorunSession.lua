@@ -1,0 +1,237 @@
+-- Launches a single-player session from a Lua config file given by `/autorun <configPath>`
+local Prefs = import("/lua/user/prefs.lua")
+local MapUtils = import("/lua/ui/maputil.lua")
+local ModUtils = import("/lua/mods.lua")
+local SinglePlayerLaunch = import("/lua/SinglePlayerLaunch.lua")
+
+-- The engine doesn't log errors when the command line launch errors, so we fix that here
+local function error(string)
+    WARN(string.format('Error launching session: %s\n%s', string, debug.traceback()))
+    _G.error(string)
+end
+
+-- Command line flag for diverting into a fully lua configured game run.
+local configuredSessionCommandTrigger = '/autorun'
+
+---@param uiMods? string[]
+---@param simMods? string[]
+---@return table<string, boolean>
+local function BuildModList(uiMods, simMods)
+    local mods = {}
+    if uiMods ~= nil then
+        for _, uid in uiMods do
+            mods[uid] = true
+        end
+    else
+        local selectedUIMods = ModUtils.GetUiMods()
+        for _, mod in selectedUIMods do
+            mods[mod.uid] = true
+        end
+    end
+    if simMods ~= nil then
+        for _, uid in simMods do
+            mods[uid] = true
+        end
+    else
+        local selectedGameMods = ModUtils.GetGameMods()
+        for _, mod in selectedGameMods do
+            mods[mod.uid] = true
+        end
+    end
+    return mods
+end
+
+--- Functions to call, in registration order, whenever an autorun session ends
+--- because a configured game-time or real-time limit was reached.
+--- table.insert into this directly to add a listener
+AutorunOnSessionEndListeners = {}
+
+--- End the session for `reason` (one of "maxGameTime" / "maxRealTime"), after
+--- giving every AutorunOnSessionEndListeners entry a chance to observe it.
+---@param reason string
+---@param start number
+local function EndSessionWithReason(reason, start)
+    local gameTime = GetGameTimeSeconds()
+    local realTime = GetSystemTimeSeconds() - start
+    for _, listener in AutorunOnSessionEndListeners do
+        local ok, err = pcall(listener, reason, gameTime, realTime)
+        if not ok then
+            WARN("AutorunOnSessionEndListeners: listener error: " .. tostring(err))
+        end
+    end
+    SessionEndGame()
+end
+
+--- Waits for the session to actually start, then applies an optional game
+--- speed and ends the session once a configured game-time and/or real-time
+--- limit is reached. No-op if none of the three are set.
+---@param targetSpeed? number
+---@param maxGameSeconds? number
+---@param maxRealSeconds? number
+local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
+    local N = 100
+    local start = GetSystemTimeSeconds()
+    while not WorldIsPlaying() do
+        coroutine.yield(N)
+    end
+    coroutine.yield(N)
+    if targetSpeed then
+        LOG("Setting game speed to: ", targetSpeed)
+        SetGameSpeed(targetSpeed)
+    end
+    if maxGameSeconds and maxRealSeconds then
+        -- Limit on both game time and real time
+        while (
+            ((GetSystemTimeSeconds() - start) < maxRealSeconds) and
+            (GetGameTimeSeconds() < maxGameSeconds)
+        ) do
+            coroutine.yield(N)
+        end
+        LOG("Maximum game or real time reached, exiting.")
+        EndSessionWithReason(
+            (GetGameTimeSeconds() >= maxGameSeconds) and "maxGameTime" or "maxRealTime",
+            start
+        )
+    elseif (not maxGameSeconds) and maxRealSeconds then
+        -- Only limit on real time
+        while (GetSystemTimeSeconds() - start) < maxRealSeconds do
+            coroutine.yield(N)
+        end
+        LOG("Maximum real time reached, exiting.")
+        EndSessionWithReason("maxRealTime", start)
+    elseif maxGameSeconds and (not maxRealSeconds) then
+        -- Only limit on game time
+        while GetGameTimeSeconds() < maxGameSeconds do
+            coroutine.yield(N)
+        end
+        LOG("Maximum game time reached, exiting.")
+        EndSessionWithReason("maxGameTime", start)
+    end
+    -- else: no time limits configured, nothing to do
+end
+
+--- Launch a full session configuration (map, scenario/session options, mods,
+--- armies, script, time limits) from the Lua file given by `/autorun <configPath>`.
+--- Lets a scripted/headless caller launch a fully specified single-player
+--- session without going through the lobby UI.
+---@param mapName FileName
+function StartConfiguredSession(mapName)
+    local configArg = GetCommandLineArg(configuredSessionCommandTrigger, 1)
+    local configLocation = configArg and configArg[1]
+    if not configLocation then
+        error("No config location specified, check your "..configuredSessionCommandTrigger.." argument")
+    end
+    if string.sub(configLocation, 1, 1) ~= "/" then
+        configLocation = "/config/"..configLocation
+    end
+    _ALERT("Loading game configuration from:", configLocation)
+    local config = import(configLocation).config
+    if not config then
+        error("Config not found, please check the mounted "..configLocation.." file")
+    end
+
+    if config.mapName then
+        local configMapName = SinglePlayerLaunch.FixupMapName(config.mapName)
+        -- If the mapName appears to be valid on the command line then warn if
+        -- it gets overridden by a config value.
+        local cliMapName = SinglePlayerLaunch.FixupMapName(mapName, true)
+        if cliMapName and cliMapName ~= configMapName then
+            WARN("Command line provided map name (\""..mapName.."\") overridden by value from config (\""..configMapName.."\")")
+        end
+        mapName = configMapName
+    else
+        mapName = SinglePlayerLaunch.FixupMapName(mapName)
+    end
+    local scenario = MapUtils.LoadScenario(mapName)
+    if not scenario then
+        error("Unable to load map " .. mapName)
+    end
+    SinglePlayerLaunch.VerifyScenarioConfiguration(scenario)
+
+    -- Same GameOptions defaults as a `/map`-launched session, with values overridden where specified from the autorun config.
+    -- Additional options can exist in the config, which are also set here.
+    scenario.Options = SinglePlayerLaunch.GetDefaultGameOptions()
+    for k, v in (config.scenario or {}) do
+        scenario.Options[k] = v
+    end
+
+    if config.script then
+        scenario.autorunScript = config.script
+    end
+    -- Arbitrary session-wide data (not tied to any one army), fetch in-game
+    -- with AutorunGetGlobalData(). Per-army data (armyConfig.data, below) is
+    -- the equivalent for one AI brain.
+    scenario.autorunGlobalData = config.data
+    scenario.autorunBrainData = {}
+
+    local sessionInfo = {}
+    sessionInfo.scenarioInfo = scenario
+    sessionInfo.playerName = Prefs.GetFromCurrentProfile('Name') or 'Player'
+    local sessionConfig = config.session or {}
+    sessionInfo.createReplay = false
+    if sessionConfig.createReplay ~= nil then
+        sessionInfo.createReplay = sessionConfig.createReplay
+    end
+    sessionInfo.RandomSeed = sessionConfig.RandomSeed or Random()
+
+    local modsConfig = config.mods or {}
+    local mods = BuildModList(modsConfig.ui, modsConfig.sim)
+    sessionInfo.scenarioMods = ModUtils.GetGameMods(mods)
+    ModUtils.SetSelectedMods(mods)
+
+    sessionInfo.teamInfo = {}
+    local armies = scenario.Configurations.standard.teams[1].armies
+    local numColors = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
+    local humanFound = false
+    for _, armyConfig in config.armies do
+        local armyIndex = armyConfig.spawn
+        if (not armyIndex) or (armyIndex <= 0) or (armyIndex > table.getn(armies)) then
+            error("Invalid army spawn "..tostring(armyIndex))
+        end
+        if sessionInfo.teamInfo[armyIndex] then
+            error("Duplicate army spawn "..tostring(armyIndex))
+        end
+        local armyName = armies[armyIndex]
+        sessionInfo.teamInfo[armyIndex] = {}
+        sessionInfo.teamInfo[armyIndex].ArmyName = armyName
+        sessionInfo.teamInfo[armyIndex].Faction = armyConfig.faction or SinglePlayerLaunch.GetRandomFaction()
+        sessionInfo.teamInfo[armyIndex].PlayerColor = armyConfig.colourIndex or math.mod(armyIndex, numColors)
+        sessionInfo.teamInfo[armyIndex].ArmyColor = armyConfig.colourIndex or math.mod(armyIndex, numColors)
+        if not armyConfig.aikey then
+            sessionInfo.teamInfo[armyIndex].Human = true
+            sessionInfo.playerName = armyConfig.name or sessionInfo.playerName
+            sessionInfo.teamInfo[armyIndex].PlayerName = sessionInfo.playerName
+            if humanFound then
+                error("Only a single human can play per game")
+            end
+            humanFound = true
+        else
+            sessionInfo.teamInfo[armyIndex].AIPersonality = armyConfig.aikey
+            sessionInfo.teamInfo[armyIndex].Human = false
+            sessionInfo.teamInfo[armyIndex].PlayerName = armyConfig.name
+                or SinglePlayerLaunch.GetRandomName(sessionInfo.teamInfo[armyIndex].Faction, sessionInfo.teamInfo[armyIndex].AIPersonality)
+        end
+        scenario.autorunBrainData[armyIndex] = armyConfig.data
+    end
+
+    local extras = MapUtils.GetExtraArmies(scenario)
+    if extras then
+        for _, armyName in extras do
+            local index = table.getn(sessionInfo.teamInfo) + 1
+            sessionInfo.teamInfo[index] = import("/lua/ui/lobby/lobbycomm.lua").GetDefaultPlayerOptions("civilian")
+            sessionInfo.teamInfo[index].PlayerName = 'civilian'
+            sessionInfo.teamInfo[index].Civilian = true
+            sessionInfo.teamInfo[index].ArmyName = armyName
+            sessionInfo.teamInfo[index].Human = false
+        end
+    end
+
+    local sim = config.sim or {}
+    if sim.targetSpeed or sim.maxGameSeconds or sim.maxRealSeconds then
+        ForkThread(function()
+            ApplySimOptions(sim.targetSpeed, sim.maxGameSeconds, sim.maxRealSeconds)
+        end)
+    end
+
+    LaunchSinglePlayerSession(sessionInfo)
+end
