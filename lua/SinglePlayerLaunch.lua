@@ -129,6 +129,7 @@ end
 
 
 --- Gets the scenario file from a map name if it isn't a scenario file already.
+---
 --- Pass quiet=true to get nil instead of an error when it doesn't resolve.
 ---@param mapName FileName | string
 ---@param quiet? boolean
