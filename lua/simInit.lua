@@ -354,6 +354,7 @@ function BeginSession()
     -- run an autorun-config-provided script, if any (see
     -- AutorunSession.lua's StartConfiguredSession)
     if ScenarioInfo.autorunScript then
+        ---@type AutorunScript
         local scriptFile = import(ScenarioInfo.autorunScript)
         if scriptFile.OnBeginSession then
             scriptFile.OnBeginSession(ScenarioInfo)

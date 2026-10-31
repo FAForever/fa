@@ -13,6 +13,47 @@ end
 -- Command line flag for diverting into a fully lua configured game run.
 local configuredSessionCommandTrigger = '/autorun'
 
+--- The `config` table of an `/autorun <configPath>` file. A path without a leading `/` is read from `/config/`.
+--- The file runs in the main menu Lua state. `data` and `scenario` are serialized for the sim, so they can't hold functions or userdata
+---@class AutorunConfig
+---@field mapName? string map folder name or scenario file path. Defaults to the `/map` argument
+---@field scenario? GameOptions game options to change. The rest use the `/map` defaults from `SinglePlayerLaunch.GetDefaultGameOptions`
+---@field armies AutorunArmyConfig[] armies to create, at most one without `aikey`
+---@field sim? AutorunSimConfig
+---@field script? FileName sim module with `AutorunScript` functions
+---@field data? any session-wide data, read in the sim with `AutorunGetGlobalData()`
+---@field session? AutorunSessionConfig
+---@field mods? AutorunModsConfig
+
+---@class AutorunArmyConfig
+---@field spawn integer index into the map's army list (`ARMY_<spawn>` on most maps)
+---@field aikey? string AI personality key from `/lua/ui/lobby/aitypes.lua`, such as `"rush"`. An army without one is the human player
+---@field faction? integer index into `Factions` of `/lua/factions.lua` (1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim). Defaults to random
+---@field team? integer lobby team number. Armies with the same team are allied. Defaults to no team
+---@field name? string defaults to the profile name for the human, and a random name for an AI
+---@field colourIndex? integer player and army color. Defaults to one per spawn
+---@field data? any data for this army, read in the sim with `AutorunGetAIBrainData(brain)`
+
+--- Unset fields add no limit
+---@class AutorunSimConfig
+---@field targetSpeed? number game speed to set once the session starts
+---@field maxGameSeconds? number game time after which the session ends
+---@field maxRealSeconds? number real time after which the session ends. Counts from the launch, so it includes loading the map
+
+---@class AutorunSessionConfig
+---@field createReplay? boolean defaults to false
+---@field RandomSeed? integer defaults to a random seed
+
+--- The mods are saved as the mod manager selection in the preferences
+---@class AutorunModsConfig
+---@field ui? string[] UI mod UIDs. Defaults to the selected UI mods
+---@field sim? string[] sim mod UIDs. Defaults to the selected sim mods
+
+--- Functions a `script` module can define. Both run in the sim
+---@class AutorunScript
+---@field OnBeginSession? fun(scenarioInfo: table) runs at the end of `BeginSession`, after the initial units and alliances exist
+---@field OnFirstGameTick? fun(scenarioInfo: table) runs in a thread one tick after `BeginSession`
+
 ---@param uiMods? string[]
 ---@param simMods? string[]
 ---@return table<string, boolean>
@@ -43,7 +84,8 @@ end
 
 --- Functions to call, in registration order, whenever an autorun session ends
 --- because a configured game-time or real-time limit was reached.
---- table.insert into this directly to add a listener
+--- table.insert into this directly to add a listener. Listeners run in a `pcall`, so they can't wait
+---@type fun(reason: "maxGameTime" | "maxRealTime", gameTime: number, realTime: number)[]
 AutorunOnSessionEndListeners = {}
 
 --- End the session for `reason` (one of "maxGameTime" / "maxRealTime"), after
@@ -129,6 +171,7 @@ function StartConfiguredSession(mapName)
         configLocation = "/config/"..configLocation
     end
     _ALERT("Loading game configuration from:", configLocation)
+    ---@type AutorunConfig
     local config = import(configLocation).config
     if not config then
         error("Config not found, please check the mounted "..configLocation.." file")
