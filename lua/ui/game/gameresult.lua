@@ -47,6 +47,12 @@ function DoGameResult(armyIndex, result)
 
     LOG("Session end: ", result)
 
+    if import("/lua/AutorunSession.lua").ExitOnEnd() then
+        LOG("Autorun session over, exiting")
+        ExitApplication()
+        return
+    end
+
     local victory = result == 'victory'
     if victory then
         PlaySound(Sound({ Bank = 'Interface', Cue = 'UI_END_Game_Victory' }))

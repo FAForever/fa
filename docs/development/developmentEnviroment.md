@@ -189,6 +189,8 @@ config = {
     script = "/mods/my_ai/test/quick_match_hooks.lua",
     -- read in the sim with `AutorunGetGlobalData()`. Per-army `data` is read with `AutorunGetAIBrainData(brain)`
     data = { logLevel = "verbose" },
+    -- close the game when the session ends, instead of returning to the main menu
+    exitOnEnd = true,
 }
 ```
 

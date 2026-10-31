@@ -13,6 +13,30 @@ end
 -- Command line flag for diverting into a fully lua configured game run.
 local configuredSessionCommandTrigger = '/autorun'
 
+--- The mounted path of the `/autorun` config file, or nil without the argument
+---@return FileName?
+local function GetConfigLocation()
+    local configArg = GetCommandLineArg(configuredSessionCommandTrigger, 1)
+    local configLocation = configArg and configArg[1]
+    if configLocation and string.sub(configLocation, 1, 1) ~= "/" then
+        configLocation = "/config/"..configLocation
+    end
+    return configLocation
+end
+
+--- Whether the `/autorun` config asks to close the game when its session ends. Reads the config
+--- itself, so it also works in the session's UI state, which doesn't share this module with the
+--- front end that launched the session
+---@return boolean
+function ExitOnEnd()
+    local configLocation = GetConfigLocation()
+    if not configLocation then
+        return false
+    end
+    local ok, module = pcall(import, configLocation)
+    return ok and module.config and module.config.exitOnEnd == true or false
+end
+
 --- The `config` table of an `/autorun <configPath>` file. A path without a leading `/` is read from `/config/`.
 --- The file runs in the main menu Lua state. `data` and `scenario` are serialized for the sim, so they can't hold functions or userdata
 ---@class AutorunConfig
@@ -24,6 +48,7 @@ local configuredSessionCommandTrigger = '/autorun'
 ---@field data? any session-wide data, read in the sim with `AutorunGetGlobalData()`
 ---@field session? AutorunSessionConfig
 ---@field mods? AutorunModsConfig
+---@field exitOnEnd? boolean close the game when the session ends, instead of opening the main menu
 
 ---@class AutorunArmyConfig
 ---@field spawn integer index into the map's army list (`ARMY_<spawn>` on most maps)
@@ -103,6 +128,11 @@ local function EndSessionWithReason(reason, start)
         end
     end
     SessionEndGame()
+    if ExitOnEnd() then
+        WaitSeconds(0.1)
+        LOG("Autorun session over, exiting")
+        ExitApplication()
+    end
 end
 
 --- Waits for the session to actually start, then applies an optional game
@@ -160,13 +190,9 @@ local launched = false
 ---@param mapName? FileName from `/map`, used when the config has no `mapName`
 function StartConfiguredSession(mapName)
     launched = true
-    local configArg = GetCommandLineArg(configuredSessionCommandTrigger, 1)
-    local configLocation = configArg and configArg[1]
+    local configLocation = GetConfigLocation()
     if not configLocation then
         error("No config location specified, check your "..configuredSessionCommandTrigger.." argument")
-    end
-    if string.sub(configLocation, 1, 1) ~= "/" then
-        configLocation = "/config/"..configLocation
     end
     _ALERT("Loading game configuration from:", configLocation)
     ---@type AutorunConfig
@@ -321,9 +347,15 @@ function StartConfiguredSession(mapName)
     LaunchSinglePlayerSession(sessionInfo)
 end
 
---- Launches the `/autorun` session instead of opening the main menu, once per process
----@return boolean # true if the session launched
+--- Launches the `/autorun` session instead of opening the main menu, once per process.
+--- Once that session is over, exits the game if the config set `exitOnEnd`
+---@return boolean # true if the session launched or the game is exiting
 function StartFromFrontEnd()
+    if launched and ExitOnEnd() then
+        LOG("Autorun session over, exiting")
+        ExitApplication()
+        return true
+    end
     if launched or not HasCommandLineArg(configuredSessionCommandTrigger) then
         return false
     end
