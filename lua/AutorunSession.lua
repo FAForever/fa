@@ -187,16 +187,41 @@ function StartConfiguredSession(mapName)
 
     sessionInfo.teamInfo = {}
     local armies = scenario.Configurations.standard.teams[1].armies
+    local armyCount = table.getn(armies)
+    local configArmyCount = table.getn(config.armies or {})
+    if configArmyCount == 0 then
+        error("config.armies has no armies, expected a list of 1 to "..armyCount.." army tables")
+    end
+    ---@type table<integer, integer[]>
+    local configIndicesBySpawn = {}
+    for configIndex = 1, configArmyCount do
+        local spawn = config.armies[configIndex].spawn
+        if type(spawn) ~= "number" or spawn < 1 or spawn > armyCount or math.floor(spawn) ~= spawn then
+            error(string.format("config.armies[%d].spawn is %s, expected an integer from 1 to %d (the army count of %s)",
+                configIndex, tostring(spawn), armyCount, mapName))
+        end
+        local configIndices = configIndicesBySpawn[spawn]
+        if configIndices then
+            table.insert(configIndices, configIndex)
+        else
+            configIndicesBySpawn[spawn] = { configIndex }
+        end
+    end
+    local duplicates = {}
+    for spawn = 1, armyCount do
+        local configIndices = configIndicesBySpawn[spawn]
+        if configIndices and configIndices[2] then
+            table.insert(duplicates, string.format("spawn %d in config.armies[%s]", spawn, table.concat(configIndices, "], [")))
+        end
+    end
+    if duplicates[1] then
+        error("Each army needs its own spawn, found duplicates: "..table.concat(duplicates, "; "))
+    end
+
     local numColors = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
     local humanFound = false
     for _, armyConfig in config.armies do
         local armyIndex = armyConfig.spawn
-        if (not armyIndex) or (armyIndex <= 0) or (armyIndex > table.getn(armies)) then
-            error("Invalid army spawn "..tostring(armyIndex))
-        end
-        if sessionInfo.teamInfo[armyIndex] then
-            error("Duplicate army spawn "..tostring(armyIndex))
-        end
         local armyName = armies[armyIndex]
         sessionInfo.teamInfo[armyIndex] = {}
         sessionInfo.teamInfo[armyIndex].ArmyName = armyName
