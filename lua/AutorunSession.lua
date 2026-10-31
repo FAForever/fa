@@ -236,6 +236,10 @@ function StartConfiguredSession(mapName)
         playerOptions.Faction = armyConfig.faction or SinglePlayerLaunch.GetRandomFaction()
         playerOptions.PlayerColor = armyConfig.colourIndex or math.mod(spawn, numColors)
         playerOptions.ArmyColor = armyConfig.colourIndex or math.mod(spawn, numColors)
+        if armyConfig.team then
+            -- `Team` 1 means no team, the lobby's team 1 is `Team` 2
+            playerOptions.Team = armyConfig.team + 1
+        end
         if not armyConfig.aikey then
             playerOptions.Human = true
             sessionInfo.playerName = armyConfig.name or sessionInfo.playerName
