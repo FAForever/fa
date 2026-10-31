@@ -371,8 +371,7 @@ end
 ---@param aiBrain AIBrain
 ---@return unknown
 function AutorunGetAIBrainData(aiBrain)
-    local armyIndex = aiBrain:GetArmyIndex()
-    return ScenarioInfo.autorunBrainData and ScenarioInfo.autorunBrainData[armyIndex]
+    return ScenarioInfo.autorunBrainData and ScenarioInfo.autorunBrainData[aiBrain.Name]
 end
 
 --- Fetcher for the arbitrary session-wide `data` from an autorun config

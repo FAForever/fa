@@ -166,7 +166,7 @@ function StartConfiguredSession(mapName)
     end
     -- Arbitrary session-wide data (not tied to any one army), fetch in-game
     -- with AutorunGetGlobalData(). Per-army data (armyConfig.data, below) is
-    -- the equivalent for one AI brain.
+    -- the equivalent for one AI brain, keyed by army name.
     scenario.autorunGlobalData = config.data
     scenario.autorunBrainData = {}
 
@@ -221,30 +221,37 @@ function StartConfiguredSession(mapName)
     local GetDefaultPlayerOptions = import("/lua/ui/lobby/lobbycomm.lua").GetDefaultPlayerOptions
     local numColors = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
     local humanFound = false
-    for _, armyConfig in config.armies do
-        local armyIndex = armyConfig.spawn
-        local armyName = armies[armyIndex]
+    -- The sim numbers armies by their order in `teamInfo`, so armies are added in spawn order
+    -- without gaps. A gap would shift the army indices.
+    for spawn = 1, armyCount do
+        local configIndices = configIndicesBySpawn[spawn]
+        if not configIndices then
+            continue
+        end
+        local armyConfig = config.armies[configIndices[1]]
+        local armyName = armies[spawn]
         -- the sim reads fields such as `Team` from every army
-        sessionInfo.teamInfo[armyIndex] = GetDefaultPlayerOptions(sessionInfo.playerName)
-        sessionInfo.teamInfo[armyIndex].ArmyName = armyName
-        sessionInfo.teamInfo[armyIndex].Faction = armyConfig.faction or SinglePlayerLaunch.GetRandomFaction()
-        sessionInfo.teamInfo[armyIndex].PlayerColor = armyConfig.colourIndex or math.mod(armyIndex, numColors)
-        sessionInfo.teamInfo[armyIndex].ArmyColor = armyConfig.colourIndex or math.mod(armyIndex, numColors)
+        local playerOptions = GetDefaultPlayerOptions(sessionInfo.playerName)
+        playerOptions.ArmyName = armyName
+        playerOptions.Faction = armyConfig.faction or SinglePlayerLaunch.GetRandomFaction()
+        playerOptions.PlayerColor = armyConfig.colourIndex or math.mod(spawn, numColors)
+        playerOptions.ArmyColor = armyConfig.colourIndex or math.mod(spawn, numColors)
         if not armyConfig.aikey then
-            sessionInfo.teamInfo[armyIndex].Human = true
+            playerOptions.Human = true
             sessionInfo.playerName = armyConfig.name or sessionInfo.playerName
-            sessionInfo.teamInfo[armyIndex].PlayerName = sessionInfo.playerName
+            playerOptions.PlayerName = sessionInfo.playerName
             if humanFound then
                 error("Only a single human can play per game")
             end
             humanFound = true
         else
-            sessionInfo.teamInfo[armyIndex].AIPersonality = armyConfig.aikey
-            sessionInfo.teamInfo[armyIndex].Human = false
-            sessionInfo.teamInfo[armyIndex].PlayerName = armyConfig.name
-                or SinglePlayerLaunch.GetRandomName(sessionInfo.teamInfo[armyIndex].Faction, sessionInfo.teamInfo[armyIndex].AIPersonality)
+            playerOptions.AIPersonality = armyConfig.aikey
+            playerOptions.Human = false
+            playerOptions.PlayerName = armyConfig.name
+                or SinglePlayerLaunch.GetRandomName(playerOptions.Faction, playerOptions.AIPersonality)
         end
-        scenario.autorunBrainData[armyIndex] = armyConfig.data
+        table.insert(sessionInfo.teamInfo, playerOptions)
+        scenario.autorunBrainData[armyName] = armyConfig.data
     end
 
     local extras = MapUtils.GetExtraArmies(scenario)
