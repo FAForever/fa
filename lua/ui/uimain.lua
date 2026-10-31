@@ -52,6 +52,10 @@ function StartFrontEndUI()
         IN_RemoveKeyMapTable(keyMap.debugKeyMap)                
     end    
     
+    if import("/lua/AutorunSession.lua").StartFromFrontEnd() then
+        return
+    end
+
     -- if there is an auto continue state, then launch op immediately
     if GetFrontEndData('NextOpBriefing') then
         CampaignManager.LaunchBriefing(GetFrontEndData('NextOpBriefing'))

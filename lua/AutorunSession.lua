@@ -110,12 +110,16 @@ local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
     -- else: no time limits configured, nothing to do
 end
 
+-- The main menu Lua state outlives sessions, so this stops a relaunch when a session ends and the main menu opens
+local launched = false
+
 --- Launch a full session configuration (map, scenario/session options, mods,
 --- armies, script, time limits) from the Lua file given by `/autorun <configPath>`.
 --- Lets a scripted/headless caller launch a fully specified single-player
 --- session without going through the lobby UI.
----@param mapName FileName
+---@param mapName? FileName from `/map`, used when the config has no `mapName`
 function StartConfiguredSession(mapName)
+    launched = true
     local configArg = GetCommandLineArg(configuredSessionCommandTrigger, 1)
     local configLocation = configArg and configArg[1]
     if not configLocation then
@@ -134,13 +138,15 @@ function StartConfiguredSession(mapName)
         local configMapName = SinglePlayerLaunch.FixupMapName(config.mapName)
         -- If the mapName appears to be valid on the command line then warn if
         -- it gets overridden by a config value.
-        local cliMapName = SinglePlayerLaunch.FixupMapName(mapName, true)
+        local cliMapName = mapName and SinglePlayerLaunch.FixupMapName(mapName, true)
         if cliMapName and cliMapName ~= configMapName then
             WARN("Command line provided map name (\""..mapName.."\") overridden by value from config (\""..configMapName.."\")")
         end
         mapName = configMapName
-    else
+    elseif mapName then
         mapName = SinglePlayerLaunch.FixupMapName(mapName)
+    else
+        error("No map specified, set mapName in "..configLocation)
     end
     local scenario = MapUtils.LoadScenario(mapName)
     if not scenario then
@@ -234,4 +240,17 @@ function StartConfiguredSession(mapName)
     end
 
     LaunchSinglePlayerSession(sessionInfo)
+end
+
+--- Launches the `/autorun` session instead of opening the main menu, once per process
+---@return boolean # true if the session launched
+function StartFromFrontEnd()
+    if launched or not HasCommandLineArg(configuredSessionCommandTrigger) then
+        return false
+    end
+    local ok, err = pcall(StartConfiguredSession)
+    if not ok then
+        WARN("Unable to launch the autorun session, opening the main menu: " .. tostring(err))
+    end
+    return ok
 end
