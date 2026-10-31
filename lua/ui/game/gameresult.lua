@@ -45,6 +45,8 @@ function DoGameResult(armyIndex, result)
         return
     end
 
+    LOG("Session end: ", result)
+
     local victory = result == 'victory'
     if victory then
         PlaySound(Sound({ Bank = 'Interface', Cue = 'UI_END_Game_Victory' }))

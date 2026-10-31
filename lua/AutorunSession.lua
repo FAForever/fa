@@ -95,6 +95,7 @@ AutorunOnSessionEndListeners = {}
 local function EndSessionWithReason(reason, start)
     local gameTime = GetGameTimeSeconds()
     local realTime = GetSystemTimeSeconds() - start
+    LOG("Session end: ", reason)
     for _, listener in AutorunOnSessionEndListeners do
         local ok, err = pcall(listener, reason, gameTime, realTime)
         if not ok then
@@ -129,7 +130,6 @@ local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
         ) do
             coroutine.yield(N)
         end
-        LOG("Maximum game or real time reached, exiting.")
         EndSessionWithReason(
             (GetGameTimeSeconds() >= maxGameSeconds) and "maxGameTime" or "maxRealTime",
             start
@@ -139,14 +139,12 @@ local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
         while (GetSystemTimeSeconds() - start) < maxRealSeconds do
             coroutine.yield(N)
         end
-        LOG("Maximum real time reached, exiting.")
         EndSessionWithReason("maxRealTime", start)
     elseif maxGameSeconds and (not maxRealSeconds) then
         -- Only limit on game time
         while GetGameTimeSeconds() < maxGameSeconds do
             coroutine.yield(N)
         end
-        LOG("Maximum game time reached, exiting.")
         EndSessionWithReason("maxGameTime", start)
     end
     -- else: no time limits configured, nothing to do
