@@ -550,7 +550,7 @@ end
 --- Gets the rollover information about the unit the cursor is currently hovered over.
 --- The output of this function is replicated by `/lua/keymap/selectedinfo.lua#GetUnitRolloverInfo`
 --- for any unit.
----@return RolloverInfo
+---@return RolloverInfo? # nil when the cursor isn't over a unit
 function GetRolloverInfo()
 end
 

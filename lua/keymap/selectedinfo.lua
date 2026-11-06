@@ -1,11 +1,18 @@
+--- The UI sees an enemy unit through a recon blip (entity id 0x3xxxxxxx), and its table depends on the focus army's intel:
+--- - never seen (`RECON_LOSEver` unset): only `blueprintId = "unknown"`, `armyIndex` and `teamColor`
+--- - seen: no `userUnit` or `entityId`. `kills` and the silo counts are 0, `energyRequested` and `massRequested` are 0,
+---   the other economy values and the three ratios are -1
+--- - `health` and `maxHealth` only while in line of sight (`RECON_LOSNow`)
 ---@class RolloverInfo : EconData, MissileInfo
----@field armyIndex number
+---@field armyIndex number # 0-based
 ---@field blueprintId string
 ---@field customName? string
----@field entityId string
----@field focus? RolloverInfo
----@field focusUpgrade? RolloverInfo
+---@field entityId? string
+---@field focus? RolloverInfo | RolloverFocusTargetInfo # The attack target as `RolloverFocusTargetInfo`, otherwise the focus unit
+---@field focusProp? RolloverFocusPropInfo # Set when the focus is a prop, such as a reclaim target
+---@field focusUpgrade? RolloverInfo # The focus unit while the unit upgrades
 ---@field fuelRatio number
+---@field guarded? RolloverInfo # Set when there is no attack target or focus
 ---@field health? number
 ---@field kills number
 ---@field maxHealth? number
@@ -13,6 +20,16 @@
 ---@field teamColor string
 ---@field userUnit? UserUnit
 ---@field workProgress number
+
+--- `blueprintId` is "unknown" when the focus army hasn't identified the target: line of sight now for mobile units, ever for others
+---@class RolloverFocusTargetInfo
+---@field blueprintId string
+---@field health? number
+---@field maxHealth? number
+
+---@class RolloverFocusPropInfo
+---@field blueprintId string # "unknown" when the prop has no blueprint
+---@field fractionComplete number
 
 --- Gets rollover information for the given unit. 
 --- This replicates `GetRolloverInfo` but for any unit.
