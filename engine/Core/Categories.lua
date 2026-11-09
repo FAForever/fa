@@ -283,7 +283,11 @@ categories = {
     REBUILDER = categoryValue,
     --- Engine: the entity can be reclaimed. Reclaim orders, the reclaim cursor and patrol reclaim skip entities without it
     RECLAIMABLE = categoryValue,
-    --- Engine: the unit accepts reclaim orders
+    --- Engine: the unit accepts reclaim orders. This is the only check on orders from the UI: `RULEUCC_Reclaim` gates only the
+    --- reclaim button, the right-click reclaim cursor and `IssueReclaim`. A unit without it is refused even with that cap.
+    --- Guarding a reclaiming unit and patrol reclaim of props also need it.
+    --- Neither is checked for patrol reclaim of enemy units, which only needs `PATROLHELPER`,
+    --- or for the reclaim of an `OBSTRUCTSBUILDING` prop at the site of a structure being built
     RECLAIM = categoryValue,
     --- Engine (UI): right-clicking an own or allied unit in this category with reclaimers selected issues a reclaim order
     RECLAIMFRIENDLY = categoryValue,

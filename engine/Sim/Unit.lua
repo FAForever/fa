@@ -722,14 +722,15 @@ end
 function Unit:StopSiloBuild()
 end
 
---- Tests if the unit has this command cap specified in the blueprint spec.
---- May not always work.
+--- Returns whether the unit's blueprint has this command cap.
+--- Ignores `AddCommandCap`, `RemoveCommandCap` and `RestoreCommandCaps`. No sim function reads the unit's current command caps
 ---@param capName CommandCap
+---@return boolean
 function Unit:TestCommandCaps(capName)
 end
 
---- Tests if the unit has this toggle cap specified in the blueprint spec.
---- May not always work.
+--- Returns whether the unit's blueprint has this toggle cap.
+--- Ignores `AddToggleCap`, `RemoveToggleCap` and `RestoreToggleCaps`
 ---@param capName ToggleCap
 ---@return boolean
 function Unit:TestToggleCaps(capName)
