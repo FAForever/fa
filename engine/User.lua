@@ -229,7 +229,7 @@ end
 
 --- Creates a Unit AtMouse
 ---@param blueprintId string
----@param ownerArmyIndex number
+---@param ownerArmyIndex number # 0-indexed, so the focus army is `GetFocusArmy() - 1`
 ---@param offsetMouseWorldPosX number
 ---@param offsetMouseWorldPosZ number
 ---@param rotation number
