@@ -1,0 +1,1 @@
+- Fix ACUs ignoring a tactical missile or Billy nuke launch order (given without shift) while they were building, repairing or reclaiming (#6994).

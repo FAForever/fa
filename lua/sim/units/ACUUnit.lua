@@ -211,10 +211,11 @@ ACUUnit = ClassUnit(CommandUnit) {
     OnStartBuild = function(self, unitBeingBuilt, order)
         CommandUnit.OnStartBuild(self, unitBeingBuilt, order)
 
-        -- Disable any active upgrade weapons
+        -- Disable any active upgrade weapons. Manually fired weapons such as missile launchers are skipped: they
+        -- only fire when ordered to, and the order that stops the build checks for an enabled weapon right away
         local fork = false
         for label, enabled in self.WeaponEnabled do
-            if enabled then
+            if enabled and not self:GetWeaponByLabel(label).Blueprint.ManualFire then
                 self:SetWeaponEnabledByLabel(label, false, true)
                 fork = true
             end
