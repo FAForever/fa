@@ -5,6 +5,8 @@
 -- *              using their IDs, CATEGORIES, TECH labels, FACTION affinity, etc.
 -- ==========================================================================================
 
+local BlueprintUtils = import("/lua/shared/blueprintutils.lua")
+
 -- Holds info about a blueprint that is being loaded
 local bpInfo = { ID = nil , Source = nil, Note = ''}
 local bpIndex = 1
@@ -493,15 +495,9 @@ end
 -- Get specs for a weapon with projectiles
 function GetWeaponProjectile(bp, weapon)
 
-    -- note we cannot use global __blueprints variable here because it is created on SIM side 
-    -- when the game is being loaded so we using local blueprints variable created in this file
-    local split = 1
-    local projPhysics = blueprints[weapon.ProjectileId].Physics
-    while projPhysics do
-        split = split * (projPhysics.Fragments or 1)
-        projPhysics = blueprints[projPhysics.FragmentId].Physics
-    end
-    weapon.Multi = split
+    -- note we cannot use global __blueprints variable here because it is created on SIM side
+    -- when the game is being loaded so we use the projectiles cached in this file
+    weapon.Multi = BlueprintUtils.GetProjectileFragmentMultiplier(weapon.ProjectileId, projectiles.All)
 
     -- NOTE that weapon.ProjectilesPerOnFire is not used at all in FA game
     if weapon.MuzzleSalvoSize > 1 then
