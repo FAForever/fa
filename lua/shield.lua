@@ -160,6 +160,11 @@ end
 ---@field ShieldRechargeTime number
 ---@field ShieldEnergyDrainRechargeTime number
 ---@field ShieldVerticalOffset number
+--- Health regenerated per second. The engine reads it by name when a builder repairs or assists the shield's unit,
+--- and adds `RegenRate * BuildRate / Defense.Shield.RegenAssistMult` health per second to the shield.
+--- The divisor doubles while the unit is damaged, and the shield gets nothing when `RegenAssistMult` is 0.
+--- Repairing an undamaged unit ends when `ShieldIsOn` returns false.
+--- FA-Binary-Patches#175 also scales it by the builder's `ResourceConsumed`, and stops it while the shield is off
 ---@field RegenRate number
 ---@field RegenStartTime number
 ---@field PassOverkillDamage boolean

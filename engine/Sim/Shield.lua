@@ -1,5 +1,6 @@
 ---@meta
 
+--- An entity that `DamageArea` handles specially through `OnGetDamageAbsorption`. The Lua `Shield` class implements the rest
 ---@class moho.shield_methods : moho.entity_methods
 local Shield = {}
 
