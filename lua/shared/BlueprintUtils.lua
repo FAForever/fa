@@ -90,8 +90,9 @@ end
 
 -- The firing cycle below follows `DefaultProjectileWeapon` and was checked in game against the
 -- tick of every shot of 235 weapons (2026-11). It matches all of them except:
--- - weapons of a unit that keep it busy block its other weapons that are not `NotExclusive`, which
---   delays them (Mongoose grenades, UEF destroyer and battlecruiser turrets). This depends on the
+-- - busy is one flag per unit, so a weapon that keeps the unit busy delays the other weapons of the
+--   unit, and a weapon that clears it can make another weapon lose a cycle (Mongoose grenades, UEF
+--   destroyer and battlecruiser turrets, see FAForever/fa#7352 and #7355). This depends on the
 --   targets of the other weapons, so it is not part of a single weapon's cycle.
 -- - counted projectile launchers that unpack and pack for each missile (tactical missile launchers)
 --   take the length of their animations longer, which is not in the blueprint.
@@ -168,9 +169,10 @@ function GetWeaponEnergyChargeTicks(weaponBp)
     return MathCeil(10 * MathMax(0.1, required / drain) - 0.001)
 end
 
---- Delays the next salvo until the energy charge is done. The engine tries to fire again each
---- time the fire rate cooldown passes, and an attempt while the weapon is still charging is lost,
---- so the next salvo comes at the first attempt after the charge. When both happen in the same
+--- Delays the next salvo until the energy charge is done. The engine calls `OnFire` each time the
+--- fire rate countdown reaches 0 and restarts the countdown, even when `RackSalvoFireReadyState`
+--- ignores the call while the weapon is still charging (`CFireWeaponTask::Execute` in faf-re),
+--- so the next salvo comes at the first call after the charge. When both happen in the same
 --- tick, the attempt comes first. Checked in game with charges of 0.1 to 3 seconds.
 ---@param segment number # seconds from the start of the salvo to the next one without the charge
 ---@param ready number # seconds from the start of the salvo until the charge is done
