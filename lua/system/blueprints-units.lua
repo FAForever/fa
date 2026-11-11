@@ -53,8 +53,7 @@ local TechToVetMultipliers = {
 -- the blueprint loading state has no `import`, so load the shared module into a table instead
 local BlueprintUtils = setmetatable({}, { __index = _G })
 doscript("/lua/shared/BlueprintUtils.lua", BlueprintUtils)
-local EstimateWeaponSalvoDamage = BlueprintUtils.EstimateWeaponSalvoDamage
-local EstimateWeaponDPS = BlueprintUtils.EstimateWeaponDPS
+local GetWeaponDPS = BlueprintUtils.GetWeaponDPS
 
 --- Determines the expected weapon category
 ---@param weapon WeaponBlueprint
@@ -88,7 +87,8 @@ end
 
 --- Post process a unit
 ---@param unit UnitBlueprint
-local function PostProcessUnit(unit)
+---@param projectiles table<string, ProjectileBlueprint> # to count projectile fragments
+local function PostProcessUnit(unit, projectiles)
     if table.find(unit.Categories, "SUBCOMMANDER") then
         table.insert(unit.Categories, "SACU_BEHAVIOR")
     end
@@ -442,7 +442,7 @@ local function PostProcessUnit(unit)
         }
 
         for k, weapon in pairs(weapons) do
-            local dps = EstimateWeaponDPS(weapon)
+            local dps = GetWeaponDPS(weapon, projectiles)
             local category = DetermineWeaponCategory(weapon)
             if category then
                 damagePerRangeCategory[category] = damagePerRangeCategory[category] + dps
@@ -898,7 +898,7 @@ end
 ---@param units UnitBlueprint[]
 function PostProcessUnits(allBlueprints, units)
     for _, unit in pairs(units) do
-        PostProcessUnit(unit)
+        PostProcessUnit(unit, allBlueprints.Projectile)
     end
 
     for _, unit in pairs(units) do

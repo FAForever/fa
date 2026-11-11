@@ -570,6 +570,8 @@ end
 
 -- Gets specs for a weapon
 function GetWeaponSpecs(bp, weapon)
+    -- same firing cycle as the unit view, see `BlueprintUtils.GetWeaponFiringCycle`
+    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All)
     weapon = GetWeaponDefaults(bp, weapon)
 
     if weapon.DoTPulses then
@@ -582,10 +584,16 @@ function GetWeaponSpecs(bp, weapon)
         weapon = GetWeaponProjectile(bp, weapon)
     end
 
+    -- missile launchers are limited by how fast they build missiles, which `GetWeaponProjectile` takes into account
+    local projectile = projectiles.All[string.lower(weapon.ProjectileId or '')]
+    if not (weapon.CountedProjectile and projectile.Economy.BuildTime and bp.Economy.BuildRate) then
+        weapon.DPS = math.round(dps)
+    end
+
     return weapon
 end
 
--- Gets weapons stats in given blueprint, more accurate than in-game unitviewDetails.lua
+-- Gets weapons stats in given blueprint, with the same DPS as the in-game unit view
 function GetWeaponsStats(bp)
     local weapons = {}
 

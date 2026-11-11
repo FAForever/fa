@@ -1167,7 +1167,7 @@ function PostModBlueprints(all_bps)
 
     -- dynamically compute the unit threat values that are used by the AI to make sense
     -- of a units capabilities
-    SetThreatValuesOfUnits(all_bps.Unit)
+    SetThreatValuesOfUnits(all_bps.Unit, all_bps.Projectile)
     BlueprintLoaderUpdateProgress()
 
     ProcessWeapons(all_bps, all_bps.Unit)

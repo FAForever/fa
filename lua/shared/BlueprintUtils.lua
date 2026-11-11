@@ -33,12 +33,20 @@
 -- upvalue for performance
 local MATH_IRound = MATH_IRound
 
-local MathMax = math.max
+local MathAbs = math.abs
+local MathAsin = math.asin
+local MathCeil = math.ceil
+local MathCos = math.cos
+local MathDeg = math.deg
 local MathFloor = math.floor
+local MathMax = math.max
+local MathPi = math.pi
+local MathRad = math.rad
+local MathSin = math.sin
+local MathSqrt = math.sqrt
 
 local StringLower = string.lower
 
-local TableGetn = table.getn
 local TableGetsize = table.getsize
 
 ---------------------------------------------------------------------------------------------------
@@ -78,7 +86,18 @@ end
 --#endregion
 
 ---------------------------------------------------------------------------------------------------
---#region Weapons: accurate firing cycle
+--#region Weapons
+
+-- The firing cycle below follows `DefaultProjectileWeapon` and was checked in game against the
+-- tick of every shot of 235 weapons (2026-11). It matches all of them except:
+-- - weapons of a unit that keep it busy block its other weapons that are not `NotExclusive`, which
+--   delays them (Mongoose grenades, UEF destroyer and battlecruiser turrets). This depends on the
+--   targets of the other weapons, so it is not part of a single weapon's cycle.
+-- - counted projectile launchers that unpack and pack for each missile (tactical missile launchers)
+--   take the length of their animations longer, which is not in the blueprint.
+-- - weapons that only fire at what comes at them (anti torpedo, anti missile) fire when it arrives.
+-- Fields that are missing during blueprint loading fall back to the engine defaults, so these
+-- functions also work before the engine fills in the defaults.
 
 --- Rounds a delay in seconds to whole ticks, with a minimum of one tick when the delay is
 --- positive. Zero and negative delays are returned unchanged.
@@ -91,21 +110,44 @@ local function RoundDelayToTicks(seconds)
     return seconds
 end
 
---- Gets the damage of a weapon per single beam or projectile fired, including shield damage,
---- beam collisions, damage over time pulses and projectile fragments.
+--- Returns whether the weapon is a beam that stays on while the weapon has a target.
 ---@param weaponBp WeaponBlueprint
----@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`
+---@return boolean
+function IsContinuousBeam(weaponBp)
+    return weaponBp.ContinuousBeam == true and (weaponBp.BeamLifetime or 0) == 0
+end
+
+--- Gets the number of ticks between two collisions of a beam with its target.
+---@param weaponBp WeaponBlueprint
+---@return number
+local function GetBeamCollisionTicks(weaponBp)
+    return MATH_IRound((weaponBp.BeamCollisionDelay or 0) * 10) + 1
+end
+
+--- Gets the damage of a weapon per single beam or projectile fired, including shield damage,
+--- beam collisions, damage over time pulses and projectile fragments. For a continuous beam this
+--- is the damage per collision, and for a nuke the damage at the center of the blast.
+---@param weaponBp WeaponBlueprint
+---@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`; blueprint loading passes its own table
 ---@return number
 function GetWeaponDamagePerFiring(weaponBp, blueprints)
-    local damage = weaponBp.Damage
+    -- the center of a nuke is inside both rings
+    local nukeInner = weaponBp.NukeInnerRingDamage
+    if nukeInner and nukeInner > 0 then
+        return nukeInner + (weaponBp.NukeOuterRingDamage or 0)
+    end
+
+    local damage = weaponBp.Damage or 0
     if weaponBp.DamageToShields then
         damage = damage + weaponBp.DamageToShields
     end
 
-    if weaponBp.BeamLifetime > 0 then
-        -- a beam deals damage once, then again every `BeamCollisionDelay` ticks (plus one) of its lifetime
-        damage = damage * (1 + MathFloor(MATH_IRound(weaponBp.BeamLifetime * 10) / (MATH_IRound(weaponBp.BeamCollisionDelay * 10) + 1)))
-    else
+    local beamLifetime = weaponBp.BeamLifetime or 0
+    if beamLifetime > 0 then
+        -- a beam deals damage once, then again every `BeamCollisionDelay` ticks (plus one) of its
+        -- lifetime. Checked in game: 11 hits for a lifetime of 1 second without a delay
+        damage = damage * (1 + MathFloor(MATH_IRound(beamLifetime * 10) / GetBeamCollisionTicks(weaponBp)))
+    elseif not IsContinuousBeam(weaponBp) then
         damage = damage * (weaponBp.DoTPulses or 1) + (weaponBp.InitialDamage or 0)
         damage = damage * GetProjectileFragmentMultiplier(weaponBp.ProjectileId, blueprints)
     end
@@ -113,25 +155,64 @@ function GetWeaponDamagePerFiring(weaponBp, blueprints)
     return damage
 end
 
+--- Gets how many ticks the energy charge of a weapon takes, assuming the army has enough energy.
+--- The charge starts when a salvo has been fired, and the weapon can't fire until it's done.
+---@param weaponBp WeaponBlueprint
+---@return number
+function GetWeaponEnergyChargeTicks(weaponBp)
+    local required = weaponBp.EnergyRequired or 0
+    local drain = weaponBp.EnergyDrainPerSecond or 0
+    if required <= 0 or drain <= 0 then
+        return 0
+    end
+    return MathCeil(10 * MathMax(0.1, required / drain) - 0.001)
+end
+
+--- Delays the next salvo until the energy charge is done. The engine tries to fire again each
+--- time the fire rate cooldown passes, and an attempt while the weapon is still charging is lost,
+--- so the next salvo comes at the first attempt after the charge. When both happen in the same
+--- tick, the attempt comes first. Checked in game with charges of 0.1 to 3 seconds.
+---@param segment number # seconds from the start of the salvo to the next one without the charge
+---@param ready number # seconds from the start of the salvo until the charge is done
+---@param firingCooldown number
+---@return number
+local function DelayForEnergyCharge(segment, ready, firingCooldown)
+    local segmentTicks = MATH_IRound(10 * segment)
+    local readyTicks = MATH_IRound(10 * ready)
+    if readyTicks < segmentTicks then
+        return segment
+    end
+    local cooldownTicks = MATH_IRound(10 * firingCooldown)
+    return (segmentTicks + cooldownTicks * (MathFloor((readyTicks - segmentTicks) / cooldownTicks) + 1)) / 10
+end
+
 --- Simulates the firing cycle of a weapon to get how many beams or projectiles it fires per
 --- cycle and how long the cycle takes, with all delays rounded to ticks like the sim does.
+--- Assumes the army has enough energy for weapons that charge with energy.
 ---@param weaponBp WeaponBlueprint
 ---@return number cycleProjectiles # beams or projectiles fired per cycle
 ---@return number cycleTime # in seconds
 ---@return boolean constantRate # true when every shot is fired on its own at the same interval, without a salvo reload
 function GetWeaponFiringCycle(weaponBp)
+    -- a continuous beam damages its target once per collision
+    if IsContinuousBeam(weaponBp) then
+        return 1, GetBeamCollisionTicks(weaponBp) / 10, true
+    end
+
     local cycleProjectiles = 0
     local cycleTime = 0
 
     -- various delays need to be adapted to the tick format
-    local firingCooldown = MathMax(0.1, MATH_IRound(10 / weaponBp.RateOfFire) / 10)
+    local firingCooldown = MathMax(0.1, MATH_IRound(10 / (weaponBp.RateOfFire or 1)) / 10)
     local chargeTime = RoundDelayToTicks(weaponBp.RackSalvoChargeTime or 0)
-    local muzzleDelays = RoundDelayToTicks(weaponBp.MuzzleSalvoDelay or 0)
+    local muzzleSalvoDelay = weaponBp.MuzzleSalvoDelay or 0
+    local muzzleDelays = RoundDelayToTicks(muzzleSalvoDelay)
     local muzzleChargeDelay = weaponBp.MuzzleChargeDelay or 0
     if muzzleChargeDelay > 0 then
         muzzleDelays = muzzleDelays + RoundDelayToTicks(muzzleChargeDelay)
     end
     local reloadTime = RoundDelayToTicks(weaponBp.RackSalvoReloadTime or 0)
+    local energyCharge = GetWeaponEnergyChargeTicks(weaponBp) / 10
 
     -- keep track of whether the firing cycle has a constant rate
     local singleShot = true
@@ -146,9 +227,9 @@ function GetWeaponFiringCycle(weaponBp)
         -- save the rack count so we can correctly calculate the final rack's fire cooldown
         local rackCount = TableGetsize(rackBones)
         for index, rack in rackBones do
-            local muzzleCount = weaponBp.MuzzleSalvoSize
-            if weaponBp.MuzzleSalvoDelay == 0 then
-                muzzleCount = TableGetsize(rack.MuzzleBones)
+            local muzzleCount = weaponBp.MuzzleSalvoSize or 1
+            if muzzleSalvoDelay == 0 then
+                muzzleCount = TableGetsize(rack.MuzzleBones or {})
             end
             if muzzleCount > 1 or rackFireTogether and rackCount > 1 then
                 singleShot = false
@@ -157,23 +238,42 @@ function GetWeaponFiringCycle(weaponBp)
 
             subCycleTime = subCycleTime + muzzleCount * muzzleDelays
             if not rackFireTogether and index ~= rackCount then
+                local segment
                 if firingCooldown <= subCycleTime + chargeTime then
-                    cycleTime = cycleTime + subCycleTime + chargeTime + MathMax(0.1, firingCooldown - subCycleTime - chargeTime)
+                    segment = subCycleTime + chargeTime + MathMax(0.1, firingCooldown - subCycleTime - chargeTime)
                 else
-                    cycleTime = cycleTime + firingCooldown
+                    segment = firingCooldown
                 end
+                if energyCharge > 0 then
+                    segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
+                end
+                cycleTime = cycleTime + segment
                 subCycleTime = 0
             end
         end
     end
 
+    local segment
     if firingCooldown <= (subCycleTime + chargeTime + reloadTime) then
-        cycleTime = cycleTime + subCycleTime + reloadTime + chargeTime + MathMax(0.1, firingCooldown - subCycleTime - chargeTime - reloadTime)
+        segment = subCycleTime + reloadTime + chargeTime + MathMax(0.1, firingCooldown - subCycleTime - chargeTime - reloadTime)
     else
-        cycleTime = cycleTime + firingCooldown
+        segment = firingCooldown
     end
+    if energyCharge > 0 then
+        segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
+    end
+    cycleTime = cycleTime + segment
 
     return cycleProjectiles, cycleTime, singleShot and reloadTime == 0
+end
+
+--- Gets the damage of one firing cycle of a weapon: a full salvo, or the payload of one bombing run.
+---@param weaponBp WeaponBlueprint
+---@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`
+---@return number
+function GetWeaponCycleDamage(weaponBp, blueprints)
+    local cycleProjectiles = GetWeaponFiringCycle(weaponBp)
+    return GetWeaponDamagePerFiring(weaponBp, blueprints) * cycleProjectiles
 end
 
 --- Gets the damage per second of a weapon from its simulated firing cycle. The result is not
@@ -190,64 +290,212 @@ end
 --#endregion
 
 ---------------------------------------------------------------------------------------------------
---#region Weapons: estimates for threat and weapon categories
+--#region Firing randomness
 
--- These estimates are cheap and do not depend on other blueprints, so they can run during
--- blueprint loading. They do not match the accurate firing cycle above and should not be
--- shown to players. With thanks to Sean 'Balthazar' Wheeldon.
+-- The engine turns the launch direction of a projectile by a gaussian pitch and a gaussian heading
+-- error, each with a standard deviation of `FiringRandomness` degrees, around the projectile's own
+-- axes. For a ballistic shell on flat ground:
+--  * the heading error moves the shell sideways by `sigma * v * T` (flight time T)
+--  * the pitch error changes the range by `dRange/dAngle = 2 v^2 cos(2 theta) / g`
+-- so the landing points form a 2D gaussian, elongated along the firing direction for low arc
+-- weapons. Measured in game for static and mobile artillery (2026-10-31).
 
---- Gets the number of projectiles fired per salvo for the estimates.
+-- vertical acceleration of projectiles that use gravity, see `Projectile:SetBallisticAcceleration`
+ProjectileGravity = 4.9
+
+--- Gets the firing randomness of a weapon in degrees when it fires at `distance`.
 ---@param weaponBp WeaponBlueprint
----@param useSalvoSize boolean # use the larger of the muzzle count and `MuzzleSalvoSize`
+---@param distance number
 ---@return number
-local function EstimateProjectileCount(weaponBp, useSalvoSize)
-    local projectileCount
-    if useSalvoSize then
-        projectileCount = MathMax(1, TableGetn(weaponBp.RackBones[1].MuzzleBones or { 'nehh' }), weaponBp.MuzzleSalvoSize or 1)
-    elseif weaponBp.MuzzleSalvoDelay == 0 then
-        projectileCount = MathMax(1, TableGetn(weaponBp.RackBones[1].MuzzleBones or { 'nehh' }))
-    else
-        projectileCount = weaponBp.MuzzleSalvoSize or 1
+function GetWeaponFiringRandomness(weaponBp, distance)
+    if weaponBp.FixedSpreadRadius then
+        -- formula used in `DefaultProjectileWeapon`
+        return 12 * weaponBp.FixedSpreadRadius / distance
     end
-    if weaponBp.RackFireTogether then
-        projectileCount = projectileCount * MathMax(1, TableGetn(weaponBp.RackBones or { 'nehh' }))
-    end
-    return projectileCount
+    return weaponBp.FiringRandomness or 0
 end
 
---- Estimates the damage of a single salvo of a weapon, including nuke inner ring damage and
---- damage over time pulses. Used for threat values.
+--- Gets the standard deviation of where the projectiles of a weapon land, along the firing
+--- direction and sideways, when it fires at the ground `distance` away, and the angle at which
+--- they come down (radians, 0 for projectiles without gravity). Returns nothing for weapons
+--- whose projectiles track their target.
 ---@param weaponBp WeaponBlueprint
----@return number
-function EstimateWeaponSalvoDamage(weaponBp)
-    local projectileCount = EstimateProjectileCount(weaponBp, true)
-    return ((weaponBp.Damage or 0) + (weaponBp.NukeInnerRingDamage or 0)) * projectileCount * (weaponBp.DoTPulses or 1)
-end
-
---- Estimates the damage per second of a weapon. Used for threat values and to determine the
---- range category of a weapon.
----@param weaponBp WeaponBlueprint
----@return number
-function EstimateWeaponDPS(weaponBp)
-    local projectileCount = EstimateProjectileCount(weaponBp, false)
-
-    -- game logic rounds the timings to the nearest tick, `MathMax(0.1, 1 / (weaponBp.RateOfFire or 1))` for unrounded values
-    local damageInterval = MathFloor((MathMax(0.1, 1 / (weaponBp.RateOfFire or 1)) * 10) + 0.5) / 10 +
-        projectileCount * (MathMax(weaponBp.MuzzleSalvoDelay or 0, weaponBp.MuzzleChargeDelay or 0) * (weaponBp.MuzzleSalvoSize or 1))
-    local damage = ((weaponBp.Damage or 0) + (weaponBp.NukeInnerRingDamage or 0)) * projectileCount * (weaponBp.DoTPulses or 1)
-
-    local beamLifetime = weaponBp.BeamLifetime
-    if beamLifetime and beamLifetime == 0 then
-        -- unending beam, the interval is based on the collision delay only
-        damageInterval = 0.1 + (weaponBp.BeamCollisionDelay or 0)
-    elseif beamLifetime and beamLifetime > 0 then
-        -- pulsed beam, the interval is from the start of one beam to the start of the next
-        damageInterval = damageInterval + beamLifetime
-        -- damage is calculated as a single glob, beam weapons are typically underappreciated
-        damage = damage * (beamLifetime / (0.1 + (weaponBp.BeamCollisionDelay or 0)))
+---@param distance number
+---@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`
+---@return number? sigmaRange
+---@return number? sigmaSideways
+---@return number? descentAngle
+function GetWeaponDispersion(weaponBp, distance, blueprints)
+    local minRadius = weaponBp.MinRadius
+    local maxRadius = weaponBp.MaxRadius
+    if minRadius and distance < minRadius then
+        distance = minRadius
+    elseif maxRadius and maxRadius > 0 and distance > maxRadius then
+        distance = maxRadius
     end
 
-    return (damage / damageInterval) or 0
+    local sigma = MathRad(GetWeaponFiringRandomness(weaponBp, distance))
+    local projectile = FindProjectileBlueprint(blueprints or __blueprints, weaponBp.ProjectileId)
+    local physics = projectile.Physics or {}
+    if physics.TrackTarget then
+        return
+    end
+
+    local v = weaponBp.MuzzleVelocity or 0
+    local vRandom = weaponBp.MuzzleVelocityRandom or 0
+
+    -- short range shots are slower, which keeps the launch angle the same
+    local reduceDistance = weaponBp.MuzzleVelocityReduceDistance
+    if reduceDistance and reduceDistance > distance then
+        local factor = MathSqrt(distance / reduceDistance)
+        v = v * factor
+        vRandom = vRandom * factor
+    end
+
+    -- projectiles without gravity fly straight: only the sideways spread is modelled
+    if v <= 0 or physics.UseGravity == false then
+        return sigma * distance, sigma * distance, 0
+    end
+
+    -- twice the launch angle; beyond the maximum range the engine fires at 45 degrees
+    local s = distance * ProjectileGravity / (v * v)
+    if s > 1 then
+        s = 1
+    end
+    local twoTheta = MathAsin(s)
+    if weaponBp.BallisticArc == 'RULEUBA_HighArc' then
+        twoTheta = MathPi - twoTheta
+    end
+
+    local flightTime = 2 * v * MathSin(0.5 * twoTheta) / ProjectileGravity
+    local sideways = sigma * v * flightTime
+
+    -- the range error to second order in the pitch error, so that it doesn't vanish at 45
+    -- degrees; plus the muzzle velocity error (range ~ v^2)
+    local lever = 2 * v * v / ProjectileGravity
+    local cos2 = MathCos(twoTheta)
+    local sin2 = MathSin(twoTheta)
+    local sigmaSq = sigma * sigma
+    local rangeVelocity = 2 * distance * vRandom / v
+    local range = MathSqrt(lever * lever * sigmaSq * (cos2 * cos2 + 2 * sigmaSq * sin2 * sin2) + rangeVelocity * rangeVelocity)
+
+    return range, sideways, 0.5 * twoTheta
+end
+
+--- Gets the radius of a unit's shield bubble, the height of its center above the unit, and
+--- whether it replaces the unit's collision box. Returns nothing when the unit has no bubble;
+--- personal shields follow the collision box instead.
+---@param unitBp UnitBlueprint
+---@return number? radius
+---@return number? verticalOffset
+---@return boolean? replacesBox
+function GetShieldBubble(unitBp)
+    local shield = unitBp.Defense.Shield
+    if not ((shield.ShieldSize or 0) > 0) or shield.PersonalShield then
+        return
+    end
+    if shield.PersonalBubble then
+        -- the unit's own collision shape becomes the bubble, see `PersonalBubble` in shield.lua
+        return 0.5 * shield.ShieldSize, 0.5 * (unitBp.SizeY or 1), true
+    end
+    return 0.5 * shield.ShieldSize, shield.ShieldVerticalOffset or -1, false
+end
+
+--#endregion
+
+---------------------------------------------------------------------------------------------------
+--#region Bombers
+
+-- engine default of `WeaponBlueprint.BombDropThreshold`
+DefaultBombDropThreshold = 1.5
+
+---@class BombDropParameters
+---@field Threshold number      # smallest `BombDropThreshold` of the weapons that compute bomb drops
+---@field MinSpeed number       # speed (ogrids/second) below which the weapons do not fire
+---@field PredictAhead number   # ticks the engine predicts a mobile target ahead, see `Air.PredictAheadForBombDrop`
+
+--- Gets how a bomber releases its bombs, or `false` if the unit is not a winged aircraft with a
+--- weapon that computes bomb drops.
+---@param unitBp UnitBlueprint
+---@return BombDropParameters | false
+function GetBombDropParameters(unitBp)
+    if not (unitBp.Air.Winged and unitBp.Weapon) then
+        return false
+    end
+
+    local threshold, autoInitiate
+    for _, weaponBp in unitBp.Weapon do
+        if weaponBp.NeedToComputeBombDrop then
+            local weaponThreshold = weaponBp.BombDropThreshold or DefaultBombDropThreshold
+            if not threshold or weaponThreshold < threshold then
+                threshold = weaponThreshold
+            end
+            autoInitiate = autoInitiate or weaponBp.AutoInitiateAttackCommand
+        end
+    end
+    if not threshold then
+        return false
+    end
+
+    local minSpeed = 0
+    if autoInitiate then
+        -- the engine does not fire weapons that initiate attack runs below 25% of the max airspeed
+        minSpeed = 0.25 * (unitBp.Air.MaxAirspeed or unitBp.Physics.MaxSpeed or 0)
+    end
+    return {
+        Threshold = threshold,
+        MinSpeed = minSpeed,
+        PredictAhead = 10 * (unitBp.Air.PredictAheadForBombDrop or 0),
+    }
+end
+
+--- Gets how long a bomb takes to fall `height`, the same way the engine computes it for bomb drops.
+---@param height number
+---@param verticalSpeed number # of the bomber, in ogrids/second
+---@return number? # in seconds, nil when the bomb can't reach that height
+function GetBombFallTime(height, verticalSpeed)
+    -- the engine uses the magnitude of the vertical speed, regardless of its direction
+    local speed = MathAbs(verticalSpeed)
+    local discriminant = speed * speed + 2 * ProjectileGravity * height
+    if discriminant < 0 then
+        return nil
+    end
+
+    local root = MathSqrt(discriminant)
+    local fallTime = (speed - root) / ProjectileGravity
+    if fallTime < 0 then
+        fallTime = (speed + root) / ProjectileGravity
+    end
+    return fallTime
+end
+
+--#endregion
+
+---------------------------------------------------------------------------------------------------
+--#region Movement
+
+--- Converts a turning circle into a turn rate: a unit that moves at `speed` along a circle of
+--- `radius` turns at the returned rate.
+---@param speed number # ogrids/second
+---@param radius number # ogrids
+---@return number # degrees/second, `math.huge` for a radius of 0
+function GetTurnRateFromRadius(speed, radius)
+    if radius <= 0 then
+        return math.huge
+    end
+    return MathDeg(speed / radius)
+end
+
+--- Converts a turn rate into a turning circle: a unit that moves at `speed` and turns at
+--- `turnRate` follows a circle of the returned radius.
+---@param speed number # ogrids/second
+---@param turnRate number # degrees/second
+---@return number # ogrids, `math.huge` for a turn rate of 0
+function GetTurnRadiusFromRate(speed, turnRate)
+    if turnRate <= 0 then
+        return math.huge
+    end
+    return speed / MathRad(turnRate)
 end
 
 --#endregion

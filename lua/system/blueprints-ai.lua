@@ -43,11 +43,11 @@ end
 -- the blueprint loading state has no `import`, so load the shared module into a table instead
 local BlueprintUtils = setmetatable({}, { __index = _G })
 doscript("/lua/shared/BlueprintUtils.lua", BlueprintUtils)
-local EstimateWeaponSalvoDamage = BlueprintUtils.EstimateWeaponSalvoDamage
-local EstimateWeaponDPS = BlueprintUtils.EstimateWeaponDPS
+local GetWeaponCycleDamage = BlueprintUtils.GetWeaponCycleDamage
+local GetWeaponDPS = BlueprintUtils.GetWeaponDPS
 
 ---@param bp UnitBlueprint
-function SetThreatValuesOfUnit(bp, cache)
+function SetThreatValuesOfUnit(bp, cache, projectileBPs)
 
         -- localize for performance
         local TableFind = TableFind
@@ -160,7 +160,7 @@ function SetThreatValuesOfUnit(bp, cache)
                 -- skip weapons part of an enhancement
             else
                 -- dps of weapon
-                local dps = EstimateWeaponDPS(weapon)
+                local dps = GetWeaponDPS(weapon, projectileBPs)
 
                 -- multipliers to scale damage a bit
                 local econMult = 1
@@ -175,7 +175,7 @@ function SetThreatValuesOfUnit(bp, cache)
                 -- Anti submarine
                 elseif weapon.RangeCategory == 'UWRC_AntiNavy' or StringFind(weapon.WeaponCategory or 'nope', 'Anti Navy') then
                     if StringFind(weapon.WeaponCategory or 'nope', 'Bomb') or StringFind(weapon.Label or 'nope', 'Bomb') or weapon.NeedToComputeBombDrop or bp.Air.Winged then
-                        cache.SubThreatLevel = cache.SubThreatLevel + EstimateWeaponSalvoDamage(weapon) / 100
+                        cache.SubThreatLevel = cache.SubThreatLevel + GetWeaponCycleDamage(weapon, projectileBPs) / 100
                     else
                         cache.SubThreatLevel = cache.SubThreatLevel + dps / 10
                     end
@@ -189,7 +189,7 @@ function SetThreatValuesOfUnit(bp, cache)
                     end
                 -- Bombers
                 elseif StringFind(weapon.WeaponCategory or 'nope', 'Bomb') or StringFind(weapon.Label or 'nope', 'Bomb') or weapon.NeedToComputeBombDrop then
-                    cache.SurfaceThreatLevel = cache.SurfaceThreatLevel + EstimateWeaponSalvoDamage(weapon) / 100
+                    cache.SurfaceThreatLevel = cache.SurfaceThreatLevel + GetWeaponCycleDamage(weapon, projectileBPs) / 100
                 -- Death weapon
                 elseif StringFind(weapon.WeaponCategory or 'nope', 'Death') then
                     cache.EconomyThreatLevel = MathFloor(cache.EconomyThreatLevel + dps / 200)
@@ -239,11 +239,12 @@ function SetThreatValuesOfUnit(bp, cache)
 end
 
 ---@param unitBPs UnitBlueprint[]
-function SetThreatValuesOfUnits(unitBPs)
+---@param projectileBPs? table<string, ProjectileBlueprint> # to count projectile fragments, defaults to `__blueprints`
+function SetThreatValuesOfUnits(unitBPs, projectileBPs)
     -- re-use for performance
     local cache = {}
 
     for id, bp in unitBPs do
-        SetThreatValuesOfUnit(bp, cache)
+        SetThreatValuesOfUnit(bp, cache, projectileBPs)
     end
 end
