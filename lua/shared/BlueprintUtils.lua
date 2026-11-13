@@ -95,8 +95,9 @@ end
 --   unit, and a weapon that clears it can make another weapon lose a cycle (Mongoose grenades, UEF
 --   destroyer and battlecruiser turrets, see FAForever/fa#7352 and #7355). This depends on the
 --   targets of the other weapons, so it is not part of a single weapon's cycle.
--- - counted projectile launchers that unpack and pack for each missile (tactical missile launchers)
---   take the length of their animations longer, which is not in the blueprint.
+-- - counted projectile weapons with `WeaponUnpacks` pack and unpack for each missile (the Aeon, UEF
+--   and Seraphim tactical missile launchers), which takes `WeaponRepackTimeout` plus the length of
+--   their animations longer. The animation length is not in the blueprint.
 -- - weapons that only fire at what comes at them (anti torpedo, anti missile) fire when it arrives.
 -- Fields that are missing during blueprint loading fall back to the engine defaults, so these
 -- functions also work before the engine fills in the defaults.
@@ -227,6 +228,7 @@ function GetWeaponFiringCycle(weaponBp)
     -- teleport damage has no rack bones
     if rackBones then
         local rackFireTogether = weaponBp.RackFireTogether
+        local countedProjectile = weaponBp.CountedProjectile
         -- save the rack count so we can correctly calculate the final rack's fire cooldown
         local rackCount = TableGetsize(rackBones)
         for index, rack in rackBones do
@@ -241,9 +243,16 @@ function GetWeaponFiringCycle(weaponBp)
 
             subCycleTime = subCycleTime + muzzleCount * muzzleDelays
             if not rackFireTogether and index ~= rackCount then
+                -- counted projectiles go back to the idle state after each rack and charge again on
+                -- the next `OnFire` call, a tick after the rack fired. Checked in game: the Cybran
+                -- tactical missile launcher fires its 4 missiles 3.2 seconds apart
+                local busyTime = subCycleTime + chargeTime
+                if countedProjectile then
+                    busyTime = busyTime + 0.1
+                end
                 local segment
-                if firingCooldown <= subCycleTime + chargeTime then
-                    segment = subCycleTime + chargeTime + MathMax(0.1, firingCooldown - subCycleTime - chargeTime)
+                if firingCooldown <= busyTime then
+                    segment = busyTime + MathMax(0.1, firingCooldown - busyTime)
                 else
                     segment = firingCooldown
                 end
