@@ -442,7 +442,7 @@ local function PostProcessUnit(unit, projectiles)
         }
 
         for k, weapon in pairs(weapons) do
-            local dps = GetWeaponDPS(weapon, projectiles)
+            local dps = GetWeaponDPS(weapon, projectiles, unit)
             local category = DetermineWeaponCategory(weapon)
             if category then
                 damagePerRangeCategory[category] = damagePerRangeCategory[category] + dps

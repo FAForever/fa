@@ -40,6 +40,7 @@ local MathCos = math.cos
 local MathDeg = math.deg
 local MathFloor = math.floor
 local MathMax = math.max
+local MathMin = math.min
 local MathPi = math.pi
 local MathRad = math.rad
 local MathSin = math.sin
@@ -278,14 +279,41 @@ function GetWeaponCycleDamage(weaponBp, blueprints)
     return GetWeaponDamagePerFiring(weaponBp, blueprints) * cycleProjectiles
 end
 
+--- Gets how long a unit takes to build one missile of a weapon with counted projectiles (tactical
+--- and strategic missiles), without assistance. Returns nil for other weapons.
+---@param weaponBp WeaponBlueprint
+---@param unitBp UnitBlueprint
+---@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`
+---@return number? # in seconds
+function GetWeaponSiloBuildTime(weaponBp, unitBp, blueprints)
+    if not weaponBp.CountedProjectile then
+        return nil
+    end
+    local projectileBp = FindProjectileBlueprint(blueprints or __blueprints, weaponBp.ProjectileId)
+    local buildTime = projectileBp.Economy.BuildTime
+    local buildRate = unitBp.Economy.BuildRate
+    if not (buildTime and buildRate and buildRate > 0) then
+        return nil
+    end
+    return buildTime / buildRate
+end
+
 --- Gets the damage per second of a weapon from its simulated firing cycle. The result is not
---- rounded. Does not take manual fire, kamikaze or defense weapons into account.
+--- rounded. Does not take manual fire, kamikaze or defense weapons into account. With the unit
+--- blueprint, weapons with counted projectiles fire no faster than the unit builds the missiles.
 ---@param weaponBp WeaponBlueprint
 ---@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`
+---@param unitBp? UnitBlueprint
 ---@return number
-function GetWeaponDPS(weaponBp, blueprints)
+function GetWeaponDPS(weaponBp, blueprints, unitBp)
     local damage = GetWeaponDamagePerFiring(weaponBp, blueprints)
     local cycleProjectiles, cycleTime = GetWeaponFiringCycle(weaponBp)
+    if unitBp then
+        local siloBuildTime = GetWeaponSiloBuildTime(weaponBp, unitBp, blueprints)
+        if siloBuildTime then
+            cycleTime = MathMax(cycleTime, cycleProjectiles * siloBuildTime)
+        end
+    end
     return damage * cycleProjectiles / cycleTime
 end
 
@@ -498,6 +526,162 @@ function GetTurnRadiusFromRate(speed, turnRate)
         return math.huge
     end
     return speed / MathRad(turnRate)
+end
+
+--#endregion
+
+---------------------------------------------------------------------------------------------------
+--#region Footprints and skirts
+
+-- From the faf-re decompilation: `REntityBlueprint::OnInitBlueprint`,
+-- `RUnitBlueprintPhysics::ComputeDerivedQuantities` and `RUnitBlueprint::GetSkirtRect`.
+
+--- Rounds to the nearest integer, halves to even, like `lrintf` in the engine.
+---@param value number
+---@return number
+local function RoundHalfEven(value)
+    local floor = MathFloor(value)
+    local fraction = value - floor
+    if fraction > 0.5 or (fraction == 0.5 and math.mod(floor, 2) ~= 0) then
+        return floor + 1
+    end
+    return floor
+end
+
+--- Gets the size of the footprint of a unit or prop in cells. Without a `Footprint` the engine
+--- rounds the size of the entity up to whole cells.
+---@param bp UnitBlueprint | PropBlueprint
+---@return number sizeX
+---@return number sizeZ
+function GetFootprintSize(bp)
+    local footprint = bp.Footprint
+    local sizeX = footprint.SizeX or 0
+    local sizeZ = footprint.SizeZ or 0
+    if sizeX <= 0 then
+        sizeX = MathCeil(bp.SizeX or 1)
+    end
+    if sizeZ <= 0 then
+        sizeZ = MathCeil(bp.SizeZ or 1)
+    end
+    return sizeX, sizeZ
+end
+
+--- Gets the larger side of the footprint of a unit or prop in cells.
+---@param bp UnitBlueprint | PropBlueprint
+---@return number
+function GetMaxFootprintSize(bp)
+    local sizeX, sizeZ = GetFootprintSize(bp)
+    return MathMax(sizeX, sizeZ)
+end
+
+--- Gets the size of the skirt of a unit, the area that its construction blocks. The engine makes
+--- the skirt at least as large as the footprint.
+---@param unitBp UnitBlueprint
+---@return number sizeX
+---@return number sizeZ
+function GetSkirtSize(unitBp)
+    local footprintX, footprintZ = GetFootprintSize(unitBp)
+    local physics = unitBp.Physics
+    return MathMax(physics.SkirtSizeX or 0, footprintX), MathMax(physics.SkirtSizeZ or 0, footprintZ)
+end
+
+--- Gets the larger side of the skirt of a unit.
+---@param unitBp UnitBlueprint
+---@return number
+function GetMaxSkirtSize(unitBp)
+    local sizeX, sizeZ = GetSkirtSize(unitBp)
+    return MathMax(sizeX, sizeZ)
+end
+
+--- Gets the footprint rectangle of a unit or prop at the world position `x`, `z`.
+---@param bp UnitBlueprint | PropBlueprint
+---@param x number
+---@param z number
+---@return number x0
+---@return number z0
+---@return number x1
+---@return number z1
+function GetFootprintRect(bp, x, z)
+    local sizeX, sizeZ = GetFootprintSize(bp)
+    local x0 = RoundHalfEven(x - 0.5 * sizeX)
+    local z0 = RoundHalfEven(z - 0.5 * sizeZ)
+    return x0, z0, x0 + sizeX, z0 + sizeZ
+end
+
+--- Gets the skirt rectangle of a unit at the world position `x`, `z`, as the engine uses it for
+--- adjacency and to block construction. Positive skirt offsets are ignored, like in the engine.
+---@param unitBp UnitBlueprint
+---@param x number
+---@param z number
+---@return number x0
+---@return number z0
+---@return number x1
+---@return number z1
+function GetSkirtRect(unitBp, x, z)
+    local footprintX, footprintZ = GetFootprintSize(unitBp)
+    local skirtX, skirtZ = GetSkirtSize(unitBp)
+    local physics = unitBp.Physics
+    local x0 = RoundHalfEven(x - 0.5 * footprintX) + MathMin(physics.SkirtOffsetX or 0, 0)
+    local z0 = RoundHalfEven(z - 0.5 * footprintZ) + MathMin(physics.SkirtOffsetZ or 0, 0)
+    return x0, z0, x0 + skirtX, z0 + skirtZ
+end
+
+--#endregion
+
+---------------------------------------------------------------------------------------------------
+--#region Build, reclaim and capture ranges
+
+-- The engine measures these orders from the centers of the two units, minus the larger side of the
+-- builder's footprint and minus the larger side of the target's skirt or footprint. From the
+-- faf-re decompilation: `CUnitMobileBuildTask`, `CUnitRepairTask`, `CUnitReclaimTask` and
+-- `CUnitCaptureTask`. A target blueprint of nil counts as a 1 x 1 target.
+
+-- engine default of `UnitBlueprintEconomy.MaxBuildDistance`
+DefaultMaxBuildDistance = 5
+
+-- a unit that captures moves until it is this close, measured like the build range
+CaptureStartDistance = 5
+
+-- a capture stops when the unit is further away than this, measured like the build range
+CaptureMaxDistance = 10
+
+--- Gets the largest distance between the centers of a builder and a structure or unit that it
+--- builds, repairs or assists.
+---@param builderBp UnitBlueprint
+---@param targetBp? UnitBlueprint
+---@return number
+function GetBuildRange(builderBp, targetBp)
+    local targetSize = targetBp and GetMaxSkirtSize(targetBp) or 1
+    return (builderBp.Economy.MaxBuildDistance or DefaultMaxBuildDistance) + GetMaxFootprintSize(builderBp) + targetSize
+end
+
+--- Gets the largest distance between the centers of a builder and a unit or prop that it reclaims.
+--- A patrolling unit also reclaims within its `AI.GuardScanRadius`.
+---@param builderBp UnitBlueprint
+---@param targetBp? UnitBlueprint | PropBlueprint
+---@param patrolling? boolean
+---@return number
+function GetReclaimRange(builderBp, targetBp, patrolling)
+    local distance = builderBp.Economy.MaxBuildDistance or DefaultMaxBuildDistance
+    if patrolling then
+        distance = MathMax(distance, builderBp.AI.GuardScanRadius or 0)
+    end
+    local targetSize = targetBp and GetMaxFootprintSize(targetBp) or 1
+    return distance + GetMaxFootprintSize(builderBp) + targetSize
+end
+
+--- Gets the distances between the centers of a unit and a unit that it captures. A unit that can
+--- move gets closer than `start` before it starts. A structure can't, so it captures up to `max`.
+---@param builderBp UnitBlueprint
+---@param targetBp? UnitBlueprint
+---@return number start # the unit moves until it is this close
+---@return number max # the capture stops beyond this distance
+function GetCaptureRange(builderBp, targetBp)
+    local sizes = GetMaxFootprintSize(builderBp) + (targetBp and GetMaxFootprintSize(targetBp) or 1)
+    if builderBp.Physics.MotionType == 'RULEUMT_None' then
+        return CaptureMaxDistance + sizes, CaptureMaxDistance + sizes
+    end
+    return CaptureStartDistance + sizes, CaptureMaxDistance + sizes
 end
 
 --#endregion

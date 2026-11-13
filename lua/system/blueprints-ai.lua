@@ -160,7 +160,7 @@ function SetThreatValuesOfUnit(bp, cache, projectileBPs)
                 -- skip weapons part of an enhancement
             else
                 -- dps of weapon
-                local dps = GetWeaponDPS(weapon, projectileBPs)
+                local dps = GetWeaponDPS(weapon, projectileBPs, bp)
 
                 -- multipliers to scale damage a bit
                 local econMult = 1

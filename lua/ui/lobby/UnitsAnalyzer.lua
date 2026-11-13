@@ -571,7 +571,7 @@ end
 -- Gets specs for a weapon
 function GetWeaponSpecs(bp, weapon)
     -- same firing cycle as the unit view, see `BlueprintUtils.GetWeaponFiringCycle`
-    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All)
+    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All, bp)
     weapon = GetWeaponDefaults(bp, weapon)
 
     if weapon.DoTPulses then
@@ -584,11 +584,7 @@ function GetWeaponSpecs(bp, weapon)
         weapon = GetWeaponProjectile(bp, weapon)
     end
 
-    -- missile launchers are limited by how fast they build missiles, which `GetWeaponProjectile` takes into account
-    local projectile = projectiles.All[string.lower(weapon.ProjectileId or '')]
-    if not (weapon.CountedProjectile and projectile.Economy.BuildTime and bp.Economy.BuildRate) then
-        weapon.DPS = math.round(dps)
-    end
+    weapon.DPS = math.round(dps)
 
     return weapon
 end
