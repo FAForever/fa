@@ -255,6 +255,22 @@
 ---@field RandomMinChangeCombatStateTime? number
 --- random variation of the Elevation value (relative number)
 ---@field RelativeElevationDelta? number
+--- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RelativeElevationDelta`](lua://UnitBlueprintAir.RelativeElevationDelta) 
+---@see UnitBlueprintAir.RelativeElevationDelta
+--- and [`MaxAbsoluteElevationDelta`](lua://UnitBlueprintAir.MaxAbsoluteElevationDelta)
+---@see UnitBlueprintAir.MaxAbsoluteElevationDelta
+---@field RandomElevationMin? number
+--- Upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation). 
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RelativeElevationDelta`](lua://UnitBlueprintAir.RelativeElevationDelta) 
+---@see UnitBlueprintAir.RelativeElevationDelta
+--- and [`MaxAbsoluteElevationDelta`](lua://UnitBlueprintAir.MaxAbsoluteElevationDelta)
+---@see UnitBlueprintAir.MaxAbsoluteElevationDelta
+---@field RandomElevationMax? number
 --- distance from target at which to start turning to align with it
 ---@field StartTurnDistance number
 --- Length of time in seconds allowed for sustained turn before we re-try a different approach. Defaults to 10
@@ -1140,6 +1156,8 @@
 ---@field ComputeRollOffPoint? boolean
 ---@field DragCoefficient number unused
 --- preferred height above (negative for below) land or water surface
+---@see UnitBlueprintAir.RandomElevationMin # Randomized air unit elevation min
+---@see UnitBlueprintAir.RandomElevationMax # Randomized air unit elevation max
 ---@field Elevation number
 --- if true, terrain under building's skirt will be flattened
 ---@field FlattenSkirt boolean

@@ -687,6 +687,8 @@ local function PostProcessUnit(unit)
                         if diff > maxDiff then maxDiff = diff end
                         airBp.RandomElevationMin = elevation - maxDiff
                         airBp.RandomElevationMax = elevation + maxDiff
+                        airBp.RelativeElevationDelta = nil
+                        airBp.MaxAbsoluteElevationDelta = nil
                     end
                 end
             end
