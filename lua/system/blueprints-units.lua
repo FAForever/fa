@@ -670,10 +670,12 @@ local function PostProcessUnit(unit)
 
     if isAir then
         local airBp = unit.Air
-        if airBp and airBp.EnableVisionWhileFalling == nil
-            and unit.CategoriesHash["SCOUT"]
-        then
-            airBp.EnableVisionWhileFalling = true
+        if airBp then
+            if airBp.EnableVisionWhileFalling == nil
+                and unit.CategoriesHash["SCOUT"]
+            then
+                airBp.EnableVisionWhileFalling = true
+            end
         end
     end
 end
