@@ -243,7 +243,7 @@
 ---@field MaxAirspeed number
 --- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
 --- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. 
---- Defaults to `2.5`.
+--- Defaults to `2.5` if [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also undefined.
 --- 
 --- If it is smaller, [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is used.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
@@ -265,7 +265,7 @@
 ---@field RandomMinChangeCombatStateTime? number
 --- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
 --- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. 
---- Defaults to `0.05`.
+--- Defaults to `0.05` if [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also undefined.
 --- 
 --- If it is smaller, [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is used.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute

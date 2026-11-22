@@ -680,16 +680,29 @@ local function PostProcessUnit(unit)
             if not airBp.RandomElevationMin or not airBp.RandomElevationMaxRise then
                 local elevation = unit.Physics.Elevation
                 if elevation then
-                    local mult = airBp.RandomElevationDeltaMaxRelative or 0.05
-                    local diff = airBp.RandomElevationDeltaMaxAbsolute or 2.5
-                    if diff > 0 and mult > 0 then
-                        local maxDiff = elevation * mult
-                        if diff > maxDiff then maxDiff = diff end
-                        airBp.RandomElevationMin = elevation - maxDiff
-                        airBp.RandomElevationMaxRise = maxDiff * 2
-                        airBp.RandomElevationDeltaMaxRelative = nil
-                        airBp.RandomElevationDeltaMaxAbsolute = nil
+                    local mult = airBp.RandomElevationDeltaMaxRelative
+                    local diff = airBp.RandomElevationDeltaMaxAbsolute
+                    if not (mult or diff) then
+                        mult = 0.05
+                        diff = 2.5
                     end
+
+                    local minDiff
+                    if mult > 0 then
+                        minDiff = elevation < 0 and (-elevation * mult) or (elevation * mult)
+                        if diff > 0 and diff < minDiff then
+                            minDiff = diff
+                        end
+                    elseif diff > 0 then
+                        minDiff = diff
+                    end
+
+                    if minDiff then
+                        airBp.RandomElevationMin = elevation - minDiff
+                        airBp.RandomElevationMaxRise = minDiff * 2
+                    end
+                    airBp.RandomElevationDeltaMaxRelative = nil
+                    airBp.RandomElevationDeltaMaxAbsolute = nil
                 end
             end
         end
