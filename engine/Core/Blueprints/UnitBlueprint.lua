@@ -241,7 +241,17 @@
 ---@field LiftFactor number
 --- maximum airspeed
 ---@field MaxAirspeed number
---- cap for the elevation variation (absolute units)
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- MaxAbsoluteElevationDelta`. 
+--- Defaults to `2.5`.
+--- 
+--- If it is smaller, [`UnitBlueprintAir.RelativeElevationDelta`](lua://UnitBlueprintAir.RelativeElevationDelta) is used.
+---@see UnitBlueprintAir.RelativeElevationDelta
+--- 
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
 ---@field MaxAbsoluteElevationDelta? number
 --- minimum combat airspeed
 ---@field MinAirspeed? number
@@ -253,7 +263,17 @@
 ---@field RandomMaxChangeCombatStateTime? number
 --- random min time to switch combat state in seconds for winged aircraft. Defaults to 3
 ---@field RandomMinChangeCombatStateTime? number
---- random variation of the Elevation value (relative number)
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- elevation * RelativeElevationDelta`. 
+--- Defaults to `0.05`.
+--- 
+--- If it is smaller, [`UnitBlueprintAir.MaxAbsoluteElevationDelta`](lua://UnitBlueprintAir.MaxAbsoluteElevationDelta) is used.
+---@see UnitBlueprintAir.MaxAbsoluteElevationDelta
+--- 
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
 ---@field RelativeElevationDelta? number
 --- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
 ---@see UnitBlueprintPhysics.Elevation
