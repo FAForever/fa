@@ -242,17 +242,17 @@
 --- maximum airspeed
 ---@field MaxAirspeed number
 --- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
---- to be between `elevation +/- MaxAbsoluteElevationDelta`. 
+--- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. 
 --- Defaults to `2.5`.
 --- 
---- If it is smaller, [`UnitBlueprintAir.RelativeElevationDelta`](lua://UnitBlueprintAir.RelativeElevationDelta) is used.
----@see UnitBlueprintAir.RelativeElevationDelta
+--- If it is smaller, [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is used.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- 
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
 ---@see UnitBlueprintAir.RandomElevationMin
 --- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
 ---@see UnitBlueprintAir.RandomElevationMaxRise
----@field MaxAbsoluteElevationDelta? number
+---@field RandomElevationDeltaMaxAbsolute? number
 --- minimum combat airspeed
 ---@field MinAirspeed? number
 --- time to predict ahead for moving targets
@@ -264,32 +264,32 @@
 --- random min time to switch combat state in seconds for winged aircraft. Defaults to 3
 ---@field RandomMinChangeCombatStateTime? number
 --- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
---- to be between `elevation +/- elevation * RelativeElevationDelta`. 
+--- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. 
 --- Defaults to `0.05`.
 --- 
---- If it is smaller, [`UnitBlueprintAir.MaxAbsoluteElevationDelta`](lua://UnitBlueprintAir.MaxAbsoluteElevationDelta) is used.
----@see UnitBlueprintAir.MaxAbsoluteElevationDelta
+--- If it is smaller, [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is used.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
 --- 
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
 ---@see UnitBlueprintAir.RandomElevationMin
 --- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
 ---@see UnitBlueprintAir.RandomElevationMaxRise
----@field RelativeElevationDelta? number
+---@field RandomElevationDeltaMaxRelative? number
 --- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
 ---@see UnitBlueprintPhysics.Elevation
 ---
---- Calculated in blueprint postprocessing from [`RelativeElevationDelta`](lua://UnitBlueprintAir.RelativeElevationDelta) 
----@see UnitBlueprintAir.RelativeElevationDelta
---- and [`MaxAbsoluteElevationDelta`](lua://UnitBlueprintAir.MaxAbsoluteElevationDelta)
----@see UnitBlueprintAir.MaxAbsoluteElevationDelta
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) 
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
 ---@field RandomElevationMin? number
 --- Distance to upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
 ---@see UnitBlueprintPhysics.Elevation
 ---
---- Calculated in blueprint postprocessing from [`RelativeElevationDelta`](lua://UnitBlueprintAir.RelativeElevationDelta) 
----@see UnitBlueprintAir.RelativeElevationDelta
---- and [`MaxAbsoluteElevationDelta`](lua://UnitBlueprintAir.MaxAbsoluteElevationDelta)
----@see UnitBlueprintAir.MaxAbsoluteElevationDelta
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) 
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
 ---@field RandomElevationMaxRise? number
 --- distance from target at which to start turning to align with it
 ---@field StartTurnDistance number
