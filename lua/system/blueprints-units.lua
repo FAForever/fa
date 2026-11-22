@@ -677,7 +677,7 @@ local function PostProcessUnit(unit)
                 airBp.EnableVisionWhileFalling = true
             end
 
-            if not airBp.RandomElevationMin or not airBp.RandomElevationMax then
+            if not airBp.RandomElevationMin or not airBp.RandomElevationMaxRise then
                 local elevation = unit.Physics.Elevation
                 if elevation then
                     local mult = airBp.RelativeElevationDelta or 0.05
@@ -686,7 +686,7 @@ local function PostProcessUnit(unit)
                         local maxDiff = elevation * mult
                         if diff > maxDiff then maxDiff = diff end
                         airBp.RandomElevationMin = elevation - maxDiff
-                        airBp.RandomElevationMax = elevation + maxDiff
+                        airBp.RandomElevationMaxRise = maxDiff * 2
                         airBp.RelativeElevationDelta = nil
                         airBp.MaxAbsoluteElevationDelta = nil
                     end

@@ -47,9 +47,9 @@ AirUnit = ClassUnit(MobileUnit) {
     ---@param self AirUnit
     RandomizeElevation = function(self)
         local bpAir = self.Blueprint.Air
-        local min, max = bpAir.RandomElevationMin, bpAir.RandomElevationMax
-        if min and max and min < max then
-            self:SetElevation(min + Random() * (max - min))
+        local min, maxRise = bpAir.RandomElevationMin, bpAir.RandomElevationMaxRise
+        if min and maxRise then
+            self:SetElevation(min + Random() * maxRise)
         end
     end,
 
