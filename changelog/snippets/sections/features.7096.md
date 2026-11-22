@@ -1,1 +1,1 @@
-- Slightly randomize flight height of air units so they look nicer (#7095).
+- Slightly randomize flight height of non-transport air units so they look nicer (#7095).
