@@ -46,30 +46,11 @@ AirUnit = ClassUnit(MobileUnit) {
 
     ---@param self AirUnit
     RandomizeElevation = function(self)
-        local blueprint = self.Blueprint
-
-        local blueprintPhysics = blueprint.Physics
-        local originalElevation = blueprintPhysics and blueprintPhysics.Elevation
-        if originalElevation == nil then
-            return
+        local bpAir = self.Blueprint.Air
+        local min, max = bpAir.RandomElevationMin, bpAir.RandomElevationMax
+        if min and max and min < max then
+            self:SetElevation(min + Random() * (max - min))
         end
-
-        local blueprintAir = blueprint.Air
-        local relativeElevationDelta = blueprintAir and blueprintAir.RelativeElevationDelta or 0.05
-        local minVal = 1.00 - relativeElevationDelta
-        local maxVal = 1.00 + relativeElevationDelta
-        local elevationMultiplier = Random() * (maxVal - minVal) + minVal
-
-        local newElevation
-
-        local maxElevationDelta = blueprintAir and blueprintAir.MaxAbsoluteElevationDelta or 2.5
-        if elevationMultiplier > 1 then
-            newElevation = math.min(originalElevation * elevationMultiplier, originalElevation + maxElevationDelta)
-        else
-            newElevation = math.max(originalElevation * elevationMultiplier, originalElevation - maxElevationDelta)
-        end
-
-        self:SetElevation(newElevation)
     end,
 
     ---@param self AirUnit
