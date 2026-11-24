@@ -88,6 +88,33 @@ CustomLobbyMessages = {
         end,
     },
 
+    -- A connecting client tells the host which sim mods it has installed (legacy `SetAvailableMods`),
+    -- so the host can turn it away when an active mod is missing, and not enable one it lacks.
+    SetAvailableMods = {
+        ---@class UICustomLobbySetAvailableModsMessage : UILobbyReceivedMessage
+        ---@field Mods table<string, true>
+
+        ---@param data UICustomLobbySetAvailableModsMessage
+        Validate = function(lobby, data)
+            if type(data.Mods) ~= 'table' then
+                return false, "SetAvailableMods has no Mods set"
+            end
+            for uid, value in data.Mods do
+                if type(uid) ~= 'string' or value ~= true then
+                    return false, "SetAvailableMods entries must be uid = true"
+                end
+            end
+            return true
+        end,
+        Accept = function(lobby, data)
+            return RequireHost(lobby)
+        end,
+        ---@param data UICustomLobbySetAvailableModsMessage
+        Handler = function(lobby, data)
+            CustomLobbyController.ProcessSetAvailableMods(lobby, data)
+        end,
+    },
+
     -- The host's authoritative snapshot of all slots, broadcast on any change.
     SetPlayers = {
         ---@class UICustomLobbySetPlayersMessage : UILobbyReceivedMessage

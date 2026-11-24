@@ -58,6 +58,7 @@ local Instance = nil
 ---@field IsHost        LazyVar<boolean>                                            # whether this client is the host
 ---@field CpuBenchmarks LazyVar<table<UILobbyPeerId, UIPerformanceMetrics>>         # peer id -> in-game sim-performance history (see /lua/system/performance.lua)
 ---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
+---@field PeerMods      LazyVar<table<UILobbyPeerId, table<string, true>>>         # host-side: peer id -> the sim mods it has installed (`SetAvailableMods`)
 ---@field Destroyed     boolean
 local LocalModel = ClassSimple {
 
@@ -68,6 +69,7 @@ local LocalModel = ClassSimple {
         self.IsHost        = Create(false)
         self.CpuBenchmarks = Create({})
         self.PeerConnections = Create({})
+        self.PeerMods      = Create({})
         self.Destroyed     = false
     end,
 
@@ -128,6 +130,16 @@ function SetPeerConnections(model, peerId, connectedTo)
     model.PeerConnections:Set(all)
 end
 
+--- Records the sim mods a peer reports as installed (copy-then-Set). `mods` nil forgets the peer.
+---@param model UICustomLobbyLocalModel
+---@param peerId UILobbyPeerId
+---@param mods table<string, true> | nil
+function SetPeerMods(model, peerId, mods)
+    local all = table.copy(model.PeerMods())
+    all[peerId] = mods and table.copy(mods) or nil
+    model.PeerMods:Set(all)
+end
+
 --- Drops a peer from the connectivity matrix: its own row, and its id from every other row.
 ---@param model UICustomLobbyLocalModel
 ---@param peerId UILobbyPeerId
@@ -162,6 +174,7 @@ function __moduleinfo.OnReload(newModule)
         handle.IsHost:Set(Instance.IsHost())
         handle.CpuBenchmarks:Set(Instance.CpuBenchmarks())
         handle.PeerConnections:Set(Instance.PeerConnections())
+        handle.PeerMods:Set(Instance.PeerMods())
     end
 end
 

@@ -92,3 +92,15 @@ Phase 2 item 14, committed as "Turn away peers on a different game build":
 - Verified offline (`/vertest`, stripped): same build passes, other commit /
   missing build rejected, matching peer seated, kick dialog opens. No
   "Error running lua".
+
+Phase 2 item 15, committed as "Check peers' installed sim mods":
+
+- New message `SetAvailableMods` (client -> host, sent before AddPlayer);
+  host stores it in the local model's `PeerMods`, forgets it on disconnect.
+- `ProcessAddPlayer` turns away a joiner lacking an active mod
+  (`MissingModsFor`, shared `TurnAwayPeer` with the version check).
+- `FilterModsToPeers` drops mods a connected peer lacks, for the mod dialog
+  (`RequestSetGameMods`) and presets (`ApplySetup`), with a chat line.
+- Verified offline (`/modtest`, stripped).
+- Left for later: a per-slot "missing mod" flag in the slot UI (Story 111
+  stays partial).

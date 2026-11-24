@@ -108,7 +108,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - 🟡 As a **player**, I want to browse, sort, search, expand/collapse and favorite mods, so that I can manage a large mod list; *and* my preferences persist. *(Browse, search, type filters, persistence done; sort + expand/collapse not; favorites replaced by presets — see next.)*
 - 🟡 As a **player**, I want "activate favorites" in one click, so that I quickly enable my usual set (host: sim+UI, client: UI only). *(Replaced by named **presets** — load a saved selection; the host/client sim-vs-UI split is honoured.)*
 - ✅ As a **player**, I want mod dependencies and conflicts handled automatically, so that I don't end up with a broken set. *(`ResolveEnable`/`ResolveDisable`.)*
-- ⬜ As a **host**, I want to see which peers lack a sim mod, so that missing-mod peers are flagged/auto-disabled or kicked rather than causing desyncs.
+- 🟡 As a **host**, I want to see which peers lack a sim mod, so that missing-mod peers are flagged/auto-disabled or kicked rather than causing desyncs. *(Peers report their installed sim mods (`SetAvailableMods` → `PeerMods`); a mod a connected peer lacks is not enabled (`FilterModsToPeers`, mod dialog and presets) with a chat line naming the mod and the peer; a joiner lacking an active mod is turned away. No per-slot flag in the UI yet.)*
 
 ## K. Unit restrictions (host)
 
@@ -139,7 +139,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 - ✅ As a **host**, I want to reject peers on a different game version/type/commit, so that desyncs are prevented (with a clear ejection reason). *(`CreateLocalPlayer` sends `Version`/`GameType`/`Commit`; `ProcessAddPlayer` → `VersionMismatchReason` ejects a mismatched peer before seating it, with the versions as the reason, and tells the lobby; the ejected peer sees the reason in a dialog (`OnEjected`) and leaves on OK.)*
 - 🟡 As a **player**, I want missing-map situations flagged (and a fallback used), so that the lobby communicates the problem instead of silently breaking. *(The map dialog flags missing files; in-lobby fallback not.)*
-- ⬜ As a **host**, I want peers' available mods exchanged and validated, so that everyone has the required sim mods before launch.
+- ✅ As a **host**, I want peers' available mods exchanged and validated, so that everyone has the required sim mods before launch. *(See Story 111: `SetAvailableMods` before `AddPlayer`, `MissingModsFor` at the door, `FilterModsToPeers` on every mod change.)*
 - ✅ As a **host**, I want launch blocked with a clear reason (no players, host-as-observer when disallowed, observers present, missing connections), so that I know exactly what to fix. *(The action bar's status line shows "Can't launch: …" and Launch is disabled, live from `LaunchBlockReason` via a LazyVar in `CustomLobbyInterface`. Observers are blocked, not kicked, when disallowed; the kick-at-launch is Story 63.)*
 
 ## O. Presets & rehost

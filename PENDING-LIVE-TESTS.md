@@ -57,3 +57,14 @@ Offline, every message below was seen in the game log as
    join: ...". A joiner on the same build is seated as usual.
 10. **Kick dialog.** Kick a player from the context menu. Expected: the kicked
     player sees "You left the lobby: the host removed you from the lobby."
+
+## Mod check (commit "Check peers' installed sim mods")
+
+11. **Joiner without an active mod.** Host with a sim mod active that the
+    joiner hasn't installed. Expected: the joiner gets "You left the lobby:
+    you don't have these active mods installed: <name>"; the host's chat
+    shows "<name> could not join: they lack the active mod(s) <name>."
+12. **Enabling a mod a peer lacks.** With that peer seated (mods off), the
+    host enables the mod. Expected: it stays off, and chat shows "Not
+    enabled: <mod> (<peer> lacks it)." The same for loading a preset that
+    contains it.

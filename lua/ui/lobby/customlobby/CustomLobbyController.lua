@@ -510,6 +510,78 @@ function CreateLocalPlayer(instance)
     return player
 end
 
+--- The display names of mod uids, comma-separated; a uid we don't have installed shows as itself.
+---@param uids string[]
+---@return string
+local function ModNames(uids)
+    local all = import("/lua/mods.lua").AllMods()
+    local names = {}
+    for _, uid in uids do
+        table.insert(names, (all[uid] and all[uid].name) or uid)
+    end
+    return table.concat(names, ", ")
+end
+
+--- The active sim mods a peer reported it lacks, sorted; nil when the peer never reported its mods
+--- (it can't be judged, so it isn't turned away).
+---@param peerId UILobbyPeerId
+---@param gameMods? table<string, true>     # defaults to the launch model's active set
+---@return string[] | nil
+function MissingModsFor(peerId, gameMods)
+    local installed = CustomLobbyLocalModel.GetSingleton().PeerMods()[peerId]
+    if not installed then
+        return nil
+    end
+    local missing = {}
+    for uid, _ in gameMods or CustomLobbyLaunchModel.GetSingleton().GameMods() or {} do
+        if not installed[uid] then
+            table.insert(missing, uid)
+        end
+    end
+    table.sort(missing)
+    return missing
+end
+
+--- Host-side: the given sim-mod set without the mods some connected peer hasn't installed (the
+--- legacy lobby dropped them the same way), telling the lobby which and who lacks them. Every path
+--- that sets the active mods (the mod dialog, a preset) goes through this.
+---@param instance UICustomLobbyInstance
+---@param gameMods table<string, true> | nil
+---@return table<string, true>
+function FilterModsToPeers(instance, gameMods)
+    local kept = table.copy(gameMods or {})
+    local dropped = {}
+    for peerId, _ in CustomLobbyLocalModel.GetSingleton().PeerMods() do
+        local missing = MissingModsFor(peerId, kept) or {}
+        if table.getn(missing) > 0 then
+            for _, uid in missing do
+                kept[uid] = nil
+            end
+            table.insert(dropped, ModNames(missing) .. " (" .. FindNameForOwner(peerId) .. " lacks it)")
+        end
+    end
+    if table.getn(dropped) > 0 then
+        BroadcastSystemNotice(instance, "Not enabled: " .. table.concat(dropped, "; ") .. ".")
+    end
+    return kept
+end
+
+--- Ejects a peer the host turns away at the door (before it is seated) and tells the lobby why.
+--- The peer may already be gone again; the engine raises on an unknown peer, so that is caught.
+---@param instance UICustomLobbyInstance
+---@param peerId UILobbyPeerId
+---@param name string
+---@param reason string     # sent as the ejection reason (the peer's dialog shows it)
+---@param notice string     # the lobby's chat line
+local function TurnAwayPeer(instance, peerId, name, reason, notice)
+    WARN("CustomLobby: rejecting " .. tostring(name) .. " — " .. reason)
+    local ejected, ejectError = pcall(instance.EjectPeer, instance, peerId, reason)
+    if not ejected then
+        WARN("CustomLobby: could not eject " .. tostring(peerId) .. " — " .. tostring(ejectError))
+    end
+    BroadcastSystemNotice(instance, notice)
+end
+
 --- Why a joining peer's game build differs from ours, or nil when it matches. Compares release,
 --- game type and commit, as the legacy lobby's AddPlayer accept did; a peer that sends none (an old
 --- lobby) counts as a mismatch, since its build is unknown.
@@ -769,6 +841,8 @@ function OnConnectionToHostEstablished(instance, localId, localName, hostId)
     player.OwnerID = localId
     player.PlayerName = localName or player.PlayerName
 
+    -- the installed sim mods first, so the host can check them when it seats us (legacy order)
+    instance:SendData(hostId, { Type = 'SetAvailableMods', Mods = import("/lua/mods.lua").GetLocallyAvailableMods() })
     instance:SendData(hostId, { Type = 'AddPlayer', PlayerOptions = player })
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
@@ -820,6 +894,8 @@ end
 function OnPeerDisconnected(instance, peerName, uid)
     -- every peer drops the leaver from its own connectivity matrix
     CustomLobbyLocalModel.RemovePeerConnections(CustomLobbyLocalModel.GetSingleton(), uid)
+    -- and its installed mods no longer limit what the host may enable
+    CustomLobbyLocalModel.SetPeerMods(CustomLobbyLocalModel.GetSingleton(), uid, nil)
 
     if not CustomLobbyLocalModel.GetSingleton().IsHost() then
         return
@@ -878,16 +954,22 @@ function ProcessAddPlayer(instance, data)
 
     -- a different game build desyncs the match: turn the peer away before it is seated, and say
     -- why to it (the ejection reason) and to the lobby (Story 138)
+    local name = tostring(player.PlayerName or "A player")
     local mismatch = VersionMismatchReason(player)
     if mismatch then
-        WARN("CustomLobby: rejecting " .. tostring(player.PlayerName) .. " — " .. mismatch)
-        -- the peer may already be gone again; the engine raises on an unknown peer
-        local ejected, ejectError = pcall(instance.EjectPeer, instance, data.SenderID, mismatch)
-        if not ejected then
-            WARN("CustomLobby: could not eject " .. tostring(data.SenderID) .. " — " .. tostring(ejectError))
-        end
-        BroadcastSystemNotice(instance, tostring(player.PlayerName or "A player")
-            .. " could not join: " .. mismatch .. ". If a new game version was just released, rehost.")
+        TurnAwayPeer(instance, data.SenderID, name, mismatch,
+            name .. " could not join: " .. mismatch .. ". If a new game version was just released, rehost.")
+        return
+    end
+
+    -- an active sim mod the peer hasn't installed desyncs the match too (Stories 109, 140); the
+    -- legacy lobby ejected such a joiner the same way
+    local missing = MissingModsFor(data.SenderID)
+    if missing and table.getn(missing) > 0 then
+        local names = ModNames(missing)
+        TurnAwayPeer(instance, data.SenderID, name,
+            "you don't have these active mods installed: " .. names,
+            name .. " could not join: they lack the active mod(s) " .. names .. ".")
         return
     end
 
@@ -921,6 +1003,14 @@ function ProcessAddPlayer(instance, data)
     else
         BroadcastSystemNotice(instance, name .. " joined as an observer: every slot is taken.")
     end
+end
+
+--- Host records the sim mods a connecting peer has installed. Arrives just before its AddPlayer,
+--- which checks the active mods against it.
+---@param instance UICustomLobbyInstance
+---@param data UICustomLobbySetAvailableModsMessage
+function ProcessSetAvailableMods(instance, data)
+    CustomLobbyLocalModel.SetPeerMods(CustomLobbyLocalModel.GetSingleton(), data.SenderID, data.Mods)
 end
 
 --- Everyone applies the host's player + observer snapshot (launch state).
@@ -1475,6 +1565,8 @@ function RequestSetGameMods(gameMods)
         WARN("CustomLobby: only the host can change the game mods")
         return
     end
+
+    gameMods = FilterModsToPeers(instance, gameMods)
 
     local launch = CustomLobbyLaunchModel.GetSingleton()
     -- a set (uuid -> true): table.equal is order-independent, matching the mods derived model's dedup
@@ -2062,7 +2154,8 @@ function ApplySetup(setup)
         BroadcastSessionState(instance)
     end
 
-    CustomLobbyLaunchModel.SetGameMods(launch, setup.GameMods or {})
+    -- a preset's mods meet the same rule as the mod dialog's: none a connected peer lacks
+    CustomLobbyLaunchModel.SetGameMods(launch, FilterModsToPeers(instance, setup.GameMods))
     CustomLobbyLaunchModel.SetRestrictions(launch, setup.Restrictions or {})
 
     -- reconcile the saved option values against the current scenario+mods schema
