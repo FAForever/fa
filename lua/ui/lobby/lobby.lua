@@ -129,14 +129,53 @@ function CreateLobby(protocol, localPort, desiredPlayerName, localPlayerUID, nat
         protocol, localPort, maxConnections, desiredPlayerName, localPlayerUID, natTraversalProvider
     )
 
-    -- Minimal leave handler so the user isn't trapped.
+    -- Esc and the Leave button go through here: they ask first (Story 26 / L26)
+    LeaveBehavior = exitBehavior or false
     EscapeHandler.PushEscapeHandler(function()
-        EscapeHandler.PopEscapeHandler()
-        CloseLobby()
-        if exitBehavior then
-            exitBehavior()
-        end
+        Leave(false)
     end)
+end
+
+--- What leaving returns to (the menu that opened the lobby); set by CreateLobby.
+---@type fun() | false
+LeaveBehavior = false
+
+--- The open "leave the lobby?" prompt, so a second Esc doesn't stack another one.
+---@type Control | false
+local LeavePrompt = false
+
+--- Leaves the lobby. Unless `confirmed`, asks first. Launched by the FAF client (`/gpgnet`), leaving
+--- quits the game to the desktop, as the legacy lobby did — there is no menu to return to that the
+--- client knows about; otherwise it returns to the menu that opened the lobby. The controller calls
+--- this with `confirmed` after an ejection or a given-up host timeout, which were the prompt already.
+---@param confirmed boolean
+function Leave(confirmed)
+    if not confirmed then
+        if LeavePrompt and not IsDestroyed(LeavePrompt) then
+            return
+        end
+        local text = HasCommandLineArg("/gpgnet") and "Leave the lobby and quit the game?" or "Leave the lobby?"
+        LeavePrompt = import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0), text,
+            "Leave", function() Leave(true) end,
+            "Stay", nil,
+            nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 2 })
+        return
+    end
+    if LeavePrompt and not IsDestroyed(LeavePrompt) then
+        LeavePrompt:Destroy()
+    end
+    LeavePrompt = false
+    EscapeHandler.PopEscapeHandler()
+    CloseLobby()
+    if HasCommandLineArg("/gpgnet") then
+        ExitApplication()
+        return
+    end
+    local behavior = LeaveBehavior
+    LeaveBehavior = false
+    if behavior then
+        behavior()
+    end
 end
 
 --- Every lobby window that hangs off frame 0 rather than the interface, closed when the lobby ends:
@@ -151,6 +190,7 @@ local function CloseLobbyWindows()
         "presetselect/customlobbypresetselect.lua",
         "settings/customlobbysettingsdialog.lua",
         "customlobbybalancepreview.lua",
+        "customlobbykickprompt.lua",
     } do
         local ok, err = pcall(function() import(customlobby .. path).Close() end)
         if not ok then
@@ -161,6 +201,10 @@ local function CloseLobbyWindows()
     pcall(function() import(customlobby .. "slots/customlobbyslotpickers.lua").Hide() end)
     pcall(function() import(customlobby .. "customlobbyperformancepopover.lua").Destroy() end)
     pcall(function() import(customlobby .. "customlobbycontroller.lua").CloseDialogs() end)
+    if LeavePrompt and not IsDestroyed(LeavePrompt) then
+        LeavePrompt:Destroy()
+    end
+    LeavePrompt = false
 end
 
 --- Closes the lobby: its windows, the interface, the engine lobby object, then everything in the

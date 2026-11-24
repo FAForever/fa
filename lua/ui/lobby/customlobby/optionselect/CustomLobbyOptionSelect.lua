@@ -275,6 +275,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         for key in self.Values do
             self.Values[key] = nil
         end
+        -- a reset confirmed with OK also unreadies everyone (Story L84)
+        self.WasReset = true
         self:RefreshColumns()
     end,
 
@@ -292,7 +294,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param self UICustomLobbyOptionSelect
     Confirm = function(self)
         local all = ConcatOptions(self.LobbyOptions, self.ScenarioOptions, self.ModOptions)
-        self.OnConfirmCb(OptionUtil.SeedDefaults(all, self.Values))
+        self.OnConfirmCb(OptionUtil.SeedDefaults(all, self.Values), self.WasReset and true or false)
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -325,8 +327,8 @@ function Open(parent)
         scenarioFile = launch.ScenarioFile(),
         gameMods = launch.GameMods(),
         values = launch.GameOptions(),
-        onConfirm = function(values)
-            CustomLobbyController.RequestSetGameOptions(values)
+        onConfirm = function(values, wasReset)
+            CustomLobbyController.RequestSetGameOptions(values, wasReset)
             if popup then
                 popup:Close()
             end

@@ -23,7 +23,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As a **host**, I want to create a game with a name and a starting map, so that others can find and join it. *(Given a valid nickname, 2–32 non-space chars.)* — *The entry screens (`gameselect.lua` → `gamecreate.lua`) lead into the custom lobby; `customlobby/CustomLobbyNames.lua` holds the rules (nickname 2–32 characters, no spaces; game name 1–32, not only spaces; counted in characters, surrounding spaces trimmed) and both screens show its reason. The screens themselves keep the legacy look.*
 - 🟡 As a **player**, I want to join by direct IP:port, so that I can connect when discovery doesn't list the game. *(Engine join path works in testing; no direct-IP entry UI yet.)*
 - ✅ As a **joining client**, I want to receive the full lobby state on connect, so that I immediately see the current map, slots, options and mods. *(`BroadcastPlayers` + `BroadcastLaunchInfo` + `BroadcastSessionState` on join.)*
-- 🟡 As a **player**, I want to leave the lobby with a confirmation prompt, so that I don't exit by accident; *and when launched via `/gpgnet`*, leaving quits to desktop instead of the menu. — *Leave/Esc → menu works; no confirm prompt, no gpgnet quit-to-desktop.*
+- ✅ As a **player**, I want to leave the lobby with a confirmation prompt, so that I don't exit by accident; *and when launched via `/gpgnet`*, leaving quits to desktop instead of the menu. *(`lobby.lua` `Leave`: Esc and the Leave button ask "Leave the lobby?" (one prompt, however often Esc is pressed); under `/gpgnet` it asks "…and quit the game?" and calls `ExitApplication`. An ejection's OK and a given-up host timeout leave without asking again.)*
 - ✅ As a **host**, I want to rehost my last game, so that the previous map/options/mods and player slots are restored automatically. *(`RequestRehost`, from the action bar's **Rehost** button or the `/rehost` argument: applies the `lastGame` preset, puts back the AIs (personality, faction, team, colour) and the host's seat; returning players get their seats as they join (`RehostSeatFor`).)*
 - ✅ As a **player**, I want my lobby UI to tear down cleanly when the game launches, so that no stale threads or windows linger. *(`lobby.lua` `CloseLobby`, used on launch and on leave: closes every frame-0 window (map / mod / option / unit / preset / settings dialogs, balance preview, context menu, slot picker, performance popover, the controller's own prompts), then the interface, then the lobby object (its trash holds the lobby threads), then the session bag.)*
 
@@ -33,7 +33,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As a **host on an adaptive map**, I want to close a slot as "spawn-mex", so that the position yields mass instead of an ACU. *(Empty-seat menu **Close (spawn mex)** / right-click the map marker → `RequestSetSlotSpawnMex`; the seat closes with a mex marker and `BuildGameConfiguration` embeds the flags into `GameOptions.SpawnMex` on an adaptive map.)*
 - ✅ As a **player**, I want to occupy an empty open slot, so that I can join the game; *when* I'm not already marked ready.
 - ✅ As a **host**, I want to move a player to another slot or swap two players, so that I can arrange start positions and teams. *(Drag a row onto another → `RequestSwapSlots`.)*
-- 🟡 As a **host**, I want to kick a player with an optional message, so that I can remove someone; *and* the message is remembered for next time. *(Eject works; no message / recall.)*
+- ✅ As a **host**, I want to kick a player with an optional message, so that I can remove someone; *and* the message is remembered for next time. *(Eject (slot menu) and Remove (observer row) open `CustomLobbyKickPrompt`: confirm with an optional message, pre-filled from the legacy `lastKickMessage` pref; the kicked player's dialog shows it (`KickReason` / `EjectionText`).)*
 - 🟡 As a **player**, I want each slot row to show name, rating, country, faction, colour, team, ping, CPU and ready state, so that I can assess the lobby at a glance. *(Name, colour, faction, team, rating, games, country flag, CPU/headroom, ready shown + a reserved avatar box; ping not yet.)*
 - ✅ As a **player**, I want a slot's controls to reflect who owns it (me / another player / host / AI) via colour and an appropriate right-click menu, so that I only see actions I'm allowed to take.
 
@@ -81,7 +81,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As a **host**, I want to mark the game unranked, so that it doesn't affect ratings.
 - ✅ As a **host (multiplayer)**, I want to set timeouts and disconnection delay, so that disconnect handling fits the context (tournament/quick/regular).
 - ✅ As a **host**, I want to set AI multipliers (cheat/build), omni, TML randomization and expansion limits, so that AIx difficulty is tuned. *(AI column of the options dialog.)*
-- 🟡 As a **host**, I want a "reset to defaults" action, so that I can clear all options at once (which also unreadies everyone). *(Reset button clears to defaults; the auto-unready side-effect isn't wired.)*
+- ✅ As a **host**, I want a "reset to defaults" action, so that I can clear all options at once (which also unreadies everyone). *(The options dialog's Reset, confirmed with OK, sets every seated human but the host not ready with a chat line (`UnreadyEveryone`).)*
 - ✅ As a **host**, I want map-specific and mod-provided options surfaced alongside the standard ones, so that nothing is hidden. *(Scenario + Mods columns.)*
 - ✅ As a **player**, I want to see the active (and optionally only the changed) options, so that I understand the ruleset. *(The config panel's **Options tab** shows the current values read-only to everyone, grouped Lobby / Scenario / Mods, with a hide-defaults toggle and origin markers; the host edits them via the Options dialog.)*
 
@@ -158,7 +158,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ⬜ As a **host**, I want a briefing dialog for scenarios that have one, so that players see the operation context.
 - ⬜ As a **player**, I want a large map preview (with terrain/resource masks), so that I can study the map closely.
 - ⬜ As a **host (skirmish)**, I want a save/load dialog, so that I can resume saved games.
-- ⬜ As a **host**, I want confirmation prompts for destructive actions (kick, reset options), so that I don't trigger them by mistake.
+- ✅ As a **host**, I want confirmation prompts for destructive actions (kick, reset options), so that I don't trigger them by mistake. *(A kick goes through `CustomLobbyKickPrompt` (confirm + optional message); a reset only changes the options dialog's working values until OK, which is its confirmation.)*
 
 ## R. New requests
 

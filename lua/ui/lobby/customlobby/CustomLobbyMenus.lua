@@ -128,7 +128,13 @@ local SlotMenu = {
     {
         label = "Eject",
         when = function(ctx) return ctx.isHost and ctx.player and not ctx.isAI and not ctx.isYou end,
-        action = function(ctx) CustomLobbyController.RequestEject(ctx.slot) end,
+        -- confirm first, with an optional message for the kicked player (Stories L36, L161)
+        action = function(ctx)
+            local slot = ctx.slot
+            import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(ctx.player.PlayerName, function(message)
+                CustomLobbyController.RequestEject(slot, message)
+            end)
+        end,
     },
     {
         label = "Remove AI",

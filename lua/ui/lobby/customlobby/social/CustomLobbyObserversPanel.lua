@@ -182,7 +182,10 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
             row.Cpu:SetColor(Style.Color.TextSecondary)
             if data.IsHost and ownerId ~= data.LocalId then
                 row.Remove = TextButton(row, "Remove", function()
-                    CustomLobbyController.RequestEjectObserver(ownerId)
+                    -- confirm first, with an optional message (Stories L36, L161)
+                    import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(observer.PlayerName, function(message)
+                        CustomLobbyController.RequestEjectObserver(ownerId, message)
+                    end)
                 end)
                 Tooltip.AddControlTooltipManual(row.Remove.Bg, "Remove observer",
                     "Remove " .. tostring(observer.PlayerName) .. " from the lobby (host only).")

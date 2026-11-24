@@ -257,6 +257,20 @@ TASK COMPLETE (2026-11-25) for the offline scope of task.txt. ALL PHASES (1-7) D
 name, parked), Story 181 (no spec), the keyboard check of #7357 in the map
 browser, and everything in PENDING-LIVE-TESTS.md.
 
+## 2026-11-25, phases 8-9 added
+
+He asked for all 26 partial and 19 open stories; they are task.txt items
+32-60 (phase 8 = partial, phase 9 = open). Work them top-down; log each slice
+here.
+
+- Items 32 (leave part), 33, 37 (reset part), 50: committed as "Ask before
+  leaving, and confirm kicks with an optional message". lobby.lua `Leave`,
+  `CustomLobbyKickPrompt`, `KickReason`/`EjectionText`, `UnreadyEveryone`.
+  Gotcha: the test window can take keyboard focus — a stray Enter from his
+  own typing confirmed the kick prompt in one run. Direct IP (32, L24) is
+  untouched: gameselect's IP connect already calls the new lobby's JoinGame;
+  needs a two-instance check (see PENDING-LIVE-TESTS).
+
 RULE FOR EVERY RUN (2026-11-24): before starting ForgedAlliance.exe for a
 test, check `Get-Process ForgedAlliance*`. If one is running that this run
 did not start, he is playing or watching a replay: start no game, take no

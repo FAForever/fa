@@ -872,16 +872,42 @@ local EjectionReasons = {
     TimedOutToHost = "the host stopped hearing from you",
 }
 
+--- The prefix of a kick reason that carries the host's message (`KickedByHost|<message>`).
+local KickPrefix = "KickedByHost|"
+
+--- The ejection reason for a kick: plain `KickedByHost`, or with the host's message after a `|`.
+---@param message? string
+---@return string
+function KickReason(message)
+    local trimmed = message and string.gsub(message, "^%s*(.-)%s*$", "%1") or ""
+    if trimmed == "" then
+        return "KickedByHost"
+    end
+    return KickPrefix .. trimmed
+end
+
+--- The readable text of an ejection reason, a kick message included.
+---@param reason string
+---@return string
+local function EjectionText(reason)
+    reason = tostring(reason)
+    if string.sub(reason, 1, string.len(KickPrefix)) == KickPrefix then
+        return EjectionReasons.KickedByHost .. ' ("' .. string.sub(reason, string.len(KickPrefix) + 1) .. '")'
+    end
+    return EjectionReasons[reason] or reason
+end
+
 --- Called when the host ejects us (a kick, or a rejected game version). Shows why, and leaves the
 --- lobby on OK through the same escape handler as the Leave button, as the legacy lobby did.
 ---@param instance UICustomLobbyInstance
 ---@param reason string
 function OnEjected(instance, reason)
     LOG("CustomLobby: ejected: " .. tostring(reason))
-    local text = EjectionReasons[reason] or tostring(reason)
+    local text = EjectionText(reason)
     local UIUtil = import("/lua/ui/uiutil.lua")
     UIUtil.ShowInfoDialog(GetFrame(0), "You left the lobby: " .. text .. ".", "OK", function()
-        import("/lua/ui/dialogs/eschandler.lua").HandleEsc(false)
+        -- this dialog was the prompt: leave without asking again
+        import("/lua/ui/lobby/lobby.lua").Leave(true)
     end)
 end
 
@@ -1381,7 +1407,7 @@ function HostKeepAliveThread(instance, hostId)
                     waiting = false
                 end,
                 "Give up", function()
-                    import("/lua/ui/dialogs/eschandler.lua").HandleEsc(false)
+                    import("/lua/ui/lobby/lobby.lua").Leave(true)
                 end,
                 nil, nil, true, { worldCover = false, escapeButton = 2 }))
         elseif quiet < previous then
@@ -1873,7 +1899,8 @@ end
 --- `GameOptions` value table in the launch model and broadcasts so every peer sees the same
 --- options. The dialog already seeds defaults + drops stale keys, so this is the reconciled set.
 ---@param options table
-function RequestSetGameOptions(options)
+---@param wasReset? boolean   # the dialog's Reset was used: everyone is set not ready (Story L84)
+function RequestSetGameOptions(options, wasReset)
     local instance = LobbyInstance
     if not instance then
         return
@@ -1897,6 +1924,9 @@ function RequestSetGameOptions(options)
     RefreshAIRatingsAndBroadcast(instance)
     if changed then
         BroadcastSystemNotice(instance, "Host changed the game options.")
+    end
+    if wasReset then
+        UnreadyEveryone(instance, "Host reset the game options: everyone is set to not ready.")
     end
 end
 
@@ -1935,6 +1965,30 @@ function RequestResetGameOptions()
     CustomLobbyLaunchModel.SetGameOptions(launch, OptionUtil.SeedDefaults(options, {}))
     BroadcastLaunchInfo(instance)
     RefreshAIRatingsAndBroadcast(instance)
+    UnreadyEveryone(instance, "Host reset the game options: everyone is set to not ready.")
+end
+
+--- Host-side: sets every seated human but the host not ready and tells the lobby why. A reset of the
+--- options changes the game under everyone, so their earlier "ready" no longer holds (Story L84).
+---@param instance UICustomLobbyInstance
+---@param notice string
+function UnreadyEveryone(instance, notice)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local hostId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local changed = false
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.Human and player.Ready and player.OwnerID ~= hostId then
+            local copy = table.copy(player)
+            copy.Ready = false
+            CustomLobbyLaunchModel.SetPlayer(launch, slot, copy)
+            changed = true
+        end
+    end
+    if changed then
+        BroadcastPlayers(instance)
+        BroadcastSystemNotice(instance, notice)
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -2968,7 +3022,8 @@ end
 --- Slot-keyed so a chat command (`/eject <slot>`) can call it too; whether the caller
 --- is permitted to is gated separately.
 ---@param slot number
-function RequestEject(slot)
+---@param message? string    # the host's optional kick message, shown to the kicked player (Story L36)
+function RequestEject(slot, message)
     local instance = LobbyInstance
     if not instance then
         return
@@ -2987,7 +3042,7 @@ function RequestEject(slot)
     if player.Human then
         -- the resulting PeerDisconnected clears the slot (and its lock), re-broadcasts, and adds its own
         -- "X left." line — two lines for a kick is fine
-        instance:EjectPeer(player.OwnerID, "KickedByHost")
+        instance:EjectPeer(player.OwnerID, KickReason(message))
     else
         CustomLobbyLaunchModel.ClearPlayer(CustomLobbyLaunchModel.GetSingleton(), slot)
         BroadcastPlayers(instance)
@@ -3186,7 +3241,8 @@ end
 --- Host removes an observer from the lobby (Story 63). A kick, like `RequestEject` for a seat: the
 --- resulting disconnect drops them from the list.
 ---@param ownerId UILobbyPeerId
-function RequestEjectObserver(ownerId)
+---@param message? string    # the host's optional kick message
+function RequestEjectObserver(ownerId, message)
     local instance = LobbyInstance
     if not instance then
         return
@@ -3200,7 +3256,7 @@ function RequestEjectObserver(ownerId)
         return
     end
     BroadcastSystemNotice(instance, "Host removed " .. FindNameForOwner(ownerId) .. ".")
-    local ok, err = pcall(instance.EjectPeer, instance, ownerId, "KickedByHost")
+    local ok, err = pcall(instance.EjectPeer, instance, ownerId, KickReason(message))
     if not ok then
         WARN("CustomLobby: could not eject observer " .. tostring(ownerId) .. " — " .. tostring(err))
     end

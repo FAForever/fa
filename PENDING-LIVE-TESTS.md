@@ -106,6 +106,14 @@ Offline, every message below was seen in the game log as
     Leave. Expected: back in the menu with no lobby dialog left on screen;
     hosting again builds a fresh lobby.
 
+22. **Leave under the FAF client** (commit "Ask before leaving, and confirm
+    kicks with an optional message"). Launched from the client, press Esc in
+    the lobby. Expected: "Leave the lobby and quit the game?"; Leave closes
+    the game and the client shows the game as left; Stay keeps the lobby.
+23. **Kick message** (same commit). Kick a player with a message. Expected:
+    the kicked player's dialog reads "the host removed you from the lobby
+    ("<message>")", and the next kick prompt is pre-filled with it.
+
 ## Keep-alive (commit "Ask when the host goes silent, and drop silent peers")
 
 13. **Host goes silent.** Join a lobby, then suspend the host's game (e.g.
