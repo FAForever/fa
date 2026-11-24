@@ -1773,6 +1773,7 @@ end
 function RequestAddAI(slot, key)
     local instance = LobbyInstance
     if not instance then
+        WARN("CustomLobby: RequestAddAI ignored — no lobby instance")
         return
     end
 
@@ -1792,6 +1793,7 @@ function RequestAddAI(slot, key)
 
     CustomLobbyLaunchModel.SetPlayer(CustomLobbyLaunchModel.GetSingleton(), slot, BuildAIPlayer(aiType, slot))
     BroadcastPlayers(instance)
+    LOG("CustomLobby: added AI " .. aiType.Key .. " to slot " .. slot)
     BroadcastSystemNotice(instance, "Host added " .. aiType.Name .. " to seat " .. slot .. ".")
 end
 
@@ -1802,6 +1804,7 @@ end
 function RequestSetAIPersonality(slot, key)
     local instance = LobbyInstance
     if not instance then
+        WARN("CustomLobby: RequestSetAIPersonality ignored — no lobby instance")
         return
     end
 
@@ -1827,6 +1830,7 @@ function RequestSetAIPersonality(slot, key)
     fields.PlayerName = aiType.Name
     CustomLobbyLaunchModel.SetPlayerFields(CustomLobbyLaunchModel.GetSingleton(), slot, fields)
     BroadcastPlayers(instance)
+    LOG("CustomLobby: changed the AI in slot " .. slot .. " to " .. aiType.Key)
     BroadcastSystemNotice(instance, "Host changed the AI in seat " .. slot .. " to " .. aiType.Name .. ".")
 end
 
@@ -1836,6 +1840,7 @@ end
 function RequestFillEmptySlotsWithAI(key)
     local instance = LobbyInstance
     if not instance then
+        WARN("CustomLobby: RequestFillEmptySlotsWithAI ignored — no lobby instance")
         return
     end
 
@@ -1862,6 +1867,7 @@ function RequestFillEmptySlotsWithAI(key)
     if filled == 0 then
         return
     end
+    LOG("CustomLobby: filled " .. filled .. " slots with AI " .. aiType.Key)
     BroadcastPlayers(instance)
     BroadcastSystemNotice(instance, "Host filled " .. filled .. " empty seat" .. (filled == 1 and "" or "s")
         .. " with " .. aiType.Name .. ".")
@@ -1872,6 +1878,7 @@ end
 function RequestRemoveAllAIs()
     local instance = LobbyInstance
     if not instance then
+        WARN("CustomLobby: RequestRemoveAllAIs ignored — no lobby instance")
         return
     end
 
@@ -1894,6 +1901,7 @@ function RequestRemoveAllAIs()
     if removed == 0 then
         return
     end
+    LOG("CustomLobby: removed " .. removed .. " AIs")
     BroadcastPlayers(instance)
     if lockChanged then
         BroadcastSessionState(instance)
