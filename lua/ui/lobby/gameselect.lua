@@ -125,22 +125,21 @@ local tabData = {
     }
 }
 
-local function IsNameOK(name)
-    if name == nil then
-        return false
-    end
+local CustomLobbyNames = import("/lua/ui/lobby/customlobby/customlobbynames.lua")
 
-    if name == "" then
-        return false
+--- Checks the nickname before any lobby is created or joined. Shows why it can't be used and
+--- returns nil, or returns the name without surrounding spaces.
+---@param parent Control
+---@param name string | nil
+---@return string | nil
+local function CheckNickname(parent, name)
+    local problem = CustomLobbyNames.NicknameProblem(name)
+    if problem then
+        if errorDialog then errorDialog:Destroy() end
+        errorDialog = UIUtil.ShowInfoDialog(parent, problem, "<LOC _OK>")
+        return nil
     end
-
-    -- test for name consisting only of whitespace
-    local nBegin, nEnd = string.find(name, "%s+")
-    if nBegin and (nBegin == 1 and nEnd == string.len(name)) then
-        return false
-    end
-
-    return true
+    return CustomLobbyNames.Trim(name)
 end
 
 function GetHostString(hostInfo)
@@ -252,16 +251,13 @@ function CreateUI(over, exitBehavior)
     LayoutHelpers.Above(nameLabel, nameEdit, 3)
 
     createButton.OnClick = function(self)
-        local name = nameEdit:GetText()
-        if IsNameOK(name) then
+        local name = CheckNickname(parent, nameEdit:GetText())
+        if name then
             Prefs.SetToCurrentProfile('NetName', name)
            	panel:Destroy()
             discovery:Destroy()
             discovery = false
             import("/lua/ui/lobby/gamecreate.lua").CreateUI(name, over, exitBehavior)
-        else
-            if errorDialog then errorDialog:Destroy() end
-            errorDialog = UIUtil.ShowInfoDialog(parent, "<LOC GAMESEL_0003>Please fill in your nickname", "<LOC _OK>")
         end
     end
 
@@ -310,10 +306,8 @@ function CreateUI(over, exitBehavior)
                                   LOCF('<LOC DIRCON_0003>Invalid port number: %s.  Must be an integer between 1 and 65535', portstr),
                                   "<LOC _OK>")
         else
-            local name = nameEdit:GetText()
-            if not IsNameOK(name) then
-                if errorDialog then errorDialog:Destroy() end
-                errorDialog = UIUtil.ShowInfoDialog(parent, "<LOC GAMESEL_0003>Please fill in your nickname", "<LOC _OK>")
+            local name = CheckNickname(parent, nameEdit:GetText())
+            if not name then
                 return
             end
 
@@ -546,9 +540,8 @@ function CreateUI(over, exitBehavior)
         LayoutHelpers.AtLeftTopIn(gameListObjects[index].joinBtn, gameListObjects[index], -5, -5)
         gameListObjects[index].joinBtn.OnClick = function(self, modifiers)
     	    if errorDialog then errorDialog:Destroy() end
-            local name = nameEdit:GetText()
-            if not IsNameOK(name) then
-                errorDialog = UIUtil.ShowInfoDialog(parent, "<LOC GAMESEL_0003>Please fill in your nickname", "<LOC _OK>")
+            local name = CheckNickname(parent, nameEdit:GetText())
+            if not name then
                 return
             end
 
@@ -574,9 +567,8 @@ function CreateUI(over, exitBehavior)
         LayoutHelpers.Below(gameListObjects[index].obsBtn, gameListObjects[index].joinBtn, -15)
         gameListObjects[index].obsBtn.OnClick = function(self, modifiers)
     	    if errorDialog then errorDialog:Destroy() end
-            local name = nameEdit:GetText()
-            if not IsNameOK(name) then
-                errorDialog = UIUtil.ShowInfoDialog(parent, "<LOC GAMESEL_0003>Please fill in your nickname", "<LOC _OK>")
+            local name = CheckNickname(parent, nameEdit:GetText())
+            if not name then
                 return
             end
     		errorDialog = UIUtil.ShowInfoDialog(panel, "<LOC GAMESEL_0012>Attempting to Join")

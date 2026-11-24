@@ -130,6 +130,14 @@ Phase 3 item 17, committed as "Rehost the last game with its seats":
 - Verified offline (`/rehosttest`, stripped; it saved and restored the
   user's real lastGame preset/roster) plus a screenshot of the lobby.
 
+Phase 3 item 18, committed as "Check nicknames and game names on the entry
+screens": new pure module `customlobby/CustomLobbyNames.lua`
+(`NicknameProblem`, `GameNameProblem`, `Trim`), used by every nickname check
+in `gameselect.lua` (create, direct connect, join, observe) and by
+`gamecreate.lua`. The legacy screens are kept (they already open the custom
+lobby); only the validation was missing. Verified offline (`/nametest`,
+stripped), both files load.
+
 FIXED in "Keep the close buttons of hidden seats hidden" (SlotBase
 RenderSlotButton skips a hidden seat; both layouts call the new `OnShown`
 after showing a seat, since Show() re-shows every child). Checked with a
