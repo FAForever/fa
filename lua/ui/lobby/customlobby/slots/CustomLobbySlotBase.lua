@@ -653,6 +653,12 @@ local CustomLobbySlotBase = Class(Group) {
         end
 
         btn:Hide()
+        -- a seat past the slot count is hidden as a whole, but Show() on a child of a hidden control
+        -- still draws it: keep the button off until the seat itself is shown (`OnShown` re-renders)
+        if self:IsHidden() then
+            self.SlotButtonMode = false
+            return
+        end
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
         if isHost and not entry.Player and not entry.Closed then
             self.SlotButtonMode = "close"
@@ -666,6 +672,17 @@ local CustomLobbySlotBase = Class(Group) {
             btn.Label:SetText("HELP")
             self.SlotButtonMode = false
             btn:Hide()
+        end
+    end,
+
+    --- Call after showing the seat. `Show()` shows every child, the close/open button included, so the
+    --- button is put back to what the seat's entry says (hidden on an occupied seat).
+    ---@param self UICustomLobbySlotBase
+    OnShown = function(self)
+        if self.CurrentEntry then
+            self:RenderSlotButton(self.CurrentEntry)
+        elseif self.SlotButton then
+            self.SlotButton:Hide()
         end
     end,
 

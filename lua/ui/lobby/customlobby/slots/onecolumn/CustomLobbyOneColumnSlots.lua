@@ -90,6 +90,7 @@ local CustomLobbyOneColumnSlots = Class(Group) {
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             if slot <= count then
                 self.Rows[slot]:Show()
+                self.Rows[slot]:OnShown()
             else
                 self.Rows[slot]:Hide()
             end

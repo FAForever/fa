@@ -130,7 +130,10 @@ Phase 3 item 17, committed as "Rehost the last game with its seats":
 - Verified offline (`/rehosttest`, stripped; it saved and restored the
   user's real lastGame preset/roster) plus a screenshot of the lobby.
 
-FOUND, NOT FIXED: after the slot count drops (12 -> 8 here, through
+FIXED in "Keep the close buttons of hidden seats hidden" (SlotBase
+RenderSlotButton skips a hidden seat; both layouts call the new `OnShown`
+after showing a seat, since Show() re-shows every child). Checked with a
+screenshot after a 12 -> 8 map change. Original note: after the slot count drops (12 -> 8 here, through
 ApplySetup; RequestSetScenario sets it the same way), the "Close" buttons of
 the vanished slots 9-16 stay visible in a column over the chat area. Likely
 pre-existing in the slots view (it shows the rows but not the per-row close
