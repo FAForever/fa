@@ -40,7 +40,7 @@ Display strings use `<LOC key>fallback`. The keys live in [loc/US/strings_db.lua
 
 ### Categories
 
-`Categories` is an array of uppercase strings. Sim code tests them through `categories.X` expressions and `EntityCategoryContains`, and blueprint code through `bp.CategoriesHash.X`. Build options come from `BUILTBYTIER1FACTORY`-style categories matched against the builder's `Economy.BuildableCategory`.
+`Categories` is an array of uppercase strings. Code tests a single category through `bp.CategoriesHash.X`, and a category expression through `EntityCategoryContains`. Build options come from `BUILTBYTIER1FACTORY`-style categories matched against the builder's `Economy.BuildableCategory`.
 
 ### Formatting
 
