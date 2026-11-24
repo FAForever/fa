@@ -27,6 +27,10 @@
 -- to publish `Side` / `Teams`, and the controller can apply the same kernel at launch with its own
 -- inputs (without depending on a view-facing derived model). The model stays the source of truth.
 
+-- Static reference data (not a model): the ordered real-faction list, used to map a scenario's
+-- per-spot faction *keys* to their faction indices.
+local Factions = import("/lua/factions.lua").Factions
+
 --- Units-per-player tier from the map's largest dimension (51.2 ogrids = 1 km), i.e.
 --- 250 / 375 / 500 for 5x5 / 10x10 / 20x20-or-larger. Unknown size (0) → the top tier.
 ---@param maxDimension number
@@ -122,6 +126,45 @@ function BuildSideResolver(mode, scenario)
             return (pos[1] < centreX) and 1 or 2
         end
     end, true
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Faction availability
+
+--- The real-faction indices a map allows at a given start spot, or nil when the scenario places no
+--- per-spot restriction (every faction allowed). A scenario may declare
+--- `Configurations.standard.factions` — a per-start-spot list of faction *keys* (e.g.
+--- `{ 'uef', 'aeon' }`); this maps those keys to the real-faction indices in `/lua/factions.lua`.
+--- A spot the scenario doesn't restrict, a missing spot, or a list of only unrecognised keys all read
+--- as "no restriction" (nil), so the common case (no `factions` table) costs nothing and a player
+--- always keeps at least one faction. The Random sentinel is never a real faction, so it never appears.
+---@param info UILobbyScenarioInfo | nil              # the scenario's _scenario.lua info
+---@param spot number | nil                           # the player's start spot (1-based)
+---@return number[] | nil                             # sorted allowed real-faction indices, or nil for "all"
+function AllowedFactions(info, spot)
+    local perSpot = info and info.Configurations and info.Configurations.standard
+        and info.Configurations.standard.factions
+    local keys = perSpot and spot and perSpot[spot]
+    if type(keys) ~= 'table' then
+        return nil
+    end
+    local seen, allowed = {}, {}
+    for _, key in keys do
+        for index, data in Factions do
+            if data.Key == key and not seen[index] then
+                seen[index] = true
+                table.insert(allowed, index)
+                break
+            end
+        end
+    end
+    if table.empty(allowed) then
+        return nil
+    end
+    table.sort(allowed)
+    return allowed
 end
 
 --#endregion

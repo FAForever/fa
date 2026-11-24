@@ -41,6 +41,8 @@ local GameColors = import("/lua/gamecolors.lua").GameColors
 local Factions = import("/lua/factions.lua").Factions
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
+local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local scaled = LayoutHelpers.ScaleNumber
@@ -150,12 +152,13 @@ end
 -------------------------------------------------------------------------------
 --#region Faction multi-toggle
 
---- The sorted list of ticked faction indices in `selected`.
+--- The ticked faction indices in `selected`, in the order the picker offers them (`indices`).
 ---@param selected table<number, boolean>
+---@param indices number[]
 ---@return number[]
-local function SelectedFactions(selected)
+local function SelectedFactions(selected, indices)
     local out = {}
-    for index = 1, CustomLobbyLaunchModel.RealFactionCount do
+    for _, index in indices do
         if selected[index] then
             table.insert(out, index)
         end
@@ -165,27 +168,50 @@ end
 
 --- Opens the faction multi-toggle for `slot`'s player at the screen point. Each row is a faction with a
 --- tick box; clicking toggles it and applies live (more than one ticked = random among them). The last
---- ticked faction can't be un-ticked, so a player always has at least one allowed faction.
+--- ticked faction can't be un-ticked, so a player always has at least one allowed faction. Only the
+--- factions the map allows at this seat's start spot are offered (per-map faction availability); when
+--- the map places no restriction, every faction is offered.
 ---@param slot number
 ---@param player UICustomLobbyPlayer
 ---@param x number
 ---@param y number
 function ShowFactionPicker(slot, player, x, y)
     Hide()
-    local count = CustomLobbyLaunchModel.RealFactionCount
 
+    -- the real-faction indices to offer: the map's per-spot set, or all factions when unrestricted
+    local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
+    local indices = CustomLobbyRules.AllowedFactions(scenario and scenario.Info, player.StartSpot or slot)
+    if not indices then
+        indices = {}
+        for index = 1, CustomLobbyLaunchModel.RealFactionCount do
+            table.insert(indices, index)
+        end
+    end
+    local count = table.getn(indices)
+
+    local allowedSet = {}
+    for _, index in indices do
+        allowedSet[index] = true
+    end
     local selected = {}
     for _, index in (player.Factions or { player.Faction }) do
-        if type(index) == 'number' and index >= 1 and index <= count then
+        if type(index) == 'number' and allowedSet[index] then
+            selected[index] = true
+        end
+    end
+    -- nothing ticked (e.g. the player's factions aren't allowed here) → offer random among the allowed
+    if table.empty(SelectedFactions(selected, indices)) then
+        for _, index in indices do
             selected[index] = true
         end
     end
 
     local panel = CreatePanel(RowWidth, Pad * 2 + count * RowHeight)
 
-    for i = 1, count do
-        local faction = Factions[i]
-        local top = Pad + (i - 1) * RowHeight
+    for pos = 1, count do
+        local index = indices[pos]
+        local faction = Factions[index]
+        local top = Pad + (pos - 1) * RowHeight
 
         local row = Group(panel)
         local surface = Bitmap(row)
@@ -198,15 +224,15 @@ function ShowFactionPicker(slot, player, x, y)
         checkBorder:DisableHitTest()
         local check = Bitmap(row)
         check:DisableHitTest()
-        check:SetSolidColor(selected[i] and CheckOn or CheckOff)
+        check:SetSolidColor(selected[index] and CheckOn or CheckOff)
 
         local icon = Bitmap(row)
         icon:DisableHitTest()
-        if faction.SmallIcon then
+        if faction and faction.SmallIcon then
             icon:SetTexture(UIUtil.UIFile(faction.SmallIcon))
         end
 
-        local label = UIUtil.CreateText(row, faction.DisplayName or faction.Key or tostring(i), 13, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(row, (faction and (faction.DisplayName or faction.Key)) or tostring(index), 13, UIUtil.bodyFont)
         label:DisableHitTest()
 
         surface.HandleEvent = function(control, event)
@@ -218,12 +244,12 @@ function ShowFactionPicker(slot, player, x, y)
                 return true
             elseif event.Type == 'ButtonPress' then
                 -- toggle, but never empty the set (the last allowed faction stays ticked)
-                if selected[i] and table.getn(SelectedFactions(selected)) <= 1 then
+                if selected[index] and table.getn(SelectedFactions(selected, indices)) <= 1 then
                     return true
                 end
-                selected[i] = not selected[i]
-                check:SetSolidColor(selected[i] and CheckOn or CheckOff)
-                CustomLobbyController.RequestSetFactions(slot, SelectedFactions(selected))
+                selected[index] = not selected[index]
+                check:SetSolidColor(selected[index] and CheckOn or CheckOff)
+                CustomLobbyController.RequestSetFactions(slot, SelectedFactions(selected, indices))
                 return true
             end
             return false

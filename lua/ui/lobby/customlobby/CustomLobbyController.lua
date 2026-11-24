@@ -336,17 +336,57 @@ local function IsColorTaken(color, exceptSlot)
     return false
 end
 
+--- Keeps only the faction indices in `requested` that the map also allows (`allowed`, both lists of
+--- real-faction indices). An empty result falls back to the whole allowed set, so a seat is never
+--- left faction-less — matching the "empty = random among the allowed set" convention.
+---@param requested number[] | nil
+---@param allowed number[]
+---@return number[]
+local function IntersectFactions(requested, allowed)
+    local allow = {}
+    for _, index in allowed do
+        allow[index] = true
+    end
+    local out = {}
+    if requested then
+        for _, index in requested do
+            if allow[index] then
+                table.insert(out, index)
+            end
+        end
+    end
+    if table.empty(out) then
+        return allowed
+    end
+    return out
+end
+
+--- The real-faction indices the current map allows at a seat's start spot, or nil for no restriction.
+--- Reads the (cached) derived scenario, so the common unrestricted map costs nothing.
+---@param spot number | nil
+---@return number[] | nil
+local function AllowedFactionsForSpot(spot)
+    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
+    local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
+    return CustomLobbyRules.AllowedFactions(scenario and scenario.Info, spot)
+end
+
 --- Host-side: applies a faction multi-select to the player in `slot` (normalised) and re-broadcasts.
---- `Factions` is the source of truth; `Faction` is kept as its representative. A no-op on an empty slot.
+--- `Factions` is the source of truth; `Faction` is kept as its representative. A no-op on an empty
+--- slot. The request is clamped to what the map allows at that seat's start spot (per-map faction
+--- availability, Story C-faction) — a client can't smuggle a disallowed faction past the host.
 ---@param instance UICustomLobbyInstance
 ---@param slot number | nil
 ---@param factions number[]
 local function ApplyFactions(instance, slot, factions)
     local launch = CustomLobbyLaunchModel.GetSingleton()
-    if not (slot and launch.Players[slot]()) then
+    local current = slot and launch.Players[slot]()
+    if not current then
         return
     end
-    local normalized = CustomLobbyLaunchModel.NormalizeFactions(factions)
+    local allowed = AllowedFactionsForSpot(current.StartSpot or slot)
+    local requested = allowed and IntersectFactions(factions, allowed) or factions
+    local normalized = CustomLobbyLaunchModel.NormalizeFactions(requested)
     CustomLobbyLaunchModel.SetPlayerFields(launch, slot, {
         Factions = normalized,
         Faction = CustomLobbyLaunchModel.RepresentativeFaction(normalized),
@@ -2287,9 +2327,13 @@ end
 local function BuildGameConfiguration(instance)
     local OptionUtil = import("/lua/ui/optionutil.lua")
     local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
     local Factions = import("/lua/factions.lua").Factions
     local factionCount = table.getn(Factions)
     local launch = CustomLobbyLaunchModel.GetSingleton()
+    -- the scenario's per-spot faction availability (nil info → no restriction anywhere)
+    local launchScenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
+    local scenarioInfo = launchScenario and launchScenario.Info or false
 
     -- the full option set: the host's chosen values, with defaults seeded for anything unset
     local schema = {}
@@ -2328,17 +2372,25 @@ local function BuildGameConfiguration(instance)
         local player = launch.Players[slot]()
         if player then
             local options = table.copy(player)
+            options.StartSpot = options.StartSpot or slot
             -- resolve the faction multi-select to one concrete faction: pick uniformly from the
-            -- allowed set (`Factions`); a one-element set is that faction, a multi-element set is the
+            -- player's chosen set, first restricted to what the map allows at this start spot (per-map
+            -- faction availability — the spot may have changed since the player picked, so this is the
+            -- authoritative guard). A one-element set is that faction, a multi-element set is the
             -- random pick. Fall back to the legacy single-Faction-or-random when no set is present.
-            local allowed = options.Factions
-            if allowed and table.getn(allowed) > 0 then
-                options.Faction = allowed[Random(1, table.getn(allowed))]
+            local chosen = options.Factions
+            local mapAllowed = CustomLobbyRules.AllowedFactions(scenarioInfo, options.StartSpot)
+            if mapAllowed then
+                chosen = IntersectFactions(chosen, mapAllowed)
+            end
+            if chosen and table.getn(chosen) > 0 then
+                options.Faction = chosen[Random(1, table.getn(chosen))]
+            elseif mapAllowed then
+                options.Faction = mapAllowed[Random(1, table.getn(mapAllowed))]
             elseif (options.Faction or factionCount + 1) > factionCount then
                 options.Faction = Random(1, factionCount)
             end
             options.Factions = nil   -- launch payload carries the resolved single faction only
-            options.StartSpot = options.StartSpot or slot
             playerOptions[slot] = options
         end
     end
