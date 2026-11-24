@@ -133,7 +133,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - 🟡 As a **system**, I want to track per-peer connection status, so that the UI reflects who is fully connected. *(`EstablishedPeers` fills the local model's `PeerConnections` matrix and `OnPeerDisconnected` drops the leaver from it; both are reported to the server (`EstablishedPeer` / `DisconnectedPeer`). Surfaced only as the host's launch-block line, not per slot yet.)*
 - ✅ As a **host**, I want launch blocked until every important peer is connected to every other, so that the game doesn't start with broken links. *(`LaunchBlockReason` → `MissingConnectionReason` over `PeerConnections`: seated humans, plus observers when allowed, as the legacy `EveryoneHasEstablishedConnections`. The real multi-peer mesh is a pending live test.)*
 - 🟡 As a **player**, I want a peer's disconnect to clear its slot and notify chat, so that the lobby stays accurate. *(Disconnect frees the slot for everyone; no chat notice — chat isn't in the lobby yet.)*
-- ⬜ As a **client**, I want a "host timed out — keep trying / give up" prompt, so that I can decide what to do on a stalled connection.
+- ✅ As a **client**, I want a "host timed out — keep trying / give up" prompt, so that I can decide what to do on a stalled connection. *(`HostKeepAliveThread`: past the legacy 30 s `quietTimeout` a dialog offers Keep trying (another 30 s) or Give up (leaves). The host's `PeerKeepAliveThread` ejects a silent peer with `TimedOutToHost` and posts "<name> timed out.")*
 
 ## N. Compatibility & launch validation
 

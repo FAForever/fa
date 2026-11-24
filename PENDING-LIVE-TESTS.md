@@ -68,3 +68,14 @@ Offline, every message below was seen in the game log as
     host enables the mod. Expected: it stays off, and chat shows "Not
     enabled: <mod> (<peer> lacks it)." The same for loading a preset that
     contains it.
+
+## Keep-alive (commit "Ask when the host goes silent, and drop silent peers")
+
+13. **Host goes silent.** Join a lobby, then suspend the host's game (e.g.
+    Resource Monitor -> Suspend process) for over 30 s. Expected: the joiner
+    gets "The connection to the host timed out." with Keep trying / Give up;
+    Keep trying waits another 30 s, Give up returns to the menu.
+14. **Peer goes silent.** Suspend a joiner's game for over 30 s. Expected:
+    the host's chat shows "<name> timed out.", the seat frees, and the
+    joiner (once resumed) sees "You left the lobby: the host stopped hearing
+    from you."

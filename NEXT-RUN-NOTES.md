@@ -104,3 +104,16 @@ Phase 2 item 15, committed as "Check peers' installed sim mods":
 - Verified offline (`/modtest`, stripped).
 - Left for later: a per-slot "missing mod" flag in the slot UI (Story 111
   stays partial).
+
+Phase 2 item 16, committed as "Ask when the host goes silent, and drop
+silent peers":
+
+- `HostKeepAliveThread` (client, forked in OnConnectionToHostEstablished) and
+  `PeerKeepAliveThread` (host, forked in OnHosting), both on the legacy
+  `lobbyComm.quietTimeout` (30 s); `TimedOutToHost` gets a readable ejection
+  text. The host side also covers part of phase 5 item 27 (Story 123).
+- Verified offline (`/katest`, stripped) by shadowing `instance.GetPeer(s)`
+  with silent fakes: ghost ejected once, client dialog opened, no errors.
+
+PHASE 2 DONE (offline). Next: phase 3, item 17 (rehost restore from the
+'lastGame' preset + reseat; in-lobby rehost button).

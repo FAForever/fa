@@ -822,6 +822,7 @@ function OnHosting(instance)
     SyncSlotsToServer(instance)
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
+    instance.Trash:Add(ForkThread(PeerKeepAliveThread, instance))
 end
 
 --- Called when our connection to the host succeeds.
@@ -846,6 +847,7 @@ function OnConnectionToHostEstablished(instance, localId, localName, hostId)
     instance:SendData(hostId, { Type = 'AddPlayer', PlayerOptions = player })
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
+    instance.Trash:Add(ForkThread(HostKeepAliveThread, instance, hostId))
 end
 
 --- Called when the connection fails.
@@ -858,6 +860,7 @@ end
 --- Readable texts for the engine's / our ejection reason keys; anything else is shown as sent.
 local EjectionReasons = {
     KickedByHost = "the host removed you from the lobby",
+    TimedOutToHost = "the host stopped hearing from you",
 }
 
 --- Called when the host ejects us (a kick, or a rejected game version). Shows why, and leaves the
@@ -1270,6 +1273,65 @@ function BroadcastCpuBenchmarks(instance)
         Type = 'SetCpuBenchmarks',
         CpuBenchmarks = CustomLobbyLocalModel.GetSingleton().CpuBenchmarks(),
     })
+end
+
+--- How long a peer may stay silent before it counts as timed out (the engine's peer `quiet`, in
+--- milliseconds). The legacy lobby's value, from lobbyComm.lua.
+local QuietTimeout = import("/lua/ui/lobby/lobbycomm.lua").quietTimeout
+
+--- Client-side: watches the link to the host and, once the host has been silent past the timeout,
+--- asks "keep trying / give up" (Story 134). Keep trying waits another timeout from now; give up
+--- leaves the lobby through the Leave button's escape handler. Mirrors the legacy lobby's
+--- KeepAliveThreadFunc.
+---@param instance UICustomLobbyInstance
+---@param hostId UILobbyPeerId
+function HostKeepAliveThread(instance, hostId)
+    local threshold = QuietTimeout
+    local waiting = false   -- the dialog is open
+    local previous = 0
+    while not IsDestroyed(instance) do
+        local host = instance:GetPeer(hostId)
+        local quiet = (host and host.quiet) or 0
+        if not waiting and quiet > threshold then
+            waiting = true
+            LOG("CustomLobby: the host has been silent for " .. math.floor(quiet / 1000) .. " s")
+            import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0), "The connection to the host timed out.",
+                "Keep trying", function()
+                    local now = instance:GetPeer(hostId)
+                    threshold = ((now and now.quiet) or 0) + QuietTimeout
+                    waiting = false
+                end,
+                "Give up", function()
+                    import("/lua/ui/dialogs/eschandler.lua").HandleEsc(false)
+                end,
+                nil, nil, true, { worldCover = false, escapeButton = 2 })
+        elseif quiet < previous then
+            -- the host spoke again: back to the normal timeout
+            threshold = QuietTimeout
+        end
+        previous = quiet
+        WaitSeconds(1)
+    end
+end
+
+--- Host-side: ejects a peer that has been silent past the timeout and tells the lobby, as the
+--- legacy lobby's keep-alive thread did; the disconnect then frees its seat (`OnPeerDisconnected`).
+---@param instance UICustomLobbyInstance
+function PeerKeepAliveThread(instance)
+    -- a peer stays in GetPeers until its disconnect lands; eject + announce it once
+    local ejectedIds = {}
+    while not IsDestroyed(instance) do
+        for _, peer in instance:GetPeers() or {} do
+            if peer.quiet and peer.quiet > QuietTimeout and not ejectedIds[peer.id] then
+                ejectedIds[peer.id] = true
+                LOG("CustomLobby: ejecting " .. tostring(peer.name) .. " — silent for " .. math.floor(peer.quiet / 1000) .. " s")
+                if pcall(instance.EjectPeer, instance, peer.id, 'TimedOutToHost') then
+                    BroadcastSystemNotice(instance, tostring(peer.name) .. " timed out.")
+                end
+            end
+        end
+        WaitSeconds(1)
+    end
 end
 
 --- Shares the local machine's stored sim-performance benchmark: the host records +
