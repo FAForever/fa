@@ -300,8 +300,8 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param self UICustomLobbyInstance
     ---@param reasonKey string
     LaunchFailed = function(self, reasonKey)
-        WARN("CustomLobby: launch failed: " .. tostring(reasonKey))
         self:SendLaunchStatusToServer('Failed')
+        CustomLobbyController.OnLaunchFailed(self, reasonKey)
     end,
 
     --- Validates, authorises and routes an incoming message.

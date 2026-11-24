@@ -817,6 +817,9 @@ function OnHosting(instance)
     -- the lobby room has as many seats as the map has start spots (the map came with HostGame)
     SizeSlotsToScenario()
 
+    -- the starting map's own options as they were at its last launch (Story 186)
+    RestoreMapOptions(CustomLobbyLaunchModel.GetSingleton().ScenarioFile())
+
     -- tell the server the map, options and mods the lobby starts with
     SyncLaunchInfoToServer(instance)
     SyncSlotsToServer(instance)
@@ -938,12 +941,45 @@ function OnPeerDisconnected(instance, peerName, uid)
     BroadcastSystemNotice(instance, name .. " left.")
 end
 
+--- What `RequestLaunch` captured for the rehost, waiting for the engine to confirm the launch; false
+--- when nothing is pending. Host-side.
+---@type { Setup: UICustomLobbySetupSnapshot, Roster: UICustomLobbyRosterSeat[], ScenarioFile: FileName | false, MapOptions: table } | false
+PendingLaunchSave = false
+
+--- Writes the pending rehost capture now that the game has launched (Stories 148, 186, 187).
+--- Failing to persist must not disturb the launch.
+function SaveLaunchedGame()
+    local pending = PendingLaunchSave
+    PendingLaunchSave = false
+    if not pending then
+        return
+    end
+    local ok, err = pcall(function()
+        CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, pending.Setup)
+        CustomLobbyPresets.SaveLastRoster(pending.Roster)
+        CustomLobbyPresets.SaveMapOptions(pending.ScenarioFile, pending.MapOptions)
+    end)
+    if not ok then
+        WARN("CustomLobby: failed to save the last game for a rehost — " .. tostring(err))
+    end
+end
+
+--- The engine could not launch the game: what `RequestLaunch` captured is dropped, so the last
+--- *launched* game stays the rehost source (Story 187).
+---@param instance UICustomLobbyInstance
+---@param reasonKey string
+function OnLaunchFailed(instance, reasonKey)
+    WARN("CustomLobby: launch failed: " .. tostring(reasonKey))
+    PendingLaunchSave = false
+end
+
 --- Called when the game launches. The engine has taken over in its own Lua state, so the lobby's
 --- front-end state can be released: free everything registered in the session trash (the map
 --- catalog today; the models, interface and instance follow as they are converted to the pattern).
 ---@param instance UICustomLobbyInstance
 function OnGameLaunched(instance)
     LOG("CustomLobby: GameLaunched — tearing down the lobby session")
+    SaveLaunchedGame()
     CustomLobbySession.Teardown()
     -- the engine entry owns the lobby object and the interface; it frees them
     import("/lua/ui/lobby/lobby.lua").OnGameLaunched()
@@ -1626,6 +1662,62 @@ function RefuseWhileLocked(instance)
     return true
 end
 
+--- The option keys a map declares in its own `_options.lua`.
+---@param scenarioFile FileName | false
+---@return table<string, true>
+local function MapOptionKeys(scenarioFile)
+    local keys = {}
+    if scenarioFile then
+        local catalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+        for _, option in catalog.LoadOptions(scenarioFile) or {} do
+            if option.key then
+                keys[option.key] = true
+            end
+        end
+    end
+    return keys
+end
+
+--- Host-side: sets the map's own options to the values they had the last time this map was
+--- launched (Story 186). Writes the launch model only; the caller broadcasts. Returns whether
+--- anything changed.
+---@param scenarioFile FileName | false
+---@return boolean
+function RestoreMapOptions(scenarioFile)
+    local saved = CustomLobbyPresets.GetMapOptions(scenarioFile)
+    if not saved then
+        return false
+    end
+    local keys = MapOptionKeys(scenarioFile)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local options = table.copy(launch.GameOptions() or {})
+    local changed = false
+    for key, value in saved do
+        if keys[key] and options[key] ~= value then
+            options[key] = value
+            changed = true
+        end
+    end
+    if changed then
+        CustomLobbyLaunchModel.SetGameOptions(launch, options)
+    end
+    return changed
+end
+
+--- The current values of the map's own options, to save at launch.
+---@return table<string, any>
+local function CurrentMapOptions()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local values = {}
+    local options = launch.GameOptions() or {}
+    for key in MapOptionKeys(launch.ScenarioFile()) do
+        if options[key] ~= nil then
+            values[key] = options[key]
+        end
+    end
+    return values
+end
+
 --- The host picks the scenario (map). Host-only — backs the map-select dialog and a
 --- `/map <name>` chat command. Sets the scenario in the launch model, sizes the lobby room to the
 --- map's start spots, and broadcasts both; the map preview / unit-cap react to the new `ScenarioFile`.
@@ -1651,6 +1743,10 @@ function RequestSetScenario(scenarioFile)
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local changed = scenarioFile ~= launch.ScenarioFile()
     CustomLobbyLaunchModel.SetScenario(launch, scenarioFile)
+    if changed then
+        -- this map's own options as they were at its last launch (BroadcastLaunchInfo below sends them)
+        RestoreMapOptions(scenarioFile)
+    end
 
     -- size the lobby room to the map's start spots, so all of its slots show (capped at MaxSlots)
     local count = ScenarioSlotCount(scenarioFile)
@@ -2229,16 +2325,15 @@ function RequestLaunch(observersConfirmed)
         BroadcastPlayers(instance)
     end
 
-    -- auto-save the launched setup as the reserved "last game" preset, so a rehost can restore it
-    -- (USER_STORIES.md § O); failure to persist must not block the launch
-    local ok, err = pcall(function()
-        CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, BuildSetupSnapshot())
-        -- and who sat where, so the rehost can reseat everyone
-        CustomLobbyPresets.SaveLastRoster(BuildRosterSnapshot())
-    end)
-    if not ok then
-        WARN("CustomLobby: failed to auto-save the last-game preset — " .. tostring(err))
-    end
+    -- capture what a rehost restores: the setup ("last game" preset), who sat where, and the map's own
+    -- options. Written only once the engine reports the launch (`OnGameLaunched`), so a launch that
+    -- fails carries none of it — mods included — into the next lobby (Story 187).
+    PendingLaunchSave = {
+        Setup = BuildSetupSnapshot(),
+        Roster = BuildRosterSnapshot(),
+        ScenarioFile = launch.ScenarioFile(),
+        MapOptions = CurrentMapOptions(),
+    }
 
     local gameConfiguration = BuildGameConfiguration(instance)
 

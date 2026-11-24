@@ -128,6 +128,40 @@ function GetLastRoster()
     return Prefs.GetFromCurrentProfile(LastRosterKey) or {}
 end
 
+--- The prefs key holding each map's own option values from its last launch (Story 186), keyed by
+--- the map without its version, so a newer version of the same map gets them too.
+local MapOptionsKey = "customlobby_map_options"
+
+--- The key a scenario's options are kept under: its path without the `.vNNNN` version.
+---@param scenarioFile FileName
+---@return string
+local function MapKey(scenarioFile)
+    return string.lower((string.gsub(scenarioFile, "%.v%d+", "")))
+end
+
+--- Saves a map's own option values (the keys its `_options.lua` declares) from a launch.
+---@param scenarioFile FileName
+---@param values table<string, any>
+function SaveMapOptions(scenarioFile, values)
+    if not scenarioFile or table.empty(values or {}) then
+        return
+    end
+    local all = Prefs.GetFromCurrentProfile(MapOptionsKey) or {}
+    all[MapKey(scenarioFile)] = values
+    Prefs.SetToCurrentProfile(MapOptionsKey, all)
+    SavePreferences()
+end
+
+--- A map's option values from its last launch, or nil.
+---@param scenarioFile FileName | false
+---@return table<string, any> | nil
+function GetMapOptions(scenarioFile)
+    if not scenarioFile then
+        return nil
+    end
+    return (Prefs.GetFromCurrentProfile(MapOptionsKey) or {})[MapKey(scenarioFile)]
+end
+
 --- Renames a preset, preserving its position. Rejects a blank name or a collision with another
 --- existing preset (returns false); returns true on success.
 ---@param oldName string
