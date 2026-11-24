@@ -37,7 +37,8 @@
 param (
     [int]$players = 2,                                              # 1 = host only (fast UI debug); 2+ = host + joining clients
     [string]$map = "/maps/scmp_009/SCMP_009_scenario.lua",         # default map: Seton's Clutch
-    [int]$port = 15000                                             # host listen port
+    [int]$port = 15000,                                            # host listen port
+    [string]$init = "init_local_development.lua"                   # init file in the bin directory that mounts the repository
 )
 
 # Base path to the bin directory
@@ -105,7 +106,7 @@ function Get-PlayerArgs {
 # Arguments shared by every instance. Note: NO `/players` argument — that is what keeps us
 # on the regular lobby instead of the autolobby.
 $commonArgs = @(
-    "/init", "init_local_development.lua",
+    "/init", $init,
     "/nobugreport",
     "/EnableDiskWatch",
     "/nomovie",
