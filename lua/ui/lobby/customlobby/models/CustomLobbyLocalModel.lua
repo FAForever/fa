@@ -57,6 +57,7 @@ local Instance = nil
 ---@field HostID        LazyVar<UILobbyPeerId>                                      # the host's peer id
 ---@field IsHost        LazyVar<boolean>                                            # whether this client is the host
 ---@field CpuBenchmarks LazyVar<table<UILobbyPeerId, UIPerformanceMetrics>>         # peer id -> in-game sim-performance history (see /lua/system/performance.lua)
+---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
 ---@field Destroyed     boolean
 local LocalModel = ClassSimple {
 
@@ -66,6 +67,7 @@ local LocalModel = ClassSimple {
         self.HostID        = Create("-1")
         self.IsHost        = Create(false)
         self.CpuBenchmarks = Create({})
+        self.PeerConnections = Create({})
         self.Destroyed     = false
     end,
 
@@ -115,6 +117,36 @@ function SetCpuBenchmark(model, ownerId, benchmark)
     model.CpuBenchmarks:Set(all)
 end
 
+--- Records the peers `peerId` holds a connection to, as the engine's `EstablishedPeers` reports
+--- them (copy-then-Set, so observers fire).
+---@param model UICustomLobbyLocalModel
+---@param peerId UILobbyPeerId
+---@param connectedTo UILobbyPeerId[]
+function SetPeerConnections(model, peerId, connectedTo)
+    local all = table.copy(model.PeerConnections())
+    all[peerId] = table.copy(connectedTo or {})
+    model.PeerConnections:Set(all)
+end
+
+--- Drops a peer from the connectivity matrix: its own row, and its id from every other row.
+---@param model UICustomLobbyLocalModel
+---@param peerId UILobbyPeerId
+function RemovePeerConnections(model, peerId)
+    local all = {}
+    for id, connectedTo in model.PeerConnections() do
+        if id ~= peerId then
+            local kept = {}
+            for _, other in connectedTo do
+                if other ~= peerId then
+                    table.insert(kept, other)
+                end
+            end
+            all[id] = kept
+        end
+    end
+    model.PeerConnections:Set(all)
+end
+
 --#endregion
 
 -------------------------------------------------------------------------------
@@ -129,6 +161,7 @@ function __moduleinfo.OnReload(newModule)
         handle.HostID:Set(Instance.HostID())
         handle.IsHost:Set(Instance.IsHost())
         handle.CpuBenchmarks:Set(Instance.CpuBenchmarks())
+        handle.PeerConnections:Set(Instance.PeerConnections())
     end
 end
 

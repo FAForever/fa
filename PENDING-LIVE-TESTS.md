@@ -1,0 +1,38 @@
+# Pending live tests: custom lobby
+
+Steps that cannot be checked offline: they need the real FAF client, the
+server, or a second real peer. Each entry says what to test, how, and what
+should happen. Remove an entry once it passed.
+
+How to run the custom lobby from the client: log in to the FAF client (test
+server is safer, see the comment at the top of
+`lua/ui/lobby/autolobby/components/AutolobbyServerCommunicationsComponent.lua`),
+set the game command line format to `"%s" /init init_lobby.lua` so the client
+launches this branch, then host a custom game.
+
+## GPGNet (phase 1, commit "Send the custom lobby's GpgNet messages")
+
+Offline, every message below was seen in the game log as
+`CustomLobby GpgNet (offline, not sent): ...` with the expected arguments.
+
+1. **Game info reaches the server.** Host a custom game. Expected: the
+   client's game tile shows the right map and the map's slot count (e.g. 12
+   on Dual Gap Adaptive), and a map change in the lobby updates the tile
+   within a few seconds. For the options (unit cap, victory), check the
+   server log or the game's info in the client, where it shows them.
+2. **Mods.** Activate a sim mod. Expected: the game list shows the mod on the
+   entry; deactivating all mods clears it.
+3. **Slots.** Let a second account join, then leave. Expected: the game list's
+   player count goes up and back down (the host sends `ClearSlot`).
+4. **Launch.** Launch with two humans and one AI. Expected: the server marks
+   the game as playing; on the replay/game page both players and the AI have
+   the right team, faction and start spot; the game is rated as usual.
+5. **ICE / peers.** With two real peers joined through the ICE adapter, check
+   the ICE adapter's log/debug window: both peers report `EstablishedPeer` for
+   each other, and when one leaves, `DisconnectedPeer`.
+6. **Chat bridge.** A public lobby line is forwarded (`Chat`); a whisper is
+   not. Expected: nothing leaks a whisper to the server.
+7. **Messages into the game.** Nothing should be logged as
+   `unhandled GpgNet message` during a normal lobby. If the client sends a
+   command other than `ConnectivityState`, it shows up there and needs a
+   handler in `lobby.lua` `GpgNetMessageHandlers`.

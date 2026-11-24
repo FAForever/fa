@@ -148,7 +148,15 @@ later slice that needs its own roster capture — see [presetselect/](presetsele
    **options** are done — see [modselect/](modselect/CLAUDE.md) (carries its own presets, replacing
    the legacy per-mod "favorites") and [optionselect/](optionselect/CLAUDE.md).
 3. ~~Make slot controls interactive (faction/colour/team → controller **intents**).~~ **Done** — click the swatch / faction / team on a card → a picker → `RequestSetColor` / `RequestSetFactions` (multi-select) / `RequestSetTeam`; the host also opens/closes seats (per-seat button + header "close empty"). Cards also show rating / games / country flag + a reserved avatar box.
-4. Map-derived `SlotCount`; the GPGNet (`localPort == -1`) FAF-client path.
+4. Map-derived `SlotCount`. **GPGNet: done offline.** The instance owns the wire
+   (`Send*ToServer`, one `SendToServer` helper that only logs when `GpgNetActive()` is false); the
+   controller's "Server sync" region decides what to send: `SyncLaunchInfoToServer` (map + `Slots`,
+   scalar options, `RestrictedCategories` as a bool, `GameMods`) diffs against what was last sent
+   and hangs off `BroadcastLaunchInfo`; `SyncSlotsToServer` (`ClearSlot`, `GameFull`) hangs off
+   `BroadcastPlayers`; the launch resends everything with the resolved options. Only `GameState
+   Launching` is sent from Lua (the engine sends the other states). `lobby.lua` handles the
+   `localPort == -1` JSON messages (`HandleGPGNetMessage`), the sync-replay entry, and the ICE
+   loopback connect. Live round-trip: see `PENDING-LIVE-TESTS.md` at the repo root.
 
 ## Rules (same as autolobby)
 

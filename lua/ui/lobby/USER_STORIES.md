@@ -10,8 +10,10 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 > **Progress** (updated as the [`customlobby/`](customlobby/CLAUDE.md) rebuild lands slices):
 > ✅ done · 🟡 partial / works with gaps · ⬜ not started. Markers reflect the reactive-MVC
 > rebuild, not the legacy `lobby.lua`. Offline launch now builds the full engine config
-> (`BuildGameConfiguration` + `RequestLaunch`), so launch-time resolution counts as done; the
-> GPGNet path for launching from the FAF client is still pending.
+> (`BuildGameConfiguration` + `RequestLaunch`), so launch-time resolution counts as done. The
+> GPGNet messages to the FAF client/server are implemented (`SyncLaunchInfoToServer`,
+> `SyncSlotsToServer`, the instance's `Send*ToServer`, `HandleGPGNetMessage`) and checked offline;
+> the live round-trip through the client is in `PENDING-LIVE-TESTS.md`.
 
 ---
 
@@ -128,7 +130,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 - 🟡 As a **player**, I want my CPU benchmarked (auto on connect, and on demand), so that others can see my performance; *and* the result is cached and re-broadcast by the host. *(Stored benchmark is shared + re-broadcast; no live/on-demand stress test.)*
 - 🟡 As a **player**, I want CPU and ping bars per slot (ping shown when poor), so that I can spot weak links. *(CPU column with cap-headroom done; ping not.)*
-- 🟡 As a **system**, I want to track per-peer connection status, so that the UI reflects who is fully connected. *(`EstablishedPeers`/`OnPeerDisconnected` tracked; not fully surfaced.)*
+- 🟡 As a **system**, I want to track per-peer connection status, so that the UI reflects who is fully connected. *(`EstablishedPeers` fills the local model's `PeerConnections` matrix and `OnPeerDisconnected` drops the leaver from it; both are reported to the server (`EstablishedPeer` / `DisconnectedPeer`). Not surfaced in the UI yet.)*
 - ⬜ As a **host**, I want launch blocked until every important peer is connected to every other, so that the game doesn't start with broken links.
 - 🟡 As a **player**, I want a peer's disconnect to clear its slot and notify chat, so that the lobby stays accurate. *(Disconnect frees the slot for everyone; no chat notice — chat isn't in the lobby yet.)*
 - ⬜ As a **client**, I want a "host timed out — keep trying / give up" prompt, so that I can decide what to do on a stalled connection.

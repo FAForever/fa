@@ -35,6 +35,24 @@ local CustomLobbyMessages = import("/lua/ui/lobby/customlobby/customlobbymessage
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
 
+--- Sends one GpgNet message to the FAF client (and through it the server / ICE adapter). Off the
+--- GpgNet path (a local launch without the FAF client) it only logs what would have gone out, so
+--- an offline run can still check the traffic. Wire reference: FAForever/server
+--- `server/gameconnection.py`, and AutolobbyServerCommunicationsComponent for the matchmaker side.
+---@param command string
+---@param ... any
+local function SendToServer(command, ...)
+    if GpgNetActive() then
+        GpgNetSend(command, unpack(arg))
+        return
+    end
+    local parts = { command }
+    for i = 1, arg.n do
+        table.insert(parts, tostring(arg[i]))
+    end
+    LOG("CustomLobby GpgNet (offline, not sent): " .. table.concat(parts, " | "))
+end
+
 ---@class UICustomLobbyInstance : moho.lobby_methods
 ---@field Trash TrashBag
 CustomLobbyInstance = Class(MohoLobbyMethods) {
@@ -97,8 +115,8 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction'
     ---@param value any
     SendPlayerOptionToServer = function(self, peerId, key, value)
-        if self:IsHost() and GpgNetActive() then
-            GpgNetSend('PlayerOption', peerId, key, value)
+        if self:IsHost() then
+            SendToServer('PlayerOption', peerId, key, value)
         end
     end,
 
@@ -109,8 +127,100 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction'
     ---@param value any
     SendAIOptionToServer = function(self, aiName, key, value)
-        if self:IsHost() and GpgNetActive() then
-            GpgNetSend('AIOption', aiName, key, value)
+        if self:IsHost() then
+            SendToServer('AIOption', aiName, key, value)
+        end
+    end,
+
+    --- Tells the server one game option (host-only; the server drops it from anyone else).
+    ---@param self UICustomLobbyInstance
+    ---@param key string
+    ---@param value any
+    SendGameOptionToServer = function(self, key, value)
+        if self:IsHost() then
+            SendToServer('GameOption', key, value)
+        end
+    end,
+
+    --- Tells the server the active sim mods (host-only), the legacy way: the count, then the uids
+    --- as one space-separated string. The server resets its mod list on a count of 0 and only reads
+    --- names on `uids`, so the uids follow only when there are any.
+    ---@param self UICustomLobbyInstance
+    ---@param uids string[]
+    SendGameModsToServer = function(self, uids)
+        if not self:IsHost() then
+            return
+        end
+        local count = table.getn(uids)
+        SendToServer('GameMods', 'activated', count)
+        if count > 0 then
+            SendToServer('GameMods', 'uids', table.concat(uids, ' '))
+        end
+    end,
+
+    --- Tells the server a slot was vacated (host-only).
+    ---@param self UICustomLobbyInstance
+    ---@param slot number
+    SendClearSlotToServer = function(self, slot)
+        if self:IsHost() then
+            SendToServer('ClearSlot', slot)
+        end
+    end,
+
+    --- Tells the server the lobby state. Only `Launching` is sent from Lua: the engine itself sends
+    --- `Idle`/`Lobby`/`Ended`, and a Lua-sent `Lobby` would re-run the server's lobby setup.
+    --- Mirrors AutolobbyServerCommunicationsComponent.
+    ---@param self UICustomLobbyInstance
+    ---@param value UILobbyState
+    SendGameStateToServer = function(self, value)
+        if value ~= 'Launching' then
+            return
+        end
+        SendToServer('GameState', value)
+    end,
+
+    --- Tells the server the local peer's launch status.
+    ---@param self UICustomLobbyInstance
+    ---@param value UIPeerLaunchStatus
+    SendLaunchStatusToServer = function(self, value)
+        SendToServer('LaunchStatus', value)
+    end,
+
+    --- Tells the server (and the ICE adapter behind the client) that we hold a connection to a
+    --- peer. Idempotent on the receiving side, so repeating it is harmless.
+    ---@param self UICustomLobbyInstance
+    ---@param peerId UILobbyPeerId
+    SendEstablishedPeer = function(self, peerId)
+        SendToServer('EstablishedPeer', peerId)
+    end,
+
+    --- Tells the server we lost the connection to a peer (it may be rejoining).
+    ---@param self UICustomLobbyInstance
+    ---@param peerId UILobbyPeerId
+    SendDisconnectedPeer = function(self, peerId)
+        SendToServer('DisconnectedPeer', peerId)
+    end,
+
+    --- The legacy `Disconnected` notice the old lobby sent on `DisconnectFromPeer`; the server only
+    --- logs it, but the client may read it, so it is kept for parity.
+    ---@param self UICustomLobbyInstance
+    ---@param peerId UILobbyPeerId
+    SendDisconnectedToServer = function(self, peerId)
+        SendToServer('Disconnected', string.format("%d", tonumber(peerId) or 0))
+    end,
+
+    --- Forwards a public lobby chat line to the server (the Discord bridge reads it there).
+    ---@param self UICustomLobbyInstance
+    ---@param text string
+    SendChatToServer = function(self, text)
+        SendToServer('Chat', text)
+    end,
+
+    --- Tells the server every slot is taken (host-only), as the legacy lobby did.
+    ---@param self UICustomLobbyInstance
+    SendGameFullToServer = function(self)
+        if self:IsHost() then
+            SendToServer('GameFull')
         end
     end,
 
@@ -122,6 +232,12 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param self UICustomLobbyInstance
     Hosting = function(self)
         CustomLobbyController.OnHosting(self)
+    end,
+
+    --- Called by the engine as we start joining a lobby.
+    ---@param self UICustomLobbyInstance
+    Connecting = function(self)
+        self:SendLaunchStatusToServer('Connecting')
     end,
 
     ---@param self UICustomLobbyInstance
@@ -142,18 +258,21 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param peerId UILobbyPeerId
     ---@param peerConnectedTo UILobbyPeerId[]
     EstablishedPeers = function(self, peerId, peerConnectedTo)
-        -- barebones: connectivity matrix not modelled yet
+        CustomLobbyController.OnEstablishedPeers(self, peerId, peerConnectedTo)
     end,
 
     ---@param self UICustomLobbyInstance
     ---@param peerName string
     ---@param uid UILobbyPeerId
     PeerDisconnected = function(self, peerName, uid)
+        self:SendDisconnectedPeer(uid)
         CustomLobbyController.OnPeerDisconnected(self, peerName, uid)
     end,
 
     ---@param self UICustomLobbyInstance
     GameLaunched = function(self)
+        -- tell the server before the teardown frees this object
+        self:SendGameStateToServer('Launching')
         CustomLobbyController.OnGameLaunched(self)
     end,
 
@@ -161,6 +280,7 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param reason string
     Ejected = function(self, reason)
         LOG("CustomLobby: ejected: " .. tostring(reason))
+        self:SendLaunchStatusToServer('Ejected')
     end,
 
     ---@param self UICustomLobbyInstance
@@ -169,14 +289,19 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
         LOG("CustomLobby system: " .. tostring(text))
     end,
 
+    --- Called by the engine when the discovery service asks what this lobby is. Returns the
+    --- legacy shape (`Options`, `HostedBy`, `PlayerCount`, `GameName`, `ProductCode`).
     ---@param self UICustomLobbyInstance
+    ---@return table
     GameConfigRequested = function(self)
+        return CustomLobbyController.BuildGameConfigSummary(self)
     end,
 
     ---@param self UICustomLobbyInstance
     ---@param reasonKey string
     LaunchFailed = function(self, reasonKey)
         WARN("CustomLobby: launch failed: " .. tostring(reasonKey))
+        self:SendLaunchStatusToServer('Failed')
     end,
 
     --- Validates, authorises and routes an incoming message.

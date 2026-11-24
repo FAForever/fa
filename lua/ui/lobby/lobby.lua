@@ -47,6 +47,44 @@ local maxConnections = 16
 ---@type UICustomLobbyInstance | false
 local Instance = false
 
+--- Whether this process is the FAF sync-replay server rather than a player's game.
+local IsSyncReplayServer = HasCommandLineArg("/syncreplay") and HasCommandLineArg("/gpgnet")
+
+--- Messages the FAF client sends into the game over the `localPort == -1` path, by `command_id`.
+--- The legacy lobby's table had one entry, a no-op; the protocol has no others yet.
+local GpgNetMessageHandlers = {
+    ConnectivityState = function()
+    end,
+}
+
+--- Handles one message from the FAF client: a JSON object `{ command_id, arguments }`.
+---@param jsonBlob string
+function HandleGPGNetMessage(jsonBlob)
+    local ok, message = pcall(import("/lua/system/dkson.lua").json.decode, jsonBlob)
+    if not ok or type(message) ~= 'table' then
+        WARN("CustomLobby: unreadable GpgNet message: " .. tostring(jsonBlob))
+        return
+    end
+    local handler = GpgNetMessageHandlers[message.command_id]
+    if not handler then
+        WARN("CustomLobby: unhandled GpgNet message: " .. tostring(jsonBlob))
+        return
+    end
+    handler(unpack(message.arguments or {}))
+end
+
+--- Starts a synchronous replay session for the sync-replay server (legacy lobby, unchanged).
+---@param replayID any
+function StartSyncReplaySession(replayID)
+    local UIUtil = import("/lua/ui/uiutil.lua")
+    SetFrontEndData('syncreplayid', replayID)
+    local dialog = UIUtil.QuickDialog(GetFrame(0), "Downloading the replay file...")
+    LaunchReplaySession('gpgnet://' .. GetCommandLineArg('/gpgnet', 1)[1] .. '/'
+        .. import("/lua/user/prefs.lua").GetFromCurrentProfile('Name'))
+    dialog:Destroy()
+    UIUtil.QuickDialog(GetFrame(0), "You dont have this map.", "Exit", function() ExitApplication() end)
+end
+
 --- Called by the engine / menus to create a new (unconnected) lobby.
 --- Matches the legacy signature so existing callers (uimain, gameselect,
 --- gamecreate, onlineprovider) work unchanged.
@@ -58,10 +96,16 @@ local Instance = false
 ---@param over Control
 ---@param exitBehavior fun()
 function CreateLobby(protocol, localPort, desiredPlayerName, localPlayerUID, natTraversalProvider, over, exitBehavior)
-    -- The FAF client pokes GPGNet messages in through here with localPort == -1.
-    -- The barebones lobby doesn't handle those yet.
+    -- The FAF client pokes GPGNet messages in through here with localPort == -1: the message is
+    -- a JSON string in `desiredPlayerName`. Handled as the legacy lobby did (HandleGPGNetMessage).
     if localPort == -1 then
-        WARN("CustomLobby: GPGNet message path (localPort == -1) is not supported yet")
+        HandleGPGNetMessage(desiredPlayerName)
+        return
+    end
+
+    -- the sync-replay server starts a replay session through this entry point too
+    if IsSyncReplayServer then
+        StartSyncReplaySession(localPlayerUID)
         return
     end
 
@@ -129,6 +173,8 @@ function HostGame(desiredGameName, scenarioFileName, inSinglePlayer)
     end
     local scenario = string.gsub(scenarioFileName, ".v%d%d%d%d_scenario.lua", "_scenario.lua") --[[@as FileName]]
     CustomLobbyLaunchModel.SetScenario(CustomLobbyLaunchModel.GetSingleton(), scenario)
+    -- the discovery service reads the name back through GameConfigRequested
+    Instance.GameName = Instance:MakeValidGameName(desiredGameName or '')
     Instance:HostGame()
 end
 
@@ -143,16 +189,24 @@ function JoinGame(address, asObserver, playerName, uid)
     end
 end
 
---- Called by the engine.
+--- Called by the engine (on the GpgNet path, by the FAF client). A loopback address is the ICE
+--- adapter's local proxy for that peer: drop any direct link first, as the legacy lobby did.
 function ConnectToPeer(addressAndPort, name, uid)
-    if Instance then
-        Instance:ConnectToPeer(addressAndPort, name, uid)
+    LOG("CustomLobby: ConnectToPeer " .. tostring(name) .. " (" .. tostring(uid) .. ") at " .. tostring(addressAndPort))
+    if not Instance then
+        return
     end
+    if string.find(tostring(addressAndPort), '127.0.0.1', 1, true) then
+        DisconnectFromPeer(uid)
+    end
+    Instance:ConnectToPeer(addressAndPort, name, uid)
 end
 
---- Called by the engine.
+--- Called by the engine (on the GpgNet path, by the FAF client).
 function DisconnectFromPeer(uid)
+    LOG("CustomLobby: DisconnectFromPeer " .. tostring(uid))
     if Instance then
+        Instance:SendDisconnectedToServer(uid)
         Instance:DisconnectFromPeer(uid)
     end
 end

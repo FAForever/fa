@@ -180,6 +180,8 @@ local function BroadcastPlayers(instance)
         Players = GatherPlayers(),
         Observers = launch.Observers(),
     })
+    -- every player change passes through here, so the server hears about vacated slots here too
+    SyncSlotsToServer(instance)
 end
 
 --- Whether `slot` is a real, currently-open seat (in range, empty, not closed).
@@ -700,6 +702,7 @@ end
 function OnHosting(instance)
     LOG("OnHosting")
     LobbyInstance = instance
+    ResetServerSync()
 
     local localModel = CustomLobbyLocalModel.GetSingleton()
     local id = instance:GetLocalPlayerID()
@@ -721,6 +724,10 @@ function OnHosting(instance)
 
     -- the lobby room has as many seats as the map has start spots (the map came with HostGame)
     SizeSlotsToScenario()
+
+    -- tell the server the map, options and mods the lobby starts with
+    SyncLaunchInfoToServer(instance)
+    SyncSlotsToServer(instance)
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
 end
@@ -754,6 +761,17 @@ function OnConnectionFailed(instance, reason)
     LOG("CustomLobby: connection failed: " .. tostring(reason))
 end
 
+--- Called when the engine reports a peer's established connections. Tells the server (the ICE
+--- adapter behind the FAF client reads it) and records the peer's row of the connectivity matrix.
+--- Mirrors AutolobbyController.OnEstablishedPeers.
+---@param instance UICustomLobbyInstance
+---@param peerId UILobbyPeerId
+---@param peerConnectedTo UILobbyPeerId[]
+function OnEstablishedPeers(instance, peerId, peerConnectedTo)
+    instance:SendEstablishedPeer(peerId)
+    CustomLobbyLocalModel.SetPeerConnections(CustomLobbyLocalModel.GetSingleton(), peerId, peerConnectedTo)
+end
+
 --- Called when a peer disconnects. Only the host acts: it clears the peer's slot,
 --- tells everyone still connected to drop their own link to that peer, and sends the
 --- new authoritative player snapshot. (A non-host ignores it — the host's broadcasts
@@ -762,6 +780,9 @@ end
 ---@param peerName string
 ---@param uid UILobbyPeerId
 function OnPeerDisconnected(instance, peerName, uid)
+    -- every peer drops the leaver from its own connectivity matrix
+    CustomLobbyLocalModel.RemovePeerConnections(CustomLobbyLocalModel.GetSingleton(), uid)
+
     if not CustomLobbyLocalModel.GetSingleton().IsHost() then
         return
     end
@@ -1072,6 +1093,8 @@ function BroadcastLaunchInfo(instance)
         SpawnMex = launch.SpawnMex(),
         Restrictions = launch.Restrictions(),
     })
+    -- every launch-config change passes through here, so the server is kept current from here
+    SyncLaunchInfoToServer(instance)
 end
 
 --- Host broadcasts the session state snapshot (slot count / closed slots).
@@ -1194,6 +1217,152 @@ function SizeSlotsToScenario()
     session.SlotCount:Set(wanted)
     return true
 end
+
+-------------------------------------------------------------------------------
+--#region Server sync (GpgNet)
+--
+-- The host keeps the FAF server's view of the lobby current, as the legacy lobby did: every game
+-- option, the map and its slot count, the sim mods, and vacated slots. The launch model is the
+-- source; these functions diff it against what was last sent, so one call after any host-side
+-- change (they hang off BroadcastLaunchInfo / BroadcastPlayers) sends only what moved. Off the
+-- GpgNet path the instance just logs the messages. Wire reference: FAForever/server
+-- `server/gameconnection.py` (handle_game_option, handle_game_mods, handle_clear_slot).
+
+--- What the server was last told; reset by `ResetServerSync` when a lobby is hosted.
+local ServerSync = { Options = {}, Mods = false, Occupied = {}, Full = false }
+
+--- Forgets what the server was told, so the next sync sends everything.
+function ResetServerSync()
+    ServerSync = { Options = {}, Mods = false, Occupied = {}, Full = false }
+end
+
+--- Sends one game option if its value changed since the last send (or always, when `force`).
+---@param instance UICustomLobbyInstance
+---@param key string
+---@param value any
+---@param force? boolean
+local function SyncServerOption(instance, key, value, force)
+    if not force and ServerSync.Options[key] == value then
+        return
+    end
+    ServerSync.Options[key] = value
+    instance:SendGameOptionToServer(key, value)
+end
+
+--- Host-side: tells the server the scenario, its slot count, every scalar game option, whether
+--- units are restricted, and the sim mods — each only when it changed, unless `force` (the launch
+--- resends the whole set, as the legacy lobby's launch did).
+---
+--- The model only holds the options the host set; `options` lets the launch pass the resolved set
+--- (defaults filled in by `BuildGameConfiguration`) instead.
+---@param instance UICustomLobbyInstance
+---@param force? boolean
+---@param options? table
+function SyncLaunchInfoToServer(instance, force, options)
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        return
+    end
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+
+    local scenarioFile = launch.ScenarioFile()
+    if scenarioFile and scenarioFile ~= '' then
+        local scenarioChanged = force or ServerSync.Options.ScenarioFile ~= scenarioFile
+        SyncServerOption(instance, 'ScenarioFile', scenarioFile, force)
+        if scenarioChanged then
+            local count = ScenarioSlotCount(scenarioFile)
+            if count > 0 then
+                SyncServerOption(instance, 'Slots', count, true)
+            end
+        end
+    end
+
+    -- options in a stable order, so the traffic (and the offline log) reads the same every run
+    options = options or launch.GameOptions() or {}
+    local keys = {}
+    for key, _ in options do
+        table.insert(keys, key)
+    end
+    table.sort(keys)
+    for _, key in keys do
+        local value = options[key]
+        local kind = type(value)
+        -- the server keeps scalars; a table (ratings, clan tags) is launch-only data
+        if kind == 'string' or kind == 'number' or kind == 'boolean' then
+            SyncServerOption(instance, key, value, force)
+        end
+    end
+
+    -- the legacy lobby never sent the restricted categories themselves, only whether there are any
+    local restrictions = launch.Restrictions() or {}
+    SyncServerOption(instance, 'RestrictedCategories', table.getn(restrictions) > 0, force)
+
+    local uids = {}
+    for uid, _ in launch.GameMods() or {} do
+        table.insert(uids, uid)
+    end
+    table.sort(uids)
+    local modsKey = table.concat(uids, ' ')
+    if force or ServerSync.Mods ~= modsKey then
+        ServerSync.Mods = modsKey
+        instance:SendGameModsToServer(uids)
+    end
+end
+
+--- Host-side: tells the server which slots were vacated since the last sync (`ClearSlot`), and
+--- `GameFull` once every open seat is taken.
+---@param instance UICustomLobbyInstance
+function SyncSlotsToServer(instance)
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        return
+    end
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local occupied = {}
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        if launch.Players[slot]() then
+            occupied[slot] = true
+        elseif ServerSync.Occupied[slot] then
+            instance:SendClearSlotToServer(slot)
+        end
+    end
+    ServerSync.Occupied = occupied
+
+    local full = FindFreeSlot() == nil
+    if full and not ServerSync.Full then
+        instance:SendGameFullToServer()
+    end
+    ServerSync.Full = full
+end
+
+--- What the engine hands the discovery service on `GameConfigRequested`, in the legacy lobby's
+--- shape (lobby-old.lua `GameConfigRequested`).
+---@param instance UICustomLobbyInstance
+---@return table
+function BuildGameConfigSummary(instance)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local hostedBy = ''
+    local count = 0
+    local hostId = CustomLobbyLocalModel.GetSingleton().HostID()
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player then
+            if player.Human then
+                count = count + 1
+            end
+            if player.OwnerID == hostId and player.Human then
+                hostedBy = player.PlayerName
+            end
+        end
+    end
+    return {
+        Options = launch.GameOptions(),
+        HostedBy = hostedBy,
+        PlayerCount = count,
+        GameName = (instance and instance.GameName) or hostedBy,
+        ProductCode = import("/lua/productcode.lua").productCode,
+    }
+end
+
+--#endregion
 
 --- The host picks the scenario (map). Host-only — backs the map-select dialog and a
 --- `/map <name>` chat command. Sets the scenario in the launch model, sizes the lobby room to the
@@ -1712,6 +1881,11 @@ function RequestLaunch()
     end
 
     local gameConfiguration = BuildGameConfiguration(instance)
+
+    -- resend the whole setup, with the resolved options, so the server records exactly what
+    -- launches, as the legacy lobby did
+    SyncLaunchInfoToServer(instance, true, gameConfiguration.GameOptions)
+
     instance:BroadcastData({ Type = 'LaunchGame', GameConfig = gameConfiguration })
     instance:LaunchGame(gameConfiguration)
 end
@@ -2484,6 +2658,11 @@ function RequestChat(text, id, recipient)
     end
     if recipient == 'all' then
         recipient = nil
+    end
+
+    -- public lines go to the server too (its Discord bridge reads them); a whisper stays private
+    if not recipient then
+        instance:SendChatToServer(text)
     end
 
     local localModel = CustomLobbyLocalModel.GetSingleton()
