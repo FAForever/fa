@@ -146,6 +146,27 @@ function Prefetch(gameOptions, gameMods)
     PrefetchSession(scenarioFile.map, gameMods, true)
 end
 
+--- Sends the team, army, start spot and faction of every player to the server.
+---@param instance UIAutolobbyInstance
+---@param playerOptions UIAutolobbyPlayer[]
+function SendPlayerOptionsToServer(instance, playerOptions)
+    -- Army numbers need to be calculated: they are numbered incrementally in slot order.
+    local slots = {}
+    for slotIndex, _ in pairs(playerOptions) do
+        table.insert(slots, slotIndex)
+    end
+    table.sort(slots)
+
+    for armyIndex, slotIndex in ipairs(slots) do
+        local options = playerOptions[slotIndex]
+        local ownerId = options.OwnerID
+        instance:SendPlayerOptionToServer(ownerId, 'Team', options.Team)
+        instance:SendPlayerOptionToServer(ownerId, 'Army', armyIndex)
+        instance:SendPlayerOptionToServer(ownerId, 'StartSpot', options.StartSpot)
+        instance:SendPlayerOptionToServer(ownerId, 'Faction', options.Faction)
+    end
+end
+
 --#endregion
 
 -------------------------------------------------------------------------------
@@ -274,22 +295,8 @@ function LaunchThread(instance)
 
                 local playerOptions = model.PlayerOptions()
 
-                -- Army numbers need to be calculated: they are numbered incrementally in slot order.
-                local slots = {}
-                for slotIndex, _ in pairs(playerOptions) do
-                    table.insert(slots, slotIndex)
-                end
-                table.sort(slots)
-
                 -- send player options to the server
-                for armyIndex, slotIndex in ipairs(slots) do
-                    local options = playerOptions[slotIndex]
-                    local ownerId = options.OwnerID
-                    instance:SendPlayerOptionToServer(ownerId, 'Team', options.Team)
-                    instance:SendPlayerOptionToServer(ownerId, 'Army', armyIndex)
-                    instance:SendPlayerOptionToServer(ownerId, 'StartSpot', options.StartSpot)
-                    instance:SendPlayerOptionToServer(ownerId, 'Faction', options.Faction)
-                end
+                SendPlayerOptionsToServer(instance, playerOptions)
 
                 -- tuck the rating / division / clan tables into the game
                 -- options. By all means a hack, but this way they are
@@ -342,6 +349,9 @@ function ProcessAddPlayerMessage(instance, data)
     -- TODO: verify that the StartSpot is not occupied
     -- put the player where it belongs
     AutolobbyModel.SetPlayer(model, playerOptions.StartSpot, playerOptions)
+
+    -- send all player options to the server
+    SendPlayerOptionsToServer(instance, model.PlayerOptions())
 
     -- sync game options with the connected peer
     instance:SendData(data.SenderID, { Type = "UpdateGameOptions", GameOptions = model.GameOptions() })

@@ -18,27 +18,30 @@ local ProfileKey = "chatoptions"
 ---@field send_type      boolean  # false = all, true = allies
 ---@field links          boolean  # show camera-link messages
 ---@field muted          table<number, boolean>   # armyID -> true when muted; absent = not muted
+---@field muteSharedUnits boolean
+---@field muteSharedResources boolean
 
 --- Factory defaults; merged on top of any saved profile during `SetupSingleton`.
 ---@type UIChatOptions
 local DefaultOptions = {
-    all_color       = 1,
-    allies_color    = 2,
-    priv_color      = 3,
-    link_color      = 4,
-    notify_color    = 8,
-    font_size       = 14,
-    fade_time       = 15,
-    win_alpha       = 1.0,
-    feed_background = false,
-    send_type       = false,
-    links           = true,
-    muted           = {},
+    all_color           = 1,
+    allies_color        = 2,
+    priv_color          = 3,
+    link_color          = 4,
+    notify_color        = 8,
+    font_size           = 14,
+    fade_time           = 15,
+    win_alpha           = 1.0,
+    feed_background     = false,
+    send_type           = false,
+    links               = true,
+    muted               = {},
+    muteSharedUnits     = false,
+    muteSharedResources = false,
 }
 
 
--------------------------------------------------------------------------------
--- Option keys, exported so call sites address fields without magic strings.
+--#region Option keys, exported so call sites address fields without magic strings.
 
 KeyAllColor       = 'all_color'
 KeyAlliesColor    = 'allies_color'
@@ -52,9 +55,11 @@ KeyFeedBackground = 'feed_background'
 KeySendType       = 'send_type'
 KeyLinks          = 'links'
 KeyMuted          = 'muted'
+KeyMuteSharedUnits = 'muteSharedUnits'
+KeyMuteSharedResources = 'muteSharedResources'
 
--------------------------------------------------------------------------------
--- Slider ranges, exported so the view doesn't duplicate the limits.
+--#endregion
+--#region Slider ranges, exported so the view doesn't duplicate the limits.
 
 --- Inclusive `[Min, Max]` range with a step `Inc`; consumed by the config dialog's IntegerSlider rows.
 ---@class UIChatSliderRange
@@ -124,7 +129,7 @@ function GetProfileKey()
     return ProfileKey
 end
 
--------------------------------------------------------------------------------
+--#endregion
 --#region Debugging
 
 --- Hot-reload hook: rebuilds the singleton on the new module and copies

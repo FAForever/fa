@@ -22,8 +22,7 @@ local Debug = false
 -- Reserve space on the right of the wrapper for the scrollbar widget.
 local ScrollbarReserve = 32
 
--------------------------------------------------------------------------------
--- A self-contained chat-lines panel: outer wrapper, inner pool of line rows,
+--#region A self-contained chat-lines panel: outer wrapper, inner pool of line rows,
 -- and the vertical scrollbar.
 --
 -- Click hooks (`OnNameClicked`, `OnBodyClicked`, `OnCameraClicked`) are
@@ -49,6 +48,7 @@ local ScrollbarReserve = 32
 ---@field OnBodyClicked     fun(entry: UIChatEntry, event: KeyEvent)                             # overridable: replace to react to a body click (default copies on Ctrl+click)
 ---@field OnCameraClicked   fun(entry: UIChatEntry, event: KeyEvent)                             # overridable: replace to override camera-link behaviour
 ---@field DebugBG?          Bitmap                                              # semi-transparent overlay shown when `Debug` is true
+---@overload fun(parent: Control): UIChatLinesInterface
 ChatLinesInterface = ClassUI(Group) {
 
     ---@param self UIChatLinesInterface
@@ -89,13 +89,15 @@ ChatLinesInterface = ClassUI(Group) {
                     toast.Top:Set(mouseY - LayoutHelpers.ScaleNumber(30))
                     toast:Float()
                 end
+            else
+                self.OnCameraClicked(entry, event)
             end
         end
         self.OnCameraClicked = function(entry, event)
             local cam = GetCamera('WorldCamera')
             if entry.Location then
                 if entry.Location.Area then
-                    cam:MoveToRegion(entry.Location.Area, 0.5)
+                    cam:MoveToRegion(entry.Location.Area, 0.001)
                 elseif entry.Location.Position then
                     local settings = cam:SaveSettings()
                     settings.Focus = entry.Location.Position
@@ -267,29 +269,6 @@ ChatLinesInterface = ClassUI(Group) {
     end,
 
     ---------------------------------------------------------------------------
-    -- Filtering
-    ---------------------------------------------------------------------------
-
-    --- Whether an entry counts toward the virtual scroll size.
-    ---@param self UIChatLinesInterface
-    ---@param entry UIChatEntry
-    ---@return boolean
-    IsValidEntry = function(self, entry)
-        -- Gates on the per-army mute map and the `links` option. Camera
-        -- or Location both qualify as "link" messages: either surfaces
-        -- the camera-link affordance on the row.
-        if entry == nil then return false end
-        local options = ChatConfigModel.GetOptions()
-        if options.muted and entry.ArmyID and options.muted[entry.ArmyID] then
-            return false
-        end
-        if (entry.Camera or entry.Location) and options.links == false then
-            return false
-        end
-        return true
-    end,
-
-    ---------------------------------------------------------------------------
     -- Scroll container
     ---------------------------------------------------------------------------
 
@@ -300,7 +279,7 @@ ChatLinesInterface = ClassUI(Group) {
         history = history or ChatModel.GetSingleton().History()
         local size = 0
         for _, entry in ipairs(history) do
-            if self:IsValidEntry(entry) then
+            if ChatController.IsValidEntry(entry) then
                 size = size + ((entry.WrappedText and table.getn(entry.WrappedText)) or 1)
             end
         end
@@ -416,7 +395,7 @@ ChatLinesInterface = ClassUI(Group) {
         local wrappedIdx = 1
         local virtualPos = 0
 
-        while entryIdx <= historyCount and not self:IsValidEntry(history[entryIdx]) do
+        while entryIdx <= historyCount and not ChatController.IsValidEntry(history[entryIdx]) do
             entryIdx = entryIdx + 1
         end
 
@@ -430,7 +409,7 @@ ChatLinesInterface = ClassUI(Group) {
             end
             virtualPos = virtualPos + wrapCount
             entryIdx = entryIdx + 1
-            while entryIdx <= historyCount and not self:IsValidEntry(history[entryIdx]) do
+            while entryIdx <= historyCount and not ChatController.IsValidEntry(history[entryIdx]) do
                 entryIdx = entryIdx + 1
             end
         end
@@ -464,7 +443,7 @@ ChatLinesInterface = ClassUI(Group) {
                     wrappedIdx = wrappedIdx - 1
                 else
                     entryIdx = entryIdx - 1
-                    while entryIdx >= 1 and not self:IsValidEntry(history[entryIdx]) do
+                    while entryIdx >= 1 and not ChatController.IsValidEntry(history[entryIdx]) do
                         entryIdx = entryIdx - 1
                     end
                     if entryIdx >= 1 then
@@ -531,7 +510,7 @@ ChatLinesInterface = ClassUI(Group) {
     end,
 }
 
--------------------------------------------------------------------------------
+--#endregion
 --#region Debugging
 
 --- Hot-reload hook: re-imports this module on save.

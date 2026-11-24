@@ -4,8 +4,7 @@ local ChatConfigModel = import("/lua/ui/game/chat/config/ChatConfigModel.lua")
 local ChatUtils = import("/lua/ui/game/chat/ChatUtils.lua")
 local ChatPayload = import("/lua/shared/ChatPayload.lua")
 
--------------------------------------------------------------------------------
--- Window visibility
+--#region Window visibility
 
 --- Shows the chat window.
 function OpenWindow()
@@ -23,8 +22,8 @@ function ToggleWindow()
     lv:Set(not lv())
 end
 
--------------------------------------------------------------------------------
--- Activity heartbeat
+--#endregion
+--#region Activity heartbeat
 
 --- Stamps `LastActivity` with the current system time. Call from any
 --- UI surface that counts as engagement.
@@ -41,8 +40,8 @@ function SetPinned(pinned)
     end
 end
 
--------------------------------------------------------------------------------
--- Recipient
+--#endregion
+--#region Recipient
 
 --- Sets the current send target.
 ---@param target UIChatRecipient
@@ -50,8 +49,8 @@ function SetRecipient(target)
     ChatModel.GetSingleton().Recipient:Set(target)
 end
 
--------------------------------------------------------------------------------
--- Messages
+--#endregion
+--#region Messages
 
 --- Appends an entry to the history log and stamps `LastActivity`. Used by
 --- the receive path and by locally-echoed outgoing messages.
@@ -78,8 +77,35 @@ function AppendLocalSystemMessage(text)
     }
 end
 
--------------------------------------------------------------------------------
--- Slash commands
+--#endregion
+--#region Filtering
+
+--- Whether an entry should be shown by chat interfaces according to options
+---@param entry UIChatEntry
+---@return boolean
+IsValidEntry = function(entry)
+    -- Gates on the per-army mute map and the `links` option. Camera
+    -- or Location both qualify as "link" messages: either surfaces
+    -- the camera-link affordance on the row.
+    if entry == nil then return false end
+    local options = ChatConfigModel.GetOptions()
+    if options.muted and entry.ArmyID and options.muted[entry.ArmyID] then
+        return false
+    end
+    if (entry.Camera or entry.Location) and options.links == false then
+        return false
+    end
+    if entry.Type == 'ReceiveResources' and options.muteSharedResources then
+        return false
+    end
+    if entry.Type == 'ReceiveUnits' and options.muteSharedUnits then
+        return false
+    end
+    return true
+end
+
+--#endregion
+--#region Slash commands
 
 --- (Re-)registers every built-in chat command with the registry. Idempotent.
 function RegisterBuiltinCommands()
@@ -111,27 +137,25 @@ function RegisterBuiltinCommands()
     Registry.RegisterFromPath("/lua/ui/game/chat/commands/builtin/Help.lua")
 end
 
--------------------------------------------------------------------------------
--- Address book
+--#endregion
+--#region Address book
 
----@param armiesTable table
+---@param armiesTable ArmyInfo[]
 ---@return number[]
 local function FindClientsAsObserver(armiesTable)
     local result = {}
     for index, client in GetSessionClients() do
         if not client.connected then continue end
-        local playerIsObserver = true
+        local clientIsObserver = true
         for _, player in armiesTable do
-            if player.outOfGame and player.human and player.nickname == client.name then
-                table.insert(result, index)
-                playerIsObserver = false
-                break
-            elseif player.nickname == client.name then
-                playerIsObserver = false
+            if player.nickname == client.name then
+                if not (player.human and player.outOfGame) then
+                    clientIsObserver = false
+                end
                 break
             end
         end
-        if playerIsObserver then
+        if clientIsObserver then
             table.insert(result, index)
         end
     end
@@ -148,26 +172,24 @@ end
 ---@return number[]
 local function FindClientsAsPlayer(armiesTable, focus, armyID)
     local result = {}
-    local srcs = {}
+    local sendSrc = {}
+    local nHumanArmies = 0
     for army, info in armiesTable do
-        if armyID then
-            if army == armyID then
-                for _, cmdsrc in info.authorizedCommandSources do
-                    srcs[cmdsrc] = true
-                end
-                break
-            end
-        else
-            if IsAlly(focus, army) then
-                for _, cmdsrc in info.authorizedCommandSources do
-                    srcs[cmdsrc] = true
-                end
+        if info.human then nHumanArmies = nHumanArmies + 1 end
+        if (armyID and armyID == army)
+            or (not armyID and IsAlly(focus, army))
+        then
+            for _, cmdsrc in info.authorizedCommandSources do
+                sendSrc[cmdsrc] = true
             end
         end
     end
     for index, client in GetSessionClients() do
         for _, cmdsrc in client.authorizedCommandSources do
-            if srcs[cmdsrc] then
+            if sendSrc[cmdsrc]
+                -- observers have a source greater than the number of player armies
+                or cmdsrc > nHumanArmies
+            then
                 table.insert(result, index)
                 break
             end
@@ -194,14 +216,21 @@ function FindClients(armyID)
     return FindClientsAsPlayer(t.armiesTable, t.focusArmy, armyID)
 end
 
---- Looks up army data by army index (number) or nickname (string). For
---- nickname lookups the returned table has `ArmyID` set to the matching index.
----@param army number | string
----@return table | nil
+---@class ArmyInfo
+---@field package ArmyID integer
+
+--- Looks up army data by army index (number) or nickname (string). The
+--- returned table has `ArmyID` set to the matching index.
+---@param army Army
+---@return ArmyInfo | nil
 local function GetArmyData(army)
     local armies = GetArmiesTable()
     if type(army) == 'number' then
-        return armies.armiesTable[army]
+        local data = armies.armiesTable[army]
+        if data then
+            data.ArmyID = army
+        end
+        return data
     elseif type(army) == 'string' then
         for i, v in armies.armiesTable do
             if v.nickname == army then
@@ -214,14 +243,25 @@ end
 
 local ToStrings = ChatUtils.ToStrings
 
--------------------------------------------------------------------------------
--- Chat line construction
+--#endregion
+--#region Chat line construction
+
+---@class ChatLineArgs
+---@field Name string
+---@field Text? string
+---@field ArmyData? ArmyInfo
+---@field IsObserver? boolean
+---@field Recipient UIChatRecipient
+---@field Camera? table
+---@field Location? UIChatEntryLocation
+---@field Id? string
+---@field Type? ChatMessageType
 
 --- Builds a `UIChatEntry` from a sender's army data + message metadata and
 --- appends it to the model history. Fields with natural defaults (colour,
 --- army ID, faction icon) fall back when the army data is missing or the
 --- sender is an observer.
----@param args { Name: string, Text?: string, ArmyData?: table, IsObserver?: boolean, Recipient: UIChatRecipient, Camera?: table, Location?: UIChatEntryLocation, Id?: string }
+---@param args ChatLineArgs
 local function AppendChatLine(args)
     local armyData = args.ArmyData or {}
     -- Observers have no `faction`, fall through to the tail icon in
@@ -254,11 +294,18 @@ local function AppendChatLine(args)
         Camera    = args.Camera,
         Location  = args.Location,
         Id        = args.Id,
+        Type      = args.Type,
     }
 end
 
--------------------------------------------------------------------------------
--- Receiving (network)
+--#endregion
+--#region Receiving (network)
+
+--- Ids of Notify messages already counted by `processIncomingMessage`.
+--- Notify messages arrive through both delivery paths, and a copy the
+--- message limit rejects never reaches history for `IsDuplicateMessage`.
+---@type table<string, true>
+local processedNotifyIds = {}
 
 --- Returns true when `msg.Id` matches an entry already in history. The same
 --- chat message arrives via both delivery paths in live play (engine
@@ -279,24 +326,19 @@ end
 --- message, dedupes against history, delegates Notify-subsystem messages,
 --- resolves the sender's army data, and appends a chat line.
 ---@param sender string
----@param msg ChatPayload
+---@param msg any
 function OnReceive(sender, msg)
     if type(sender) ~= 'string' or sender == '' then
         sender = 'nil sender'
     end
 
     if not ChatPayload.IsValidPayload(msg) then return end
+    ---@cast msg ChatPayload
     if IsDuplicateMessage(msg) then return end
 
     -- only apply LOCf when Args are present, otherwise players can randomly send localized messages by including format specifiers in their text.
     if msg.Args then
         msg.text = LOCF(msg.text, unpack(msg.Args))
-    end
-
-    -- Notify owns the display decision for `to='notify'`. Only fall
-    -- through to rendering a chat line if it returns false.
-    if msg.to == ChatModel.RecipientNotify and not import("/lua/ui/notify/notify.lua").processIncomingMessage(sender, msg) then
-        return
     end
 
     local armyData = GetArmyData(sender)
@@ -308,16 +350,34 @@ function OnReceive(sender, msg)
     -- peer claiming Observer while resolving to a real army is malformed.
     -- Drop the message entirely rather than stripping the flag, which
     -- would let manipulated traffic render under a different label.
-    if msg.Observer and armyData then return end
+    if not SessionIsGameOver() and msg.Observer and armyData then return end
+
+    if msg.to == ChatModel.RecipientNotify then
+        ---@cast msg NotifyChatPayload
+        if msg.Id then
+            if processedNotifyIds[msg.Id] then return end
+            processedNotifyIds[msg.Id] = true
+        end
+        -- ignore unwanted messages
+        if not import("/lua/ui/notify/notify.lua").processIncomingMessage(sender, msg) then
+            return
+        -- if we are an observer, display the message as sent from the player making the upgrade
+        elseif GetFocusArmy() == -1 then
+            local armyInfo = GetArmyData(msg.notifyFrom)
+            if armyInfo then
+                sender = armyInfo.nickname or armyInfo.name
+                armyData = armyInfo
+            end
+        end
+    end
 
     local to = msg.to
     local descriptor = ToStrings[to] or ToStrings.private
     local towho = msg.Observer and LOC("<LOC lobui_0692>to observers:") or LOC(descriptor.text)
 
     local name
-    if type(to) == 'number' and SessionIsReplay() then
-        -- In a replay, private messages need the full routing so
-        -- spectators can attribute the conversation.
+    if type(to) == 'number' and (SessionIsReplay() or IsObserver() or GetFocusArmy() == -1) then
+        -- Full routing so that observers can see who private messages are sent to
         name = string.format("%s %s %s:", sender, LOC(ToStrings.to.text),
             (GetArmyData(to) or {}).nickname or tostring(to))
     else
@@ -333,6 +393,7 @@ function OnReceive(sender, msg)
         Camera     = msg.camera,
         Location   = msg.location,
         Id         = msg.Id,
+        Type       = msg.Type
     }
 end
 
@@ -353,8 +414,8 @@ function OnSyncChatMessages(msgs)
     end
 end
 
--------------------------------------------------------------------------------
--- Echoing (local synthesis for outgoing privates)
+--#endregion
+--#region Echoing (local synthesis for outgoing privates)
 --
 -- The engine doesn't bounce private messages back to the sender, so we
 -- synthesise a "To <recipient>:" line locally instead.
@@ -372,11 +433,12 @@ local function OnEcho(senderData, recipientData, msg)
         Camera    = msg.camera,
         Location  = msg.location,
         Id        = msg.Id,
+        Type      = msg.Type,
     }
 end
 
--------------------------------------------------------------------------------
--- Sending
+--#endregion
+--#region Sending
 
 --- Sends a chat message to the current recipient. Dispatches slash commands,
 --- drops all-whitespace bodies, short-circuits taunts, then routes the
@@ -418,7 +480,10 @@ function Send(text, attachCamera)
     -- Observers can't target a private recipient. Bail before stamping
     -- an id or firing sim callbacks for a message the engine would
     -- refuse anyway.
-    if focusArmy == -1 and type(recipient) == 'number' then return end
+    if focusArmy == -1 and type(recipient) == 'number' then
+        AppendLocalSystemMessage(LOC("<LOC chat_private_message_as_observer>Cannot privately message as observer."))
+        return
+    end
 
     -- Flag observer broadcasts so receivers render "to observers:".
     -- Both delivery paths need to see this, so set it before either
@@ -429,32 +494,7 @@ function Send(text, attachCamera)
         msg.camera = GetCamera('WorldCamera'):SaveSettings()
     end
 
-    -- Stamp an id for `OnSyncChatMessages` to dedupe the live and
-    -- sim-routed delivery paths. Tick suffix guards against
-    -- table-address recycling.
-    msg.Id = string.format("%d %s", GameTick(), tostring(msg))
-
-    -- Replay-parser backwards compat: external replay tools scrape chat
-    -- out of recorded `GiveResourcesToPlayer` callback args. Fire one
-    -- zero-resource callback per outgoing message so they keep working.
-    -- Observers skip it (no army to ship).
-    if focusArmy ~= -1 then
-        local senderData = GetArmyData(focusArmy)
-        SimCallback({
-            Func = 'GiveResourcesToPlayer',
-            Args = {
-                From = focusArmy, To = focusArmy, Mass = 0, Energy = 0,
-                Sender = senderData and senderData.nickname or tostring(focusArmy),
-                Msg = msg,
-            },
-        }, false)
-    end
-
-    -- Sim-routed path: the sim re-broadcasts via `Sync.ChatMessages`.
-    -- In live play it runs alongside `SessionSendChatMessage` and
-    -- id-based dedupe prevents double-posting. In replays it is the
-    -- *only* path.
-    SimCallback({ Func = 'SendChatMessage', Args = { Msg = msg } }, false)
+    SendThroughSim(msg)
 
     if recipient == ChatModel.RecipientAllies then
         SessionSendChatMessage(FindClients(), msg)
@@ -476,12 +516,47 @@ function Send(text, attachCamera)
     end
 end
 
--------------------------------------------------------------------------------
--- Engine hotkey entry point
+--- Sends the sim side of an outgoing message, alongside the caller's
+--- `SessionSendChatMessage`. Also used by the Notify subsystem, which
+--- sends outside of `Send`.
+---@param msg ChatPayload
+function SendThroughSim(msg)
+    -- Stamp an id for `OnSyncChatMessages` to dedupe the live and
+    -- sim-routed delivery paths. Tick suffix guards against
+    -- table-address recycling.
+    msg.Id = string.format("%d %s", GameTick(), tostring(msg))
+
+    -- Replay-parser backwards compat: external replay tools scrape chat
+    -- out of recorded `GiveResourcesToPlayer` callback args. Fire one
+    -- zero-resource callback per outgoing message so they keep working.
+    -- Observers skip it (no army to ship).
+    local focusArmy = GetFocusArmy()
+    if focusArmy ~= -1 then
+        local senderData = GetArmyData(focusArmy)
+        SimCallback({
+            Func = 'GiveResourcesToPlayer',
+            Args = {
+                From = focusArmy, To = focusArmy, Mass = 0, Energy = 0,
+                Sender = senderData and senderData.nickname or tostring(focusArmy),
+                Msg = msg,
+            },
+        }, false)
+    end
+
+    -- Sim-routed path: the sim re-broadcasts via `Sync.ChatMessages`.
+    -- In live play it runs alongside `SessionSendChatMessage` and
+    -- id-based dedupe prevents double-posting. In replays it is the
+    -- *only* path.
+    SimCallback({ Func = 'SendChatMessage', Args = { Msg = msg } }, false)
+end
+
+--#endregion
+--#region Engine hotkey entry point
 
 --- Opens the chat window with the recipient forced to `allies` or `all`
 --- based on `send_type` and the Shift modifier. A specific-army recipient
---- (mid-private) is left alone.---@param modifiers? table  # engine-supplied modifier state ({Shift, Ctrl, ...})
+--- (mid-private) is left alone.
+---@param modifiers? KeyModifiers  # engine-supplied modifier state
 function ActivateChat(modifiers)
     -- The engine calls this via a top-level `ActivateChat` shim in
     -- `gamemain.lua` when the user presses Enter outside the edit box.
@@ -503,8 +578,8 @@ function ActivateChat(modifiers)
     end
 end
 
--------------------------------------------------------------------------------
--- Lifecycle
+--#endregion
+--#region Lifecycle
 
 --- Registers the receive handler with gamemain, populates the slash-command
 --- registry, and mounts the chat tree. Idempotent.
@@ -523,7 +598,7 @@ function Init()
     import("/lua/ui/game/chat/ChatInterface.lua").EnsureInstance()
 end
 
--------------------------------------------------------------------------------
+--#endregion
 --#region Debugging
 
 --- Hot-reload hook: re-runs `Init()` on the new module.

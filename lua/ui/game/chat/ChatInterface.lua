@@ -53,8 +53,7 @@ end
 
 local DefaultRect = { Left = 8, Top = 460, Right = 430, Bottom = 720 }
 
--------------------------------------------------------------------------------
--- The main chat window: a draggable, resizable frame hosting a
+--#region The main chat window: a draggable, resizable frame hosting a
 -- `ChatLinesInterface` (line pool + scrollbar) and a `ChatEditInterface`
 -- (input area). The window owns chrome, visibility, and window-level
 -- options (`win_alpha`); pool sizing, wrapping, scrolling, and filtering
@@ -76,6 +75,8 @@ local DefaultRect = { Left = 8, Top = 460, Right = 430, Bottom = 720 }
 ---@field OptionsObserver       LazyVar<UIChatOptions>        # derived from ChatConfigModel.Committed (window-level options only)
 ---@field ChatFeedInterface     UIChatFeedInterface           # sibling feed view; visible while the window is hidden
 ---@field DebugBG?              Bitmap                        # semi-transparent overlay shown when `Debug` is true
+---@field MouseIsInWindow    boolean                       # Keeps track of MouseEnter and MouseExit events for the entire window
+---@overload fun(parent: Control): UIChatInterface
 local ChatInterface = ClassUI(Window) {
 
     ---@param self UIChatInterface
@@ -143,6 +144,16 @@ local ChatInterface = ClassUI(Window) {
             )
         )
         ---@diagnostic enable: undefined-field
+    end,
+
+    HandleEvent = function(self, event)
+        local type = event.Type
+        if type == 'MouseEnter' then
+            self.MouseIsInWindow = true
+        elseif type == 'MouseExit' then
+            self.MouseIsInWindow = false
+        end
+        return Window.HandleEvent(self, event)
     end,
 
     --- Creates the four corner resize grips and wires `RolloverHandler` to
@@ -313,9 +324,13 @@ local ChatInterface = ClassUI(Window) {
         local model = ChatModel.GetSingleton()
         if model.Pinned() then return end
         local fadeTime = ChatConfigModel.GetOptions().fade_time or 15
-        local elapsed = GetSystemTimeSeconds() - model.LastActivity()
-        if elapsed >= fadeTime then
-            ChatController.CloseWindow()
+        if self.MouseIsInWindow or self.ChatEditInterface.HasKeyboardFocus then
+            ChatController.NotifyActivity()
+        else
+            local elapsed = GetSystemTimeSeconds() - model.LastActivity()
+            if elapsed >= fadeTime then
+                ChatController.CloseWindow()
+            end
         end
     end,
 
@@ -393,8 +408,8 @@ local ChatInterface = ClassUI(Window) {
     end,
 }
 
--------------------------------------------------------------------------------
---  Module-level singleton and standalone entry points.
+--#endregion
+--#region  Module-level singleton and standalone entry points.
 
 --- Singleton handle; nil until `EnsureInstance` builds the window for the first time.
 ---@type UIChatInterface | nil
@@ -472,7 +487,7 @@ function OpenAndScrollLines(delta)
     ScrollLines(delta)
 end
 
--------------------------------------------------------------------------------
+--#endregion
 --#region Debugging
 
 --- Hot-reload hook: reopens the window on the freshly loaded module.
