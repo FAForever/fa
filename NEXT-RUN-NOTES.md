@@ -276,6 +276,45 @@ here.
   observer rows always. POLISH LATER: a slot with a ping text widens the CPU
   column and the rating shifts left on that row (seen in the capture).
 
+## STILL TO DO (written at 91 % of the 5-hour limit, 2026-11-25 ~23:25)
+
+Done from phases 8-9 so far: 32 (leave prompt + /gpgnet quit), 33 (kick
+message), 34 (ping), 37 (reset unreadies), 46 (ready move race), 50
+(confirmations), 54 (close occupied seat + FindFreeSlot fix), 55 (load
+preset keeping the map), 60 (traffic to the game log).
+
+Phase 8 left:
+- 32: direct IP:port (L24) — code path exists (gameselect -> JoinGame);
+  needs a host + client check with two local instances.
+- 35: per-map faction availability (L42); L43/L44 gaps.
+- 36: optimistic own-slot changes, host-confirmed (L71).
+- 37: launch button for single-player / host observing (L73).
+- 38: map filters type / AI markers / hide obsolete (L99); terrain masks in
+  the preview (L100) — park if the scmap data isn't reachable.
+- 39: unranked flag when sim mods are on (L106); mod list sort + expand
+  (L108); favourites = presets? confirm (L109); per-slot missing-mod flag (L111).
+- 40: restrictions vs rating eligibility in the lobby (L118).
+- 41: on-demand CPU benchmark (L131); connection status per slot (L133).
+- 42: missing-map fallback in the lobby (L141).
+- 43: presets with players — decide (L147); rehost moves a human in the old
+  seat to observers like the legacy lobby (L150).
+- 44: premade detection for balancing (L173); rehost button client parts
+  (L174, live).
+
+Phase 9 left:
+- 45 LAN game browser in the custom flow (L22); 47 briefing dialog (L158);
+  48 large map preview (L159); 49 save/load dialog (L160); 51 observer
+  freeze bug (L166); 52 FAF avatar (L168, needs client/API); 53 "players vs
+  AI" AutoTeams (L169); 55b save presets as a client (L175); 56 better unit
+  stats — needs his spec (L181); 57 faster map/option loading (L182); 58
+  moddable lobby UI + dependency rework (L184, L190) — design note first;
+  59 civilians toggle + team numbers on the map preview (L191, L192).
+
+Also open: polish — a ping text in a slot widens the CPU column and shifts
+the rating; item 24 unit names (parked); all of PENDING-LIVE-TESTS.md
+(23 checks); the PR to FAForever/fa (his call, Discord first); his memory
+index is near its size limit.
+
 RULE FOR EVERY RUN (2026-11-24): before starting ForgedAlliance.exe for a
 test, check `Get-Process ForgedAlliance*`. If one is running that this run
 did not start, he is playing or watching a replay: start no game, take no
