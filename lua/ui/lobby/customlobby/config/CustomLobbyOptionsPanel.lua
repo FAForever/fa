@@ -21,7 +21,9 @@
 --******************************************************************************************************
 
 -- The Options tab of the config interface: a read-only view of the current option values, grouped
--- into Lobby / Scenario / Mods sections, with a hide-defaults toggle. The grid fills the whole
+-- into Lobby / Scenario / one section per mod (Story 177), each collapsible by a click on its header
+-- (Story 178), with a hide-defaults toggle. Every player sees it, so the help tooltips below are how a
+-- non-host reads what an option does (Story 179). The grid fills the whole
 -- panel — the per-domain action buttons (open editor / reset) are gone; the interface's action-bar
 -- Settings button owns opening the options editor, and they'll be reconsidered when the config
 -- rework resumes.
@@ -56,9 +58,16 @@ local LabelMaxChars = 22
 local ValueMaxChars = 22
 local Debug = false
 
-local SpecialColor = 'ffd0a24c'      -- marker + label tint for a map/mod option
-local NormalColor = 'ffc8ccd0'
-local ValueColor = 'ff9aa0a8'
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+
+local SpecialColor = Style.Color.Warning      -- marker + label tint for a map/mod option
+local NormalColor = Style.Color.TextBody
+local ValueColor = Style.Color.TextSecondary
+
+--- The collapsed categories, by category key (Story 178). Module-level so it survives the panel
+--- being destroyed and rebuilt on every tab switch; per player, never synced.
+---@type table<string, boolean>
+local Collapsed = {}
 
 --- Truncates `text` to `maxChars`, appending "…" when it had to cut.
 ---@param text string
@@ -157,9 +166,12 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
                 end
             end
             if table.getn(visible) > 0 then
-                table.insert(rows, { Header = category.Title })
-                for _, option in visible do
-                    table.insert(rows, { Option = option })
+                local collapsed = Collapsed[category.Key] and true or false
+                table.insert(rows, { Header = category.Title, Key = category.Key, Collapsed = collapsed, Count = table.getn(visible) })
+                if not collapsed then
+                    for _, option in visible do
+                        table.insert(rows, { Option = option })
+                    end
                 end
             end
         end
@@ -170,7 +182,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             self.OptionsGrid:AppendCols(1, true)
             self.OptionsGrid:AppendRows(table.getn(rows), true)
             for index, row in rows do
-                local control = row.Header and self:CreateSectionHeader(row.Header) or self:CreateOptionRow(row.Option)
+                local control = row.Header and self:CreateSectionHeader(row) or self:CreateOptionRow(row.Option)
                 self.OptionsGrid:SetItem(control, 1, index, true)
             end
             self.OptionsGrid:EndBatch()
@@ -180,15 +192,24 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self:UpdateScrollbar()
     end,
 
-    --- Builds a section header row (Lobby / Scenario / Mods) with a thin underline.
+    --- Builds a section header row (Lobby / Scenario / one per mod) with a thin underline. A click
+    --- collapses or expands the section (Story 178); a collapsed one shows how many options it hides.
     ---@param self UICustomLobbyOptionsPanel
-    ---@param title string
+    ---@param header { Header: string, Key: string, Collapsed: boolean, Count: number }
     ---@return Group
-    CreateSectionHeader = function(self, title)
+    CreateSectionHeader = function(self, header)
         local row = Group(self.OptionsGrid)
         LayoutHelpers.SetDimensions(row, GridContentWidth, RowHeight)
 
-        local label = UIUtil.CreateText(row, string.upper(title), 12, UIUtil.titleFont)
+        local hover = Style.HoverOverlay(row)
+        Layouter(hover):Fill(row):End()
+
+        local marker = header.Collapsed and "[+] " or "[-] "
+        local title = Truncate(string.upper(header.Header), LabelMaxChars + 10)
+        if header.Collapsed then
+            title = title .. "  (" .. header.Count .. ")"
+        end
+        local label = UIUtil.CreateText(row, marker .. title, 12, UIUtil.titleFont)
         label:SetColor('ff8a909a')
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, 2):AtVerticalCenterIn(row):End()
@@ -197,6 +218,27 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         line:SetSolidColor('ff3a4048')
         line:DisableHitTest()
         Layouter(line):AtLeftIn(row, 2):AtRightIn(row, 2):AtBottomIn(row):Height(1):End()
+
+        row:EnableHitTest()
+        row.HandleEvent = function(_, event)
+            if event.Type == 'MouseEnter' then
+                hover:Show()
+            elseif event.Type == 'MouseExit' then
+                hover:Hide()
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                Collapsed[header.Key] = not Collapsed[header.Key]
+                -- the rebuild destroys this row, so not from inside its own event handler
+                ForkThread(function()
+                    if not IsDestroyed(self) then
+                        self:Refresh()
+                    end
+                end)
+                return true
+            end
+            return false
+        end
+        Tooltip.AddControlTooltipManual(row, header.Header,
+            header.Collapsed and "Click to show these options." or "Click to hide these options.")
 
         return row
     end,

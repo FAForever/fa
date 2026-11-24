@@ -174,11 +174,11 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - 🟡 As a **player**, I want easier rehosting — a dedicated in-game/lobby rehost button that works with the client, including rehosting someone else's lobby (when they're AFK, or just to duplicate it), so that rehosting is quick. *(Extends the "rehost my last game" stories in A/O.)* *(The lobby has a host-only **Rehost** button restoring the host's own last game. Rehosting someone else's lobby, and an in-game button, need the FAF client and are not done.)*
 - ⬜ As a **non-host player**, I want to save presets as a client, so that I keep my setups even when I'm not hosting.
 - ⬜ As a **host**, I want to load presets without switching maps, so that applying a preset doesn't force a map change.
-- ⬜ As a **player**, I want lobby options categorised by mod, so that mod-provided options are grouped clearly.
-- ⬜ As a **player**, I want to collapse lobby-option categories, so that I can focus on the ones I care about.
-- ⬜ As a **non-host player**, I want to read each option's description, so that I understand what every setting does.
-- ⬜ As a **host**, I want the unit-manager bug fixed where presets stop appearing after you disable units manually, so that presets keep working.
-- ⬜ As a **host**, I want better unit stats in the unit manager, so that I can judge units when restricting them.
+- ✅ As a **player**, I want lobby options categorised by mod, so that mod-provided options are grouped clearly. *(The options derived model gives each active mod with options its own category (`mod:<uid>`, titled with the mod's name, sorted); the Options tab shows one section per mod.)*
+- ✅ As a **player**, I want to collapse lobby-option categories, so that I can focus on the ones I care about. *(A click on a section header in the Options tab collapses / expands it; a collapsed one shows its option count. Remembered while the lobby runs.)*
+- ✅ As a **non-host player**, I want to read each option's description, so that I understand what every setting does. *(The read-only Options tab shows every option's help as a tooltip on its label, and the chosen value's help on the value, for every player.)*
+- ✅ As a **host**, I want the unit-manager bug fixed where presets stop appearing after you disable units manually, so that presets keep working. *(Doesn't occur in the rebuild: `CustomLobbyUnitSelect` builds the preset strip once, and toggling a unit only changes the selection and that tile.)*
+- ⬜ As a **host**, I want better unit stats in the unit manager, so that I can judge units when restricting them. *(Parked: the unit hover already shows the legacy `UnitsTooltip` stats; "better" needs a definition of which stats.)*
 - ⬜ As a **host**, I want faster map/option loading when many maps are installed, so that the lobby isn't slow to open.
 - ✅ As a **player**, I want faster mod-manager loading, so that opening it isn't slow. *(`CustomLobbyModCatalog` classifies mods **per frame-slice before yielding**, so the dialog opens responsive and streams its list instead of blocking while the whole vault is scanned.)*
 - ⬜ As a **modder**, I want a moddable lobby UI, so that the lobby can be extended/customised by mods.

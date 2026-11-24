@@ -85,15 +85,15 @@ local OptionUtil = import("/lua/ui/optionutil.lua")
 ---@field Origin    UICustomLobbyOptionOrigin | false
 ---@field Option    ScenarioOption                  # the raw schema entry (escape hatch: value list, etc.)
 
---- A category of options (lobby / scenario / mods).
+--- A category of options: the lobby's, the map's, or one mod's (Story 177).
 ---@class UICustomLobbyOptionCategory
----@field Key     'lobby' | 'scenario' | 'mods'
----@field Title   string
+---@field Key     'lobby' | 'scenario' | string      # `mod:<uid>` for a mod's category
+---@field Title   string                            # "Lobby", "Scenario", or the mod's name
 ---@field Options UICustomLobbyOption[]
 
---- The fully-derived options view: the three categories + the count changed from default.
+--- The fully-derived options view: the categories + the count changed from default.
 ---@class UICustomLobbyOptions
----@field Categories     UICustomLobbyOptionCategory[]  # always three, in order: lobby, scenario, mods
+---@field Categories     UICustomLobbyOptionCategory[]  # lobby, scenario, then one per mod that has options
 ---@field NonDefaultCount number                        # options changed from their default (backs the badge)
 
 --#endregion
@@ -114,7 +114,6 @@ local function EmptyOptions()
         Categories = {
             { Key = 'lobby',    Title = "Lobby",    Options = {} },
             { Key = 'scenario', Title = "Scenario", Options = {} },
-            { Key = 'mods',     Title = "Mods",     Options = {} },
         },
         NonDefaultCount = 0,
     }
@@ -197,12 +196,23 @@ local function BuildOptions(self, scenario, gameMods, values)
         table.insert(scenarioOpts, EnrichOption(option, values, scenarioOrigin))
     end
 
+    -- one category per mod (Story 177), in the schema's mod order; `mods` keeps the flat list for the
+    -- count below
     local mods = {}
+    local modCategories = {}
     for _, group in self.Schema.ModGroups do
         local origin = { Kind = 'mod', Name = group.name }
+        local groupOptions = {}
         for _, option in group.options do
-            table.insert(mods, EnrichOption(option, values, origin))
+            local enriched = EnrichOption(option, values, origin)
+            table.insert(mods, enriched)
+            table.insert(groupOptions, enriched)
         end
+        table.insert(modCategories, {
+            Key = 'mod:' .. tostring(group.uid or group.name),
+            Title = tostring(group.name),
+            Options = groupOptions,
+        })
     end
 
     -- count changed-from-default (mirrors OptionUtil.CountNonDefault: lobby + scenario as-is, mods
@@ -218,12 +228,17 @@ local function BuildOptions(self, scenario, gameMods, values)
         end
     end
 
+    -- the schema groups come from a uid set (hash order); sort by name so the list reads the same
+    table.sort(modCategories, function(a, b) return string.lower(a.Title) < string.lower(b.Title) end)
+    local categories = {
+        { Key = 'lobby',    Title = "Lobby",    Options = lobby },
+        { Key = 'scenario', Title = "Scenario", Options = scenarioOpts },
+    }
+    for _, category in modCategories do
+        table.insert(categories, category)
+    end
     return {
-        Categories = {
-            { Key = 'lobby',    Title = "Lobby",    Options = lobby },
-            { Key = 'scenario', Title = "Scenario", Options = scenarioOpts },
-            { Key = 'mods',     Title = "Mods",     Options = mods },
-        },
+        Categories = categories,
         NonDefaultCount = count,
     }
 end
