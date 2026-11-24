@@ -2,9 +2,11 @@
 
 Things deliberately deferred, with enough context to pick them up without re-deriving the problem.
 
-## Enrich specific-unit restrictions (name + icon) in the Restrictions panel
+## Enrich specific-unit restrictions with a human-readable NAME in the Restrictions panel
 
-**Status:** parked — needs a decision on how to manage blueprint-loading complexity in the front-end.
+**Status:** icon done (synchronously from disk); the readable **name** is still parked — loading the
+whole blueprint set for a few labels isn't worth it (option 2 below), and option 3 re-implements a slice
+of the loader.
 
 ### What works today
 
@@ -13,12 +15,14 @@ The launch model's `Restrictions` is a `string[]` of keys. A key is one of two k
 - a **preset** key (e.g. `"T3"`, `"AIR"`) — fully resolved by
   [models/derived/CustomLobbyRestrictionsDerivedModel.lua](models/derived/CustomLobbyRestrictionsDerivedModel.lua)
   against [`/lua/ui/lobby/unitsrestrictions.lua`](/lua/ui/lobby/unitsrestrictions.lua) → name / icon / tooltip.
-- a **specific unit id** (e.g. `"uel0201"`) — **not** enriched yet; it currently shows as its raw id
-  (no icon, no name) via the fallback branch in `EnrichKey`.
+- a **specific unit id** (e.g. `"uel0201"`) — now shows its **build icon** (resolved synchronously from
+  `/textures/ui/common/icons/units/<id>_icon.dds` via `DiskGetFileInfo`, no blueprint load — see
+  `ResolveUnitIcon` in `EnrichKey`) with the **id itself as the label**. Only the readable name is still
+  missing.
 
-The goal: a unit-id restriction should show the unit's **icon + name** (+ tooltip), like the preset rows,
-so it's easy to read. The panel already renders `{ Name, Icon, Tooltip }` generically — so this is purely a
-model-side resolution problem; **no panel change is needed** once the model can produce those fields.
+The remaining goal: replace the id label with the unit's real **name**, like the preset rows. The panel
+already renders `{ Name, Icon, Tooltip }` generically — so this is purely a model-side resolution problem;
+**no panel change is needed** once the model can produce the name.
 
 ### The complexity (why it's parked)
 

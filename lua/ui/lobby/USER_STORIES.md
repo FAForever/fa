@@ -110,10 +110,10 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## K. Unit restrictions (host)
 
-- ⬜ As a **host**, I want to apply unit-restriction presets (tech levels, types, spam/snipe/anti-air/etc.), so that I can shape allowed units fast.
-- ⬜ As a **host**, I want to toggle individual units per faction, so that I can fine-tune beyond presets.
-- ⬜ As a **player**, I want a read-only view of the restrictions, so that I know what's banned.
-- ⬜ As a **host**, I want restrictions saved with presets and reflected in rating eligibility, so that custom rulesets are reusable and correctly rated.
+- ✅ As a **host**, I want to apply unit-restriction presets (tech levels, types, spam/snipe/anti-air/etc.), so that I can shape allowed units fast. *(The Restrictions config gear opens `CustomLobbyUnitSelect`: a presets strip (the `/lua/ui/lobby/unitsrestrictions.lua` table) toggled into the key set → host-authoritative `RequestSetRestrictions`, synced via the launch model's `Restrictions`.)*
+- ✅ As a **host**, I want to toggle individual units per faction, so that I can fine-tune beyond presets. *(`CustomLobbyUnitSelect` loads the per-faction unit blueprints (`CustomLobbyUnitCatalog` over `UnitsAnalyzer`), a tab per faction with per-unit tiles and a "disable entire faction" toggle; the picked unit ids join the restriction key set.)*
+- ✅ As a **player**, I want a read-only view of the restrictions, so that I know what's banned. *(The config column's **Restrictions** tab (`CustomLobbyUnitsPanel`) lists each active restriction's icon + name from the [restrictions derived model](customlobby/models/derived/CustomLobbyRestrictionsDerivedModel.lua) — presets fully resolved, a specific-unit id shown with its build icon + id. Read-only for everyone; the editor is host-only behind the gear.)*
+- 🟡 As a **host**, I want restrictions saved with presets and reflected in rating eligibility, so that custom rulesets are reusable and correctly rated. *(Restrictions are part of the setup snapshot (`BuildSetupSnapshot`), so they save/load with a named preset; rating eligibility is the server's call at launch, not the lobby's.)*
 
 ## L. Chat
 
@@ -178,13 +178,13 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ⬜ As a **host**, I want the unit-manager bug fixed where presets stop appearing after you disable units manually, so that presets keep working.
 - ⬜ As a **host**, I want better unit stats in the unit manager, so that I can judge units when restricting them.
 - ⬜ As a **host**, I want faster map/option loading when many maps are installed, so that the lobby isn't slow to open.
-- ⬜ As a **player**, I want faster mod-manager loading, so that opening it isn't slow.
+- ✅ As a **player**, I want faster mod-manager loading, so that opening it isn't slow. *(`CustomLobbyModCatalog` classifies mods **per frame-slice before yielding**, so the dialog opens responsive and streams its list instead of blocking while the whole vault is scanned.)*
 - ⬜ As a **modder**, I want a moddable lobby UI, so that the lobby can be extended/customised by mods.
-- ⬜ As a **player**, I want mod presets kept separate from lobby-option presets, so that the two don't get entangled.
+- ✅ As a **player**, I want mod presets kept separate from lobby-option presets, so that the two don't get entangled. *(The mod dialog has its **own** named presets (Save / Delete in `CustomLobbyModSelect` over `ModUtilities`), distinct from the setup presets (map/options/mods/restrictions) behind the action-bar Presets button.)*
 - ⬜ As a **host**, I want map-specific lobby options to persist between sessions when I rehost the same map, so that I don't reconfigure them each time.
 - ⬜ As a **host**, I want last game's mods NOT auto-enabled when the game didn't launch (but kept when it did, for rehosting), so that a failed launch doesn't silently carry mods forward.
-- ⬜ As a **player**, I want "disable all sim / UI / all mods" buttons, so that I can clear mods in one click.
-- ⬜ As a **player**, I want the mod manager's dependency-related UI updates fixed, so that enabling/disabling reflects dependencies correctly.
+- ✅ As a **player**, I want "disable all sim / UI / all mods" buttons, so that I can clear mods in one click. *(`CustomLobbyModSelect`'s **Clear** deselects everything the viewer may change in one click — all mods for the host, only the local UI mods for a non-host (their sim mods are the host's choice and stay).)*
+- ✅ As a **player**, I want the mod manager's dependency-related UI updates fixed, so that enabling/disabling reflects dependencies correctly. *(Toggling a mod runs `ModUtilities.ResolveEnable` / `ResolveDisable` (pulling in dependencies, dropping dependents) and re-checks the whole list, so the shown state always reflects the resolved set.)*
 - ⬜ As a **developer**, I want mod-dependency management reworked in the lobby frontend so it no longer keys off singular version UUIDs, so that the dependency system is fixed at the source.
 - ⬜ As a **player**, I want a button to show where civilians are on map preview.
 - ⬜ As a **player**, I want a small team number (and slot?) on the map preview. to show where civilians are on map. 

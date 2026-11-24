@@ -36,10 +36,11 @@
 -- preset and exposes the enriched item — so consumers (the Restrictions panel, the tab badge) just
 -- read `Name` / `Icon` / `Tooltip` instead of looking the preset up themselves.
 --
--- NOTE: a restriction key can also be a **specific unit blueprint id** (not just a preset). Enriching
--- those with a real name + icon is **parked** — `__blueprints` isn't available in the lobby front-end,
--- so it needs the heavier `UnitsAnalyzer` path. See /lua/ui/lobby/customlobby/TODO.md. For now a
--- non-preset key falls through and shows as its raw id.
+-- NOTE: a restriction key can also be a **specific unit blueprint id** (not just a preset). Its **icon**
+-- is resolved here from the build-icon on disk (a sync `DiskGetFileInfo`, no blueprint load), so a
+-- specific-unit restriction shows its icon + id. Its human-readable **name** is still parked — the only
+-- front-end source is a loaded blueprint, and loading the whole set for a few labels isn't worth it (see
+-- /lua/ui/lobby/customlobby/TODO.md) — so the id itself is the label.
 --
 -- LIFETIME. It is a `ClassSimple` singleton implementing `Destroyable`, registered in the session
 -- trash bag (see CustomLobbySession) on first access, so one `CustomLobbySession.Teardown()` frees its
@@ -77,8 +78,26 @@ local UnitsRestrictions = import("/lua/ui/lobby/unitsrestrictions.lua")
 ---@type UICustomLobbyRestrictionsDerivedModel | nil
 local Instance = nil
 
+--- The build icon for a specific-unit restriction id, resolved synchronously from disk (no blueprint
+--- load) — the primary branch of `UnitsAnalyzer.GetImagePath`, which we can't call without a blueprint.
+--- Returns the texture path, or false when the unit has no build icon on disk (a mod unit, a typo).
+---@param id string
+---@return string | false
+local function ResolveUnitIcon(id)
+    local candidates = {
+        '/textures/ui/common/icons/units/' .. id .. '_icon.dds',
+        '/icons/units/' .. id .. '_icon.dds',
+    }
+    for _, path in candidates do
+        if DiskGetFileInfo(path) then
+            return path
+        end
+    end
+    return false
+end
+
 --- Resolves one restriction key into an enriched item — a preset (the common case), else a specific
---- unit blueprint, else an unknown key shown as-is.
+--- unit blueprint id (its build icon + the id as the label), else an unknown key shown as-is.
 ---@param key string
 ---@param presets table<string, table>   # UnitsRestrictions.GetPresetsData()
 ---@return UICustomLobbyRestriction
@@ -93,10 +112,14 @@ local function EnrichKey(key, presets)
         }
     end
 
-    -- a non-preset key is a specific unit blueprint id; enriching it with a real name + icon is
-    -- parked (needs blueprints, which aren't loaded in the lobby front-end — see TODO.md), so for
-    -- now it shows as its raw id
-    return { Key = key, Name = key, Icon = false, Tooltip = false }
+    -- a non-preset key is a specific unit blueprint id: resolve its build icon from disk (sync) and show
+    -- the id as the label. The human-readable name stays parked (needs a loaded blueprint — see TODO.md).
+    return {
+        Key = key,
+        Name = key,
+        Icon = ResolveUnitIcon(key),
+        Tooltip = "Restricted unit: " .. key,
+    }
 end
 
 --- Builds the enriched, counted restrictions bundle from the active keys (presets and/or unit ids).
