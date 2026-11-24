@@ -74,10 +74,13 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         -- then centre it. Raw pixels throughout — we fill the physical frame, so no ui_scale here.
         -- Both edges are bound as functions of the parent rect, so a window resize re-covers for
         -- free.
+        -- the lobby setting "Stretch background" (Story 152) fills the window exactly instead,
+        -- distorting the image; it is a LazyVar, so flipping it re-lays the image at once
+        local stretch = import("/lua/ui/lobby/customlobby/customlobbysettings.lua").Get('BackgroundStretch')
         self.Width:Set(function()
             local aspect = self.AspectLazy()
             local parentWidth, parentHeight = parent.Width(), parent.Height()
-            if aspect.Width <= 0 or aspect.Height <= 0 then
+            if stretch() or aspect.Width <= 0 or aspect.Height <= 0 then
                 return parentWidth
             end
             local scale = math.max(parentWidth / aspect.Width, parentHeight / aspect.Height)
@@ -86,7 +89,7 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         self.Height:Set(function()
             local aspect = self.AspectLazy()
             local parentWidth, parentHeight = parent.Width(), parent.Height()
-            if aspect.Width <= 0 or aspect.Height <= 0 then
+            if stretch() or aspect.Width <= 0 or aspect.Height <= 0 then
                 return parentHeight
             end
             local scale = math.max(parentWidth / aspect.Width, parentHeight / aspect.Height)

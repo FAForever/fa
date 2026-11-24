@@ -71,11 +71,14 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 -- (offset 0), so it lands in the strip. Reservation lives in the content width, NOT the scrollbar call.
 -- layout constants (component-specific; the shared scale is Style.Space)
 local ScrollGap = 32
-local RowHeight = 18
 local Pad = Style.Space.Sm
 local EditHeight = 20
 local EditGap = Style.Space.Md
-local RowFont = Style.Size.Body
+
+-- the feed's font size is the player's lobby setting (Story 152); a row is that plus this much
+local CustomLobbySettings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
+local RowLeading = 5
+local RowFont = Style.Size.Body   -- the input field and its prompt keep the standard size
 
 -- the input field: a bordered, filled box at the bottom so it's clear where to type
 local FieldHeight = 24
@@ -114,7 +117,7 @@ end
 --- the set of observer owner ids (to grey their public lines). `ClickId` is the peer to whisper when the
 --- line is clicked — set only for another real peer's line, false for our own / system lines.
 ---@param entry UICustomLobbyChatEntry
----@param ctx { LocalId: UILobbyPeerId, Observers: table<UILobbyPeerId, boolean> }
+---@param ctx { LocalId: UILobbyPeerId, Observers: table<UILobbyPeerId, boolean>, PlayerColors: table<UILobbyPeerId, string> }
 ---@return { Label: string, Color: string, ClickId: UILobbyPeerId | false }
 local function RenderEntry(entry, ctx)
     if entry.Kind == 'system' then
@@ -144,6 +147,9 @@ local function RenderEntry(entry, ctx)
         color = RejectedColor
     elseif entry.SenderId and ctx.Observers[entry.SenderId] then
         color = ObserverColor
+    elseif entry.SenderId and ctx.PlayerColors[entry.SenderId] then
+        -- the "player colour in chat" setting: a seated sender's line in its army colour
+        color = ctx.PlayerColors[entry.SenderId]
     end
     return { Label = label, Color = color, ClickId = clickId }
 end
@@ -166,6 +172,10 @@ end
 ---@field Draft string             # the in-progress line saved when history recall starts
 ---@field EntriesObserver LazyVar
 ---@field RecipientObserver LazyVar
+---@field FeedFont number           # the feed's font size (lobby setting ChatFontSize)
+---@field RowHeight number          # one feed row: FeedFont + RowLeading
+---@field FontObserver LazyVar
+---@field PlayerColorObserver LazyVar
 ---@diagnostic disable-next-line
 local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
@@ -185,6 +195,9 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.PrevTotal = 0
         self.HistoryCursor = nil
         self.Draft = ''
+        -- the feed's font size and row height, from the lobby setting (re-read when it changes)
+        self.FeedFont = CustomLobbySettings.Get('ChatFontSize')()
+        self.RowHeight = self.FeedFont + RowLeading
 
         self.Empty = UIUtil.CreateText(self, "No messages yet", Style.Size.Body, Style.Font.Body)
         self.Empty:SetColor(Style.Color.TextFaint)
@@ -193,7 +206,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         -- a hidden, font-matched text whose :GetStringAdvance measures wrap widths (same font/size as a
         -- row's message text, so the measurement matches what's rendered)
-        self.Measure = UIUtil.CreateText(self, "", RowFont, UIUtil.bodyFont)
+        self.Measure = UIUtil.CreateText(self, "", self.FeedFont, UIUtil.bodyFont)
         self.Measure:DisableHitTest()
         self.Measure:Hide()
 
@@ -272,6 +285,43 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             LazyVarDerive(CustomLobbyChatModel.GetSingleton().Recipient, function(recipientLazy)
                 self:RefreshRecipient(recipientLazy())
             end))
+        -- the lobby settings: a new font size rebuilds the grid (its row height is fixed at creation);
+        -- the player-colour switch just re-renders the lines
+        self.FontObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbySettings.Get('ChatFontSize'), function(sizeLazy)
+                self:OnFontSizeChanged(sizeLazy())
+            end))
+        self.PlayerColorObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbySettings.Get('ChatPlayerColor'), function(colorLazy)
+                colorLazy()
+                self:Refresh()
+            end))
+    end,
+
+    --- Applies a new feed font size: re-fonts the measuring text and, once built, rebuilds the grid
+    --- with the new row height and re-renders.
+    ---@param self UICustomLobbyChatPanel
+    ---@param size number
+    OnFontSizeChanged = function(self, size)
+        if size == self.FeedFont then
+            return
+        end
+        self.FeedFont = size
+        self.RowHeight = size + RowLeading
+        self.Measure:SetFont(UIUtil.bodyFont, size)
+        if not self.Grid then
+            return
+        end
+        -- the "new messages" pill is anchored to the grid, so it is rebuilt with it
+        if self.NewPill then
+            self.NewPill:Destroy()
+            self.NewPill = false
+        end
+        self.Scrollbar:Destroy()
+        self.Grid:Destroy()
+        self:BuildGrid()
+        self:CreateNewPill()
+        self:Refresh()
     end,
 
     ---@param self UICustomLobbyChatPanel
@@ -318,7 +368,17 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         -- column stride is irrelevant — pass itemWidth = 1 to guarantee ≥ 1 visible column regardless of
         -- width/timing; the rows are sized from the real content width in Refresh.
         self.RowWidth = self:ComputeRowWidth()
-        self.Grid = Grid(self, 1, RowHeight)
+        self:BuildGrid()
+
+        self:CreateNewPill()
+        self:Refresh()
+    end,
+
+    --- Creates the feed grid (rows of the current `RowHeight`) and its scrollbar. Also called again by
+    --- `OnFontSizeChanged`, after the old pair is destroyed, since a Grid's item height is fixed.
+    ---@param self UICustomLobbyChatPanel
+    BuildGrid = function(self)
+        self.Grid = Grid(self, 1, self.RowHeight)
         Layouter(self.Grid)
             :AtLeftIn(self, Pad):AtRightIn(self, ScrollGap)
             :AtTopIn(self, Pad):AnchorToTop(self.EditFrame, EditGap)
@@ -327,9 +387,6 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.Scrollbar:Hide()   -- shown by UpdateScrollbar only when the feed overflows
         -- let the wheel scroll the grid when the cursor is over the rows, not just over the scrollbar
         UIUtil.ForwardWheelToScroll(self.Grid, self.Grid)
-
-        self:CreateNewPill()
-        self:Refresh()
     end,
 
     --- The grid's content width (panel width minus the left pad and the scrollbar gutter), unscaled,
@@ -411,7 +468,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         -- a few lines would otherwise float at the top of the tall area, far from the edit box. Pin the
         -- grid's bottom to the edit box (done in Initialize) and float its top so the grid is only as
         -- tall as its rows — capped at the available height, beyond which it fills and scrolls.
-        local rowsHeight = total * LayoutHelpers.ScaleNumber(RowHeight)
+        local rowsHeight = total * LayoutHelpers.ScaleNumber(self.RowHeight)
         local availableHeight = self.EditFrame.Top() - self.Top() - LayoutHelpers.ScaleNumber(Pad + EditGap)
         LayoutHelpers.SetHeight(self.Grid, math.max(0, math.min(rowsHeight, availableHeight)))
 
@@ -460,6 +517,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         local ctx = {
             LocalId = CustomLobbyLocalModel.GetSingleton().LocalPeerId(),
             Observers = self:ObserverSet(),
+            PlayerColors = self:PlayerColorMap(),
         }
         local lines = {}
         for _, entry in entries do
@@ -490,6 +548,26 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             end
         end
         return set
+    end,
+
+    --- The army colour (hex) of each seated human, by owner id — empty while the "player colour in
+    --- chat" setting is off, so every line keeps the plain chat colour.
+    ---@param self UICustomLobbyChatPanel
+    ---@return table<UILobbyPeerId, string>
+    PlayerColorMap = function(self)
+        local map = {}
+        if not CustomLobbySettings.Get('ChatPlayerColor')() then
+            return map
+        end
+        local colors = import("/lua/gamecolors.lua").GameColors.PlayerColors
+        local launch = CustomLobbyLaunchModel.GetSingleton()
+        for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+            local player = launch.Players[slot]()
+            if player and player.Human and player.OwnerID and colors[player.PlayerColor] then
+                map[player.OwnerID] = colors[player.PlayerColor]
+            end
+        end
+        return map
     end,
 
     --- Wraps `label` to `width` (actual pixels) via the hidden measuring text. Never returns empty.
@@ -530,7 +608,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     ---@return Group
     CreateRow = function(self, line)
         local row = Group(self.Grid, "CustomLobbyChatRow")
-        LayoutHelpers.SetDimensions(row, self.RowWidth, RowHeight)
+        LayoutHelpers.SetDimensions(row, self.RowWidth, self.RowHeight)
 
         -- a faint highlight + click target for a whisperable line (created first so the text draws atop it)
         if line.ClickId then
@@ -559,7 +637,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             Layouter(time):AtLeftIn(row, TimeLeft):AtVerticalCenterIn(row):End()
         end
 
-        local text = UIUtil.CreateText(row, line.Text, RowFont, UIUtil.bodyFont)
+        local text = UIUtil.CreateText(row, line.Text, self.FeedFont, UIUtil.bodyFont)
         text:SetColor(line.Color)
         text:DisableHitTest()
         Layouter(text):AtLeftIn(row, NameLeft):AtRightIn(row, Pad):AtVerticalCenterIn(row):End()
@@ -581,7 +659,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         label:DisableHitTest()
         Layouter(label):AtHorizontalCenterIn(pill):AtVerticalCenterIn(pill):End()
         -- a fixed pill size (reading label.Width() here can be 0 before the text lays out)
-        LayoutHelpers.SetDimensions(pill, 132, RowHeight + 6)
+        LayoutHelpers.SetDimensions(pill, 132, self.RowHeight + 6)
         Layouter(pill)
             :AtHorizontalCenterIn(self.Grid)
             :AtBottomIn(self.Grid, 2)

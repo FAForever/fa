@@ -151,7 +151,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## P. Lobby preferences (per user)
 
-- ⬜ As a **player**, I want to choose the lobby background mode, chat font size, snowflake count, windowed mode, background stretch and chat colours, so that the lobby looks how I like; *and* changes apply immediately and persist.
+- ✅ As a **player**, I want to choose the lobby background mode, chat font size, snowflake count, windowed mode, background stretch and chat colours, so that the lobby looks how I like; *and* changes apply immediately and persist. *(The Chat tab's gear opens **Lobby settings** (`settings/CustomLobbySettingsDialog.lua`): chat font size, player colour in chat, stretch background, snowflakes, windowed lobby. Each is a LazyVar in `CustomLobbySettings` (prefs-backed, the legacy keys where the meaning is the same), so the views follow at once. The background image is the title bar's picker.)*
 
 ## Q. Other dialogs
 

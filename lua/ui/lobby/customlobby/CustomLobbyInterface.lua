@@ -167,6 +167,9 @@ end
 ---@field IsHostObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
 ---@field LaunchBlockObserver LazyVar
+---@field SnowflakesObserver LazyVar  # lobby setting: snowflakes over the window
+---@field SnowGeneration number       # bumped per snowflake-count change; only the newest creates flakes
+---@field WindowedObserver LazyVar    # lobby setting: windowed lobby
 local CustomLobbyInterface = Class(Group) {
 
     ---@param self UICustomLobbyInterface
@@ -239,7 +242,9 @@ local CustomLobbyInterface = Class(Group) {
                 { Label = "Logs", Create = CustomLobbyLogsPanel.Create, Icon = LogsIcon, Compact = true },
                 {
                     Label = "Chat", Create = CustomLobbyChatPanel.Create, Badge = self.ChatBadge,
-                    Action = GearAction(function() end, "Chat settings", "Chat settings — coming soon."),
+                    Action = GearAction(function()
+                        import("/lua/ui/lobby/customlobby/settings/customlobbysettingsdialog.lua").Open(GetFrame(0))
+                    end, "Lobby settings", "Chat font size and colours, the background, snowflakes and the windowed lobby — your own look, applied at once."),
                 },
                 {
                     Label = "Observers", Create = CustomLobbyObserversPanel.Create, Badge = self.ObserversBadge,
@@ -299,6 +304,38 @@ local CustomLobbyInterface = Class(Group) {
         self.LaunchBlockObserver = self.Trash:Add(
             LazyVarDerive(self.LaunchBlock, function(blockLazy)
                 self:OnLaunchBlockChanged(blockLazy())
+            end))
+
+        -- the player's lobby settings that act on the whole window (Story 152): snowflakes over
+        -- the lobby, and the windowed lobby. Both follow the settings dialog live.
+        local Settings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
+        self.SnowflakesObserver = self.Trash:Add(
+            LazyVarDerive(Settings.Get('Snowflakes'), function(countLazy)
+                local snow = import("/lua/ui/events/snowflake.lua")
+                snow.Clear()
+                local count = countLazy()
+                -- dragging the slider changes the count every step; only the newest change may create
+                -- flakes, or each pending step would add its own batch on top
+                self.SnowGeneration = (self.SnowGeneration or 0) + 1
+                local generation = self.SnowGeneration
+                if count > 0 then
+                    -- the flakes are scattered over the window's size, so wait until it has one (the
+                    -- first run is from __init, before the layout)
+                    self.Trash:Add(ForkThread(function()
+                        WaitFrames(1)
+                        while not IsDestroyed(self) and (self.Right() - self.Left() < 1 or self.Bottom() - self.Top() < 1) do
+                            WaitFrames(1)
+                        end
+                        if not IsDestroyed(self) and generation == self.SnowGeneration then
+                            snow.Clear()
+                            snow.CreateSnowFlakes(self, count)
+                        end
+                    end))
+                end
+            end))
+        self.WindowedObserver = self.Trash:Add(
+            LazyVarDerive(Settings.Get('WindowedLobby'), function(windowedLazy)
+                Settings.ApplyWindowed(windowedLazy())
             end))
     end,
 
@@ -449,6 +486,10 @@ local CustomLobbyInterface = Class(Group) {
     ---@param self UICustomLobbyInterface
     OnDestroy = function(self)
         self.Trash:Destroy()
+        -- the lobby is over (launch or leave): no snow on the next screen, and the window goes back
+        -- to the player's display setting
+        import("/lua/ui/events/snowflake.lua").Clear()
+        import("/lua/ui/lobby/customlobby/customlobbysettings.lua").ApplyWindowed(false)
     end,
 }
 
