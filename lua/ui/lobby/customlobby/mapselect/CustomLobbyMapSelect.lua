@@ -369,6 +369,18 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             self:Confirm()
             return true
         end
+        -- typing in the search takes the keyboard from the map list and nothing gave it back, so the
+        -- arrows / Enter / Esc stopped working (FAForever/fa #7357 for the legacy dialog). Return it
+        -- when the box loses focus — a frame later, since the engine finishes its own focus handling
+        -- for the click after this callback, which would undo an immediate re-acquire.
+        self.Search.OnLoseKeyboardFocus = function(control)
+            ForkThread(function()
+                WaitFrames(1)
+                if not IsDestroyed(self) and self.MapList and not IsDestroyed(self.MapList) then
+                    self.MapList:AcquireKeyboardFocus(true)
+                end
+            end)
+        end
         Tooltip.AddControlTooltipManual(self.Search, "Search", "Filter the list by map name or author.")
 
         self.SizeLabel = UIUtil.CreateText(self.FilterArea, "Size", 13, UIUtil.bodyFont)

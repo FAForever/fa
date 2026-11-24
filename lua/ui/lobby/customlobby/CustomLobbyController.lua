@@ -2193,6 +2193,26 @@ local function BuildGameConfiguration(instance)
     -- them); fold them in here as the preset-key array the sim expands (see simInit.lua)
     gameOptions.RestrictedCategories = launch.Restrictions() or {}
 
+    -- a value left behind by a mod that is no longer active must not reach the game (FAForever/fa
+    -- #7057 for the legacy lobby): drop every key that only an inactive installed mod declares. The
+    -- lobby's own options and the map's are always kept.
+    local keep = {}
+    for _, option in schema do
+        keep[option.key] = true
+    end
+    local allUids = {}
+    for uid in import("/lua/mods.lua").AllMods() do
+        allUids[uid] = true
+    end
+    for _, group in OptionUtil.GetModOptionsByMod(allUids) do
+        for _, option in group.options do
+            if option.key and not keep[option.key] and gameOptions[option.key] ~= nil then
+                SPEW("CustomLobby: dropping option " .. option.key .. " of inactive mod " .. tostring(group.name))
+                gameOptions[option.key] = nil
+            end
+        end
+    end
+
     -- seated players (fresh copies; random faction resolved to a concrete one)
     local playerOptions = {}
     for slot = 1, CustomLobbyLaunchModel.MaxSlots do
