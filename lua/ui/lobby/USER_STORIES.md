@@ -58,11 +58,11 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## E. Observers
 
-- 🟡 As a **joining client**, I want to enter as an observer when no slot is free or when I request it, so that I can still watch. *(Observers are modelled/synced; a peer joining a full lobby (e.g. filled with AIs) now enters as an observer. Requesting it on join isn't wired.)*
-- 🟡 As a **player**, I want to become an observer (or request it from the host), so that I can step out of the game without leaving. *(Host moves a player to observers via the context menu, and an **"Observe" button** moves the local player out of their slot — host-side; a non-host's request-to-host path isn't wired yet.)*
+- ✅ As a **joining client**, I want to enter as an observer when no slot is free or when I request it, so that I can still watch. *(A peer joining a full lobby enters as an observer; the game browser's **Observe** button (`lobby.lua` `JoinGame(..., asObserver)`) sends `AddPlayer.AsObserver`, and the host seats it as an observer.)*
+- ✅ As a **player**, I want to become an observer (or request it from the host), so that I can step out of the game without leaving. *(Host moves a player via the context menu; the **"Become observer"** button moves the host directly and, for a non-host, sends `RequestObserve`, on which the host moves the sender's own seat (`ProcessRequestObserve` → `MoveToObserver`).)*
 - ✅ As an **observer**, I want to become a player / request a specific slot, so that I can join in; *given* a slot is available (host may evict an AI). *(Right-click → "Play this slot".)*
-- 🟡 As a **player**, I want to see the observer list with rating, ping and CPU, so that I know who's spectating. *(Observer strip shows count + names; no rating/ping/CPU.)*
-- ⬜ As a **host**, I want to kick an observer, so that I can manage spectators; *and* observers are auto-kicked at launch if observers are disallowed.
+- 🟡 As a **player**, I want to see the observer list with rating, ping and CPU, so that I know who's spectating. *(The Observers tab shows one row per observer: name (yours in the accent colour), rating and the CPU benchmark (`CustomLobbySlotsDerivedModel.CpuLabel`). No ping yet — the slots have none either.)*
+- ✅ As a **host**, I want to kick an observer, so that I can manage spectators; *and* observers are auto-kicked at launch if observers are disallowed. *(A **Remove** button per observer row (`RequestEjectObserver`); a leaving observer now also leaves the list (`OnPeerDisconnected`). With observers disallowed, Launch asks once and removes them, as the legacy lobby did; only the host watching still blocks.)*
 - ✅ As an **observer**, I want to use public and private chat (shown greyed), so that I can still communicate. *(Observers are peers, so they send public chat and whispers through the same pipeline; their public lines render greyed in the feed (`IsObserverOwner`).)*
 
 ## F. Host authority & validation
@@ -140,7 +140,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As a **host**, I want to reject peers on a different game version/type/commit, so that desyncs are prevented (with a clear ejection reason). *(`CreateLocalPlayer` sends `Version`/`GameType`/`Commit`; `ProcessAddPlayer` → `VersionMismatchReason` ejects a mismatched peer before seating it, with the versions as the reason, and tells the lobby; the ejected peer sees the reason in a dialog (`OnEjected`) and leaves on OK.)*
 - 🟡 As a **player**, I want missing-map situations flagged (and a fallback used), so that the lobby communicates the problem instead of silently breaking. *(The map dialog flags missing files; in-lobby fallback not.)*
 - ✅ As a **host**, I want peers' available mods exchanged and validated, so that everyone has the required sim mods before launch. *(See Story 111: `SetAvailableMods` before `AddPlayer`, `MissingModsFor` at the door, `FilterModsToPeers` on every mod change.)*
-- ✅ As a **host**, I want launch blocked with a clear reason (no players, host-as-observer when disallowed, observers present, missing connections), so that I know exactly what to fix. *(The action bar's status line shows "Can't launch: …" and Launch is disabled, live from `LaunchBlockReason` via a LazyVar in `CustomLobbyInterface`. Observers are blocked, not kicked, when disallowed; the kick-at-launch is Story 63.)*
+- ✅ As a **host**, I want launch blocked with a clear reason (no players, host-as-observer when disallowed, observers present, missing connections), so that I know exactly what to fix. *(The action bar's status line shows "Can't launch: …" and Launch is disabled, live from `LaunchBlockReason` via a LazyVar in `CustomLobbyInterface`. With observers disallowed, other observers no longer block: Launch asks to remove them (Story 63).)*
 
 ## O. Presets & rehost
 

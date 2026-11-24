@@ -115,6 +115,20 @@ CustomLobbyMessages = {
         end,
     },
 
+    -- A seated client asks the host to move it to the observers (Story 60). The host only ever moves
+    -- the sender's own seat, so the message carries nothing.
+    RequestObserve = {
+        Validate = function(lobby, data)
+            return true
+        end,
+        Accept = function(lobby, data)
+            return RequireHost(lobby)
+        end,
+        Handler = function(lobby, data)
+            CustomLobbyController.ProcessRequestObserve(lobby, data)
+        end,
+    },
+
     -- The host's authoritative snapshot of all slots, broadcast on any change.
     SetPlayers = {
         ---@class UICustomLobbySetPlayersMessage : UILobbyReceivedMessage

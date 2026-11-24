@@ -363,6 +363,9 @@ local CustomLobbyInterface = Class(Group) {
         --#region action bar: Leave + status on the left, launch on the right
         Layouter(self.LeaveButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.StatusLabel):AnchorToRight(self.LeaveButton, 8):AtVerticalCenterIn(self.ActionArea):End()
+        -- a long launch-block reason is cut at the host buttons instead of running under them
+        self.StatusLabel.Right:Set(function() return self.RehostButton.Left() - LayoutHelpers.ScaleNumber(8) end)
+        self.StatusLabel:SetClipToWidth(true)
         Layouter(self.LaunchButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.PresetsButton):AnchorToLeft(self.LaunchButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
         Layouter(self.RehostButton):AnchorToLeft(self.PresetsButton, 8):AtVerticalCenterIn(self.LaunchButton):End()

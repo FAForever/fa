@@ -185,6 +185,8 @@ end
 ---@param uid? UILobbyPeerId
 function JoinGame(address, asObserver, playerName, uid)
     if Instance then
+        -- the browser's "Observe" button: the controller asks the host for an observer place
+        Instance.JoinAsObserver = asObserver and true or false
         Instance:JoinGame(address, playerName, uid)
     end
 end

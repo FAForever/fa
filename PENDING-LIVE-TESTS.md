@@ -79,6 +79,22 @@ Offline, every message below was seen in the game log as
     read it the same way); if not, the Rehost button in the action bar does
     the same by hand.
 
+## Observers (commit "Observe on join, remove observers, and list them with rating and CPU")
+
+16. **Observe from the browser.** In the game browser, click Observe on a
+    custom lobby. Expected: you land in the Observers tab, not a seat, and
+    chat says "<name> joined as an observer."
+17. **Non-host becomes observer.** Seated as a non-host, click "Become
+    observer". Expected: the host moves you; you can take a seat again with
+    "Play this slot".
+18. **Remove and leave.** The host removes an observer. Expected: the
+    observer gets "You left the lobby: the host removed you from the lobby."
+    and disappears from everyone's list. An observer who leaves on their own
+    disappears too.
+19. **Launch with observers disallowed.** Set "Allow observers" off with an
+    observer present, then Launch. Expected: a dialog asks to remove the
+    observer(s); Launch removes them and the game starts without them.
+
 ## Keep-alive (commit "Ask when the host goes silent, and drop silent peers")
 
 13. **Host goes silent.** Join a lobby, then suspend the host's game (e.g.

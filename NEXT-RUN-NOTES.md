@@ -138,6 +138,26 @@ in `gameselect.lua` (create, direct connect, join, observe) and by
 lobby); only the validation was missing. Verified offline (`/nametest`,
 stripped), both files load.
 
+Phase 3 item 19, committed as "Observe on join, remove observers, and list
+them with rating and CPU":
+
+- 59: `JoinGame(asObserver)` -> `Instance.JoinAsObserver` -> `AddPlayer.AsObserver`.
+- 60: non-host "Become observer" sends `RequestObserve`; the host moves the
+  sender's own seat (`MoveToObserver`, split out of RequestMoveToObserver).
+- 62: Observers tab rebuilt as rows (name, rating, CPU via the new
+  `CpuLabel` in the slots derived model). No ping (no ping anywhere yet).
+- 63: `RequestEjectObserver` + Remove button; launch with observers
+  disallowed asks once (QuickDialog) and removes them.
+- Bug fixed on the way: a leaving observer stayed in the list
+  (OnPeerDisconnected only cleared seats).
+- Layout fixes: "Become observer" was centred on a 0-wide Bitmap (half
+  outside the panel), now left-aligned; the action bar's status line is
+  clipped at the Rehost button instead of running under it.
+- Verified offline (`/obstest`, stripped) with two screenshots.
+
+PHASE 3 DONE (offline). Next: phase 4, item 20 (disable option changes
+while a human is not ready, Story 70).
+
 FIXED in "Keep the close buttons of hidden seats hidden" (SlotBase
 RenderSlotButton skips a hidden seat; both layouts call the new `OnShown`
 after showing a seat, since Show() re-shows every child). Checked with a

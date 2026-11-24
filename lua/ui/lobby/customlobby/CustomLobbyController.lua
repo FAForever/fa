@@ -849,7 +849,8 @@ function OnConnectionToHostEstablished(instance, localId, localName, hostId)
 
     -- the installed sim mods first, so the host can check them when it seats us (legacy order)
     instance:SendData(hostId, { Type = 'SetAvailableMods', Mods = import("/lua/mods.lua").GetLocallyAvailableMods() })
-    instance:SendData(hostId, { Type = 'AddPlayer', PlayerOptions = player })
+    -- AsObserver: the player picked "Observe" rather than "Join" in the game browser (lobby.lua JoinGame)
+    instance:SendData(hostId, { Type = 'AddPlayer', PlayerOptions = player, AsObserver = instance.JoinAsObserver and true or nil })
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(HostKeepAliveThread, instance, hostId))
@@ -923,6 +924,9 @@ function OnPeerDisconnected(instance, peerName, uid)
     if slot then
         CustomLobbyLaunchModel.ClearPlayer(CustomLobbyLaunchModel.GetSingleton(), slot)
         lockChanged = ClearSlotLock(slot)
+    else
+        -- a leaving observer must leave the observer list too (it stayed listed before)
+        CustomLobbyLaunchModel.RemoveObserver(CustomLobbyLaunchModel.GetSingleton(), uid)
     end
     BroadcastPlayers(instance)
     if lockChanged then
@@ -982,7 +986,11 @@ function ProcessAddPlayer(instance, data)
     end
 
     -- a player returning to a rehosted game gets its old seat back (an AI there makes room)
-    local slot = RehostSeatFor(player.OwnerID) or FindFreeSlot()
+    -- a peer that chose "Observe" in the game browser comes in as an observer (Story 59)
+    local slot = nil
+    if not data.AsObserver then
+        slot = RehostSeatFor(player.OwnerID) or FindFreeSlot()
+    end
     if slot then
         player.StartSpot = slot
         -- the colour the peer asks for (its last one), else the seat's own, else the first free one
@@ -1009,6 +1017,8 @@ function ProcessAddPlayer(instance, data)
     local name = player.PlayerName or "A player"
     if slot then
         BroadcastSystemNotice(instance, name .. " joined.")
+    elseif data.AsObserver then
+        BroadcastSystemNotice(instance, name .. " joined as an observer.")
     else
         BroadcastSystemNotice(instance, name .. " joined as an observer: every slot is taken.")
     end
@@ -1741,6 +1751,14 @@ end
 -------------------------------------------------------------------------------
 --#region Launch
 
+--- Whether the game options allow observers. The option defaults to allowed, and an unset value
+--- (the options dialog was never opened) counts as allowed.
+---@return boolean
+function ObserversAllowed()
+    local options = CustomLobbyLaunchModel.GetSingleton().GameOptions() or {}
+    return options.AllowObservers ~= false and options.AllowObservers ~= 'false'
+end
+
 --- The first pair of important peers without a connection, as a reason, or nil when they are fully
 --- meshed (Story 132). Important are the seated humans, plus the observers when observers are
 --- allowed, as in the legacy lobby's `EveryoneHasEstablishedConnections`. Every peer other than us
@@ -1799,17 +1817,15 @@ function LaunchBlockReason()
         return "no map is selected"
     end
 
-    -- the option defaults to allowed; an unset value (options dialog never opened) counts as allowed
-    local options = launch.GameOptions() or {}
-    local observersAllowed = options.AllowObservers ~= false and options.AllowObservers ~= 'false'
+    -- with observers disallowed only the host watching blocks: the others are removed at launch,
+    -- after the host confirms (RequestLaunch), as in the legacy lobby (Story 63)
+    local observersAllowed = ObserversAllowed()
     for _, observer in launch.Observers() or {} do
         if not observersAllowed then
             if observer.OwnerID == localId then
                 return "the host must take a slot while observers are not allowed"
             end
-            return "observers are not allowed: seat or remove " .. tostring(observer.PlayerName)
-        end
-        if not table.find(important, observer.OwnerID) then
+        elseif not table.find(important, observer.OwnerID) then
             table.insert(important, observer.OwnerID)
         end
     end
@@ -2118,7 +2134,8 @@ end
 --- (The binary AutoTeams modes now resolve team-from-position in `BuildGameConfiguration`; the
 --- remaining AutoTeams work — the `manual` marker mode and the spawn-variant resolution — is the
 --- broader USER_STORIES § H slice.)
-function RequestLaunch()
+---@param observersConfirmed? boolean    # the host agreed to remove the observers (see below)
+function RequestLaunch(observersConfirmed)
     local instance = LobbyInstance
     if not instance then
         return
@@ -2133,6 +2150,27 @@ function RequestLaunch()
     if reason then
         WARN("CustomLobby: cannot launch — " .. reason)
         return
+    end
+
+    -- observers while they are not allowed: ask once, then remove them and launch (Story 63; the
+    -- legacy lobby's "Launching will kick observers" prompt)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local observers = launch.Observers() or {}
+    if not ObserversAllowed() and table.getn(observers) > 0 then
+        if not observersConfirmed then
+            import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0),
+                "Observers are not allowed in this game. Launching removes the " .. table.getn(observers)
+                    .. " observer(s) from the lobby. Continue?",
+                "Launch", function() RequestLaunch(true) end,
+                "Cancel", nil,
+                nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 2 })
+            return
+        end
+        for _, observer in table.copy(observers) do
+            pcall(instance.EjectPeer, instance, observer.OwnerID, "KickedByHost")
+            CustomLobbyLaunchModel.RemoveObserver(launch, observer.OwnerID)
+        end
+        BroadcastPlayers(instance)
     end
 
     -- auto-save the launched setup as the reserved "last game" preset, so a rehost can restore it
@@ -2899,9 +2937,10 @@ function HasSeatedAI()
     return false
 end
 
---- Moves the player in `slot` into the observer list, then re-broadcasts. Host-only.
---- Slot-keyed for chat (`/observe <slot>`). The reverse (observer → slot) is
---- `RequestTakeSlot` ("Play this slot").
+--- Moves the player in `slot` into the observer list, then re-broadcasts. Host-side. Slot-keyed for
+--- chat (`/observe <slot>`). A non-host asks the host to move **itself** instead (`RequestObserve`
+--- message, Story 60): the host then moves the sender's own seat, never another player's. The
+--- reverse (observer → slot) is `RequestTakeSlot` ("Play this slot").
 ---@param slot number
 function RequestMoveToObserver(slot)
     local instance = LobbyInstance
@@ -2909,11 +2948,51 @@ function RequestMoveToObserver(slot)
         return
     end
 
-    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
-        WARN("CustomLobby: only the host can move players to observers")
+    local localModel = CustomLobbyLocalModel.GetSingleton()
+    if not localModel.IsHost() then
+        instance:SendData(localModel.HostID(), { Type = 'RequestObserve' })
         return
     end
+    MoveToObserver(instance, slot)
+end
 
+--- Host handles a peer's request to watch instead of play: moves the sender's own seat.
+---@param instance UICustomLobbyInstance
+---@param data UILobbyReceivedMessage
+function ProcessRequestObserve(instance, data)
+    local slot = FindSlotForOwner(data.SenderID)
+    if slot then
+        MoveToObserver(instance, slot)
+    end
+end
+
+--- Host removes an observer from the lobby (Story 63). A kick, like `RequestEject` for a seat: the
+--- resulting disconnect drops them from the list.
+---@param ownerId UILobbyPeerId
+function RequestEjectObserver(ownerId)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+    local localModel = CustomLobbyLocalModel.GetSingleton()
+    if not localModel.IsHost() then
+        WARN("CustomLobby: only the host can remove observers")
+        return
+    end
+    if ownerId == localModel.LocalPeerId() then
+        return
+    end
+    BroadcastSystemNotice(instance, "Host removed " .. FindNameForOwner(ownerId) .. ".")
+    local ok, err = pcall(instance.EjectPeer, instance, ownerId, "KickedByHost")
+    if not ok then
+        WARN("CustomLobby: could not eject observer " .. tostring(ownerId) .. " — " .. tostring(err))
+    end
+end
+
+--- Host-side: moves the human in `slot` into the observer list and re-broadcasts.
+---@param instance UICustomLobbyInstance
+---@param slot number
+function MoveToObserver(instance, slot)
     local player = PlayerInSlot(slot)
     if not player then
         return

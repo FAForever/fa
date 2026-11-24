@@ -294,6 +294,15 @@ local function BuildCpuView(metrics, cap)
     return view
 end
 
+--- The CPU label for a benchmark (the max units at full speed, "—" without one), with no cap
+--- indicator. The observer list shows it beside each name; the slots use `BuildCpuView`.
+---@param metrics UIPerformanceMetrics | nil
+---@return string
+function CpuLabel(metrics)
+    local view = BuildCpuView(metrics, nil)
+    return (view and view.text) or "—"
+end
+
 --#endregion
 
 -------------------------------------------------------------------------------
