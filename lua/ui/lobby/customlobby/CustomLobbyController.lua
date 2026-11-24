@@ -112,6 +112,44 @@ function FindNameForOwner(ownerId)
     return tostring(ownerId)
 end
 
+--- The OwnerID of the human peer named `name` (case-insensitive) — a seated human or an observer, never
+--- an AI (an AI has no peer to receive a whisper). The inverse of `FindNameForOwner`, used to resolve a
+--- whisper target from a nickname. Returns nil when no such player is in the lobby.
+---@param name string
+---@return UILobbyPeerId | nil
+function FindOwnerForName(name)
+    if type(name) ~= 'string' or name == '' then
+        return nil
+    end
+    local wanted = string.lower(name)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.Human and player.PlayerName and string.lower(player.PlayerName) == wanted then
+            return player.OwnerID
+        end
+    end
+    for _, observer in launch.Observers() do
+        if observer.PlayerName and string.lower(observer.PlayerName) == wanted then
+            return observer.OwnerID
+        end
+    end
+    return nil
+end
+
+--- Whether `ownerId` belongs to an observer (used to grey observer chat lines). An observer is a peer in
+--- the observer list, not seated.
+---@param ownerId UILobbyPeerId
+---@return boolean
+function IsObserverOwner(ownerId)
+    for _, observer in CustomLobbyLaunchModel.GetSingleton().Observers() do
+        if observer.OwnerID == ownerId then
+            return true
+        end
+    end
+    return false
+end
+
 --- A set (`key -> true`) from a list of keys, so an order-independent `table.equal` can compare two
 --- key lists (the restrictions list is order-independent, like the mods/options keyed tables already are).
 ---@param keys string[]
@@ -934,6 +972,8 @@ function ProcessChatMessage(instance, data)
         SenderId = data.SenderID,
         SenderName = data.SenderName,
         Text = data.Text,
+        Kind = data.Recipient and 'whisper' or 'chat',
+        Recipient = data.RecipientName or false,
     })
 end
 
@@ -945,22 +985,59 @@ function ProcessSystemNotice(instance, data)
 end
 
 --- Host relays an accepted chat line — **the single chat chokepoint**. Resolves the sender's name
---- authoritatively (clients don't get to spoof it), broadcasts the line to everyone, and shows it in
---- the host's own feed (a broadcast doesn't loop back to the sender). Future mute / rate-limit /
---- slow-mode filtering lives right here: inspect `data` and return early to drop it.
+--- authoritatively (clients don't get to spoof it) and delivers the line: a public line is broadcast to
+--- everyone; a whisper (`data.Recipient` set) reaches only the sender and the target. The host shows its
+--- own copy directly (a send/broadcast doesn't loop back). Future mute / rate-limit / slow-mode filtering
+--- lives right here: inspect `data` and return early to drop it.
 ---@param instance UICustomLobbyInstance
 ---@param data UICustomLobbyRequestChatMessage
 function ProcessRequestChat(instance, data)
+    local myId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local recipient = data.Recipient
+    if recipient == 'all' then
+        recipient = nil
+    end
+
+    -- a whisper to a target that has since left: tell the sender, deliver nothing
+    if recipient and not (FindSlotForOwner(recipient) or IsObserverOwner(recipient)) then
+        local notice = { Type = 'SystemNotice', Text = "That player is no longer in the lobby." }
+        if data.SenderID == myId then
+            ProcessSystemNotice(instance, notice)
+        else
+            instance:SendData(data.SenderID, notice)
+        end
+        return
+    end
+
     local message = {
         Type = 'ChatMessage',
         Id = data.Id,
         SenderID = data.SenderID,
         SenderName = FindNameForOwner(data.SenderID),
         Text = data.Text,
+        Recipient = recipient,
+        RecipientName = recipient and FindNameForOwner(recipient) or nil,
     }
-    instance:BroadcastData(message)
-    -- the broadcast doesn't echo back to us, so display it in the host's own feed directly
-    ProcessChatMessage(instance, message)
+
+    if recipient then
+        -- a whisper reaches only the two endpoints (deduped, so a stray self-whisper sends once); the host
+        -- shows its own copy directly since a SendData never loops back to the sender
+        local delivered = {}
+        for _, peer in { data.SenderID, recipient } do
+            if not delivered[peer] then
+                delivered[peer] = true
+                if peer == myId then
+                    ProcessChatMessage(instance, message)
+                else
+                    instance:SendData(peer, message)
+                end
+            end
+        end
+    else
+        instance:BroadcastData(message)
+        -- the broadcast doesn't echo back to us, so display it in the host's own feed directly
+        ProcessChatMessage(instance, message)
+    end
 end
 
 --- Host emits a lobby notice (a senderless system line) to everyone and shows it locally too (the
@@ -2399,17 +2476,21 @@ end
 --- CustomLobbyChatController for the send pipeline that calls this.
 ---@param text string
 ---@param id string
-function RequestChat(text, id)
+---@param recipient? UILobbyPeerId    # a peer OwnerID for a whisper; nil or 'all' for a public line
+function RequestChat(text, id, recipient)
     local instance = LobbyInstance
     if not instance then
         return
     end
+    if recipient == 'all' then
+        recipient = nil
+    end
 
     local localModel = CustomLobbyLocalModel.GetSingleton()
     if localModel.IsHost() then
-        ProcessRequestChat(instance, { SenderID = localModel.LocalPeerId(), Text = text, Id = id })
+        ProcessRequestChat(instance, { SenderID = localModel.LocalPeerId(), Text = text, Id = id, Recipient = recipient })
     else
-        instance:SendData(localModel.HostID(), { Type = 'RequestChat', Text = text, Id = id })
+        instance:SendData(localModel.HostID(), { Type = 'RequestChat', Text = text, Id = id, Recipient = recipient })
     end
 end
 

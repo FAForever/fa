@@ -43,6 +43,9 @@ local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.
 --- Most recent lines kept; older ones drop off the front (matches CustomLobbyLog's cap).
 local MaxEntries = 200
 
+--- How many sent lines the input-box up/down history keeps.
+local MaxHistory = 50
+
 --- Monotonic counter behind `NextId`. Module-local so it survives a model teardown (ids only have to
 --- be unique within this peer's session; the peer-id prefix keeps them unique across peers).
 local SendCounter = 0
@@ -58,8 +61,9 @@ local StartTime = nil
 ---| 'Rejected'  # the host dropped/filtered it (shown greyed, for the sender only)
 
 ---@alias UICustomLobbyChatKind
----| 'chat'   # a player message
----| 'system' # a local-only notice (command feedback, later: join/leave)
+---| 'chat'    # a public player message
+---| 'whisper' # a private message between two peers (carries `Recipient`)
+---| 'system'  # a local-only notice (command feedback, join/leave)
 
 ---@class UICustomLobbyChatEntry
 ---@field Id         string | false              # client-stamped id (peerId:counter); false for local system lines
@@ -68,6 +72,7 @@ local StartTime = nil
 ---@field Text       string
 ---@field Status     UICustomLobbyChatStatus
 ---@field Kind       UICustomLobbyChatKind
+---@field Recipient  string | false               # whisper only: the *target's* display name (so the sender's line reads "To X"); false otherwise
 ---@field Time       number                        # GetSystemTimeSeconds() when this entry was added
 
 -------------------------------------------------------------------------------
@@ -84,9 +89,10 @@ local Instance = nil
 ---@class UICustomLobbyChatModel : Destroyable
 ---@field Trash      TrashBag                               # owns the LazyVars (freed on Destroy)
 ---@field Entries    LazyVar<UICustomLobbyChatEntry[]>      # the feed, capped to MaxEntries
----@field Recipient  LazyVar<string>                        # current send target ('all') — reserved for whisper (slice 3)
+---@field Recipient  LazyVar<string>                        # current send target: `'all'` (public) or a peer OwnerID (whisper). Sticky until changed.
 ---@field TotalCount LazyVar<number>                        # monotonic count of lines ever appended (survives the ring-buffer trim) — drives the unread badge
 ---@field SeenTotal  LazyVar<number>                        # `TotalCount` as of the last time the feed was viewed; unread = TotalCount - SeenTotal
+---@field History    string[]                               # the lines this peer has sent, for the input box's up/down recall (not reactive, not synced)
 ---@field Destroyed  boolean
 local ChatModel = ClassSimple {
 
@@ -97,6 +103,8 @@ local ChatModel = ClassSimple {
         self.Recipient = self.Trash:Add(Create('all'))
         self.TotalCount = self.Trash:Add(Create(0))
         self.SeenTotal = self.Trash:Add(Create(0))
+        -- a plain array (not a LazyVar): the input box navigates it directly, nothing renders it reactively
+        self.History = {}
         self.Destroyed = false
     end,
 
@@ -195,16 +203,36 @@ function AppendSystem(model, text)
         Text = text,
         Status = 'Confirmed',
         Kind = 'system',
+        Recipient = false,
         Time = GetSystemTimeSeconds(),
     })
+end
+
+--- Records a sent line in the up/down recall history (copy-then-replace, newest last, capped). Skips a
+--- line identical to the most recent one so holding Enter doesn't flood the history.
+---@param model UICustomLobbyChatModel
+---@param text string
+function AppendHistory(model, text)
+    local history = model.History
+    if history[table.getn(history)] == text then
+        return
+    end
+    table.insert(history, text)
+    while table.getn(history) > MaxHistory do
+        table.remove(history, 1)
+    end
 end
 
 --- Applies an authoritative chat message from the host. If we already hold a `Pending` entry with the
 --- same `Id` (our own optimistic echo), reconcile it to `Confirmed`; otherwise append a new `Confirmed`
 --- entry (someone else's message, or our own when we are not the originator). Ids are unique per peer,
 --- so this never reconciles the wrong line.
+---
+--- `Kind` / `Recipient` carry the public-vs-whisper distinction: a whisper message carries the target's
+--- display name (`Recipient`) so an outgoing line reads "To X". On reconcile the optimistic entry already
+--- holds the right kind/recipient (the sender built it), so only its `Status` changes.
 ---@param model UICustomLobbyChatModel
----@param fields { Id: string, SenderId: UILobbyPeerId, SenderName: string, Text: string }
+---@param fields { Id: string, SenderId: UILobbyPeerId, SenderName: string, Text: string, Kind?: UICustomLobbyChatKind, Recipient?: string | false }
 function Receive(model, fields)
     local entries = model.Entries()
     for index, entry in entries do
@@ -218,6 +246,7 @@ function Receive(model, fields)
                 Text = entry.Text,
                 Status = 'Confirmed',
                 Kind = entry.Kind,
+                Recipient = entry.Recipient,
                 Time = entry.Time,
             }
             model.Entries:Set(copy)
@@ -230,7 +259,8 @@ function Receive(model, fields)
         SenderName = fields.SenderName,
         Text = fields.Text,
         Status = 'Confirmed',
-        Kind = 'chat',
+        Kind = fields.Kind or 'chat',
+        Recipient = fields.Recipient or false,
         Time = GetSystemTimeSeconds(),
     })
 end
@@ -250,6 +280,7 @@ function __moduleinfo.OnReload(newModule)
         handle.Recipient:Set(Instance.Recipient())
         handle.TotalCount:Set(Instance.TotalCount())
         handle.SeenTotal:Set(Instance.SeenTotal())
+        handle.History = Instance.History
     end
 end
 

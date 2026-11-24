@@ -61,7 +61,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As an **observer**, I want to become a player / request a specific slot, so that I can join in; *given* a slot is available (host may evict an AI). *(Right-click → "Play this slot".)*
 - 🟡 As a **player**, I want to see the observer list with rating, ping and CPU, so that I know who's spectating. *(Observer strip shows count + names; no rating/ping/CPU.)*
 - ⬜ As a **host**, I want to kick an observer, so that I can manage spectators; *and* observers are auto-kicked at launch if observers are disallowed.
-- ⬜ As an **observer**, I want to use public and private chat (shown greyed), so that I can still communicate.
+- ✅ As an **observer**, I want to use public and private chat (shown greyed), so that I can still communicate. *(Observers are peers, so they send public chat and whispers through the same pipeline; their public lines render greyed in the feed (`IsObserverOwner`).)*
 
 ## F. Host authority & validation
 
@@ -117,12 +117,12 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## L. Chat
 
-- ⬜ As a **player/observer**, I want to send public chat, so that everyone in the lobby sees it.
-- ⬜ As a **player/observer**, I want to whisper via `/whisper` `/pm` `/w` `/private`, so that I can message one person privately.
-- ⬜ As a **player**, I want clear feedback on an unknown command or an invalid whisper target, so that I know it didn't send.
-- ⬜ As a **player**, I want join/leave/connection notices in chat, so that I'm aware of lobby changes.
-- ⬜ As a **player**, I want to click a name in chat to prefill a whisper, so that replying is quick.
-- ⬜ As a **player**, I want command history (up/down) and auto-scroll with a "new message" indicator, so that chatting is comfortable.
+- ✅ As a **player/observer**, I want to send public chat, so that everyone in the lobby sees it. *(The Chat tab's edit box → `CustomLobbyChatController.Send`: the line is echoed optimistically (`Pending`) and relayed by the host — the single chokepoint `ProcessRequestChat` — to everyone, reconciled to `Confirmed` by the echoed id.)*
+- ✅ As a **player/observer**, I want to whisper via `/whisper` `/pm` `/w` `/private`, so that I can message one person privately. *(The `social/commands/` registry resolves the target against the roster; `ProcessRequestChat` delivers the line to the sender + target only. `/w X msg` sends one line; `/w X` makes X a sticky target (the input bar shows it; Esc or `/all` clears it); a name-click sets it too.)*
+- ✅ As a **player**, I want clear feedback on an unknown command or an invalid whisper target, so that I know it didn't send. *(`Dispatch` returns an error for an unknown command ("Unknown command /x…") or an unresolved target ("no player named 'X'"), shown as a local system line; nothing is sent.)*
+- ✅ As a **player**, I want join/leave/connection notices in chat, so that I'm aware of lobby changes. *(The host emits a `SystemNotice` at its authoritative change sites — join (`ProcessAddPlayer`), leave (`OnPeerDisconnected`), kick, map/mods/options/restrictions, seat swap/move, auto-balance — shown as a senderless system line for everyone.)*
+- ✅ As a **player**, I want to click a name in chat to prefill a whisper, so that replying is quick. *(Clicking another player's line → `SetRecipient` makes them the sticky whisper target and focuses the edit box; the row highlights on hover.)*
+- ✅ As a **player**, I want command history (up/down) and auto-scroll with a "new message" indicator, so that chatting is comfortable. *(Up/Down in the edit box walk the per-session send history; the feed sticks to the newest line unless you've scrolled up, where a "↓ New messages" pill appears and jumps to the bottom on click.)*
 
 ## M. Connectivity & health
 

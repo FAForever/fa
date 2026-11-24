@@ -25,19 +25,23 @@
 -- ChatController.Send split (/lua/ui/game/chat/ChatController.lua):
 --
 --   Send(text)
---     ├─ '/' prefix? → a chat command — handled locally, NOTHING goes on the wire
---     │                 (the command registry lands in slice 2; for now a stub system line)
---     └─ plain text → append an optimistic `Pending` echo, then hand to the controller's RequestChat
+--     ├─ '/' prefix? → a chat command, dispatched through CustomLobbyChatCommandRegistry — handled
+--     │                 locally, NOTHING goes on the wire; an unknown command / bad argument becomes a
+--     │                 local system line (the command's error text)
+--     └─ plain text → echo an optimistic `Pending` line to the current target (the sticky `Recipient`:
+--                      public, or a whisper) via `Emit`, then hand it to the controller's RequestChat
 --
 -- The optimistic echo is shown immediately; when the host's authoritative `ChatMessage` echo returns
 -- (carrying the same id), CustomLobbyChatModel.Receive reconciles it to `Confirmed`. The host's own
--- send reconciles in the same frame (the broadcast doesn't loop back, so ProcessRequestChat displays
--- it locally) — same mechanism, see CustomLobbyController.
+-- send reconciles in the same frame (it doesn't loop back, so ProcessRequestChat displays it locally) —
+-- same mechanism, see CustomLobbyController. A whisper (`Recipient` set) is delivered to the two
+-- endpoints only; `SendTo` sends one line to a player without changing the sticky target.
 --
 -- The *wire* half (RequestChat / ProcessRequestChat / ProcessChatMessage) lives in CustomLobbyController
 -- for consistency with every other Request*/Process* intent and the host-authority rule.
 
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
+local CustomLobbyChatCommandRegistry = import("/lua/ui/lobby/customlobby/social/commands/customlobbychatcommandregistry.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 
@@ -47,46 +51,68 @@ function AppendLocalSystem(text)
     CustomLobbyChatModel.AppendSystem(CustomLobbyChatModel.GetSingleton(), text)
 end
 
---- Sends a chat line. A slash line is a command (handled locally, never broadcast); anything else is
---- echoed optimistically and routed to the host through the controller.
+--- Echoes a line optimistically (shown as `Pending`) and asks the host to relay it — the one place the
+--- outgoing-line shape is built, shared by the public send and the whisper send. A `recipient` (a peer
+--- OwnerID) makes it a whisper (`'all'`/nil = public). Records the line in the up/down recall history.
+---@param text string
+---@param recipient UILobbyPeerId | 'all' | nil
+local function Emit(text, recipient)
+    if not string.find(text, "%S") then   -- drop an all-whitespace body
+        return
+    end
+    if recipient == 'all' then
+        recipient = nil
+    end
+
+    local model = CustomLobbyChatModel.GetSingleton()
+    local peerId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local id = CustomLobbyChatModel.NextId(peerId)
+
+    -- shown immediately as Pending; the host's echo reconciles it to Confirmed (see the model's Receive)
+    CustomLobbyChatModel.Append(model, {
+        Id = id,
+        SenderId = peerId,
+        SenderName = CustomLobbyController.FindNameForOwner(peerId),
+        Text = text,
+        Status = 'Pending',
+        Kind = recipient and 'whisper' or 'chat',
+        Recipient = recipient and CustomLobbyController.FindNameForOwner(recipient) or false,
+        Time = GetSystemTimeSeconds(),
+    })
+    CustomLobbyChatModel.AppendHistory(model, text)
+    CustomLobbyController.RequestChat(text, id, recipient)
+end
+
+--- The edit box's entry point. A slash line is a chat command (dispatched locally, never broadcast; an
+--- unknown command or bad argument surfaces a local system line — USER_STORIES § K); anything else is a
+--- chat line sent to the current target (the sticky `Recipient`: public, or a whisper).
 ---@param text string
 function Send(text)
     if not text or text == '' then
         return
     end
 
-    -- a slash line is a chat command, never broadcast. The command registry arrives in slice 2; for now
-    -- just surface a local notice so the split is visible and nothing goes on the wire.
     if string.sub(text, 1, 1) == '/' then
-        AppendLocalSystem("Chat commands are coming soon.")
+        local handled, err = CustomLobbyChatCommandRegistry.Dispatch(text)
+        if not handled and err then
+            AppendLocalSystem(err)
+        end
         return
     end
 
-    -- drop an all-whitespace body
-    if not string.find(text, "%S") then
-        return
-    end
-
-    local localModel = CustomLobbyLocalModel.GetSingleton()
-    local peerId = localModel.LocalPeerId()
-    local id = CustomLobbyChatModel.NextId(peerId)
-
-    -- shown immediately as Pending; the host's echo reconciles it to Confirmed (see the model's Receive)
-    CustomLobbyChatModel.Append(CustomLobbyChatModel.GetSingleton(), {
-        Id = id,
-        SenderId = peerId,
-        SenderName = CustomLobbyController.FindNameForOwner(peerId),
-        Text = text,
-        Status = 'Pending',
-        Kind = 'chat',
-        Time = GetSystemTimeSeconds(),
-    })
-
-    CustomLobbyController.RequestChat(text, id)
+    Emit(text, CustomLobbyChatModel.GetSingleton().Recipient())
 end
 
---- Sets the current send target. Reserved for whisper (slice 3); 'all' for now.
----@param recipient 'all'
+--- Sends one line to a specific player without changing the sticky target — backs `/w <name> <message>`.
+---@param text string
+---@param recipient UILobbyPeerId
+function SendTo(text, recipient)
+    Emit(text, recipient)
+end
+
+--- Sets the sticky send target: a peer OwnerID (whisper), or `'all'` for public. The input bar reflects
+--- it; name-click-to-whisper and the `/whisper` / `/all` commands drive it.
+---@param recipient UILobbyPeerId | 'all'
 function SetRecipient(recipient)
     CustomLobbyChatModel.GetSingleton().Recipient:Set(recipient)
 end

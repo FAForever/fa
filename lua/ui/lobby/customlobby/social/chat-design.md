@@ -29,7 +29,7 @@ a `ClassSimple : Destroyable` registered in the session trash (freed on `Teardow
 ```
 edit box Enter
   └─ CustomLobbyChatController.Send(text)                       [input path: command vs chat]
-       ├─ '/' line → handled locally, NOTHING on the wire       (registry = slice 2; stub for now)
+       ├─ '/' line → CustomLobbyChatCommandRegistry.Dispatch     (handled locally, NOTHING on the wire)
        └─ plain   → ChatModel.Append(Pending) + Controller.RequestChat(text, id)
 
 CustomLobbyController.RequestChat(text, id)                      [the wire half]
@@ -65,13 +65,26 @@ the same mechanism either way.
 
 ## Roadmap (later slices)
 
-- **Slice 2 — commands.** A `social/commands/` registry mirroring
-  [`/lua/ui/game/chat/commands/`](/lua/ui/game/chat/commands/) (own `Commands` table, own resolvers
-  `Slot`/`Peer`, own dispatch `ctx`). Built-ins call existing controller intents (`/take`, `/close`,
-  `/help`). **Host-gating goes in `Accept`, not `ShouldRegister`** — `IsHost` flips only after the
-  connection handshake, so it must be evaluated per-invocation. `Send`'s `/` branch dispatches here.
-- **Slice 3 — whisper.** `RequestChat` carries a `Recipient`; `ProcessRequestChat` `SendData`s to
-  sender+target instead of `BroadcastData`. Same chokepoint.
+- **Slice 2 — commands (done).** A `social/commands/` registry
+  ([`CustomLobbyChatCommandRegistry`](commands/CustomLobbyChatCommandRegistry.lua), the resolver table
+  [`CustomLobbyChatCommandTypes`](commands/CustomLobbyChatCommandTypes.lua), and `builtin/` command
+  files) — a trimmed sibling of [`/lua/ui/game/chat/commands/`](/lua/ui/game/chat/commands/) built on the
+  lobby's **peers**, not the sim's armies. The `Peer` resolver turns a nickname into an OwnerID via
+  `CustomLobbyController.FindOwnerForName` (seated humans + observers, never an AI). `Send`'s `/` branch
+  calls `Dispatch`, which returns `(handled, errText)`; an unknown command or bad argument surfaces
+  `errText` as a local system line (the "unknown command / invalid target" feedback). `Accept`/`Execute`
+  run under pcall, and any future host-gated command puts its `IsHost` check in `Accept` (per-invocation —
+  `IsHost` flips only after the handshake), not at register time. Builtins: `/whisper` (aka `/w` `/pm`
+  `/private`), `/all`, `/help`.
+- **Slice 3 — whisper (done).** `RequestChat` carries an optional `Recipient` (a peer OwnerID); the model
+  keeps a **sticky** `Recipient` LazyVar (`'all'` or a peer), set by `/whisper`/`/all`, or by **clicking
+  another player's line**. `ProcessRequestChat` — the same chokepoint — delivers a whisper to the sender +
+  target only (`SendData` to each endpoint, a local show for the host) instead of `BroadcastData`, and if
+  the target has since left it drops the line with a "no longer in the lobby" notice to the sender. A
+  whisper entry carries `Kind = 'whisper'` + the target's display name, so the sender's line reads "To X"
+  and the receiver's "From Y". `/w X msg` sends one line without disturbing the sticky target; `/w X` makes
+  X sticky (the input bar tints + shows it; Esc or `/all` clears it). Observers' public lines render
+  greyed (`IsObserverOwner`); the input box walks a per-session send history with Up/Down.
 - **Slice 4 — system notices (done).** The host emits a `SystemNotice` (a senderless system line) at
   its authoritative change sites; `BroadcastSystemNotice` broadcasts it **and** shows it on the host too
   (the broadcast doesn't loop back). Chosen over the originally-sketched "each peer diffs the roster

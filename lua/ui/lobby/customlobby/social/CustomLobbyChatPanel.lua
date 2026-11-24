@@ -26,14 +26,19 @@
 -- sticks to the newest line unless you've scrolled up. The grid is built in `Initialize` because its
 -- cell width needs the panel's concrete (post-mount) width.
 --
--- The edit box's Enter routes through CustomLobbyChatController.Send — which decides command-vs-chat,
--- echoes the line optimistically (Pending) and asks the host to broadcast it. The host's echo
--- reconciles the line to Confirmed (see CustomLobbyChatModel). A line's Status tints it: Pending dim,
--- Rejected greyed, system lines in a muted colour.
+-- The edit box's Enter routes through CustomLobbyChatController.Send — which dispatches a '/'-command or
+-- echoes a chat/whisper line optimistically (Pending) and asks the host to relay it. The host's echo
+-- reconciles the line to Confirmed (see CustomLobbyChatModel). A line's Status / Kind tints it: Pending
+-- dim, Rejected greyed, whispers in their own colour, an observer's public line greyed, system lines
+-- muted.
 --
--- Long messages **wrap**: each entry's "Name: text" label is word-wrapped to the message-column width
--- (BuildLines + WrapLine, via /lua/maui/text.lua WrapText measured by a hidden font-matched text), and
--- each wrapped line becomes one fixed-height grid row — the time stamp rides only the entry's first line.
+-- The feed is interactive: clicking another player's line makes them your whisper target (the input bar
+-- shows it; Esc or /all clears it). Up/Down in the box walk the command history. A "new messages" pill
+-- appears when lines arrive while you've scrolled up. See ../chat-design.md.
+--
+-- Long messages **wrap**: each entry's label is word-wrapped to the message-column width (BuildLines +
+-- WrapLine, via /lua/maui/text.lua WrapText measured by a hidden font-matched text), and each wrapped
+-- line becomes one fixed-height grid row — the time stamp rides only the entry's first line.
 --
 -- A bottom-left tab content component: created when its tab is selected and destroyed on switch (see
 -- ../CustomLobbyTabs.lua), so it's the live panel for its whole lifetime — the model observer just
@@ -52,6 +57,9 @@ local Debug = false
 
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyChatController = import("/lua/ui/lobby/customlobby/social/customlobbychatcontroller.lua")
+local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 
 local WrapText = import("/lua/maui/text.lua").WrapText
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -72,6 +80,7 @@ local FieldHeight = 24
 local FieldInset = 5             -- horizontal text padding inside the field
 local FieldColor = 'ff10151b'        -- field fill
 local FieldBorderColor = 'ff2b333d'  -- field 1px border
+local WhisperBorderColor = 'ff6a5680' -- field border tinted while a whisper target is set
 local PromptColor = 'ff5a606a'       -- the dim "type a message" placeholder
 
 -- the time column (a relative mm:ss stamp at the left of each row, like the Logs tab)
@@ -83,10 +92,13 @@ local TimeLeft = Pad
 local NameLeft = TimeLeft + TimeWidth + TimeGap   -- the message text starts after the time column
 
 -- line colours by status / kind
-local ChatColor = 'ffc8ccd0'     -- a confirmed chat line
+local ChatColor = 'ffc8ccd0'     -- a confirmed public chat line
+local WhisperColor = 'ffc9a6e0'  -- a whisper (to or from)
+local ObserverColor = 'ff838d99'  -- a public line from an observer (greyed)
 local PendingColor = 'ff7e848c'  -- our own line, awaiting the host's echo (dimmed)
 local RejectedColor = 'ff8a5a52'  -- the host dropped it (greyed-red, sender only)
 local SystemColor = 'ff8a909a'   -- a local system notice
+local HoverColor = '14ffffff'    -- faint highlight over a clickable (whisperable) row
 
 --- `mm:ss` from a seconds offset (Lua 5.0 — no `%`, use `math.mod`). Mirrors the Logs tab.
 ---@param seconds number
@@ -96,22 +108,43 @@ local function FormatClock(seconds)
     return string.format("%02d:%02d", math.floor(whole / 60), math.mod(whole, 60))
 end
 
---- The rendered label + colour for an entry, by kind and status. The label is wrapped to the message
---- column width (see WrapLines), so the whole "Name: text" string flows across as many rows as it needs.
+--- The rendered label + colour for an entry, by kind and status, plus the data a clickable sender name
+--- needs. `ctx` carries the viewer's own peer id (to tell an outgoing whisper from an incoming one) and
+--- the set of observer owner ids (to grey their public lines). `ClickId` is the peer to whisper when the
+--- line is clicked — set only for another real peer's line, false for our own / system lines.
 ---@param entry UICustomLobbyChatEntry
----@return string label
----@return string color
-local function RenderEntry(entry)
+---@param ctx { LocalId: UILobbyPeerId, Observers: table<UILobbyPeerId, boolean> }
+---@return { Label: string, Color: string, ClickId: UILobbyPeerId | false }
+local function RenderEntry(entry, ctx)
     if entry.Kind == 'system' then
-        return entry.Text, SystemColor
+        return { Label = entry.Text, Color = SystemColor, ClickId = false }
     end
+
+    local outgoing = entry.SenderId == ctx.LocalId
+    local clickId = (not outgoing and entry.SenderId) or false
+
+    if entry.Kind == 'whisper' then
+        local label
+        if outgoing then
+            label = "To " .. (entry.Recipient or "?") .. ": " .. entry.Text
+        else
+            label = "From " .. (entry.SenderName or "?") .. ": " .. entry.Text
+        end
+        local color = (entry.Status == 'Pending') and PendingColor or WhisperColor
+        return { Label = label, Color = color, ClickId = clickId }
+    end
+
+    -- a public chat line
     local label = (entry.SenderName or "?") .. ": " .. entry.Text
+    local color = ChatColor
     if entry.Status == 'Pending' then
-        return label, PendingColor
+        color = PendingColor
     elseif entry.Status == 'Rejected' then
-        return label, RejectedColor
+        color = RejectedColor
+    elseif entry.SenderId and ctx.Observers[entry.SenderId] then
+        color = ObserverColor
     end
-    return label, ChatColor
+    return { Label = label, Color = color, ClickId = clickId }
 end
 
 ---@class UICustomLobbyChatPanel : Group
@@ -123,10 +156,15 @@ end
 ---@field EditFrame Bitmap         # input-field border
 ---@field EditField Bitmap         # input-field fill (inset 1px inside the border)
 ---@field EditBox Edit
----@field Prompt Text              # dim "type a message" placeholder, shown while the box is empty
+---@field Prompt Text              # dim placeholder, shown while the box is empty (reflects the whisper target)
 ---@field Empty Text
 ---@field Measure Text             # hidden, font-matched text used only to measure widths for wrapping
+---@field NewPill Group | false    # "new messages" jump button, shown when lines arrive while scrolled up
+---@field PrevTotal number         # entry count at the last Refresh (to detect arrivals while scrolled up)
+---@field HistoryCursor number | nil  # index into the model's send history while walking it with Up/Down
+---@field Draft string             # the in-progress line saved when history recall starts
 ---@field EntriesObserver LazyVar
+---@field RecipientObserver LazyVar
 ---@diagnostic disable-next-line
 local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
@@ -142,6 +180,10 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.Ready = false
         self.Grid = false
         self.Scrollbar = false
+        self.NewPill = false
+        self.PrevTotal = 0
+        self.HistoryCursor = nil
+        self.Draft = ''
 
         self.Empty = UIUtil.CreateText(self, "No messages yet", 13, UIUtil.bodyFont)
         self.Empty:SetColor('ff5a606a')
@@ -184,6 +226,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             end
             self.EditBox:SetText('')
             self.Prompt:Show()
+            self.HistoryCursor = nil   -- a fresh send leaves history recall
         end
         self.EditBox.OnTextChanged = function(_, newText)
             if newText and newText ~= '' then
@@ -192,6 +235,29 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
                 self.Prompt:Show()
             end
         end
+        -- a typed character leaves history recall (programmatic SetText during recall doesn't reach here)
+        self.EditBox.OnCharPressed = function(_, charcode)
+            self.HistoryCursor = nil
+            return false
+        end
+        -- Up/Down walk the send history. AddUnicodeCharToEditText first keeps umlauts that arrive via the
+        -- non-text path (mirrors the in-game ChatEditInterface).
+        self.EditBox.OnNonTextKeyPressed = function(editbox, keycode, event)
+            AddUnicodeCharToEditText(editbox, keycode)
+            if keycode == UIUtil.VK_UP then
+                self:RecallHistory(-1)
+            elseif keycode == UIUtil.VK_DOWN then
+                self:RecallHistory(1)
+            end
+        end
+        -- first Esc cancels a whisper target (back to public); a second Esc clears the box as usual
+        self.EditBox.OnEscPressed = function(_, text)
+            if CustomLobbyChatModel.GetSingleton().Recipient() ~= 'all' then
+                CustomLobbyChatController.SetRecipient('all')
+                return true
+            end
+            return false
+        end
 
         -- created/destroyed with its tab, so always the live panel while it exists — the observer just
         -- rebuilds (Refresh is Ready-gated until Initialize builds the grid)
@@ -199,6 +265,11 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             LazyVarDerive(CustomLobbyChatModel.GetSingleton().Entries, function(entriesLazy)
                 entriesLazy()
                 self:Refresh()
+            end))
+        -- the input bar reflects the current whisper target
+        self.RecipientObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyChatModel.GetSingleton().Recipient, function(recipientLazy)
+                self:RefreshRecipient(recipientLazy())
             end))
     end,
 
@@ -228,8 +299,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         Layouter(self.Measure):AtLeftTopIn(self, 0):End()   -- hidden; only its font metrics are used
     end,
 
-    --- Builds the scrollable grid (its cell width needs the panel's concrete width) + scrollbar, and
-    --- does the first render. Three-phase init (/lua/ui/CLAUDE.md § 1).
+    --- Builds the scrollable grid (its cell width needs the panel's concrete width) + scrollbar + the
+    --- "new messages" pill, and does the first render. Three-phase init (/lua/ui/CLAUDE.md § 1).
     ---@param self UICustomLobbyChatPanel
     Initialize = function(self)
         self.Ready = true
@@ -256,6 +327,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         -- let the wheel scroll the grid when the cursor is over the rows, not just over the scrollbar
         UIUtil.ForwardWheelToScroll(self.Grid, self.Grid)
 
+        self:CreateNewPill()
         self:Refresh()
     end,
 
@@ -269,8 +341,53 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         return math.max(32, math.floor(self.Width() / scale) - Pad - ScrollGap)
     end,
 
-    --- Rebuilds the list from the current entries, keeping the view pinned to the newest line unless
-    --- the user has scrolled up.
+    --- Updates the input bar for the current send target: a tinted border + a "whisper to X" prompt when
+    --- a target is set, the plain look when public. Driven by the Recipient observer.
+    ---@param self UICustomLobbyChatPanel
+    ---@param recipient string
+    RefreshRecipient = function(self, recipient)
+        if recipient and recipient ~= 'all' then
+            local name = CustomLobbyController.FindNameForOwner(recipient)
+            self.Prompt:SetText("Whisper to " .. name .. "…  (Esc to cancel)")
+            self.EditFrame:SetSolidColor(WhisperBorderColor)
+        else
+            self.Prompt:SetText("Type a message…")
+            self.EditFrame:SetSolidColor(FieldBorderColor)
+        end
+    end,
+
+    --- Walks the send history with Up (dir -1, older) / Down (dir +1, newer). The first Up saves the
+    --- in-progress line; stepping past the newest restores it and leaves recall.
+    ---@param self UICustomLobbyChatPanel
+    ---@param dir number
+    RecallHistory = function(self, dir)
+        local history = CustomLobbyChatModel.GetSingleton().History
+        local count = table.getn(history)
+        if count == 0 then
+            return
+        end
+        if self.HistoryCursor == nil then
+            if dir > 0 then
+                return   -- Down with no active recall: nothing to do
+            end
+            self.Draft = self.EditBox:GetText() or ''
+            self.HistoryCursor = count
+        else
+            self.HistoryCursor = self.HistoryCursor + dir
+        end
+
+        if self.HistoryCursor < 1 then
+            self.HistoryCursor = 1
+        elseif self.HistoryCursor > count then
+            self.HistoryCursor = nil
+            self.EditBox:SetText(self.Draft or '')
+            return
+        end
+        self.EditBox:SetText(history[self.HistoryCursor])
+    end,
+
+    --- Rebuilds the list from the current entries, keeping the view pinned to the newest line unless the
+    --- user has scrolled up (in which case the "new messages" pill appears instead).
     ---@param self UICustomLobbyChatPanel
     Refresh = function(self)
         if not self.Ready or not self.Grid then
@@ -306,6 +423,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             self.Empty:Show()
             self.Grid:EndBatch()
             self:UpdateScrollbar()
+            self:ShowNewPill(false)
+            self.PrevTotal = 0
             return
         end
         self.Empty:Hide()
@@ -319,33 +438,57 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         if stick then
             self.Grid:ScrollSetTop("Vert", total)
+            self:ShowNewPill(false)
+        elseif total > self.PrevTotal then
+            -- new lines arrived while the user was reading older ones: nudge without yanking the view
+            self:ShowNewPill(true)
         end
+        self.PrevTotal = total
         self:UpdateScrollbar()
     end,
 
-    --- Flattens the entries into renderable lines: each entry's "Name: text" label is wrapped to the
-    --- message-column width, yielding one descriptor per wrapped line. The time stamp rides the first
-    --- line of each entry; continuation lines align under the message column with no stamp.
+    --- Flattens the entries into renderable lines: each entry's label is wrapped to the message-column
+    --- width, yielding one descriptor per wrapped line. The time stamp and the whisper click-target ride
+    --- the entry's first line; continuation lines align under the message column with no stamp.
     ---@param self UICustomLobbyChatPanel
     ---@param entries UICustomLobbyChatEntry[]
-    ---@return { Stamp: string | false, Text: string, Color: string }[]
+    ---@return { Stamp: string | false, Text: string, Color: string, ClickId: UILobbyPeerId | false }[]
     BuildLines = function(self, entries)
         local width = LayoutHelpers.ScaleNumber(self.RowWidth - NameLeft - Pad)
         local start = CustomLobbyChatModel.GetStartTime()
+        local ctx = {
+            LocalId = CustomLobbyLocalModel.GetSingleton().LocalPeerId(),
+            Observers = self:ObserverSet(),
+        }
         local lines = {}
         for _, entry in entries do
-            local label, color = RenderEntry(entry)
+            local rendered = RenderEntry(entry, ctx)
             local stamp = FormatClock(entry.Time - start)
-            local wrapped = self:WrapLine(label, width)
+            local wrapped = self:WrapLine(rendered.Label, width)
             for i, text in wrapped do
                 table.insert(lines, {
                     Stamp = (i == 1) and stamp or false,
                     Text = text,
-                    Color = color,
+                    Color = rendered.Color,
+                    -- clickable to whisper the sender, only on the entry's first line
+                    ClickId = (i == 1) and rendered.ClickId or false,
                 })
             end
         end
         return lines
+    end,
+
+    --- The set (owner id -> true) of observer peers, so their public lines render greyed.
+    ---@param self UICustomLobbyChatPanel
+    ---@return table<UILobbyPeerId, boolean>
+    ObserverSet = function(self)
+        local set = {}
+        for _, observer in CustomLobbyLaunchModel.GetSingleton().Observers() do
+            if observer.OwnerID then
+                set[observer.OwnerID] = true
+            end
+        end
+        return set
     end,
 
     --- Wraps `label` to `width` (actual pixels) via the hidden measuring text. Never returns empty.
@@ -379,13 +522,37 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     end,
 
     --- Builds one rendered row: the wrapped text in the message column, tinted by status/kind, with the
-    --- mm:ss stamp at the left only on an entry's first line (continuation lines have no stamp). Private.
+    --- mm:ss stamp at the left only on an entry's first line. A line that can be whispered (another
+    --- player's, first line) gets a hover highlight and a click that targets that player. Private.
     ---@param self UICustomLobbyChatPanel
-    ---@param line { Stamp: string | false, Text: string, Color: string }
+    ---@param line { Stamp: string | false, Text: string, Color: string, ClickId: UILobbyPeerId | false }
     ---@return Group
     CreateRow = function(self, line)
         local row = Group(self.Grid, "CustomLobbyChatRow")
         LayoutHelpers.SetDimensions(row, self.RowWidth, RowHeight)
+
+        -- a faint highlight + click target for a whisperable line (created first so the text draws atop it)
+        if line.ClickId then
+            local highlight = Bitmap(row)
+            highlight:SetSolidColor(HoverColor)
+            highlight:DisableHitTest()
+            highlight:Hide()
+            Layouter(highlight):Fill(row):End()
+
+            row:EnableHitTest()
+            row.HandleEvent = function(_, event)
+                if event.Type == 'MouseEnter' then
+                    highlight:Show()
+                elseif event.Type == 'MouseExit' then
+                    highlight:Hide()
+                elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                    CustomLobbyChatController.SetRecipient(line.ClickId)
+                    self.EditBox:AcquireFocus()
+                    return true
+                end
+                return false
+            end
+        end
 
         if line.Stamp then
             local time = UIUtil.CreateText(row, line.Stamp, TimeFont, UIUtil.bodyFont)
@@ -400,6 +567,56 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         Layouter(text):AtLeftIn(row, NameLeft):AtRightIn(row, Pad):AtVerticalCenterIn(row):End()
 
         return row
+    end,
+
+    --- Builds the "new messages" pill — a small centred button near the input box that jumps the feed to
+    --- the newest line. Hidden until lines arrive while the user has scrolled up.
+    ---@param self UICustomLobbyChatPanel
+    CreateNewPill = function(self)
+        -- parented to the panel (not the grid) so the grid's per-refresh DeleteAndDestroyAll can't take
+        -- it with the rows; anchored over the grid's bottom. Created after the grid, so it draws on top.
+        local pill = Group(self, "CustomLobbyChatNewPill")
+        local back = Bitmap(pill)
+        back:SetSolidColor('e01c2733')
+        Layouter(back):Fill(pill):End()
+        local label = UIUtil.CreateText(pill, "↓ New messages", 12, UIUtil.bodyFont)
+        label:SetColor('ffd8dde3')
+        label:DisableHitTest()
+        Layouter(label):AtHorizontalCenterIn(pill):AtVerticalCenterIn(pill):End()
+        -- a fixed pill size (reading label.Width() here can be 0 before the text lays out)
+        LayoutHelpers.SetDimensions(pill, 132, RowHeight + 6)
+        Layouter(pill)
+            :AtHorizontalCenterIn(self.Grid)
+            :AtBottomIn(self.Grid, 2)
+            :End()
+        pill:EnableHitTest()
+        back:DisableHitTest()
+        pill.HandleEvent = function(_, event)
+            if event.Type == 'ButtonPress' and event.Modifiers.Left then
+                if self.Grid then
+                    self.Grid:ScrollSetTop("Vert", self.PrevTotal)
+                end
+                self:ShowNewPill(false)
+                return true
+            end
+            return false
+        end
+        pill:Hide()
+        self.NewPill = pill
+    end,
+
+    --- Shows or hides the "new messages" pill.
+    ---@param self UICustomLobbyChatPanel
+    ---@param show boolean
+    ShowNewPill = function(self, show)
+        if not self.NewPill then
+            return
+        end
+        if show then
+            self.NewPill:Show()
+        else
+            self.NewPill:Hide()
+        end
     end,
 
     ---@param self UICustomLobbyChatPanel

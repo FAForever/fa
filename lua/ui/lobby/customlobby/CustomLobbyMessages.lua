@@ -278,7 +278,8 @@ CustomLobbyMessages = {
     RequestChat = {
         ---@class UICustomLobbyRequestChatMessage : UILobbyReceivedMessage
         ---@field Text string
-        ---@field Id string   # the sender's client-stamped id, echoed back so the sender can reconcile
+        ---@field Id string                      # the sender's client-stamped id, echoed back so the sender can reconcile
+        ---@field Recipient? UILobbyPeerId        # absent/`'all'` = public; a peer OwnerID = a whisper the host relays to sender+target only
 
         ---@param data UICustomLobbyRequestChatMessage
         Validate = function(lobby, data)
@@ -287,6 +288,9 @@ CustomLobbyMessages = {
             end
             if type(data.Id) ~= 'string' then
                 return false, "RequestChat has no Id"
+            end
+            if data.Recipient ~= nil and type(data.Recipient) ~= 'string' then
+                return false, "RequestChat has a malformed Recipient"
             end
             return true
         end,
@@ -300,15 +304,17 @@ CustomLobbyMessages = {
         end,
     },
 
-    -- The host's authoritative broadcast of an accepted chat line (with the sender's name resolved
-    -- host-side). Every peer appends it; the originating peer reconciles its optimistic Pending line by
-    -- the echoed Id. Sent to everyone (a whisper, slice 3, will send to a subset instead).
+    -- The host's authoritative chat line (with the sender's name resolved host-side). A public line is
+    -- broadcast to everyone; a whisper (`Recipient` set) is sent only to the sender and the target. Every
+    -- recipient appends it; the originating peer reconciles its optimistic Pending line by the echoed Id.
     ChatMessage = {
         ---@class UICustomLobbyChatMessageMessage : UILobbyReceivedMessage
         ---@field Id string
         ---@field SenderID UILobbyPeerId
         ---@field SenderName string
         ---@field Text string
+        ---@field Recipient? UILobbyPeerId        # set = whisper (the target's OwnerID); absent = public
+        ---@field RecipientName? string           # the target's display name, so an outgoing whisper reads "To X"
 
         ---@param data UICustomLobbyChatMessageMessage
         Validate = function(lobby, data)
@@ -317,6 +323,9 @@ CustomLobbyMessages = {
             end
             if type(data.Id) ~= 'string' then
                 return false, "ChatMessage has no Id"
+            end
+            if data.Recipient ~= nil and type(data.Recipient) ~= 'string' then
+                return false, "ChatMessage has a malformed Recipient"
             end
             return true
         end,
