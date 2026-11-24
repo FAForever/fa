@@ -253,7 +253,7 @@ object -> session bag), popover Destroy(), controller CloseDialogs for its
 own prompts; decision #1 recorded in design/session-trashbag-teardown.md.
 Checked with a capture before/after OnGameLaunched: dialogs + popover gone.
 
-ALL PHASES (1-7) DONE as far as offline work allows, except: item 24 (unit
+TASK COMPLETE (2026-11-25) for the offline scope of task.txt. ALL PHASES (1-7) DONE as far as offline work allows, except: item 24 (unit
 name, parked), Story 181 (no spec), the keyboard check of #7357 in the map
 browser, and everything in PENDING-LIVE-TESTS.md.
 
