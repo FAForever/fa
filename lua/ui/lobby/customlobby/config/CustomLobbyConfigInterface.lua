@@ -63,6 +63,7 @@ local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models
 local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyoptionsderivedmodel.lua")
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
+local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -232,6 +233,7 @@ end
 ---@field RestrictionsBadge LazyVar # restriction count (Restrictions tab pill)
 ---@field ScenarioObserver LazyVar
 ---@field IsHostObserver LazyVar
+---@field CanEditSetup LazyVar     # host, and the setup isn't locked by everyone being ready
 local CustomLobbyConfigInterface = ClassUI(Group) {
 
     ---@param self UICustomLobbyConfigInterface
@@ -300,7 +302,13 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         -- Options + Restrictions are host-only — their gears hide for clients (the host gate is the
         -- IsHost LazyVar); Mods is open to everyone (UI mods are local, the sim portion is host-gated
         -- in the dialog).
-        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
+        -- the host edits the setup only while it isn't locked (everyone ready, Story 72); the function
+        -- reads model LazyVars only, so it follows host status, readiness and observers on its own
+        self.CanEditSetup = self.Trash:Add(LazyVarCreate())
+        self.CanEditSetup:Set(function()
+            return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
+        end)
+        local isHost = self.CanEditSetup
         self.Tabs = CustomLobbyTabs.Create(self, {
             Tabs = {
                 {
@@ -330,10 +338,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 scenarioLazy()
                 self:RefreshFacts()
             end))
-        -- the change-map button is host-only (the gears are gated per-tab via their Visible LazyVar)
+        -- the change-map button is host-only and hides while the setup is locked (the gears are gated
+        -- per-tab via their Visible LazyVar, the same CanEditSetup)
         self.IsHostObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyLocalModel.GetSingleton().IsHost, function(isHostLazy)
-                if isHostLazy() then
+            LazyVarDerive(self.CanEditSetup, function(canEditLazy)
+                if canEditLazy() then
                     self.ConfigButton:Show()
                 else
                     self.ConfigButton:Hide()

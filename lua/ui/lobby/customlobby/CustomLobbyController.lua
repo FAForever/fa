@@ -1585,6 +1585,47 @@ end
 
 --#endregion
 
+--- Whether the setup (map, options, mods, restrictions, presets, auto-balance) is locked: every
+--- seated human is ready, so nothing may shift under them (Story 72). The host watching from the
+--- observers keeps it open, and so does a lobby without seated humans — the legacy lobby's
+--- `RefreshButtonEnabledness`. Reads only model LazyVars, so a LazyVar calling it stays current.
+---@return boolean
+function OptionsLocked()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local humans = 0
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.Human then
+            humans = humans + 1
+            if not player.Ready then
+                return false
+            end
+        end
+    end
+    if humans == 0 then
+        return false
+    end
+    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    for _, observer in launch.Observers() or {} do
+        if observer.OwnerID == localId then
+            return false
+        end
+    end
+    return true
+end
+
+--- Host-side guard for the setup intents: while `OptionsLocked`, tells the host why (a local line,
+--- not broadcast) and returns true, so the intent stops.
+---@param instance UICustomLobbyInstance
+---@return boolean
+function RefuseWhileLocked(instance)
+    if not OptionsLocked() then
+        return false
+    end
+    ProcessSystemNotice(instance, { Text = "Everyone is ready, so the setup is locked. Force a player not ready, or unready yourself, to change it." })
+    return true
+end
+
 --- The host picks the scenario (map). Host-only — backs the map-select dialog and a
 --- `/map <name>` chat command. Sets the scenario in the launch model, sizes the lobby room to the
 --- map's start spots, and broadcasts both; the map preview / unit-cap react to the new `ScenarioFile`.
@@ -1601,6 +1642,9 @@ function RequestSetScenario(scenarioFile)
 
     if not CustomLobbyLocalModel.GetSingleton().IsHost() then
         WARN("CustomLobby: only the host can change the map")
+        return
+    end
+    if RefuseWhileLocked(instance) then
         return
     end
 
@@ -1643,6 +1687,9 @@ function RequestSetGameMods(gameMods)
         WARN("CustomLobby: only the host can change the game mods")
         return
     end
+    if RefuseWhileLocked(instance) then
+        return
+    end
 
     gameMods = FilterModsToPeers(instance, gameMods)
 
@@ -1673,6 +1720,9 @@ function RequestSetRestrictions(keys)
         WARN("CustomLobby: only the host can change the unit restrictions")
         return
     end
+    if RefuseWhileLocked(instance) then
+        return
+    end
 
     local launch = CustomLobbyLaunchModel.GetSingleton()
     -- key the lists into sets so table.equal is order-independent (restrictions is a list, unlike the
@@ -1700,6 +1750,9 @@ function RequestSetGameOptions(options)
         WARN("CustomLobby: only the host can change the game options")
         return
     end
+    if RefuseWhileLocked(instance) then
+        return
+    end
 
     local launch = CustomLobbyLaunchModel.GetSingleton()
     -- compare the value tables (matching the options derived model's publish dedup); a no-op apply
@@ -1725,6 +1778,9 @@ function RequestResetGameOptions()
 
     if not CustomLobbyLocalModel.GetSingleton().IsHost() then
         WARN("CustomLobby: only the host can reset the game options")
+        return
+    end
+    if RefuseWhileLocked(instance) then
         return
     end
 
@@ -2244,6 +2300,9 @@ function ApplySetup(setup)
         WARN("CustomLobby: only the host can load a setup preset")
         return
     end
+    if RefuseWhileLocked(instance) then
+        return
+    end
 
     if not setup then
         WARN("CustomLobby: ApplySetup ignored — empty setup")
@@ -2341,6 +2400,9 @@ function RequestRehost()
     local localModel = CustomLobbyLocalModel.GetSingleton()
     if not localModel.IsHost() then
         WARN("CustomLobby: only the host can rehost")
+        return
+    end
+    if RefuseWhileLocked(instance) then
         return
     end
 
@@ -2484,6 +2546,9 @@ function RequestApplyBalance(arrangement)
 
     if not CustomLobbyLocalModel.GetSingleton().IsHost() then
         WARN("CustomLobby: only the host can auto-balance")
+        return
+    end
+    if RefuseWhileLocked(instance) then
         return
     end
     if type(arrangement) ~= 'table' then

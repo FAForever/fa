@@ -158,6 +158,22 @@ them with rating and CPU":
 PHASE 3 DONE (offline). Next: phase 4, item 20 (disable option changes
 while a human is not ready, Story 70).
 
+## 2026-11-24, run 3 (after a pause he asked for)
+
+Phase 4 item 20, committed as "Lock the setup once everyone is ready":
+
+- task.txt / Story 72 say "disabled while any human is NOT ready"; the
+  legacy lobby (RefreshButtonEnabledness, lobby-old.lua ~7351) does the
+  reverse: enabled while someone is not ready, disabled once all are ready,
+  unless the host observes. Built the legacy behaviour and reworded the story.
+- `OptionsLocked` + `RefuseWhileLocked` guard every setup intent, RequestRehost
+  included (it would otherwise seat AIs after ApplySetup refused).
+- Config column: `CanEditSetup` LazyVar drives the Options/Restrictions gears
+  and the change-map button. The Mods gear stays (UI mods are local).
+- Verified offline (`/locktest`, stripped) + screenshot.
+
+Next: phase 4 item 21 (lobby settings dialog, Story 152).
+
 FIXED in "Keep the close buttons of hidden seats hidden" (SlotBase
 RenderSlotButton skips a hidden seat; both layouts call the new `OnShown`
 after showing a seat, since Show() re-shows every child). Checked with a
