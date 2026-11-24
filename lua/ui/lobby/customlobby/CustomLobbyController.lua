@@ -2526,7 +2526,8 @@ end
 --- untouched (a preset is setup-only — see the region note). Mirrors the legacy `ApplyGameSettings`
 --- → single `UpdateGame`.
 ---@param setup UICustomLobbySetupSnapshot
-function ApplySetup(setup)
+---@param keepMap? boolean   # keep the lobby's current map; apply only options / mods / restrictions (Story L176)
+function ApplySetup(setup, keepMap)
     local instance = LobbyInstance
     if not instance then
         WARN("CustomLobby: ApplySetup ignored — no lobby instance (UI-only, or the controller was "
@@ -2549,10 +2550,14 @@ function ApplySetup(setup)
 
     local launch = CustomLobbyLaunchModel.GetSingleton()
 
-    -- scenario first: it sizes the lobby room and drives the option schema below
+    -- scenario first: it sizes the lobby room and drives the option schema below. With `keepMap` the
+    -- lobby's map stays, and the option schema below is the current map's
     local scenario = setup.ScenarioFile or false
+    if keepMap then
+        scenario = launch.ScenarioFile()
+    end
     CustomLobbyLaunchModel.SetScenario(launch, scenario)
-    local count = ScenarioSlotCount(scenario)
+    local count = keepMap and 0 or ScenarioSlotCount(scenario)
     if count > 0 then
         local session = CustomLobbySessionModel.GetSingleton()
         session.SlotCount:Set(math.min(count, CustomLobbyLaunchModel.MaxSlots))
@@ -2701,13 +2706,14 @@ end
 
 --- Loads the named setup preset and applies it. Host-only (enforced in `ApplySetup`).
 ---@param name string
-function RequestLoadSetupPreset(name)
+---@param keepMap? boolean   # keep the lobby's current map (Story L176)
+function RequestLoadSetupPreset(name, keepMap)
     local setup = CustomLobbyPresets.GetPreset(name)
     if not setup then
         WARN("CustomLobby: no setup preset named " .. tostring(name))
         return
     end
-    ApplySetup(setup)
+    ApplySetup(setup, keepMap)
     LOG("CustomLobby: setup preset loaded (" .. tostring(name) .. ")")
 end
 

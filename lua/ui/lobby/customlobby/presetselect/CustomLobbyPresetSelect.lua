@@ -193,10 +193,11 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         --#region actions
         self.LoadButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Load>Load")
         self.LoadButton.OnClick = function(button, modifiers)
-            self:LoadSelected()
+            -- Shift keeps the lobby's current map (Story L176)
+            self:LoadSelected(modifiers and modifiers.Shift)
         end
         Tooltip.AddControlTooltipManual(self.LoadButton, "Load preset",
-            "Apply the selected preset's map, options, mods and restrictions to the lobby.")
+            "Apply the selected preset's map, options, mods and restrictions to the lobby. Shift-click to keep the current map and apply only the rest.")
 
         self.SaveButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Save>Save")
         self.SaveButton.OnClick = function(button, modifiers)
@@ -346,12 +347,13 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
 
     --- Loads (applies) the selected preset and closes the dialog.
     ---@param self UICustomLobbyPresetSelect
-    LoadSelected = function(self)
+    ---@param keepMap? boolean   # keep the lobby's current map, apply the rest
+    LoadSelected = function(self, keepMap)
         local name = self:NameForRow(self.PresetList:GetSelection())
         if not name then
             return
         end
-        CustomLobbyController.RequestLoadSetupPreset(name)
+        CustomLobbyController.RequestLoadSetupPreset(name, keepMap and true or false)
         self.OnCloseCb()
     end,
 
