@@ -34,7 +34,15 @@
 -- across frames in batches and re-fire the `Mods` LazyVar as each batch lands — the dialog shows
 -- a live "N mods loaded" count and fills in progressively, exactly like the map list.
 
+--
+-- LIFETIME. Like the map catalog (the reference implementation, see
+-- ../design/session-trashbag-teardown.md), the catalog is a `ClassSimple` singleton implementing
+-- `Destroyable`, registered in the session trash bag when it is created. `CustomLobbySession
+-- .Teardown()` (launch / leave / a new lobby) kills its load thread and drops the list, so it does
+-- not live on through the match. The module functions are thin facades over the singleton.
+
 local Create = import("/lua/lazyvar.lua").Create
+local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 
 -- the single point of contact with the mod domain layer (which in turn fronts /lua/mods.lua)
 local ModUtilities = import("/lua/ui/modutilities.lua")
@@ -44,12 +52,9 @@ local FallbackIcon = '/textures/ui/common/dialogs/mod-manager/generic-icon_bmp.d
 -- mods classified per frame-slice before yielding — keeps the open responsive
 local BatchSize = 5
 
---- The growing list of selectable mods. Re-fired (new table ref) as batches land.
----@type LazyVar<UILobbyModInfo[]>
-local ModList = Create({})
-
-local Loading = false   -- a load thread is currently running
-local Loaded = false    -- the disk has been fully enumerated + classified
+-- The singleton, forward-declared above the class so `Destroy` captures it as an upvalue.
+---@type UICustomLobbyModCatalog | nil
+local Instance = nil
 
 -------------------------------------------------------------------------------
 --#region Enumeration
@@ -93,73 +98,152 @@ local function SortByTitle(a, b)
     return string.upper(a.title or "") < string.upper(b.title or "")
 end
 
---- Publishes a fresh (sorted) copy of the accumulator so dependents go dirty.
----@param accumulator UILobbyModInfo[]
-local function Publish(accumulator)
-    local snapshot = table.copy(accumulator)
-    table.sort(snapshot, SortByTitle)
-    ModList:Set(snapshot)
-end
+--#endregion
 
---- Classifies every selectable mod across frames, streaming the entries into `ModList`.
-local function LoadThread()
-    local selectable = ModUtilities.GetSelectableMods()
+-------------------------------------------------------------------------------
+--#region Catalog (session-scoped singleton)
 
-    local accumulator = {}
-    local seen = 0
-    for _, mod in selectable do
-        table.insert(accumulator, BuildEntry(mod))
+---@class UICustomLobbyModCatalog : Destroyable
+---@field Trash     TrashBag
+---@field ModList   LazyVar<UILobbyModInfo[]>   # the growing list; re-fired (new table) as batches land
+---@field Worker    thread | nil                 # the load thread, tracked to kill it on Refresh / Destroy
+---@field Loading   boolean
+---@field Loaded    boolean
+---@field Destroyed boolean
+local Catalog = ClassSimple {
 
-        seen = seen + 1
-        if math.mod(seen, BatchSize) == 0 then
-            Publish(accumulator)
-            WaitFrames(1)
+    ---@param self UICustomLobbyModCatalog
+    __init = function(self)
+        self.Trash = TrashBag()
+        self.ModList = self.Trash:Add(Create({}))
+        self.Worker = nil
+        self.Loading = false
+        self.Loaded = false
+        self.Destroyed = false
+    end,
+
+    --- Publishes a fresh (sorted) copy of the accumulator so dependents go dirty.
+    ---@param self UICustomLobbyModCatalog
+    ---@param accumulator UILobbyModInfo[]
+    Publish = function(self, accumulator)
+        local snapshot = table.copy(accumulator)
+        table.sort(snapshot, SortByTitle)
+        self.ModList:Set(snapshot)
+    end,
+
+    --- Classifies every selectable mod across frames, streaming the entries into `ModList`.
+    ---@param self UICustomLobbyModCatalog
+    LoadThread = function(self)
+        local selectable = ModUtilities.GetSelectableMods()
+
+        local accumulator = {}
+        local seen = 0
+        for _, mod in selectable do
+            table.insert(accumulator, BuildEntry(mod))
+
+            seen = seen + 1
+            if math.mod(seen, BatchSize) == 0 then
+                self:Publish(accumulator)
+                WaitFrames(1)
+            end
         end
-    end
 
-    Loaded = true
-    Loading = false
-    Publish(accumulator)
-end
+        self.Loaded = true
+        self.Loading = false
+        self.Worker = nil
+        self:Publish(accumulator)
+    end,
+
+    --- Kicks off the enumeration if it hasn't run yet.
+    ---@param self UICustomLobbyModCatalog
+    EnsureLoaded = function(self)
+        if self.Loading or self.Loaded then
+            return
+        end
+        self.Loading = true
+        self.ModList:Set({})
+        self.Worker = ForkThread(self.LoadThread, self)
+    end,
+
+    --- Drops the list (and stops a running load) so the next `EnsureLoaded` re-reads from disk. Keeps
+    --- the same `ModList` LazyVar, so an open dialog's subscription survives.
+    ---@param self UICustomLobbyModCatalog
+    Refresh = function(self)
+        if self.Worker then
+            KillThread(self.Worker)
+            self.Worker = nil
+        end
+        self.Loaded = false
+        self.Loading = false
+        ModUtilities.Refresh()
+        self.ModList:Set({})
+    end,
+
+    --- `Destroyable`: stop the load and free the list. Called by the session trash on `Teardown()`.
+    --- Idempotent; clears the module singleton so the next access rebuilds (and re-registers).
+    ---@param self UICustomLobbyModCatalog
+    Destroy = function(self)
+        if self.Destroyed then
+            return
+        end
+        self.Destroyed = true
+        if self.Worker then
+            KillThread(self.Worker)
+            self.Worker = nil
+        end
+        self.Loaded = false
+        self.Loading = false
+        self.Trash:Destroy()   -- frees the ModList LazyVar
+        if Instance == self then
+            Instance = nil
+        end
+    end,
+}
 
 --#endregion
 
 -------------------------------------------------------------------------------
---#region Public API
+--#region Singleton + public API (thin facades, so the callers stay unchanged)
+
+--- Returns the catalog singleton, creating it (and registering it in the session trash) on first
+--- access — including after a teardown.
+---@return UICustomLobbyModCatalog
+function GetSingleton()
+    if not Instance then
+        Instance = Catalog()
+        CustomLobbySession.GetTrash():Add(Instance)
+    end
+    return Instance
+end
 
 --- Kicks off the enumeration if it hasn't run yet. Idempotent — safe to call on every open;
 --- once loaded it's a no-op and the cached list stays.
 function EnsureLoaded()
-    if Loading or Loaded then
-        return
-    end
-    Loading = true
-    ModList:Set({})
-    ForkThread(LoadThread)
+    GetSingleton():EnsureLoaded()
 end
 
 --- The mods LazyVar — subscribe to it (via `Derive`) to react as the list streams in.
 ---@return LazyVar<UILobbyModInfo[]>
 function GetModsVar()
-    return ModList
+    return GetSingleton().ModList
 end
 
 --- The current (possibly partial) list of mods.
 ---@return UILobbyModInfo[]
 function GetMods()
-    return ModList()
+    return GetSingleton().ModList()
 end
 
 --- How many mods are currently loaded.
 ---@return number
 function GetCount()
-    return table.getn(ModList())
+    return table.getn(GetSingleton().ModList())
 end
 
 --- Whether the disk has been fully enumerated (vs. still streaming).
 ---@return boolean
 function IsLoaded()
-    return Loaded
+    return GetSingleton().Loaded
 end
 
 --- Finds the loaded mod with the given uid, or nil.
@@ -169,7 +253,7 @@ function FindByUid(uid)
     if not uid then
         return nil
     end
-    for _, mod in ModList() do
+    for _, mod in GetSingleton().ModList() do
         if mod.uid == uid then
             return mod
         end
@@ -179,10 +263,7 @@ end
 
 --- Drops everything so the next `EnsureLoaded` re-reads from disk (e.g. mods changed on disk).
 function Refresh()
-    Loaded = false
-    Loading = false
-    ModUtilities.Refresh()
-    ModList:Set({})
+    GetSingleton():Refresh()
 end
 
 --#endregion
