@@ -60,6 +60,7 @@ local CustomLobbyChatController = import("/lua/ui/lobby/customlobby/social/custo
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local WrapText = import("/lua/maui/text.lua").WrapText
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -68,37 +69,37 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 -- the standard scrollbar gutter (matches the Logs panel / ModSelect): the grid reserves these 32px on
 -- its right by being that much narrower, and CreateVertScrollbarFor(grid) hangs the bar on grid.Right
 -- (offset 0), so it lands in the strip. Reservation lives in the content width, NOT the scrollbar call.
+-- layout constants (component-specific; the shared scale is Style.Space)
 local ScrollGap = 32
 local RowHeight = 18
-local Pad = 4
+local Pad = Style.Space.Sm
 local EditHeight = 20
-local EditGap = 6
-local RowFont = 13
+local EditGap = Style.Space.Md
+local RowFont = Style.Size.Body
 
 -- the input field: a bordered, filled box at the bottom so it's clear where to type
 local FieldHeight = 24
-local FieldInset = 5             -- horizontal text padding inside the field
-local FieldColor = 'ff10151b'        -- field fill
-local FieldBorderColor = 'ff2b333d'  -- field 1px border
-local WhisperBorderColor = 'ff6a5680' -- field border tinted while a whisper target is set
-local PromptColor = 'ff5a606a'       -- the dim "type a message" placeholder
+local FieldInset = 5                               -- horizontal text padding inside the field
+local FieldColor = Style.Color.SurfaceSunken       -- field fill
+local FieldBorderColor = Style.Color.BorderSubtle  -- field 1px border
+local WhisperBorderColor = 'ff6a5680'              -- field border tinted while whispering (one-off tint)
+local PromptColor = Style.Color.TextFaint          -- the dim "type a message" placeholder
 
 -- the time column (a relative mm:ss stamp at the left of each row, like the Logs tab)
-local TimeFont = 11
+local TimeFont = Style.Size.Tiny
 local TimeWidth = 30             -- fits "mm:ss"
-local TimeGap = 4
-local TimeColor = 'ff6a707a'
+local TimeGap = Style.Space.Sm
+local TimeColor = Style.Color.TextMuted
 local TimeLeft = Pad
 local NameLeft = TimeLeft + TimeWidth + TimeGap   -- the message text starts after the time column
 
--- line colours by status / kind
-local ChatColor = 'ffc8ccd0'     -- a confirmed public chat line
-local WhisperColor = 'ffc9a6e0'  -- a whisper (to or from)
-local ObserverColor = 'ff838d99'  -- a public line from an observer (greyed)
-local PendingColor = 'ff7e848c'  -- our own line, awaiting the host's echo (dimmed)
-local RejectedColor = 'ff8a5a52'  -- the host dropped it (greyed-red, sender only)
-local SystemColor = 'ff8a909a'   -- a local system notice
-local HoverColor = '14ffffff'    -- faint highlight over a clickable (whisperable) row
+-- line colours by status / kind (shared roles → Style.Color; the greyed-red "rejected" is a one-off)
+local ChatColor = Style.Color.TextBody         -- a confirmed public chat line
+local WhisperColor = Style.Color.Whisper       -- a whisper (to or from)
+local ObserverColor = Style.Color.TextSecondary -- a public line from an observer (greyed)
+local PendingColor = Style.Color.TextMuted     -- our own line, awaiting the host's echo (dimmed)
+local RejectedColor = 'ff8a5a52'               -- the host dropped it (greyed-red, sender only — one-off)
+local SystemColor = Style.Color.TextSecondary  -- a local system notice
 
 --- `mm:ss` from a seconds offset (Lua 5.0 — no `%`, use `math.mod`). Mirrors the Logs tab.
 ---@param seconds number
@@ -185,8 +186,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.HistoryCursor = nil
         self.Draft = ''
 
-        self.Empty = UIUtil.CreateText(self, "No messages yet", 13, UIUtil.bodyFont)
-        self.Empty:SetColor('ff5a606a')
+        self.Empty = UIUtil.CreateText(self, "No messages yet", Style.Size.Body, Style.Font.Body)
+        self.Empty:SetColor(Style.Color.TextFaint)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
 
@@ -533,10 +534,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         -- a faint highlight + click target for a whisperable line (created first so the text draws atop it)
         if line.ClickId then
-            local highlight = Bitmap(row)
-            highlight:SetSolidColor(HoverColor)
-            highlight:DisableHitTest()
-            highlight:Hide()
+            local highlight = Style.HoverOverlay(row)
             Layouter(highlight):Fill(row):End()
 
             row:EnableHitTest()
@@ -576,11 +574,10 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         -- parented to the panel (not the grid) so the grid's per-refresh DeleteAndDestroyAll can't take
         -- it with the rows; anchored over the grid's bottom. Created after the grid, so it draws on top.
         local pill = Group(self, "CustomLobbyChatNewPill")
-        local back = Bitmap(pill)
-        back:SetSolidColor('e01c2733')
+        local back = Style.Surface(pill, 'scrim')
         Layouter(back):Fill(pill):End()
-        local label = UIUtil.CreateText(pill, "↓ New messages", 12, UIUtil.bodyFont)
-        label:SetColor('ffd8dde3')
+        local label = UIUtil.CreateText(pill, "↓ New messages", Style.Size.Small, Style.Font.Body)
+        label:SetColor(Style.Color.TextBright)
         label:DisableHitTest()
         Layouter(label):AtHorizontalCenterIn(pill):AtVerticalCenterIn(pill):End()
         -- a fixed pill size (reading label.Width() here can be 0 before the text lays out)
