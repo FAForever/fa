@@ -164,6 +164,8 @@ end
 ---@field LaunchButton Button
 ---@field PresetsButton Button   # host-only: opens the setup-presets dialog
 ---@field IsHostObserver LazyVar
+---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
+---@field LaunchBlockObserver LazyVar
 local CustomLobbyInterface = Class(Group) {
 
     ---@param self UICustomLobbyInterface
@@ -267,13 +269,27 @@ local CustomLobbyInterface = Class(Group) {
         end
         Tooltip.AddControlTooltipManual(self.PresetsButton, "Presets",
             "Save the current setup as a named preset, or load a saved one (host only).")
-        Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready.")
+        Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line on the left says what is still missing.")
         --#endregion
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
         self.IsHostObserver = self.Trash:Add(
             LazyVarDerive(localModel.IsHost, function(isHostLazy)
                 self:OnIsHostChanged(isHostLazy())
+            end))
+
+        -- why the host can't launch yet ("" when it can). The function reads only model LazyVars
+        -- (seats, readiness, observers, options, connections), so it re-evaluates on its own.
+        self.LaunchBlock = self.Trash:Add(LazyVarCreate())
+        self.LaunchBlock:Set(function()
+            if not localModel.IsHost() then
+                return ""
+            end
+            return CustomLobbyController.LaunchBlockReason() or ""
+        end)
+        self.LaunchBlockObserver = self.Trash:Add(
+            LazyVarDerive(self.LaunchBlock, function(blockLazy)
+                self:OnLaunchBlockChanged(blockLazy())
             end))
     end,
 
@@ -358,9 +374,31 @@ local CustomLobbyInterface = Class(Group) {
         if isHost then
             self.LaunchButton:Show()
             self.PresetsButton:Show()
+            -- the launch-block line replaces the plain host line once it exists (observer order
+            -- between the two isn't guaranteed)
+            if self.LaunchBlock then
+                self:OnLaunchBlockChanged(self.LaunchBlock())
+            end
         else
             self.LaunchButton:Hide()
             self.PresetsButton:Hide()
+        end
+    end,
+
+    --- Shows the host why the game can't launch yet, in the status line, and disables Launch until
+    --- nothing blocks it (Stories 141, 60). A non-host's reason is always empty.
+    ---@param self UICustomLobbyInterface
+    ---@param reason string     # "" when the game can launch
+    OnLaunchBlockChanged = function(self, reason)
+        if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+            return
+        end
+        if reason == "" then
+            self.StatusLabel:SetText("Ready to launch.")
+            self.LaunchButton:Enable()
+        else
+            self.StatusLabel:SetText("Can't launch: " .. reason .. ".")
+            self.LaunchButton:Disable()
         end
     end,
 

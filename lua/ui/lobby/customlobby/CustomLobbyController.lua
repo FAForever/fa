@@ -1528,20 +1528,54 @@ end
 -------------------------------------------------------------------------------
 --#region Launch
 
---- Why the game can't launch right now, or nil when it can. Requires at least one seated player,
---- a selected map, and every *other* human to be ready — the launching host is exempt, since
---- clicking Launch is their commit.
+--- The first pair of important peers without a connection, as a reason, or nil when they are fully
+--- meshed (Story 132). Important are the seated humans, plus the observers when observers are
+--- allowed, as in the legacy lobby's `EveryoneHasEstablishedConnections`. Every peer other than us
+--- must report (engine `EstablishedPeers`, the local model's `PeerConnections`) a connection to every
+--- other important peer, us included.
+---@param important UILobbyPeerId[]
+---@param localId UILobbyPeerId
 ---@return string | nil
-local function LaunchBlockReason()
+local function MissingConnectionReason(important, localId)
+    local connections = CustomLobbyLocalModel.GetSingleton().PeerConnections()
+    for _, id in important do
+        if id ~= localId then
+            local row = connections[id] or {}
+            local reached = {}
+            for _, other in row do
+                reached[tostring(other)] = true
+            end
+            for _, other in important do
+                if other ~= id and not reached[tostring(other)] then
+                    return FindNameForOwner(id) .. " is not connected to " .. FindNameForOwner(other) .. " yet"
+                end
+            end
+        end
+    end
+    return nil
+end
+
+--- Why the game can't launch right now, or nil when it can. Requires at least one seated player,
+--- a selected map, every *other* human to be ready (the launching host is exempt, since clicking
+--- Launch is their commit), the observer rule, and a full mesh between the important peers.
+---
+--- Reads only model LazyVars, so a LazyVar whose function calls this re-evaluates on its own when
+--- readiness, seats, observers, options or connections change; the action bar shows it that way.
+---@return string | nil
+function LaunchBlockReason()
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
     local seated = 0
+    local important = {}
     for slot = 1, CustomLobbyLaunchModel.MaxSlots do
         local player = launch.Players[slot]()
         if player then
             seated = seated + 1
-            if player.Human and player.OwnerID ~= localId and not player.Ready then
-                return "not everyone is ready"
+            if player.Human then
+                if player.OwnerID ~= localId and not player.Ready then
+                    return "not everyone is ready"
+                end
+                table.insert(important, player.OwnerID)
             end
         end
     end
@@ -1551,7 +1585,23 @@ local function LaunchBlockReason()
     if not launch.ScenarioFile() then
         return "no map is selected"
     end
-    return nil
+
+    -- the option defaults to allowed; an unset value (options dialog never opened) counts as allowed
+    local options = launch.GameOptions() or {}
+    local observersAllowed = options.AllowObservers ~= false and options.AllowObservers ~= 'false'
+    for _, observer in launch.Observers() or {} do
+        if not observersAllowed then
+            if observer.OwnerID == localId then
+                return "the host must take a slot while observers are not allowed"
+            end
+            return "observers are not allowed: seat or remove " .. tostring(observer.PlayerName)
+        end
+        if not table.find(important, observer.OwnerID) then
+            table.insert(important, observer.OwnerID)
+        end
+    end
+
+    return MissingConnectionReason(important, localId)
 end
 
 --- Penguin auto-balance at launch (`TeamSpawn = penguin_autobalance`): re-seats the players by the
@@ -1850,7 +1900,8 @@ end
 --- the launch configuration, broadcasts it so every peer launches with the same config, then
 --- launches locally. The engine takes over from here (see `OnGameLaunched`).
 ---
---- TODO: gate the button reactively / surface the block reason in the UI rather than only warning.
+--- The action bar disables the button and shows `LaunchBlockReason` reactively; the check here
+--- stays as the backstop for a chat command or a stale click.
 --- (The binary AutoTeams modes now resolve team-from-position in `BuildGameConfiguration`; the
 --- remaining AutoTeams work — the `manual` marker mode and the spawn-variant resolution — is the
 --- broader USER_STORIES § H slice.)

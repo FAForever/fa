@@ -55,3 +55,26 @@ messages":
 
 Next: phase 2 (item 11 is partly done: the matrix exists; item 12 is to gate
 launch on it).
+
+## 2026-11-24, run 2 (auto-resumed after the limit reset)
+
+Phase 2 items 11-13, committed as "Block launch until every peer is
+connected":
+
+- `LaunchBlockReason` is public now and reads only LazyVars; new
+  `MissingConnectionReason` checks the mesh over `PeerConnections` (seated
+  humans, plus observers when `AllowObservers` is not false). Observers while
+  disallowed block the launch (no kick yet: Story 63, phase 3).
+- `CustomLobbyInterface`: `LaunchBlock` LazyVar + observer; the host's status
+  line reads "Ready to launch." / "Can't launch: <reason>." and Launch is
+  disabled while blocked.
+- Verified offline with a temporary `/gatetest` hook (stripped): alone ->
+  ready; fake peer seated -> not ready; ready -> not connected; meshed ->
+  ready; moved to observers with observers disallowed -> blocked, and
+  RequestLaunch refused. Zero "Error running lua" lines.
+- Gotcha: one test run was torn down by a stray Esc reaching the game window
+  (ShowEscapeDialog in the log, then "Game object has been destroyed"). Not a
+  code bug; rerun.
+
+Next: phase 2 item 14 (reject peers on mismatched version, Story 138), then
+15 (mod exchange) and 16 (host timed out prompt).

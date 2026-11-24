@@ -130,8 +130,8 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 - 🟡 As a **player**, I want my CPU benchmarked (auto on connect, and on demand), so that others can see my performance; *and* the result is cached and re-broadcast by the host. *(Stored benchmark is shared + re-broadcast; no live/on-demand stress test.)*
 - 🟡 As a **player**, I want CPU and ping bars per slot (ping shown when poor), so that I can spot weak links. *(CPU column with cap-headroom done; ping not.)*
-- 🟡 As a **system**, I want to track per-peer connection status, so that the UI reflects who is fully connected. *(`EstablishedPeers` fills the local model's `PeerConnections` matrix and `OnPeerDisconnected` drops the leaver from it; both are reported to the server (`EstablishedPeer` / `DisconnectedPeer`). Not surfaced in the UI yet.)*
-- ⬜ As a **host**, I want launch blocked until every important peer is connected to every other, so that the game doesn't start with broken links.
+- 🟡 As a **system**, I want to track per-peer connection status, so that the UI reflects who is fully connected. *(`EstablishedPeers` fills the local model's `PeerConnections` matrix and `OnPeerDisconnected` drops the leaver from it; both are reported to the server (`EstablishedPeer` / `DisconnectedPeer`). Surfaced only as the host's launch-block line, not per slot yet.)*
+- ✅ As a **host**, I want launch blocked until every important peer is connected to every other, so that the game doesn't start with broken links. *(`LaunchBlockReason` → `MissingConnectionReason` over `PeerConnections`: seated humans, plus observers when allowed, as the legacy `EveryoneHasEstablishedConnections`. The real multi-peer mesh is a pending live test.)*
 - 🟡 As a **player**, I want a peer's disconnect to clear its slot and notify chat, so that the lobby stays accurate. *(Disconnect frees the slot for everyone; no chat notice — chat isn't in the lobby yet.)*
 - ⬜ As a **client**, I want a "host timed out — keep trying / give up" prompt, so that I can decide what to do on a stalled connection.
 
@@ -140,7 +140,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ⬜ As a **host**, I want to reject peers on a different game version/type/commit, so that desyncs are prevented (with a clear ejection reason).
 - 🟡 As a **player**, I want missing-map situations flagged (and a fallback used), so that the lobby communicates the problem instead of silently breaking. *(The map dialog flags missing files; in-lobby fallback not.)*
 - ⬜ As a **host**, I want peers' available mods exchanged and validated, so that everyone has the required sim mods before launch.
-- ⬜ As a **host**, I want launch blocked with a clear reason (no players, host-as-observer when disallowed, observers present, missing connections), so that I know exactly what to fix.
+- ✅ As a **host**, I want launch blocked with a clear reason (no players, host-as-observer when disallowed, observers present, missing connections), so that I know exactly what to fix. *(The action bar's status line shows "Can't launch: …" and Launch is disabled, live from `LaunchBlockReason` via a LazyVar in `CustomLobbyInterface`. Observers are blocked, not kicked, when disallowed; the kick-at-launch is Story 63.)*
 
 ## O. Presets & rehost
 

@@ -32,6 +32,14 @@ Offline, every message below was seen in the game log as
    each other, and when one leaves, `DisconnectedPeer`.
 6. **Chat bridge.** A public lobby line is forwarded (`Chat`); a whisper is
    not. Expected: nothing leaks a whisper to the server.
+8. **Launch gate on a real mesh** (commit "Block launch until every peer is
+   connected"). With three humans, ready them all. Expected: while the third
+   is still connecting, the host's action bar reads "Can't launch: X is not
+   connected to Y yet." and Launch is greyed out; once the ICE adapter shows
+   all links up, it reads "Ready to launch." Check also that the peer ids the
+   engine reports in `EstablishedPeers` match the slots' `OwnerID`s (the gate
+   compares them as strings); if the line never clears, that is the first
+   suspect.
 7. **Messages into the game.** Nothing should be logged as
    `unhandled GpgNet message` during a normal lobby. If the client sends a
    command other than `ConnectivityState`, it shows up there and needs a
