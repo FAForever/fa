@@ -1331,6 +1331,10 @@ end
 --- milliseconds). The legacy lobby's value, from lobbyComm.lua.
 local QuietTimeout = import("/lua/ui/lobby/lobbycomm.lua").quietTimeout
 
+--- How long (ms) a peer may stay silent before the lobby is told it stalls — well before the
+--- timeout ejects it.
+local StallNotice = 10000
+
 --- Client-side: watches the link to the host and, once the host has been silent past the timeout,
 --- asks "keep trying / give up" (Story 134). Keep trying waits another timeout from now; give up
 --- leaves the lobby through the Leave button's escape handler. Mirrors the legacy lobby's
@@ -1372,8 +1376,18 @@ end
 function PeerKeepAliveThread(instance)
     -- a peer stays in GetPeers until its disconnect lands; eject + announce it once
     local ejectedIds = {}
+    -- peers announced as stalling (silent past StallNotice), so the lobby hears once when one stalls
+    -- and once when it recovers (Story 123)
+    local stalledIds = {}
     while not IsDestroyed(instance) do
         for _, peer in instance:GetPeers() or {} do
+            if peer.quiet and peer.quiet > StallNotice and peer.quiet <= QuietTimeout and not stalledIds[peer.id] then
+                stalledIds[peer.id] = true
+                BroadcastSystemNotice(instance, tostring(peer.name) .. " is not responding.")
+            elseif peer.quiet and peer.quiet < StallNotice and stalledIds[peer.id] and not ejectedIds[peer.id] then
+                stalledIds[peer.id] = nil
+                BroadcastSystemNotice(instance, tostring(peer.name) .. " is responding again.")
+            end
             if peer.quiet and peer.quiet > QuietTimeout and not ejectedIds[peer.id] then
                 ejectedIds[peer.id] = true
                 LOG("CustomLobby: ejecting " .. tostring(peer.name) .. " — silent for " .. math.floor(peer.quiet / 1000) .. " s")
