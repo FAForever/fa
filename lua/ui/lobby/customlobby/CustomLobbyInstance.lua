@@ -279,8 +279,8 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param self UICustomLobbyInstance
     ---@param reason string
     Ejected = function(self, reason)
-        LOG("CustomLobby: ejected: " .. tostring(reason))
         self:SendLaunchStatusToServer('Ejected')
+        CustomLobbyController.OnEjected(self, reason)
     end,
 
     ---@param self UICustomLobbyInstance

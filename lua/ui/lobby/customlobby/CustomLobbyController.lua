@@ -504,7 +504,27 @@ function CreateLocalPlayer(instance)
     player.DIV = GetCommandLineString("/division", player.DIV or "")
     player.SUBDIV = GetCommandLineString("/subdivision", player.SUBDIV or "")
 
+    -- the game build, so the host can turn away a peer whose build would desync (Story 138)
+    player.Version, player.GameType, player.Commit = import("/lua/version.lua").GetVersionData()
+
     return player
+end
+
+--- Why a joining peer's game build differs from ours, or nil when it matches. Compares release,
+--- game type and commit, as the legacy lobby's AddPlayer accept did; a peer that sends none (an old
+--- lobby) counts as a mismatch, since its build is unknown.
+---@param player table     # the joining peer's PlayerOptions
+---@return string | nil
+function VersionMismatchReason(player)
+    local version, gameType, commit = import("/lua/version.lua").GetVersionData()
+    local theirVersion, theirType, theirCommit =
+        tostring(player.Version), tostring(player.GameType), tostring(player.Commit)
+    if version == theirVersion and gameType == theirType and commit == theirCommit then
+        return nil
+    end
+    return string.format("game version mismatch: host has %s %s (@%s), %s has %s %s (@%s)",
+        version, gameType, string.sub(commit, 1, 8),
+        tostring(player.PlayerName), theirVersion, theirType, string.sub(theirCommit, 1, 8))
 end
 
 --- The first player colour no seated player uses, preferring `preferred` when it is free. Falls back
@@ -761,6 +781,24 @@ function OnConnectionFailed(instance, reason)
     LOG("CustomLobby: connection failed: " .. tostring(reason))
 end
 
+--- Readable texts for the engine's / our ejection reason keys; anything else is shown as sent.
+local EjectionReasons = {
+    KickedByHost = "the host removed you from the lobby",
+}
+
+--- Called when the host ejects us (a kick, or a rejected game version). Shows why, and leaves the
+--- lobby on OK through the same escape handler as the Leave button, as the legacy lobby did.
+---@param instance UICustomLobbyInstance
+---@param reason string
+function OnEjected(instance, reason)
+    LOG("CustomLobby: ejected: " .. tostring(reason))
+    local text = EjectionReasons[reason] or tostring(reason)
+    local UIUtil = import("/lua/ui/uiutil.lua")
+    UIUtil.ShowInfoDialog(GetFrame(0), "You left the lobby: " .. text .. ".", "OK", function()
+        import("/lua/ui/dialogs/eschandler.lua").HandleEsc(false)
+    end)
+end
+
 --- Called when the engine reports a peer's established connections. Tells the server (the ICE
 --- adapter behind the FAF client reads it) and records the peer's row of the connectivity matrix.
 --- Mirrors AutolobbyController.OnEstablishedPeers.
@@ -837,6 +875,21 @@ function ProcessAddPlayer(instance, data)
     ---@type UICustomLobbyPlayer
     local player = data.PlayerOptions
     player.OwnerID = data.SenderID
+
+    -- a different game build desyncs the match: turn the peer away before it is seated, and say
+    -- why to it (the ejection reason) and to the lobby (Story 138)
+    local mismatch = VersionMismatchReason(player)
+    if mismatch then
+        WARN("CustomLobby: rejecting " .. tostring(player.PlayerName) .. " — " .. mismatch)
+        -- the peer may already be gone again; the engine raises on an unknown peer
+        local ejected, ejectError = pcall(instance.EjectPeer, instance, data.SenderID, mismatch)
+        if not ejected then
+            WARN("CustomLobby: could not eject " .. tostring(data.SenderID) .. " — " .. tostring(ejectError))
+        end
+        BroadcastSystemNotice(instance, tostring(player.PlayerName or "A player")
+            .. " could not join: " .. mismatch .. ". If a new game version was just released, rehost.")
+        return
+    end
 
     local slot = FindFreeSlot()
     if slot then

@@ -32,15 +32,28 @@ Offline, every message below was seen in the game log as
    each other, and when one leaves, `DisconnectedPeer`.
 6. **Chat bridge.** A public lobby line is forwarded (`Chat`); a whisper is
    not. Expected: nothing leaks a whisper to the server.
-8. **Launch gate on a real mesh** (commit "Block launch until every peer is
-   connected"). With three humans, ready them all. Expected: while the third
-   is still connecting, the host's action bar reads "Can't launch: X is not
-   connected to Y yet." and Launch is greyed out; once the ICE adapter shows
-   all links up, it reads "Ready to launch." Check also that the peer ids the
-   engine reports in `EstablishedPeers` match the slots' `OwnerID`s (the gate
-   compares them as strings); if the line never clears, that is the first
-   suspect.
 7. **Messages into the game.** Nothing should be logged as
    `unhandled GpgNet message` during a normal lobby. If the client sends a
    command other than `ConnectivityState`, it shows up there and needs a
    handler in `lobby.lua` `GpgNetMessageHandlers`.
+
+## Launch gate (commit "Block launch until every peer is connected")
+
+8. **Launch gate on a real mesh.** With three humans, ready them all.
+   Expected: while the third is still connecting, the host's action bar reads
+   "Can't launch: X is not connected to Y yet." and Launch is greyed out; once
+   the ICE adapter shows all links up, it reads "Ready to launch." Check also
+   that the peer ids the engine reports in `EstablishedPeers` match the slots'
+   `OwnerID`s (the gate compares them as strings); if the line never clears,
+   that is the first suspect.
+
+## Version check (commit "Turn away peers on a different game build")
+
+9. **Mismatched build.** Join a custom lobby from a client running another
+   game build (e.g. host on FAF, joiner on FAF Develop, or a joiner whose
+   init file mounts another fa checkout). Expected: the joiner is not seated,
+   gets a dialog "You left the lobby: game version mismatch: host has ...",
+   and returns to the menu on OK; the host's chat shows "<name> could not
+   join: ...". A joiner on the same build is seated as usual.
+10. **Kick dialog.** Kick a player from the context menu. Expected: the kicked
+    player sees "You left the lobby: the host removed you from the lobby."

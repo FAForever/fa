@@ -78,3 +78,17 @@ connected":
 
 Next: phase 2 item 14 (reject peers on mismatched version, Story 138), then
 15 (mod exchange) and 16 (host timed out prompt).
+
+Phase 2 item 14, committed as "Turn away peers on a different game build":
+
+- `CreateLocalPlayer` adds `Version`/`GameType`/`Commit` (version.lua
+  `GetVersionData`); `VersionMismatchReason` compares; `ProcessAddPlayer`
+  ejects (pcall: the engine raises on an unknown peer) and broadcasts a
+  notice before seating. `OnEjected` (new) shows a dialog with the reason and
+  leaves through the escape handler on OK; `KickedByHost` gets a readable
+  text.
+- Test-hook gotcha for later runs: a fake `ProcessAddPlayer` peer now needs
+  the build fields, or it is rejected. Copy them from `CreateLocalPlayer`.
+- Verified offline (`/vertest`, stripped): same build passes, other commit /
+  missing build rejected, matching peer seated, kick dialog opens. No
+  "Error running lua".

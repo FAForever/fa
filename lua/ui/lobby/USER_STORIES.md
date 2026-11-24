@@ -137,7 +137,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## N. Compatibility & launch validation
 
-- ⬜ As a **host**, I want to reject peers on a different game version/type/commit, so that desyncs are prevented (with a clear ejection reason).
+- ✅ As a **host**, I want to reject peers on a different game version/type/commit, so that desyncs are prevented (with a clear ejection reason). *(`CreateLocalPlayer` sends `Version`/`GameType`/`Commit`; `ProcessAddPlayer` → `VersionMismatchReason` ejects a mismatched peer before seating it, with the versions as the reason, and tells the lobby; the ejected peer sees the reason in a dialog (`OnEjected`) and leaves on OK.)*
 - 🟡 As a **player**, I want missing-map situations flagged (and a fallback used), so that the lobby communicates the problem instead of silently breaking. *(The map dialog flags missing files; in-lobby fallback not.)*
 - ⬜ As a **host**, I want peers' available mods exchanged and validated, so that everyone has the required sim mods before launch.
 - ✅ As a **host**, I want launch blocked with a clear reason (no players, host-as-observer when disallowed, observers present, missing connections), so that I know exactly what to fix. *(The action bar's status line shows "Can't launch: …" and Launch is disabled, live from `LaunchBlockReason` via a LazyVar in `CustomLobbyInterface`. Observers are blocked, not kicked, when disallowed; the kick-at-launch is Story 63.)*
