@@ -73,7 +73,7 @@ local PinIcon = '/game/menu-btns/pin_btn_up.dds'         -- unpinned (toggle off
 local PinnedIcon = '/game/menu-btns/pinned_btn_up.dds'   -- pinned (toggle on / the lock-notice glyph)
 local BalanceIcon = '/BUTTON/autobalance/_btn_up.dds'
 local ReopenIcon = '/game/recall-panel/icon-recall_bmp.dds'
-local CloseEmptyIcon = '/dialogs/close_btn/close.dds'   -- close all empty open slots (pairs with reopen)
+local CloseEmptyIcon = '/dialogs/close_btn/close_btn_up.dds'   -- close all empty open slots (pairs with reopen)
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
 
 -- the auto-teams quick-cycle button steps through these modes in order (matches the options dropdown);
