@@ -55,6 +55,8 @@ GPG-modified **LuaPlus 5.0**, not 5.1+. [Details](docs/development-start-here/lu
 
 The init, blueprint loading, main menu UI, session UI and sim states are isolated: code in one can't see the others' globals. Engine functions are declared per context in `engine/` (`Core.lua` shared, `Sim.lua`, `User.lua`). Entry points and init files: [system.md](agents/system.md#lua-contexts).
 
+Some functions have another name in each state, such as `GetGameTick()` in the sim and `GameTick()` in the UI. Before calling an engine function, even in a debug `LOG`, check that `Core.lua` or the stub file of the state you're writing for declares it.
+
 ### Determinism and desyncs
 
 **The sim runs in lockstep on every client.** Anything in sim code that differs between clients desyncs the game.

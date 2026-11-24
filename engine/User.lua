@@ -312,14 +312,14 @@ end
 function FormatTime(seconds)
 end
 
---- Gets the current game time in ticks. The game time is the simulation time,
---- that stops when the game is paused.
----@return number
+--- Returns the current game tick, which stops while the game is paused. UI only: the sim uses `GetGameTick`
+---@see GetGameTick
+---@return integer
 function GameTick()
 end
 
---- Gets the current game time in seconds. The game time is the simulation time,
---- that stops when the game is paused.
+--- Returns the current game time in seconds, which stops while the game is paused. UI only: `GetGameTimeSeconds` works in both the sim and the UI
+---@see GetGameTimeSeconds
 ---@return number
 function GameTime()
 end

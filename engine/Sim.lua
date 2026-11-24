@@ -637,8 +637,8 @@ end
 function GetEntityById(id)
 end
 
---- Gets the current game time in ticks.
---- The game time is the simulation time, that stops when the game is paused.
+--- Returns the current game tick, which stops while the game is paused. Sim only: the UI uses `GameTick`
+---@see GameTick
 ---@return integer
 function GetGameTick()
 end
