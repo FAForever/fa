@@ -95,6 +95,17 @@ Offline, every message below was seen in the game log as
     observer present, then Launch. Expected: a dialog asks to remove the
     observer(s); Launch removes them and the game starts without them.
 
+## Hand checks (no server needed, but a person at the keyboard)
+
+20. **Map browser keyboard** (commit "Mirror upstream lobby fixes #7057 and
+    #7357"). Open the map browser, type in Search, click into the map list,
+    then use the arrow keys and Enter. Expected: the arrows move the
+    selection and Enter picks the map; Esc closes the browser.
+21. **Leave with dialogs open** (commit "Close the whole lobby in one order on
+    leave and launch"). Open the settings and the presets dialog, then press
+    Leave. Expected: back in the menu with no lobby dialog left on screen;
+    hosting again builds a fresh lobby.
+
 ## Keep-alive (commit "Ask when the host goes silent, and drop silent peers")
 
 13. **Host goes silent.** Join a lobby, then suspend the host's game (e.g.

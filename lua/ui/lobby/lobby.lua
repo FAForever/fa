@@ -132,35 +132,61 @@ function CreateLobby(protocol, localPort, desiredPlayerName, localPlayerUID, nat
     -- Minimal leave handler so the user isn't trapped.
     EscapeHandler.PushEscapeHandler(function()
         EscapeHandler.PopEscapeHandler()
-        if Instance then
-            Instance:Destroy()
-            Instance = false
-        end
-        -- Free everything registered in the session trash (the map catalog today; the models,
-        -- interface and instance follow as they are converted to the same pattern).
-        CustomLobbySession.Teardown()
-        -- Wipe the network traffic log so the next lobby starts with a clean feed.
-        CustomLobbyLog.Clear()
+        CloseLobby()
         if exitBehavior then
             exitBehavior()
         end
     end)
 end
 
---- Called once the engine has launched the game (the controller's `OnGameLaunched`): the lobby is
---- over, so free it the way the legacy lobby's `GameLaunched` did — the lobby interface, the menu
---- background, and the engine lobby object itself. Left alive, they outlive the match in the
---- persistent front-end state, and the next lobby (a skirmish after the game, say) is built while the
---- previous lobby object still exists.
-function OnGameLaunched()
-    CustomLobbyInterface.DestroySingleton()
-    MenuCommon.MenuCleanup()
-    CustomLobbyLog.Clear()
-    if Instance then
-        local launched = Instance
-        Instance = false
-        launched:Destroy()
+--- Every lobby window that hangs off frame 0 rather than the interface, closed when the lobby ends:
+--- left open at launch, a dialog would sit on top of the game (Story 26).
+local function CloseLobbyWindows()
+    local customlobby = "/lua/ui/lobby/customlobby/"
+    for _, path in {
+        "mapselect/customlobbymapselect.lua",
+        "modselect/customlobbymodselect.lua",
+        "optionselect/customlobbyoptionselect.lua",
+        "unitselect/customlobbyunitselect.lua",
+        "presetselect/customlobbypresetselect.lua",
+        "settings/customlobbysettingsdialog.lua",
+        "customlobbybalancepreview.lua",
+    } do
+        local ok, err = pcall(function() import(customlobby .. path).Close() end)
+        if not ok then
+            WARN("CustomLobby: closing " .. path .. " failed — " .. tostring(err))
+        end
     end
+    pcall(function() import(customlobby .. "customlobbycontextmenu.lua").Hide() end)
+    pcall(function() import(customlobby .. "slots/customlobbyslotpickers.lua").Hide() end)
+    pcall(function() import(customlobby .. "customlobbyperformancepopover.lua").Destroy() end)
+    pcall(function() import(customlobby .. "customlobbycontroller.lua").CloseDialogs() end)
+end
+
+--- Closes the lobby: its windows, the interface, the engine lobby object, then everything in the
+--- session trash, in that order (design/session-trashbag-teardown.md, open decision #1: the interface
+--- and the lobby object stay out of the shared bag so this order is fixed — the views go before the
+--- models they observe). Used both when the player leaves and when the game launches. Idempotent.
+function CloseLobby()
+    CloseLobbyWindows()
+    CustomLobbyInterface.DestroySingleton()
+    if Instance then
+        local closing = Instance
+        Instance = false
+        closing:Destroy()
+    end
+    CustomLobbySession.Teardown()
+    -- wipe the network traffic log so the next lobby starts with a clean feed
+    CustomLobbyLog.Clear()
+end
+
+--- Called once the engine has launched the game (the controller's `OnGameLaunched`): the lobby is
+--- over, so free it the way the legacy lobby's `GameLaunched` did. Left alive, the interface, the
+--- dialogs and the lobby object would outlive the match in the persistent front-end state, and the
+--- next lobby (a skirmish after the game, say) would be built while the previous one still exists.
+function OnGameLaunched()
+    CloseLobby()
+    MenuCommon.MenuCleanup()
 end
 
 --- Hosts the lobby created by `CreateLobby`.

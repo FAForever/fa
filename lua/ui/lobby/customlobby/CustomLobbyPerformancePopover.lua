@@ -395,6 +395,14 @@ function Hide()
     end
 end
 
+--- Destroys the popover (it hangs off frame 0, so hiding alone would keep it through the match).
+--- Called when the lobby closes; the next hover builds a fresh one.
+function Destroy()
+    ModuleTrash:Destroy()
+    ModuleTrash = TrashBag()
+    Instance = false
+end
+
 -------------------------------------------------------------------------------
 --#region Debugging
 

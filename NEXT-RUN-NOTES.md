@@ -174,6 +174,94 @@ Phase 4 item 20, committed as "Lock the setup once everyone is ready":
 
 Next: phase 4 item 21 (lobby settings dialog, Story 152).
 
+Phase 4 item 21 — WRITTEN, NOT COMMITTED, visual check pending:
+
+- New `customlobby/CustomLobbySettings.lua` (LazyVar per setting, prefs
+  keys: LobbyChatFontSize, ChatPlayerColor, WindowedLobby reuse the legacy
+  keys; customlobby_background_stretch, customlobby_snowflakes are new),
+  `settings/CustomLobbySettingsDialog.lua` (Chat tab gear), chat panel font
+  size (grid rebuilt on change) + player colour, background stretch,
+  snowflakes + windowed lobby in CustomLobbyInterface (cleared on destroy).
+- One `/settest` run: game log clean, settings set and restored. The
+  screenshots caught HIS running FAF game instead of the test window, so the
+  look is NOT checked yet. Re-run the check (dialog open; font 18, player
+  colour, 150 snowflakes, stretch) and commit as "Add the lobby settings
+  dialog".
+- 23:37 resume: his FAF game was running (pid started 23:30), so no game
+  run. Static review instead: fixed a snowflake pile-up (each slider step
+  forked a creator thread; now a SnowGeneration counter lets only the newest
+  create flakes). Also test dragging the snowflake slider in the visual check.
+
+## 2026-11-24, run 4 ("mache weiter mit den nächsten phasen"; his FAF game running all along)
+
+Written without a game run, ALL UNCOMMITTED, verify then commit one slice each
+(the controller holds hunks of several slices: split with `git add -p` or
+`git apply --cached`, see memory "split a finished batch"):
+
+1. Item 21 settings dialog (see run 3 above) — commit "Add the lobby settings dialog".
+2. Item 22 — options derived model: one category per mod (`mod:<uid>`, sorted by
+   name); options panel: headers collapse on click (module-level `Collapsed`,
+   rebuild deferred by a thread); Story 179 was already met (help tooltips for
+   everyone). Commit "Group options by mod and let categories collapse".
+   Check: a sim mod with options shows its own section; click a header.
+3. Item 23 — `CustomLobbyPresets.SaveMapOptions/GetMapOptions` (key = scenario
+   path without .vNNNN), controller `RestoreMapOptions` on map change and at
+   OnHosting. Commit "Keep a map's own options for its next game".
+4. Item 26 — the rehost capture (`PendingLaunchSave`) is written in
+   `OnGameLaunched` (`SaveLaunchedGame`), dropped in the new `OnLaunchFailed`.
+   Commit "Save the last game only once it has launched". (The new lobby never
+   auto-enables prefs mods; the rehost was the only carry-over path.)
+5. Item 27 — PeerKeepAliveThread: "<name> is not responding." at 10 s silence,
+   "... responding again." on recovery. Story 135 text was stale (✅ now).
+   Commit "Tell the lobby when a peer stalls".
+6. Item 28 part — mod catalog converted to a session-trash `ClassSimple`
+   (map-catalog pattern, facades kept). Commit "Free the mod catalog with the
+   lobby session". Check: mod dialog opens, streams, re-opens after a re-host.
+7. Item 29 — #7316 and #7177 already apply (shared files). #7057 mirrored in
+   BuildGameConfiguration (drops keys only inactive installed mods declare);
+   #7357 mirrored: map-select Search.OnLoseKeyboardFocus re-focuses the map
+   list a frame later (the new dialog has no mods button). Commit "Mirror
+   upstream lobby fixes #7057 and #7357".
+8. Item 31 — options panel colours to tokens (exact matches only).
+
+Parked with reasons (record in USER_STORIES when committing):
+- Item 24 unit NAME: no lightweight clean path (TODO.md options 2/3 both heavy).
+- Item 25: Story 180 cannot happen in the rebuild (preset strip built once,
+  unit toggles never touch it) — mark ✅ after a look in the game. Story 181
+  "better unit stats" has no spec; the hover tooltip already shows the legacy
+  stats — needs his definition.
+
+Still to do, needs a game run: item 28 parts 6-7 (interface + performance
+popover + lobby instance into the session bag; decide open decision #1 in
+design/session-trashbag-teardown.md first) and item 30 (Story 26, no lingering
+threads/windows after launch).
+
+## 2026-11-25, run 5 ("Test now" — he allowed a test instance next to his game)
+
+Window captures now use scratchpad snapwindow.ps1 (PrintWindow on the test
+process's own window), never a full-screen grab.
+
+Committed after one batch test (log clean, window captures checked):
+e4f3a8f01 settings dialog, f3e600e26 options by mod + collapsible,
+ceb9806b7 map options + launch-time save, 0fc690f51 stall notices,
+d100b99cd mod catalog teardown, b7b379218 upstream #7057 / #7357 (7057
+checked by building the launch config with a stale mod option).
+
+Items 28 (parts 6-7) and 30 done in "Close the whole lobby in one order on
+leave and launch": lobby.lua CloseLobby (windows -> interface -> lobby
+object -> session bag), popover Destroy(), controller CloseDialogs for its
+own prompts; decision #1 recorded in design/session-trashbag-teardown.md.
+Checked with a capture before/after OnGameLaunched: dialogs + popover gone.
+
+ALL PHASES (1-7) DONE as far as offline work allows, except: item 24 (unit
+name, parked), Story 181 (no spec), the keyboard check of #7357 in the map
+browser, and everything in PENDING-LIVE-TESTS.md.
+
+RULE FOR EVERY RUN (2026-11-24): before starting ForgedAlliance.exe for a
+test, check `Get-Process ForgedAlliance*`. If one is running that this run
+did not start, he is playing or watching a replay: start no game, take no
+screenshot, and do work that needs no game run, or wait.
+
 FIXED in "Keep the close buttons of hidden seats hidden" (SlotBase
 RenderSlotButton skips a hidden seat; both layouts call the new `OnShown`
 after showing a seat, since Show() re-shows every child). Checked with a

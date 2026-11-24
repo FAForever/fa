@@ -980,8 +980,8 @@ end
 function OnGameLaunched(instance)
     LOG("CustomLobby: GameLaunched — tearing down the lobby session")
     SaveLaunchedGame()
-    CustomLobbySession.Teardown()
-    -- the engine entry owns the lobby object and the interface; it frees them
+    -- the engine entry owns the windows, the interface, the lobby object and the session bag; it
+    -- closes them in one fixed order (lobby.lua CloseLobby)
     import("/lua/ui/lobby/lobby.lua").OnGameLaunched()
 end
 
@@ -1335,6 +1335,29 @@ local QuietTimeout = import("/lua/ui/lobby/lobbycomm.lua").quietTimeout
 --- timeout ejects it.
 local StallNotice = 10000
 
+--- Dialogs the controller opened itself (the host-timeout and the observers-at-launch prompts). They
+--- hang off frame 0, so `CloseDialogs` destroys them when the lobby closes (Story 26).
+---@type Control[]
+local OpenDialogs = {}
+
+--- Remembers a dialog the controller opened, and returns it.
+---@param dialog Control
+---@return Control
+local function TrackDialog(dialog)
+    table.insert(OpenDialogs, dialog)
+    return dialog
+end
+
+--- Destroys every dialog the controller opened that is still up. Called by lobby.lua's CloseLobby.
+function CloseDialogs()
+    for _, dialog in OpenDialogs do
+        if dialog and not IsDestroyed(dialog) then
+            dialog:Destroy()
+        end
+    end
+    OpenDialogs = {}
+end
+
 --- Client-side: watches the link to the host and, once the host has been silent past the timeout,
 --- asks "keep trying / give up" (Story 134). Keep trying waits another timeout from now; give up
 --- leaves the lobby through the Leave button's escape handler. Mirrors the legacy lobby's
@@ -1351,7 +1374,7 @@ function HostKeepAliveThread(instance, hostId)
         if not waiting and quiet > threshold then
             waiting = true
             LOG("CustomLobby: the host has been silent for " .. math.floor(quiet / 1000) .. " s")
-            import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0), "The connection to the host timed out.",
+            TrackDialog(import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0), "The connection to the host timed out.",
                 "Keep trying", function()
                     local now = instance:GetPeer(hostId)
                     threshold = ((now and now.quiet) or 0) + QuietTimeout
@@ -1360,7 +1383,7 @@ function HostKeepAliveThread(instance, hostId)
                 "Give up", function()
                     import("/lua/ui/dialogs/eschandler.lua").HandleEsc(false)
                 end,
-                nil, nil, true, { worldCover = false, escapeButton = 2 })
+                nil, nil, true, { worldCover = false, escapeButton = 2 }))
         elseif quiet < previous then
             -- the host spoke again: back to the normal timeout
             threshold = QuietTimeout
@@ -2344,12 +2367,12 @@ function RequestLaunch(observersConfirmed)
     local observers = launch.Observers() or {}
     if not ObserversAllowed() and table.getn(observers) > 0 then
         if not observersConfirmed then
-            import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0),
+            TrackDialog(import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0),
                 "Observers are not allowed in this game. Launching removes the " .. table.getn(observers)
                     .. " observer(s) from the lobby. Continue?",
                 "Launch", function() RequestLaunch(true) end,
                 "Cancel", nil,
-                nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 2 })
+                nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 2 }))
             return
         end
         for _, observer in table.copy(observers) do

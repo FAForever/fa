@@ -25,7 +25,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As a **joining client**, I want to receive the full lobby state on connect, so that I immediately see the current map, slots, options and mods. *(`BroadcastPlayers` + `BroadcastLaunchInfo` + `BroadcastSessionState` on join.)*
 - 🟡 As a **player**, I want to leave the lobby with a confirmation prompt, so that I don't exit by accident; *and when launched via `/gpgnet`*, leaving quits to desktop instead of the menu. — *Leave/Esc → menu works; no confirm prompt, no gpgnet quit-to-desktop.*
 - ✅ As a **host**, I want to rehost my last game, so that the previous map/options/mods and player slots are restored automatically. *(`RequestRehost`, from the action bar's **Rehost** button or the `/rehost` argument: applies the `lastGame` preset, puts back the AIs (personality, faction, team, colour) and the host's seat; returning players get their seats as they join (`RehostSeatFor`).)*
-- ⬜ As a **player**, I want my lobby UI to tear down cleanly when the game launches, so that no stale threads or windows linger.
+- ✅ As a **player**, I want my lobby UI to tear down cleanly when the game launches, so that no stale threads or windows linger. *(`lobby.lua` `CloseLobby`, used on launch and on leave: closes every frame-0 window (map / mod / option / unit / preset / settings dialogs, balance preview, context menu, slot picker, performance popover, the controller's own prompts), then the interface, then the lobby object (its trash holds the lobby threads), then the session bag.)*
 
 ## B. Slots & players
 

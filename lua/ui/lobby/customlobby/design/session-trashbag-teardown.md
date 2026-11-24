@@ -1,8 +1,8 @@
 # Session teardown via `Destroyable` singletons + a main trash bag
 
-Status: **in progress** — the map catalog is converted as the worked example; the rest of the
-rollout is pending. This doc captures the pattern, the recipe, and the open decisions so we can
-resume later.
+Status: **done** — every lobby-scoped resource is freed by `lobby.lua` `CloseLobby` (see
+"Resolution of open decision #1" below); the catalogs, derived models and models sit in the session
+bag. This doc keeps the pattern and the recipe for new resources.
 
 ## Problem
 
@@ -119,7 +119,20 @@ implementation. `UICustomLobbyMapCatalog : Destroyable`:
    that proactively destroys the LazyVars: the interface that subscribes to them isn't in the bag yet
    (#5 below), so destroying them on `Teardown` could fire an observer into freed state. The thin
    teardown sidesteps the ordering risk in open decision #1.)
-4. The mod catalog (mirror the map catalog).
+4. ✅ The mod catalog — done, mirrors the map catalog (own `Worker` killed on `Refresh` / `Destroy`,
+   facades kept).
 5. ~~`CustomLobbyRules` map-dimension cache.~~ — N/A: `CustomLobbyRules` is now a **pure, stateless** kernel (all inputs passed in; the cached map-dimension lookup is gone), so it holds nothing to tear down.
-6. The interface + performance popover — **after** the ordering decision (#1 above).
-7. Track the lobby instance in the session bag (drop the manual `Instance:Destroy()` in lobby.lua).
+6. ✅ The interface + performance popover — resolved by keeping them **out** of the bag (below); the
+   popover gained a `Destroy()`.
+7. ✅ The lobby instance — likewise kept out of the bag, destroyed by `CloseLobby` in a fixed order.
+
+## Resolution of open decision #1 (2026-11-25)
+
+The interface and the engine lobby object stay **out** of the shared bag. `lobby.lua` `CloseLobby`,
+the one exit used both on leave and on launch, frees everything in a fixed order: every frame-0
+window (the dialogs, the balance preview, the context menu, the slot picker, the performance popover,
+the controller's own prompts via `CloseDialogs`), then the interface (`DestroySingleton`), then the
+lobby object (its `Trash` holds the lobby threads), then `CustomLobbySession.Teardown()` for the bag.
+Views go before the models they observe, so no observer can fire into freed state — no need to prove
+that edge-severing makes the bag's arbitrary order safe. Before this, the leave path did not destroy
+the interface at all, and dialogs open at launch stayed on frame 0 through the match.
