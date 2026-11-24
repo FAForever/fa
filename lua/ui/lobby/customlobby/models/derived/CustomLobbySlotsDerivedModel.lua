@@ -428,7 +428,6 @@ local SlotsModel = ClassSimple {
     --- scenario state and publishes each — but only when its own signature changed (the de-dup).
     ---@param self UICustomLobbySlotsDerivedModel
     Recompute = function(self)
-        LOG("Recompute")
         local launch = CustomLobbyLaunchModel.GetSingleton()
         local session = CustomLobbySessionModel.GetSingleton()
         local closedSlots = session.ClosedSlots()
