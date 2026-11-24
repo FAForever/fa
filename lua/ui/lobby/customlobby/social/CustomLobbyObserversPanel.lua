@@ -49,7 +49,7 @@ local Debug = true
 --- One observer row's height and its columns' widths (unscaled px).
 local RowHeight = 20
 local RatingWidth = 60
-local CpuWidth = 60
+local CpuWidth = 110   -- "3.9k · 120 ms"
 local RemoveWidth = 64
 
 --- The local player's slot (the one this peer owns), or nil if they're an observer / unseated.
@@ -136,6 +136,7 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
                 IsHost = localModel.IsHost(),
                 LocalId = localModel.LocalPeerId(),
                 Benchmarks = localModel.CpuBenchmarks() or {},
+                Pings = localModel.Pings() or {},
             }
         end)
         self.RowsObserver = self.Trash:Add(
@@ -178,8 +179,14 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
             row.Name:SetColor(ownerId == data.LocalId and Style.Color.Accent or Style.Color.TextBody)
             row.Rating = UIUtil.CreateText(row, observer.PL and tostring(observer.PL) or "—", Style.Size.Small, Style.Font.Body)
             row.Rating:SetColor(Style.Color.TextSecondary)
-            row.Cpu = UIUtil.CreateText(row, CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId]), Style.Size.Small, Style.Font.Body)
-            row.Cpu:SetColor(Style.Color.TextSecondary)
+            -- CPU, then our own ping to the observer when the engine knows it (Story L64)
+            local cpuText = CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId])
+            local ping = data.Pings[ownerId]
+            if ping and ownerId ~= data.LocalId then
+                cpuText = cpuText .. " · " .. math.floor(ping) .. " ms"
+            end
+            row.Cpu = UIUtil.CreateText(row, cpuText, Style.Size.Small, Style.Font.Body)
+            row.Cpu:SetColor((ping and ping >= CustomLobbySlotsDerivedModel.PoorPing) and Style.Color.Warning or Style.Color.TextSecondary)
             if data.IsHost and ownerId ~= data.LocalId then
                 row.Remove = TextButton(row, "Remove", function()
                     -- confirm first, with an optional message (Stories L36, L161)

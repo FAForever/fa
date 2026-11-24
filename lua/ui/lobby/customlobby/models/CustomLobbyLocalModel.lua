@@ -59,6 +59,7 @@ local Instance = nil
 ---@field CpuBenchmarks LazyVar<table<UILobbyPeerId, UIPerformanceMetrics>>         # peer id -> in-game sim-performance history (see /lua/system/performance.lua)
 ---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
 ---@field PeerMods      LazyVar<table<UILobbyPeerId, table<string, true>>>         # host-side: peer id -> the sim mods it has installed (`SetAvailableMods`)
+---@field Pings         LazyVar<table<UILobbyPeerId, number>>                      # our own ping (ms) to each connected peer, from the engine's peer list
 ---@field Destroyed     boolean
 local LocalModel = ClassSimple {
 
@@ -70,6 +71,7 @@ local LocalModel = ClassSimple {
         self.CpuBenchmarks = Create({})
         self.PeerConnections = Create({})
         self.PeerMods      = Create({})
+        self.Pings         = Create({})
         self.Destroyed     = false
     end,
 
@@ -175,6 +177,7 @@ function __moduleinfo.OnReload(newModule)
         handle.CpuBenchmarks:Set(Instance.CpuBenchmarks())
         handle.PeerConnections:Set(Instance.PeerConnections())
         handle.PeerMods:Set(Instance.PeerMods())
+        handle.Pings:Set(Instance.Pings())
     end
 end
 

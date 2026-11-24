@@ -270,6 +270,11 @@ here.
   own typing confirmed the kick prompt in one run. Direct IP (32, L24) is
   untouched: gameselect's IP connect already calls the new lobby's JoinGame;
   needs a two-instance check (see PENDING-LIVE-TESTS).
+- Item 34 (ping) committed as "Show a poor ping in the slots and every ping
+  for observers": `PingThread` (host + client) -> local model `Pings` ->
+  slots derived model appends "· N ms" to the CPU text at >= 300 ms;
+  observer rows always. POLISH LATER: a slot with a ping text widens the CPU
+  column and the rating shifts left on that row (seen in the capture).
 
 RULE FOR EVERY RUN (2026-11-24): before starting ForgedAlliance.exe for a
 test, check `Get-Process ForgedAlliance*`. If one is running that this run

@@ -826,6 +826,7 @@ function OnHosting(instance)
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(PeerKeepAliveThread, instance))
+    instance.Trash:Add(ForkThread(PingThread, instance))
 
     -- the FAF client passes /rehost when the player rehosts their last game (legacy argv.isRehost)
     if HasCommandLineArg("/rehost") then
@@ -857,6 +858,7 @@ function OnConnectionToHostEstablished(instance, localId, localName, hostId)
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(HostKeepAliveThread, instance, hostId))
+    instance.Trash:Add(ForkThread(PingThread, instance))
 end
 
 --- Called when the connection fails.
@@ -1382,6 +1384,27 @@ function CloseDialogs()
         end
     end
     OpenDialogs = {}
+end
+
+--- Every peer: reads its own ping to each connected peer from the engine's peer list every two
+--- seconds into the local model (`Pings`), which the slots and the observer list show (Stories L37,
+--- L64, L132). Never synced — each player sees its own links, as in the legacy lobby. Rounded to 10 ms
+--- and only written on a change, so a steady ping doesn't re-render the slots.
+---@param instance UICustomLobbyInstance
+function PingThread(instance)
+    local model = CustomLobbyLocalModel.GetSingleton()
+    while not IsDestroyed(instance) do
+        local pings = {}
+        for _, peer in instance:GetPeers() or {} do
+            if peer.id and peer.ping then
+                pings[peer.id] = math.floor(peer.ping / 10 + 0.5) * 10
+            end
+        end
+        if not table.equal(pings, model.Pings()) then
+            model.Pings:Set(pings)
+        end
+        WaitSeconds(2)
+    end
 end
 
 --- Client-side: watches the link to the host and, once the host has been silent past the timeout,

@@ -294,6 +294,11 @@ local function BuildCpuView(metrics, cap)
     return view
 end
 
+--- A ping (ms, our own link to that player) from which the slot shows it, as the legacy lobby showed
+--- a poor ping only; and the colour it is shown in.
+PoorPing = 300
+PoorPingColor = 'ffd0a24c'   -- Style.Color.Warning
+
 --- The CPU label for a benchmark (the max units at full speed, "—" without one), with no cap
 --- indicator. The observer list shows it beside each name; the slots use `BuildCpuView`.
 ---@param metrics UIPerformanceMetrics | nil
@@ -431,6 +436,7 @@ local SlotsModel = ClassSimple {
         subscribe(CustomLobbySessionModel.GetSingleton().LockedSlots)
         subscribe(launch.SpawnMex)
         subscribe(CustomLobbyLocalModel.GetSingleton().CpuBenchmarks)
+        subscribe(CustomLobbyLocalModel.GetSingleton().Pings)
         subscribe(CustomLobbyScenarioDerivedModel.GetScenarioVar())
         -- GameOptions feeds the AutoTeams mode (the side split); the per-face dedup keeps an unrelated
         -- option tweak from re-firing either var
@@ -448,6 +454,7 @@ local SlotsModel = ClassSimple {
         local spawnMex = launch.SpawnMex()
         local peerModel = CustomLobbyLocalModel.GetSingleton()
         local benchmarks = peerModel.CpuBenchmarks()
+        local pings = peerModel.Pings()
         local peerId = peerModel.LocalPeerId()
 
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
@@ -480,6 +487,12 @@ local SlotsModel = ClassSimple {
             local isLocalPeer = player and player.OwnerID == peerId or false
             slots[slot] = BuildSlot(slot, player, closedSlots[slot] and true or false,
                 lockedSlots[slot] and true or false, benchmarks, spawns, cap, side, isLocalPeer)
+            -- a poor ping to this player (our own link to them; Stories L37 / L132) rides the CPU column
+            local ping = player and not isLocalPeer and pings[player.OwnerID]
+            if ping and ping >= PoorPing and slots[slot].CpuView then
+                slots[slot].CpuView.text = slots[slot].CpuView.text .. " · " .. math.floor(ping) .. " ms"
+                slots[slot].CpuView.textColor = PoorPingColor
+            end
             slots[slot].SpawnMex = (closedSlots[slot] and spawnMex[slot]) and true or false
             if player then
                 if side == 1 then
