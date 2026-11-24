@@ -102,6 +102,18 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
         end
     end,
 
+    --- Tells the server a seated AI's army setting at launch (host-only). The server knows an AI by
+    --- its name, not a peer id — mirrors the legacy lobby's `AIOption`. No-op off the GPGNet path.
+    ---@param self UICustomLobbyInstance
+    ---@param aiName string
+    ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction'
+    ---@param value any
+    SendAIOptionToServer = function(self, aiName, key, value)
+        if self:IsHost() and GpgNetActive() then
+            GpgNetSend('AIOption', aiName, key, value)
+        end
+    end,
+
     --#endregion
 
     ---------------------------------------------------------------------------

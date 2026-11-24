@@ -229,12 +229,12 @@ local function SwapSlots(instance, slotA, slotB)
     if a then
         a = table.copy(a)
         a.StartSpot = slotB
-        a.Ready = false
+        a.Ready = not a.Human                -- a moved human must ready up again; an AI stays ready
     end
     if b then
         b = table.copy(b)
         b.StartSpot = slotA
-        b.Ready = false
+        b.Ready = not b.Human
     end
 
     -- a seat that ends up empty must shed its lock (the lock belonged to the player who left it),
@@ -416,6 +416,191 @@ function CreateLocalPlayer(instance)
     return player
 end
 
+--- The first player colour no seated player uses, preferring `preferred` when it is free. Falls back
+--- to `preferred` (or 1) when every colour is taken — more seats than colours can't happen with the
+--- stock palette, but a mod could shrink it.
+---@param preferred number | nil
+---@param exceptSlot number          # the seat being (re)coloured; its own colour doesn't count as taken
+---@return number
+local function FindFreeColor(preferred, exceptSlot)
+    if preferred and not IsColorTaken(preferred, exceptSlot) then
+        return preferred
+    end
+    local count = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
+    for color = 1, count do
+        if not IsColorTaken(color, exceptSlot) then
+            return color
+        end
+    end
+    return preferred or 1
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region AI players
+--
+-- A seated AI is a `UICustomLobbyPlayer` with `Human = false` and its personality key in
+-- `AIPersonality`. Inside the lobby every AI gets its own synthetic `OwnerID` ("AI_1", "AI_2", …):
+-- several lookups key players by owner (the slot of a peer, "is this my seat", the auto-balance
+-- arrangement and locks, the CPU benchmarks), and the legacy convention of giving every AI the host's
+-- peer id would make all of them collide with the host there. The engine wants the host's id on an AI,
+-- so `BuildGameConfiguration` swaps it in at launch. Only the host creates AIs, so a host-local counter
+-- is enough to keep the ids unique.
+
+--- the next AI owner id suffix (host-local; ids only need to be unique within this lobby)
+local NextAIOwnerNumber = 1
+
+--- A fresh synthetic owner id for an AI, unique among the seated players and observers.
+---@return UILobbyPeerId
+local function NewAIOwnerId()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local used = {}
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player then
+            used[player.OwnerID] = true
+        end
+    end
+    for _, observer in launch.Observers() do
+        used[observer.OwnerID] = true
+    end
+
+    local id
+    repeat
+        id = "AI_" .. NextAIOwnerNumber
+        NextAIOwnerNumber = NextAIOwnerNumber + 1
+    until not used[id]
+    return id
+end
+
+--- The largest dimension of the selected map in ogrids, or 0 when no map is resolved yet.
+---@return number
+local function SelectedMapMaxDimension()
+    local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
+    return (scenario and scenario.MaxDimension) or 0
+end
+
+--- The rating fields of an AI with personality `key` under the game options and the selected map. An
+--- AI has no uncertainty, so its deviation is 0 and its displayed rating equals its mean.
+---
+--- `gameOptions` defaults to the lobby's current values with the lobby defaults seeded under them: the
+--- launch model only holds what the host has set, and an unset AI option (omni vision is on by
+--- default) must rate the same in the lobby as it will at launch.
+---@param key string
+---@param gameOptions? table
+---@return { PL: number, MEAN: number, DEV: number }
+local function AIRatingFields(key, gameOptions)
+    local CustomLobbyAITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
+    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
+    if not gameOptions then
+        local OptionUtil = import("/lua/ui/optionutil.lua")
+        gameOptions = OptionUtil.SeedDefaults(OptionUtil.GetLobbyOptions(), CustomLobbyLaunchModel.GetSingleton().GameOptions())
+    end
+    local aiType = CustomLobbyAITypes.FindAIType(key)
+    local rating = CustomLobbyRules.ComputeAIRating(gameOptions, aiType and aiType.Properties, SelectedMapMaxDimension())
+    return { PL = rating, MEAN = rating, DEV = 0 }
+end
+
+--- Builds the player record for an AI of `aiType` seated at `slot`: random faction, the seat's own
+--- colour when free (else the first free one), no team, ready (an AI never holds up a launch).
+---@param aiType UICustomLobbyAIType
+---@param slot number
+---@return UICustomLobbyPlayer
+local function BuildAIPlayer(aiType, slot)
+    local factions = CustomLobbyLaunchModel.NormalizeFactions(nil)   -- all factions = random
+    local color = FindFreeColor(slot, slot)
+    local rating = AIRatingFields(aiType.Key)
+
+    -- start from the engine's default player options (as a human's record does), then make it an AI
+    local player = import("/lua/ui/lobby/lobbycomm.lua").GetDefaultPlayerOptions(aiType.Name)
+    player.OwnerID = NewAIOwnerId()
+    player.Human = false
+    player.AIPersonality = aiType.Key
+    player.Factions = factions
+    player.Faction = CustomLobbyLaunchModel.RepresentativeFaction(factions)
+    player.PlayerColor = color
+    player.ArmyColor = color
+    player.Team = 1
+    player.StartSpot = slot
+    player.Ready = true
+    player.PL = rating.PL
+    player.MEAN = rating.MEAN
+    player.DEV = rating.DEV
+    player.NG = 0
+    return player
+end
+
+--- Host-side: recomputes every seated AI's rating from the current game options and map (the cheat /
+--- build multipliers, omni vision and map size all move it). Writes only the seats whose rating
+--- changed and does NOT broadcast — returns whether anything changed, so the caller can fold it into
+--- its own player broadcast. The legacy lobby did the same on every game-settings update.
+---@return boolean
+local function RefreshAIRatings()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local changed = false
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and not player.Human then
+            local rating = AIRatingFields(player.AIPersonality)
+            if rating.PL ~= player.PL or rating.MEAN ~= player.MEAN or rating.DEV ~= player.DEV then
+                CustomLobbyLaunchModel.SetPlayerFields(launch, slot, rating)
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
+--- Host-side: recomputes the AI ratings and broadcasts the players when one changed. Call after a
+--- change to the game options or the map.
+---@param instance UICustomLobbyInstance
+local function RefreshAIRatingsAndBroadcast(instance)
+    if RefreshAIRatings() then
+        BroadcastPlayers(instance)
+    end
+end
+
+--- Gives every AI in `playerOptions` (the launch payload, keyed by slot) a name from its faction's
+--- name pool, keeping the personality in brackets — "Thel-Uuthow (AI: Adaptive)" — the way the legacy
+--- lobby's `AssignAINames` did. Names are unique within a faction; when a pool runs dry (or a custom
+--- faction has none) the AI keeps its personality name. Run after the factions are resolved.
+---@param playerOptions table<number, UICustomLobbyPlayer>
+local function AssignAINames(playerOptions)
+    local aiNames = import("/lua/ui/lobby/ainames.lua").ainames
+    local factions = import("/lua/factions.lua").Factions
+    local taken = {}
+
+    -- in slot order, so the same seating names the same way
+    local slots = {}
+    for slot, _ in playerOptions do
+        table.insert(slots, slot)
+    end
+    table.sort(slots)
+
+    for _, slot in slots do
+        local player = playerOptions[slot]
+        if not player.Human then
+            local faction = factions[player.Faction]
+            local pool = faction and aiNames[faction.Key]
+            if pool then
+                taken[faction.Key] = taken[faction.Key] or {}
+                local free = {}
+                for index, name in pool do
+                    if not taken[faction.Key][index] then
+                        table.insert(free, index)
+                    end
+                end
+                if not table.empty(free) then
+                    local index = free[Random(1, table.getn(free))]
+                    taken[faction.Key][index] = true
+                    player.PlayerName = pool[index] .. " (" .. player.PlayerName .. ")"
+                end
+            end
+        end
+    end
+end
+
 --#endregion
 
 -------------------------------------------------------------------------------
@@ -446,6 +631,7 @@ function OnHosting(instance)
     CustomLobbyLaunchModel.SetPlayer(launch, 1, player)
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
+
 end
 
 --- Called when our connection to the host succeeds.
@@ -532,21 +718,26 @@ end
 ---@param instance UICustomLobbyInstance
 ---@param data table
 function ProcessAddPlayer(instance, data)
-    local slot = FindFreeSlot()
-    if not slot then
-        WARN("CustomLobby: no free slot for joining peer " .. tostring(data.SenderID))
-        return
-    end
-
     local launch = CustomLobbyLaunchModel.GetSingleton()
 
     ---@type UICustomLobbyPlayer
     local player = data.PlayerOptions
     player.OwnerID = data.SenderID
-    player.StartSpot = slot
-    player.PlayerColor = slot
-    player.ArmyColor = slot
-    CustomLobbyLaunchModel.SetPlayer(launch, slot, player)
+
+    local slot = FindFreeSlot()
+    if slot then
+        player.StartSpot = slot
+        -- the seat's own colour unless an AI (or a moved player) already wears it
+        local color = FindFreeColor(slot, slot)
+        player.PlayerColor = color
+        player.ArmyColor = color
+        CustomLobbyLaunchModel.SetPlayer(launch, slot, player)
+    else
+        -- every seat is taken (e.g. filled with AIs): let the peer in as an observer rather than
+        -- leaving it connected but nowhere, as the legacy lobby did
+        player.Ready = false
+        CustomLobbyLaunchModel.AddObserver(launch, player)
+    end
 
     BroadcastPlayers(instance)
     -- a fresh peer also needs the current launch config (scenario / options / mods) and
@@ -556,7 +747,12 @@ function ProcessAddPlayer(instance, data)
     BroadcastSessionState(instance)
 
     -- announce the join in chat (reaches everyone, including the peer that just joined)
-    BroadcastSystemNotice(instance, (player.PlayerName or "A player") .. " joined.")
+    local name = player.PlayerName or "A player"
+    if slot then
+        BroadcastSystemNotice(instance, name .. " joined.")
+    else
+        BroadcastSystemNotice(instance, name .. " joined as an observer: every slot is taken.")
+    end
 end
 
 --- Everyone applies the host's player + observer snapshot (launch state).
@@ -882,6 +1078,9 @@ function RequestSetScenario(scenarioFile)
 
     BroadcastLaunchInfo(instance)
 
+    -- an AI's rating depends on the map size
+    RefreshAIRatingsAndBroadcast(instance)
+
     -- announce only a real map change (re-selecting the same map is a no-op for the derived state)
     if changed then
         -- the scenario derived model resolved the new map synchronously (its observer fired on the Set)
@@ -966,6 +1165,8 @@ function RequestSetGameOptions(options)
     local changed = not table.equal(options, launch.GameOptions())
     CustomLobbyLaunchModel.SetGameOptions(launch, options)
     BroadcastLaunchInfo(instance)
+    -- the AI cheat / build multipliers and omni vision move an AI's rating
+    RefreshAIRatingsAndBroadcast(instance)
     if changed then
         BroadcastSystemNotice(instance, "Host changed the game options.")
     end
@@ -1002,6 +1203,7 @@ function RequestResetGameOptions()
 
     CustomLobbyLaunchModel.SetGameOptions(launch, OptionUtil.SeedDefaults(options, {}))
     BroadcastLaunchInfo(instance)
+    RefreshAIRatingsAndBroadcast(instance)
 end
 
 -------------------------------------------------------------------------------
@@ -1060,9 +1262,11 @@ local function BuildGameConfiguration(instance)
     -- them); fold them in here as the preset-key array the sim expands (see simInit.lua)
     gameOptions.RestrictedCategories = launch.Restrictions() or {}
 
+    -- the engine wants the host's peer id on an AI (the lobby gives each AI its own, see the AI region)
+    local hostId = CustomLobbyLocalModel.GetSingleton().HostID()
+
     -- seated players (fresh copies; random faction resolved to a concrete one)
     local playerOptions = {}
-    local ratings, clanTags = {}, {}
     for slot = 1, CustomLobbyLaunchModel.MaxSlots do
         local player = launch.Players[slot]()
         if player then
@@ -1078,10 +1282,24 @@ local function BuildGameConfiguration(instance)
             end
             options.Factions = nil   -- launch payload carries the resolved single faction only
             options.StartSpot = options.StartSpot or slot
+            if not options.Human then
+                options.OwnerID = hostId
+                -- re-rate against the options being launched with, as the legacy lobby did
+                local rating = AIRatingFields(options.AIPersonality, gameOptions)
+                options.PL, options.MEAN, options.DEV = rating.PL, rating.MEAN, rating.DEV
+            end
             playerOptions[slot] = options
-            if options.PL then ratings[options.PlayerName] = options.PL end
-            if options.PlayerClan then clanTags[options.PlayerName] = options.PlayerClan end
         end
+    end
+
+    -- AIs take a name from their (now resolved) faction's pool; the rating and clan tables below are
+    -- keyed by player name, so this comes first
+    AssignAINames(playerOptions)
+
+    local ratings, clanTags = {}, {}
+    for _, options in playerOptions do
+        if options.PL then ratings[options.PlayerName] = options.PL end
+        if options.PlayerClan then clanTags[options.PlayerName] = options.PlayerClan end
     end
     gameOptions.Ratings = ratings
     gameOptions.ClanTags = clanTags
@@ -1113,10 +1331,19 @@ local function BuildGameConfiguration(instance)
     table.sort(slots)
     for armyIndex, slot in ipairs(slots) do
         local player = playerOptions[slot]
-        instance:SendPlayerOptionToServer(player.OwnerID, 'Team', player.Team)
-        instance:SendPlayerOptionToServer(player.OwnerID, 'Army', armyIndex)
-        instance:SendPlayerOptionToServer(player.OwnerID, 'StartSpot', player.StartSpot)
-        instance:SendPlayerOptionToServer(player.OwnerID, 'Faction', player.Faction)
+        if player.Human then
+            instance:SendPlayerOptionToServer(player.OwnerID, 'Team', player.Team)
+            instance:SendPlayerOptionToServer(player.OwnerID, 'Army', armyIndex)
+            instance:SendPlayerOptionToServer(player.OwnerID, 'StartSpot', player.StartSpot)
+            instance:SendPlayerOptionToServer(player.OwnerID, 'Faction', player.Faction)
+        else
+            -- the server knows an AI by name; an AI's owner id is the host's, so a PlayerOption would
+            -- overwrite the host's own army
+            instance:SendAIOptionToServer(player.PlayerName, 'Team', player.Team)
+            instance:SendAIOptionToServer(player.PlayerName, 'Army', armyIndex)
+            instance:SendAIOptionToServer(player.PlayerName, 'StartSpot', player.StartSpot)
+            instance:SendAIOptionToServer(player.PlayerName, 'Faction', player.Faction)
+        end
     end
 
     return {
@@ -1248,6 +1475,7 @@ function ApplySetup(setup)
     CustomLobbyLaunchModel.SetGameOptions(launch, OptionUtil.SeedDefaults(schema, setup.GameOptions or {}))
 
     BroadcastLaunchInfo(instance)
+    RefreshAIRatingsAndBroadcast(instance)
 end
 
 --- Saves the current setup under `name` (host-local prefs). Reads the live model, so a client may
@@ -1379,7 +1607,7 @@ function RequestApplyBalance(arrangement)
         end
         local player = table.copy(source)
         player.StartSpot = slot
-        player.Ready = false                   -- (re)seating resets readiness, as a manual move does
+        player.Ready = not player.Human          -- (re)seating resets a human's readiness, as a manual move does; an AI stays ready
         newPlayers[slot] = player
         placedCount = placedCount + 1
     end
@@ -1535,6 +1763,155 @@ function RequestEject(slot)
     end
 end
 
+--- The host seats an AI of personality `key` in the open `slot`. Host-only — backs the slot context
+--- menu on an empty seat and a chat command. The AI gets a random faction, the seat's colour (or the
+--- first free one), no team, and is ready; its rating follows the game options and map.
+---@param slot number
+---@param key string
+function RequestAddAI(slot, key)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can add AIs")
+        return
+    end
+    if not IsOpenSlot(slot) then
+        WARN("CustomLobby: cannot add an AI to slot " .. tostring(slot) .. " — it is taken or closed")
+        return
+    end
+    local aiType = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua").FindAIType(key)
+    if not aiType then
+        WARN("CustomLobby: unknown AI personality " .. tostring(key))
+        return
+    end
+
+    CustomLobbyLaunchModel.SetPlayer(CustomLobbyLaunchModel.GetSingleton(), slot, BuildAIPlayer(aiType, slot))
+    BroadcastPlayers(instance)
+    BroadcastSystemNotice(instance, "Host added " .. aiType.Name .. " to seat " .. slot .. ".")
+end
+
+--- The host switches the AI in `slot` to personality `key`, keeping its seat, faction, colour and
+--- team. Host-only — backs the context menu on an AI seat. The name follows the new personality.
+---@param slot number
+---@param key string
+function RequestSetAIPersonality(slot, key)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can change an AI")
+        return
+    end
+    local player = PlayerInSlot(slot)
+    if not player or player.Human then
+        return
+    end
+    local aiType = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua").FindAIType(key)
+    if not aiType then
+        WARN("CustomLobby: unknown AI personality " .. tostring(key))
+        return
+    end
+    if aiType.Key == player.AIPersonality then
+        return
+    end
+
+    local fields = AIRatingFields(aiType.Key)
+    fields.AIPersonality = aiType.Key
+    fields.PlayerName = aiType.Name
+    CustomLobbyLaunchModel.SetPlayerFields(CustomLobbyLaunchModel.GetSingleton(), slot, fields)
+    BroadcastPlayers(instance)
+    BroadcastSystemNotice(instance, "Host changed the AI in seat " .. slot .. " to " .. aiType.Name .. ".")
+end
+
+--- The host fills every open, empty seat with an AI of personality `key` — the legacy lobby's "Fill
+--- Slots". Host-only — backs the slots header's AI button. Closed seats stay closed; one broadcast.
+---@param key string
+function RequestFillEmptySlotsWithAI(key)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can add AIs")
+        return
+    end
+    local aiType = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua").FindAIType(key)
+    if not aiType then
+        WARN("CustomLobby: unknown AI personality " .. tostring(key))
+        return
+    end
+
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local session = CustomLobbySessionModel.GetSingleton()
+    local filled = 0
+    for slot = 1, session.SlotCount() do
+        if IsOpenSlot(slot) then
+            -- seat one at a time so each AI's colour accounts for the ones seated before it
+            CustomLobbyLaunchModel.SetPlayer(launch, slot, BuildAIPlayer(aiType, slot))
+            filled = filled + 1
+        end
+    end
+    if filled == 0 then
+        return
+    end
+    BroadcastPlayers(instance)
+    BroadcastSystemNotice(instance, "Host filled " .. filled .. " empty seat" .. (filled == 1 and "" or "s")
+        .. " with " .. aiType.Name .. ".")
+end
+
+--- The host removes every seated AI at once (the legacy lobby's "Clear Slots"). Host-only — backs the
+--- slots header's AI button. The seats are left open and their auto-balance locks dropped.
+function RequestRemoveAllAIs()
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can remove AIs")
+        return
+    end
+
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local removed = 0
+    local lockChanged = false
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and not player.Human then
+            CustomLobbyLaunchModel.ClearPlayer(launch, slot)
+            lockChanged = ClearSlotLock(slot) or lockChanged
+            removed = removed + 1
+        end
+    end
+    if removed == 0 then
+        return
+    end
+    BroadcastPlayers(instance)
+    if lockChanged then
+        BroadcastSessionState(instance)
+    end
+    BroadcastSystemNotice(instance, "Host removed " .. removed .. " AI" .. (removed == 1 and "" or "s") .. ".")
+end
+
+--- Whether any seat holds an AI (gates the "remove all AIs" entry).
+---@return boolean
+function HasSeatedAI()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and not player.Human then
+            return true
+        end
+    end
+    return false
+end
+
 --- Moves the player in `slot` into the observer list, then re-broadcasts. Host-only.
 --- Slot-keyed for chat (`/observe <slot>`). The reverse (observer → slot) is
 --- `RequestTakeSlot` ("Play this slot").
@@ -1552,6 +1929,10 @@ function RequestMoveToObserver(slot)
 
     local player = PlayerInSlot(slot)
     if not player then
+        return
+    end
+    if not player.Human then
+        WARN("CustomLobby: an AI cannot observe; remove it instead")
         return
     end
     local launch = CustomLobbyLaunchModel.GetSingleton()

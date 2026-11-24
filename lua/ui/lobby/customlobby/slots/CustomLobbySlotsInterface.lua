@@ -47,6 +47,9 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbyBalancePreview = import("/lua/ui/lobby/customlobby/customlobbybalancepreview.lua")
+local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
+local CustomLobbyMenus = import("/lua/ui/lobby/customlobby/customlobbymenus.lua")
+local CustomLobbyPerformancePopover = import("/lua/ui/lobby/customlobby/customlobbyperformancepopover.lua")
 local CustomLobbyOneColumnSlots = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyonecolumnslots.lua")
 local CustomLobbyTwoColumnSlots = import("/lua/ui/lobby/customlobby/slots/twocolumn/customlobbytwocolumnslots.lua")
 
@@ -74,6 +77,7 @@ local PinnedIcon = '/game/menu-btns/pinned_btn_up.dds'   -- pinned (toggle on / 
 local BalanceIcon = '/BUTTON/autobalance/_btn_up.dds'
 local ReopenIcon = '/game/recall-panel/icon-recall_bmp.dds'
 local CloseEmptyIcon = '/dialogs/close_btn/close_btn_up.dds'   -- close all empty open slots (pairs with reopen)
+local AIIcon = '/hotstats/score/commander-icon.dds'         -- fill empty slots with an AI / remove all AIs
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
 
 -- the auto-teams quick-cycle button steps through these modes in order (matches the options dropdown);
@@ -220,6 +224,7 @@ local SlotTool = Class(Group) {
 ---@field PinButton UICustomLobbySlotTool
 ---@field AutoTeamsButton UICustomLobbySlotTool
 ---@field BalanceButton UICustomLobbySlotTool
+---@field AIButton UICustomLobbySlotTool
 ---@field CloseEmptyButton UICustomLobbySlotTool
 ---@field ReopenButton UICustomLobbySlotTool
 ---@field DebugButton? UICustomLobbySlotTool      # /debug-only host UI-inspection toggle
@@ -289,6 +294,16 @@ local CustomLobbySlotsInterface = Class(Group) {
         end
         Tooltip.AddControlTooltipManual(self.BalanceButton.Bg, "Auto balance",
             "Preview a balanced two-team split before applying it. Locked players stay put.")
+
+        -- fills every open, empty seat with one AI personality (or removes all AIs): opens a menu of
+        -- the installed AIs under the button
+        self.AIButton = SlotTool(self.Tools, AIIcon)
+        self.AIButton.OnPress = function()
+            CustomLobbyPerformancePopover.Hide()
+            CustomLobbyContextMenu.Show(CustomLobbyMenus.BuildAIFillMenu(), self.AIButton.Left(), self.AIButton.Bottom())
+        end
+        Tooltip.AddControlTooltipManual(self.AIButton.Bg, "AI players",
+            "Fill every open empty slot with an AI of your choice, or remove all AIs. To seat a single AI, right-click an empty slot.")
 
         -- closes every currently-open empty slot in one go (pairs with the reopen button)
         self.CloseEmptyButton = SlotTool(self.Tools, CloseEmptyIcon)
@@ -393,20 +408,21 @@ local CustomLobbySlotsInterface = Class(Group) {
         Layouter(self.LockIcon):CenteredRightOf(lockAnchor, 8):Width(ToolSize):Height(ToolSize):End()
         Layouter(self.LockLabel):CenteredRightOf(self.LockIcon, 3):End()
 
-        -- the tool strip: a fixed-width band pinned top-right, the five square buttons inside it laid
+        -- the tool strip: a fixed-width band pinned top-right, the six square buttons inside it laid
         -- out right-to-left, centred on the header
         Layouter(self.Tools)
             :AtRightIn(self, 4)
             :AtVerticalCenterIn(self.Header)
-            :Width(5 * ToolSize + 4 * ToolGap):Height(ToolSize)
+            :Width(6 * ToolSize + 5 * ToolGap):Height(ToolSize)
             :End()
         local function placeTool(tool)
             return Layouter(tool):AtTopIn(self.Tools):Width(ToolSize):Height(ToolSize)
         end
-        -- reading left to right: Pin · Auto teams · Balance · Close empty · Reopen
+        -- reading left to right: Pin · Auto teams · Balance · AI · Close empty · Reopen
         placeTool(self.ReopenButton):AtRightIn(self.Tools):End()
         placeTool(self.CloseEmptyButton):LeftOf(self.ReopenButton, ToolGap):End()
-        placeTool(self.BalanceButton):LeftOf(self.CloseEmptyButton, ToolGap):End()
+        placeTool(self.AIButton):LeftOf(self.CloseEmptyButton, ToolGap):End()
+        placeTool(self.BalanceButton):LeftOf(self.AIButton, ToolGap):End()
         placeTool(self.AutoTeamsButton):LeftOf(self.BalanceButton, ToolGap):End()
         placeTool(self.PinButton):LeftOf(self.AutoTeamsButton, ToolGap):End()
 

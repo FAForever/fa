@@ -49,6 +49,8 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 ---@field isOpen boolean
 ---@field localIsObserver boolean   # the local player is currently spectating (no slot)
 ---@field locked boolean            # this seat is pinned in place for auto-balance
+---@field closed boolean            # this seat is closed (no one may sit there)
+---@field isAI boolean              # this seat holds an AI
 
 --- A declarative slot-menu entry.
 ---@class UICustomLobbySlotMenuEntry
@@ -102,10 +104,52 @@ local SlotMenu = {
     },
     {
         label = "Eject",
-        when = function(ctx) return ctx.isHost and ctx.player and not ctx.isYou end,
+        when = function(ctx) return ctx.isHost and ctx.player and not ctx.isAI and not ctx.isYou end,
+        action = function(ctx) CustomLobbyController.RequestEject(ctx.slot) end,
+    },
+    {
+        label = "Remove AI",
+        when = function(ctx) return ctx.isHost and ctx.isAI end,
         action = function(ctx) CustomLobbyController.RequestEject(ctx.slot) end,
     },
 }
+
+--- The AI entries of a slot menu, one per installed AI personality (host only): on an open seat they
+--- seat that AI, on an AI seat they switch it to another personality. Built per open of the menu,
+--- since the list depends on the installed AI mods.
+---@param ctx UICustomLobbySlotMenuContext
+---@return UICustomLobbySlotMenuEntry[]
+local function AIEntries(ctx)
+    local entries = {}
+    if not ctx.isHost then
+        return entries
+    end
+
+    local seatAI = ctx.isOpen and not ctx.closed
+    local switchAI = ctx.isAI
+    if not (seatAI or switchAI) then
+        return entries
+    end
+
+    local current = switchAI and ctx.player.AIPersonality
+    for _, aiType in import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua").GetAITypes() do
+        local key = aiType.Key
+        if key ~= current then
+            table.insert(entries, {
+                label = seatAI and ("Add " .. aiType.Name) or ("Change to " .. aiType.Name),
+                when = function() return true end,
+                action = function(c)
+                    if seatAI then
+                        CustomLobbyController.RequestAddAI(c.slot, key)
+                    else
+                        CustomLobbyController.RequestSetAIPersonality(c.slot, key)
+                    end
+                end,
+            })
+        end
+    end
+    return entries
+end
 
 --- Whether `ownerId` is in the observer list.
 ---@param launch UICustomLobbyLaunchModel
@@ -129,14 +173,18 @@ local function SlotContext(slot)
     local localModel = CustomLobbyLocalModel.GetSingleton()
     local player = launch.Players[slot]()
     local localId = localModel.LocalPeerId()
+    local session = CustomLobbySessionModel.GetSingleton()
     return {
         slot = slot,
         player = player,
         isHost = localModel.IsHost(),
-        isYou = (player and player.OwnerID == localId) and true or false,
+        -- only a human seat can be "you": an AI belongs to the lobby, not to a peer
+        isYou = (player and player.Human and player.OwnerID == localId) and true or false,
         isOpen = not player,
         localIsObserver = IsObserver(launch, localId),
-        locked = CustomLobbySessionModel.GetSingleton().LockedSlots()[slot] and true or false,
+        locked = session.LockedSlots()[slot] and true or false,
+        closed = session.ClosedSlots()[slot] and true or false,
+        isAI = (player and not player.Human) and true or false,
     }
 end
 
@@ -166,7 +214,32 @@ end
 ---@param slot number
 ---@return UICustomLobbyContextMenuItem[]
 function BuildSlotMenu(slot)
-    return Resolve(SlotMenu, SlotContext(slot))
+    local ctx = SlotContext(slot)
+    local items = Resolve(SlotMenu, ctx)
+    for _, item in Resolve(AIEntries(ctx), ctx) do
+        table.insert(items, item)
+    end
+    return items
+end
+
+--- The items of the slots header's AI menu (host only): fill every open, empty seat with one AI
+--- personality, or remove every seated AI.
+---@return UICustomLobbyContextMenuItem[]
+function BuildAIFillMenu()
+    local items = {}
+    for _, aiType in import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua").GetAITypes() do
+        local key = aiType.Key
+        table.insert(items, {
+            label = "Fill empty slots with " .. aiType.Name,
+            action = function() CustomLobbyController.RequestFillEmptySlotsWithAI(key) end,
+        })
+    end
+    table.insert(items, {
+        label = "Remove all AIs",
+        enabled = CustomLobbyController.HasSeatedAI(),
+        action = function() CustomLobbyController.RequestRemoveAllAIs() end,
+    })
+    return items
 end
 
 -------------------------------------------------------------------------------

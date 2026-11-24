@@ -46,16 +46,16 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## D. AI management (host)
 
-- ⬜ As a **host**, I want to add an AI of a chosen personality to a slot, so that I can fill the game; *and* the AI is auto-ready.
-- ⬜ As a **host**, I want the AI personality list to include built-in and mod-provided AIs, so that all installed AIs are selectable.
-- ⬜ As a **host**, I want to remove an AI from a slot, so that I can free it.
-- ⬜ As a **host**, I want AIs to get a computed rating from cheat/build/map multipliers, so that game quality estimates stay meaningful.
-- ⬜ As a **host**, I want to set an AI's faction/colour/team and move/swap it like a player, so that I can arrange AI-inclusive setups.
-- ⬜ As a **host**, I want a quick "fill slots" action, so that I can populate remaining slots with AIs at once.
+- ✅ As a **host**, I want to add an AI of a chosen personality to a slot, so that I can fill the game; *and* the AI is auto-ready. *(Right-click an empty seat → **Add <AI>** → `RequestAddAI`; the AI is seated ready, random faction, the seat's colour or the first free one, no team.)*
+- ✅ As a **host**, I want the AI personality list to include built-in and mod-provided AIs, so that all installed AIs are selectable. *(`CustomLobbyAITypes` reads `aitypes.lua`, which adds the AIs mods declare in `/lua/AI/CustomAIs_v2`.)*
+- ✅ As a **host**, I want to remove an AI from a slot, so that I can free it. *(Right-click → **Remove AI**; a seated AI can also be switched to another personality with **Change to <AI>**.)*
+- ✅ As a **host**, I want AIs to get a computed rating from cheat/build/map multipliers, so that game quality estimates stay meaningful. *(`CustomLobbyRules.ComputeAIRating`, the legacy formula; the host re-rates on every option / map change and again at launch.)*
+- ✅ As a **host**, I want to set an AI's faction/colour/team and move/swap it like a player, so that I can arrange AI-inclusive setups. *(The seat pickers and drag-to-swap work on AI seats; an AI stays ready when moved, and can't be sent to the observers.)*
+- ✅ As a **host**, I want a quick "fill slots" action, so that I can populate remaining slots with AIs at once. *(The slots header's AI button → **Fill empty slots with <AI>** / **Remove all AIs**.)*
 
 ## E. Observers
 
-- 🟡 As a **joining client**, I want to enter as an observer when no slot is free or when I request it, so that I can still watch. *(Observers are modelled/synced; auto-enter-as-observer on a full lobby isn't wired.)*
+- 🟡 As a **joining client**, I want to enter as an observer when no slot is free or when I request it, so that I can still watch. *(Observers are modelled/synced; a peer joining a full lobby (e.g. filled with AIs) now enters as an observer. Requesting it on join isn't wired.)*
 - 🟡 As a **player**, I want to become an observer (or request it from the host), so that I can step out of the game without leaving. *(Host moves a player to observers via the context menu, and an **"Observe" button** moves the local player out of their slot — host-side; a non-host's request-to-host path isn't wired yet.)*
 - ✅ As an **observer**, I want to become a player / request a specific slot, so that I can join in; *given* a slot is available (host may evict an AI). *(Right-click → "Play this slot".)*
 - 🟡 As a **player**, I want to see the observer list with rating, ping and CPU, so that I know who's spectating. *(Observer strip shows count + names; no rating/ping/CPU.)*

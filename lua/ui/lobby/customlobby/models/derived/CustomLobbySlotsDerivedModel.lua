@@ -245,8 +245,9 @@ local function BuildPlayerView(player)
         nameColor = player.Human and 'ffffffff' or 'ffd9c97a',
         faction = FactionLabel(player.Faction),
         team = (player.Team and player.Team > 1) and ("T" .. (player.Team - 1)) or "-",
-        ready = player.Ready and "ready" or "",
-        readyColor = player.Ready and 'ff7ad97a' or 'ff888888',
+        -- an AI is always ready, so its ready column says what it is instead
+        ready = (not player.Human and "AI") or (player.Ready and "ready") or "",
+        readyColor = (not player.Human and 'ffd9c97a') or (player.Ready and 'ff7ad97a') or 'ff888888',
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,

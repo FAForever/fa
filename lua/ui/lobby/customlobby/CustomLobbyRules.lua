@@ -127,6 +127,49 @@ end
 --#endregion
 
 -------------------------------------------------------------------------------
+--#region AI rating
+
+--- An estimate of an AI's rating, so AI-inclusive games still get a meaningful balance and quality
+--- estimate. A port of the legacy lobby's `ComputeAIRating`: the AI type's base `rating` (from
+--- aitypes.lua or an AI mod), raised by the cheat / build multipliers and omni vision, scaled by the
+--- map size, with very low results damped. Returns 0 when the AI declares no rating or the map size
+--- is unknown — the legacy lobby did the same.
+---@param gameOptions table | nil                     # the lobby's game options (BuildMult / CheatMult / OmniCheat)
+---@param properties AILobbyProperties | nil          # the AI type's lobby properties
+---@param maxDimension number | nil                   # the map's largest dimension in ogrids (0 / nil = unknown)
+---@return number
+function ComputeAIRating(gameOptions, properties, maxDimension)
+    if not (properties and properties.rating) then
+        return 0
+    end
+    if not maxDimension or maxDimension <= 0 then
+        return 0
+    end
+    gameOptions = gameOptions or {}
+
+    -- the multiplier table is keyed by the power-of-two map sizes; clamp into its range
+    local mapSize = math.clamp(maxDimension, 256, 4096)
+    local mapMultiplier = (properties.ratingMapMultiplier and properties.ratingMapMultiplier[mapSize]) or 1.0
+    local cheatBuildMultiplier = (tonumber(gameOptions.BuildMult) or 1.0) - 1.0
+    local cheatResourceMultiplier = (tonumber(gameOptions.CheatMult) or 1.0) - 1.0
+
+    local cheatBuildValue = (properties.ratingBuildMultiplier or 0.0) * cheatBuildMultiplier
+    local cheatResourceValue = (properties.ratingCheatMultiplier or 0.0) * cheatResourceMultiplier
+    local cheatOmniValue = (gameOptions.OmniCheat == 'on' and properties.ratingOmniBonus) or 0.0
+    local rating = mapMultiplier * (properties.rating + cheatBuildValue + cheatResourceValue + cheatOmniValue)
+
+    -- damp very low numbers instead of letting them run far below the threshold
+    local threshold = properties.ratingNegativeThreshold
+    if threshold and rating < threshold then
+        rating = threshold + (rating - threshold) * 0.2
+    end
+
+    return math.floor(rating)
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
 --#region Debugging
 
 function __moduleinfo.OnDirty()
