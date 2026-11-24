@@ -707,6 +707,8 @@ end
 function OnGameLaunched(instance)
     LOG("CustomLobby: GameLaunched — tearing down the lobby session")
     CustomLobbySession.Teardown()
+    -- the engine entry owns the lobby object and the interface; it frees them
+    import("/lua/ui/lobby/lobby.lua").OnGameLaunched()
 end
 
 --#endregion

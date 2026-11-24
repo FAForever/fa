@@ -103,6 +103,22 @@ function CreateLobby(protocol, localPort, desiredPlayerName, localPlayerUID, nat
     end)
 end
 
+--- Called once the engine has launched the game (the controller's `OnGameLaunched`): the lobby is
+--- over, so free it the way the legacy lobby's `GameLaunched` did — the lobby interface, the menu
+--- background, and the engine lobby object itself. Left alive, they outlive the match in the
+--- persistent front-end state, and the next lobby (a skirmish after the game, say) is built while the
+--- previous lobby object still exists.
+function OnGameLaunched()
+    CustomLobbyInterface.DestroySingleton()
+    MenuCommon.MenuCleanup()
+    CustomLobbyLog.Clear()
+    if Instance then
+        local launched = Instance
+        Instance = false
+        launched:Destroy()
+    end
+end
+
 --- Hosts the lobby created by `CreateLobby`.
 ---@param desiredGameName string
 ---@param scenarioFileName FileName

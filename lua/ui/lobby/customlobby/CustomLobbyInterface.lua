@@ -430,6 +430,14 @@ function SetupSingleton()
     return Instance
 end
 
+--- Destroys the interface singleton, if there is one (the lobby is over: the game launched).
+function DestroySingleton()
+    if Instance then
+        Instance:Destroy()
+        Instance = false
+    end
+end
+
 --#endregion
 
 -------------------------------------------------------------------------------
