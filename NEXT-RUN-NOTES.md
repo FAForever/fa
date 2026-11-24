@@ -280,14 +280,13 @@ here.
 
 Done from phases 8-9 so far: 32 (leave prompt + /gpgnet quit), 33 (kick
 message), 34 (ping), 35 (per-map faction availability + L43/L44 reconciled),
-37 (reset unreadies), 46 (ready move race), 50 (confirmations), 54 (close
-occupied seat + FindFreeSlot fix), 55 (load preset keeping the map), 60
-(traffic to the game log).
+36 (optimistic own-slot changes), 37 (reset unreadies), 46 (ready move race),
+50 (confirmations), 54 (close occupied seat + FindFreeSlot fix), 55 (load
+preset keeping the map), 60 (traffic to the game log).
 
 Phase 8 left:
 - 32: direct IP:port (L24) — code path exists (gameselect -> JoinGame);
   needs a host + client check with two local instances.
-- 36: optimistic own-slot changes, host-confirmed (L71).
 - 37: launch button for single-player / host observing (L73).
 - 38: map filters type / AI markers / hide obsolete (L99); terrain masks in
   the preview (L100) — park if the scmap data isn't reachable.
@@ -357,4 +356,28 @@ seat" (e536c1d42):
   and a real `RequestSetFactions(1,{1,3})` on the unrestricted map kept {1 3}.
   factions.lua order confirmed uef/aeon/cybran/seraphim = 1/2/3/4.
 
-Next: phase 8 item 36 (optimistic own-slot changes, host-confirmed, L71).
+Phase 8 item 36, committed as "Apply a client's own-slot changes at once,
+confirmed by the host" (91268c758):
+
+- New module-local `ApplyOwnSlotOptimistically(fields)` writes the local peer's
+  own seat via `SetPlayerFields`. The client branches of `RequestSetFactions`
+  / `RequestSetColor` / `RequestSetTeam` / `RequestSetReady` call it before
+  `SendData`, so an own-slot change shows instantly; the host's authoritative
+  `SetPlayers` snapshot (`ProcessSetPlayers`, a full overwrite) reconciles it
+  and reverts anything the host rejected/altered. Host and AI seats are
+  unchanged (host is authoritative, no round-trip).
+- Fixed a reconcile gap: `ApplyColor`'s reject path returned without a
+  broadcast, so an optimistic taken-colour would have stuck on the client. It
+  now `BroadcastPlayers` on reject too (harmless no-op for everyone else; the
+  derived slots model dedups an unchanged board).
+- Included Ready in the optimistic set (an own-slot change too): readying up
+  now locks the client's own faction/colour/team controls instantly
+  (`CanEdit` reads `not Ready`).
+- Verified offline (`/opttest`, stripped; grep clean): dualgap host, zero
+  "Error running lua". The helper wrote the host's own seat (team 2 -> 4);
+  `ApplyColor` rejected a colour a fake seat already held (seat 1 stayed 18)
+  and applied a free one (-> 6). The real client optimism needs a second peer
+  -> PENDING-LIVE-TESTS 24/25 (two local instances).
+
+Next: phase 8 item 37 (launch button enabled for single-player / host
+observing, L73 — the gate mostly covers it, close the rest).
