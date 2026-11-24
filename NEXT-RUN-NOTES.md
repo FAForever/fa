@@ -279,14 +279,14 @@ here.
 ## STILL TO DO (written at 91 % of the 5-hour limit, 2026-11-25 ~23:25)
 
 Done from phases 8-9 so far: 32 (leave prompt + /gpgnet quit), 33 (kick
-message), 34 (ping), 37 (reset unreadies), 46 (ready move race), 50
-(confirmations), 54 (close occupied seat + FindFreeSlot fix), 55 (load
-preset keeping the map), 60 (traffic to the game log).
+message), 34 (ping), 35 (per-map faction availability + L43/L44 reconciled),
+37 (reset unreadies), 46 (ready move race), 50 (confirmations), 54 (close
+occupied seat + FindFreeSlot fix), 55 (load preset keeping the map), 60
+(traffic to the game log).
 
 Phase 8 left:
 - 32: direct IP:port (L24) — code path exists (gameselect -> JoinGame);
   needs a host + client check with two local instances.
-- 35: per-map faction availability (L42); L43/L44 gaps.
 - 36: optimistic own-slot changes, host-confirmed (L71).
 - 37: launch button for single-player / host observing (L73).
 - 38: map filters type / AI markers / hide obsolete (L99); terrain masks in
@@ -328,3 +328,33 @@ ApplySetup; RequestSetScenario sets it the same way), the "Close" buttons of
 the vanished slots 9-16 stay visible in a column over the chat area. Likely
 pre-existing in the slots view (it shows the rows but not the per-row close
 button by SlotCount). Look at slots/ before phase 3 item 19.
+
+## 2026-11-26, run 6 ("mache dort weiter")
+
+Phase 8 item 35, committed as "Limit factions to what the map allows at each
+seat" (e536c1d42):
+
+- New pure helper `CustomLobbyRules.AllowedFactions(info, spot)` — maps a
+  scenario's `Configurations.standard.factions[spot]` (a per-start-spot list of
+  faction *keys*, legacy `UpdateAvailableSlots` shape) to real-faction indices;
+  returns nil for no restriction (missing table, unlisted spot, or only unknown
+  keys), so unrestricted maps are untouched and cost nothing.
+- Picker (`ShowFactionPicker`) offers only the allowed factions for the seat's
+  start spot; `SelectedFactions` now iterates the offered list. Controller
+  `ApplyFactions` clamps a request to the allowed set (new module-local
+  `IntersectFactions` + `AllowedFactionsForSpot`), so a client can't smuggle a
+  disallowed faction. `BuildGameConfiguration` resolves the random pick within
+  the *resolved* spot's allowed set — the authoritative guard, since a start
+  spot can change (swap) after the player picked.
+- L43 (colour) / L44 (team) were checked against their "when" clauses — both
+  already satisfied (colour grid greys taken + host reverts; team gated to own
+  unready seat, hidden under binary AutoTeams). Reconciled their wording and
+  marked ✅ alongside the faction story (section C) in USER_STORIES.md.
+- Verified offline with a temporary `/factiontest` hook (stripped; grep clean):
+  dualgap host, zero "Error running lua". Logged AllowedFactions over a
+  synthetic restricted info — spot 1 {uef,aeon}=\{1 2\}, spot 2 {cybran}=\{3\},
+  spot 3 (bogus key)=nil, unlisted spot=nil, nil info=nil, real map spot 1=nil;
+  and a real `RequestSetFactions(1,{1,3})` on the unrestricted map kept {1 3}.
+  factions.lua order confirmed uef/aeon/cybran/seraphim = 1/2/3/4.
+
+Next: phase 8 item 36 (optimistic own-slot changes, host-confirmed, L71).
