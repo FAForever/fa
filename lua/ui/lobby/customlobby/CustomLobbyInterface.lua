@@ -163,6 +163,7 @@ end
 ---@field StatusLabel Text
 ---@field LaunchButton Button
 ---@field PresetsButton Button   # host-only: opens the setup-presets dialog
+---@field RehostButton Button    # host-only: restores the last launched game (RequestRehost)
 ---@field IsHostObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
 ---@field LaunchBlockObserver LazyVar
@@ -269,6 +270,14 @@ local CustomLobbyInterface = Class(Group) {
         end
         Tooltip.AddControlTooltipManual(self.PresetsButton, "Presets",
             "Save the current setup as a named preset, or load a saved one (host only).")
+
+        -- host-only: restore the last launched game (setup, AIs and seats)
+        self.RehostButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Rehost")
+        self.RehostButton.OnClick = function(button, modifiers)
+            CustomLobbyController.RequestRehost()
+        end
+        Tooltip.AddControlTooltipManual(self.RehostButton, "Rehost",
+            "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join (host only).")
         Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line on the left says what is still missing.")
         --#endregion
 
@@ -356,6 +365,7 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self.StatusLabel):AnchorToRight(self.LeaveButton, 8):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.LaunchButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.PresetsButton):AnchorToLeft(self.LaunchButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
+        Layouter(self.RehostButton):AnchorToLeft(self.PresetsButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
         --#endregion
 
         -- size-dependent children build their scrollbars / first render now that they're sized
@@ -374,6 +384,7 @@ local CustomLobbyInterface = Class(Group) {
         if isHost then
             self.LaunchButton:Show()
             self.PresetsButton:Show()
+            self.RehostButton:Show()
             -- the launch-block line replaces the plain host line once it exists (observer order
             -- between the two isn't guaranteed)
             if self.LaunchBlock then
@@ -382,6 +393,7 @@ local CustomLobbyInterface = Class(Group) {
         else
             self.LaunchButton:Hide()
             self.PresetsButton:Hide()
+            self.RehostButton:Hide()
         end
     end,
 

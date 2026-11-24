@@ -24,7 +24,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - 🟡 As a **player**, I want to join by direct IP:port, so that I can connect when discovery doesn't list the game. *(Engine join path works in testing; no direct-IP entry UI yet.)*
 - ✅ As a **joining client**, I want to receive the full lobby state on connect, so that I immediately see the current map, slots, options and mods. *(`BroadcastPlayers` + `BroadcastLaunchInfo` + `BroadcastSessionState` on join.)*
 - 🟡 As a **player**, I want to leave the lobby with a confirmation prompt, so that I don't exit by accident; *and when launched via `/gpgnet`*, leaving quits to desktop instead of the menu. — *Leave/Esc → menu works; no confirm prompt, no gpgnet quit-to-desktop.*
-- ⬜ As a **host**, I want to rehost my last game, so that the previous map/options/mods and player slots are restored automatically.
+- ✅ As a **host**, I want to rehost my last game, so that the previous map/options/mods and player slots are restored automatically. *(`RequestRehost`, from the action bar's **Rehost** button or the `/rehost` argument: applies the `lastGame` preset, puts back the AIs (personality, faction, team, colour) and the host's seat; returning players get their seats as they join (`RehostSeatFor`).)*
 - ⬜ As a **player**, I want my lobby UI to tear down cleanly when the game launches, so that no stale threads or windows linger.
 
 ## B. Slots & players
@@ -146,8 +146,8 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 - 🟡 As a **host**, I want to save the current setup (map, options, mods, restrictions, players) as a named preset, so that I can reuse it. *(Save/load of map, options, mods and restrictions works via the action-bar **Presets** dialog; presets are **setup-only by design** — players/observers are not stored.)*
 - ✅ As a **host**, I want to load/delete/rename presets, so that I can manage reusable configurations. *(The Presets dialog loads/deletes/renames; loading applies the setup host-authoritatively and reconciles options to the current map+mods.)*
-- 🟡 As a **system**, I want the last game auto-saved as a preset at launch, so that rehost can restore it. *(Launch auto-saves the reserved `lastGame` setup; the rehost **restore** (in-lobby button + `/rehost` arg) is deferred. Note the auto-save carries no roster — reseating needs a separate player capture.)*
-- ⬜ As a **host**, I want rehost to reseat returning players to their prior slots (displacing AIs/others as needed), so that a replay setup reconstitutes quickly. *(Blocked on AI-add + per-player slot intents; also needs its own roster capture — setup presets deliberately don't store players.)*
+- ✅ As a **system**, I want the last game auto-saved as a preset at launch, so that rehost can restore it. *(Launch auto-saves the reserved `lastGame` setup and, separately, the seating (`BuildRosterSnapshot` → `CustomLobbyPresets.SaveLastRoster`); presets stay setup-only.)*
+- 🟡 As a **host**, I want rehost to reseat returning players to their prior slots (displacing AIs/others as needed), so that a replay setup reconstitutes quickly. *(A returning player's old seat is freed of an AI and given back on join; a **human** sitting there keeps it (the legacy lobby moved them to observers) and the returner takes a free seat.)*
 
 ## P. Lobby preferences (per user)
 
@@ -171,7 +171,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ✅ As a **host**, I want an opti team preview, so that I can see the balanced teams before committing. *(The auto-balance button opens a preview modal — `CustomLobbyBalancePreview` — showing the proposed two sides + match quality, with Apply / Cancel; nothing is re-seated until Apply.)*
 - ✅ As a **host**, I want flexible mirror balancing, so that mirror match-ups can be balanced with some give. *(The `balanced_flex(_reveal)` spawn mode picks at random among the splits within 95% of the best quality, and `balanced_reveal_mirrored` mirrors the chosen split so the n-th best of each team shares a relative spot — both in `CustomLobbySpawns.Resolve`.)*
 - 🟡 As a **host**, I want a system for balancing premades, so that pre-made groups are distributed fairly across teams. *(The mechanism exists — lock the premade's seats and the balancer holds them together while balancing the rest — but there is no automatic premade detection / grouping yet.)*
-- ⬜ As a **player**, I want easier rehosting — a dedicated in-game/lobby rehost button that works with the client, including rehosting someone else's lobby (when they're AFK, or just to duplicate it), so that rehosting is quick. *(Extends the "rehost my last game" stories in A/O.)*
+- 🟡 As a **player**, I want easier rehosting — a dedicated in-game/lobby rehost button that works with the client, including rehosting someone else's lobby (when they're AFK, or just to duplicate it), so that rehosting is quick. *(Extends the "rehost my last game" stories in A/O.)* *(The lobby has a host-only **Rehost** button restoring the host's own last game. Rehosting someone else's lobby, and an in-game button, need the FAF client and are not done.)*
 - ⬜ As a **non-host player**, I want to save presets as a client, so that I keep my setups even when I'm not hosting.
 - ⬜ As a **host**, I want to load presets without switching maps, so that applying a preset doesn't force a map change.
 - ⬜ As a **player**, I want lobby options categorised by mod, so that mod-provided options are grouped clearly.

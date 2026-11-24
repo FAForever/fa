@@ -69,6 +69,16 @@ Offline, every message below was seen in the game log as
     enabled: <mod> (<peer> lacks it)." The same for loading a preset that
     contains it.
 
+## Rehost (commit "Rehost the last game with its seats")
+
+15. **Client rehost.** Play a short game with a friend and an AI, then use
+    the FAF client's rehost. Expected: the lobby opens on the last map,
+    options and mods, the AI is back in its seat with its faction and team,
+    the host sits where it sat, and the friend, joining, lands in their old
+    seat. Check that the client really passes `/rehost` (the legacy lobby
+    read it the same way); if not, the Rehost button in the action bar does
+    the same by hand.
+
 ## Keep-alive (commit "Ask when the host goes silent, and drop silent peers")
 
 13. **Host goes silent.** Join a lobby, then suspend the host's game (e.g.

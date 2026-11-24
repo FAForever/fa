@@ -117,3 +117,21 @@ silent peers":
 
 PHASE 2 DONE (offline). Next: phase 3, item 17 (rehost restore from the
 'lastGame' preset + reseat; in-lobby rehost button).
+
+Phase 3 item 17, committed as "Rehost the last game with its seats":
+
+- Launch also saves `BuildRosterSnapshot()` under its own prefs key
+  (`CustomLobbyPresets.SaveLastRoster`); presets stay setup-only.
+- `RequestRehost` (Rehost button, host-only, left of Presets; and
+  `/rehost` in OnHosting): ApplySetup(lastGame), AIs back with faction /
+  team / colour, host and present humans back in their seats; `RehostSeats`
+  + `RehostSeatFor` give a returning joiner its seat in ProcessAddPlayer (an
+  AI there is removed; a human there keeps it).
+- Verified offline (`/rehosttest`, stripped; it saved and restored the
+  user's real lastGame preset/roster) plus a screenshot of the lobby.
+
+FOUND, NOT FIXED: after the slot count drops (12 -> 8 here, through
+ApplySetup; RequestSetScenario sets it the same way), the "Close" buttons of
+the vanished slots 9-16 stay visible in a column over the chat area. Likely
+pre-existing in the slots view (it shows the rows but not the per-row close
+button by SlotCount). Look at slots/ before phase 3 item 19.

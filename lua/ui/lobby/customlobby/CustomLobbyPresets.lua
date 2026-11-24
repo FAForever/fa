@@ -100,6 +100,34 @@ function DeletePreset(name)
     SavePreferences()
 end
 
+--- The prefs key holding the last launched game's seating (the rehost roster). Kept apart from the
+--- presets on purpose: a preset is setup-only, a roster is who sat where in one particular game.
+local LastRosterKey = "customlobby_last_roster"
+
+--- One seat of the last launched game.
+---@class UICustomLobbyRosterSeat
+---@field Slot          number
+---@field OwnerID       UILobbyPeerId     # a human's peer id (stable on FAF: the player id); an AI's is synthetic
+---@field PlayerName    string
+---@field Human         boolean
+---@field AIPersonality? string
+---@field Factions?     number[]
+---@field Team?         number
+---@field PlayerColor?  number
+
+--- Saves the last launched game's seating (overwrites the previous one).
+---@param roster UICustomLobbyRosterSeat[]
+function SaveLastRoster(roster)
+    Prefs.SetToCurrentProfile(LastRosterKey, roster)
+    SavePreferences()
+end
+
+--- The last launched game's seating, or an empty list.
+---@return UICustomLobbyRosterSeat[]
+function GetLastRoster()
+    return Prefs.GetFromCurrentProfile(LastRosterKey) or {}
+end
+
 --- Renames a preset, preserving its position. Rejects a blank name or a collision with another
 --- existing preset (returns false); returns true on success.
 ---@param oldName string

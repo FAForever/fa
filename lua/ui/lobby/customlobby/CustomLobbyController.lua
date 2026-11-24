@@ -823,6 +823,11 @@ function OnHosting(instance)
 
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(PeerKeepAliveThread, instance))
+
+    -- the FAF client passes /rehost when the player rehosts their last game (legacy argv.isRehost)
+    if HasCommandLineArg("/rehost") then
+        RequestRehost()
+    end
 end
 
 --- Called when our connection to the host succeeds.
@@ -976,7 +981,8 @@ function ProcessAddPlayer(instance, data)
         return
     end
 
-    local slot = FindFreeSlot()
+    -- a player returning to a rehosted game gets its old seat back (an AI there makes room)
+    local slot = RehostSeatFor(player.OwnerID) or FindFreeSlot()
     if slot then
         player.StartSpot = slot
         -- the colour the peer asks for (its last one), else the seat's own, else the first free one
@@ -2133,6 +2139,8 @@ function RequestLaunch()
     -- (USER_STORIES.md § O); failure to persist must not block the launch
     local ok, err = pcall(function()
         CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, BuildSetupSnapshot())
+        -- and who sat where, so the rehost can reseat everyone
+        CustomLobbyPresets.SaveLastRoster(BuildRosterSnapshot())
     end)
     if not ok then
         WARN("CustomLobby: failed to auto-save the last-game preset — " .. tostring(err))
@@ -2157,8 +2165,8 @@ end
 -- snapshot and applying one back touch the synced model + network, so they live here (the host
 -- is the only writer). A preset is **setup-only** — scenario / game options / sim mods /
 -- restrictions. Players, observers and the (not-yet-applied) auto-teams / spawn-mex are
--- intentionally left out: a preset reconfigures a lobby, it doesn't restore a roster. The future
--- rehost reseat (§ O.4) will need its own player capture, not these presets.
+-- intentionally left out: a preset reconfigures a lobby, it doesn't restore a roster. The rehost
+-- reseat (§ O.4) has its own capture, `BuildRosterSnapshot`, saved apart from these presets.
 
 --- Reads the current launch state into a plain serializable setup snapshot. Used both by the
 --- save-preset intent and the launch auto-save. Pure read — never mutates the model.
@@ -2231,6 +2239,114 @@ function ApplySetup(setup)
 
     BroadcastLaunchInfo(instance)
     RefreshAIRatingsAndBroadcast(instance)
+end
+
+--- Reads who sits where into a serializable roster (the rehost reseat source). Pure read.
+---@return UICustomLobbyRosterSeat[]
+function BuildRosterSnapshot()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local roster = {}
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player then
+            table.insert(roster, {
+                Slot = slot,
+                OwnerID = player.OwnerID,
+                PlayerName = player.PlayerName,
+                Human = player.Human and true or false,
+                AIPersonality = player.AIPersonality,
+                Factions = table.deepcopy(player.Factions),
+                Team = player.Team,
+                PlayerColor = player.PlayerColor,
+            })
+        end
+    end
+    return roster
+end
+
+--- The seats of the game being rehosted, by human owner id; empty outside a rehost. Host-side,
+--- set by `RequestRehost`, read when a returning player joins (`RehostSeatFor`).
+---@type table<UILobbyPeerId, number>
+local RehostSeats = {}
+
+--- The seat a returning player had in the rehosted game, made free for it: an AI sitting there is
+--- removed (the legacy lobby did the same). Nil when the player wasn't in it, or a human holds the
+--- seat now. Does not broadcast; the caller seats the player and broadcasts.
+---@param ownerId UILobbyPeerId
+---@return number | nil
+function RehostSeatFor(ownerId)
+    local slot = RehostSeats[ownerId]
+    if not slot then
+        return nil
+    end
+    local occupant = PlayerInSlot(slot)
+    if occupant and not occupant.Human then
+        CustomLobbyLaunchModel.ClearPlayer(CustomLobbyLaunchModel.GetSingleton(), slot)
+        occupant = nil
+    end
+    if occupant or not IsOpenSlot(slot) then
+        return nil
+    end
+    return slot
+end
+
+--- The host restores the last launched game: its map, options, mods and restrictions (the reserved
+--- `lastGame` preset), its AIs in their seats with their faction / team / colour, and the host's own
+--- seat; players who return are put back in their seats as they join (Stories 25, 148, 172). Backs
+--- the action bar's Rehost button and the `/rehost` command-line argument the FAF client passes.
+function RequestRehost()
+    local instance = LobbyInstance
+    if not instance then
+        WARN("CustomLobby: RequestRehost ignored — no lobby instance")
+        return
+    end
+    local localModel = CustomLobbyLocalModel.GetSingleton()
+    if not localModel.IsHost() then
+        WARN("CustomLobby: only the host can rehost")
+        return
+    end
+
+    local setup = CustomLobbyPresets.GetPreset(CustomLobbyPresets.LastGamePresetName)
+    if not setup then
+        BroadcastSystemNotice(instance, "There is no last game to restore yet.")
+        return
+    end
+    ApplySetup(setup)
+
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local localId = localModel.LocalPeerId()
+    local AITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
+    RehostSeats = {}
+    for _, seat in CustomLobbyPresets.GetLastRoster() do
+        if seat.Human then
+            RehostSeats[seat.OwnerID] = seat.Slot
+            -- the host, and anyone already here (an in-lobby rehost), moves back now
+            if FindSlotForOwner(seat.OwnerID) and FindSlotForOwner(seat.OwnerID) ~= seat.Slot then
+                local slot = RehostSeatFor(seat.OwnerID)
+                if slot then
+                    TakeSlot(instance, seat.OwnerID, slot)
+                end
+            end
+        else
+            local aiType = AITypes.FindAIType(seat.AIPersonality)
+            if aiType and IsOpenSlot(seat.Slot) then
+                local ai = BuildAIPlayer(aiType, seat.Slot)
+                if seat.Factions then
+                    ai.Factions = CustomLobbyLaunchModel.NormalizeFactions(seat.Factions)
+                    ai.Faction = CustomLobbyLaunchModel.RepresentativeFaction(ai.Factions)
+                end
+                ai.Team = seat.Team or ai.Team
+                if seat.PlayerColor and not IsColorTaken(seat.PlayerColor, seat.Slot) then
+                    ai.PlayerColor = seat.PlayerColor
+                    ai.ArmyColor = seat.PlayerColor
+                end
+                CustomLobbyLaunchModel.SetPlayer(launch, seat.Slot, ai)
+            end
+        end
+    end
+    BroadcastPlayers(instance)
+    LOG("CustomLobby: rehosted the last game (host " .. tostring(localId) .. ")")
+    BroadcastSystemNotice(instance, "Host restored the last game: map, options, mods and seats.")
 end
 
 --- Saves the current setup under `name` (host-local prefs). Reads the live model, so a client may
