@@ -124,3 +124,21 @@ Offline, every message below was seen in the game log as
     the host's chat shows "<name> timed out.", the seat frees, and the
     joiner (once resumed) sees "You left the lobby: the host stopped hearing
     from you."
+
+## Optimistic own-slot changes (commit "Apply a client's own-slot changes at once, confirmed by the host")
+
+Offline the helper and the colour-reject re-broadcast were checked on the host
+(`ApplyOwnSlotOptimistically` writes the own seat; `ApplyColor` rejects a taken
+colour and re-broadcasts, applies a free one). The client optimism itself needs
+a second peer. Launch two local instances with
+`scripts/LaunchCustomLobby.ps1 -players 2 -init init_lobby.lua`.
+
+24. **Responsive own-slot change.** As the joining client, change your faction,
+    colour and team, and toggle ready. Expected: each shows on your own card
+    immediately (not after a round-trip to the host), and the host's view
+    follows a moment later. Your controls lock the instant you ready up.
+25. **Reverted on reject.** As the client, pick a colour the host already uses
+    (if the grid lets one through under a race). Expected: it flashes on your
+    card, then snaps back to your real colour when the host's snapshot arrives
+    — it never sticks. The same for a faction a restricted map disallows at
+    your spot.

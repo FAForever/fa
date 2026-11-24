@@ -406,6 +406,9 @@ local function ApplyColor(instance, slot, color)
     end
     if IsColorTaken(color, slot) then
         WARN("CustomLobby: colour " .. tostring(color) .. " is already taken; ignoring")
+        -- re-broadcast the authoritative players so a client that applied this colour optimistically
+        -- reverts to its real one — the rejection otherwise sends nothing back to reconcile it
+        BroadcastPlayers(instance)
         return
     end
     CustomLobbyLaunchModel.SetPlayerFields(launch, slot, { PlayerColor = color, ArmyColor = color })
@@ -425,6 +428,20 @@ local function ApplyTeam(instance, slot, team)
     end
     CustomLobbyLaunchModel.SetPlayerField(launch, slot, 'Team', team)
     BroadcastPlayers(instance)
+end
+
+--- Client-side optimistic apply: write the local peer's own seat right away so an own-slot change
+--- (faction / colour / team / ready) shows at once, before the host confirms — Story F (responsive
+--- but consistent). The host's authoritative `SetPlayers` snapshot reconciles it afterwards, reverting
+--- when the host rejected or altered the request (e.g. a taken colour, a map-disallowed faction). A
+--- no-op when the local peer isn't seated. The host never uses this — it is authoritative already.
+---@param fields table
+local function ApplyOwnSlotOptimistically(fields)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local slot = FindSlotForOwner(CustomLobbyLocalModel.GetSingleton().LocalPeerId())
+    if slot then
+        CustomLobbyLaunchModel.SetPlayerFields(launch, slot, fields)
+    end
 end
 
 --- Reads a numeric command-line argument (e.g. `/mean 1500`), falling back to the default
@@ -3414,6 +3431,7 @@ function RequestSetReady(ready)
             BroadcastPlayers(instance)
         end
     else
+        ApplyOwnSlotOptimistically({ Ready = ready and true or false })
         instance:SendData(localModel.HostID(), { Type = 'SetReady', Ready = ready and true or false })
     end
 end
@@ -3438,6 +3456,11 @@ function RequestSetFactions(slot, factions)
         ApplyFactions(instance, slot, factions)
     else
         RememberFactions(factions)
+        local normalized = CustomLobbyLaunchModel.NormalizeFactions(factions)
+        ApplyOwnSlotOptimistically({
+            Factions = normalized,
+            Faction = CustomLobbyLaunchModel.RepresentativeFaction(normalized),
+        })
         instance:SendData(localModel.HostID(), { Type = 'SetFactions', Factions = factions })
     end
 end
@@ -3460,6 +3483,7 @@ function RequestSetColor(slot, color)
         ApplyColor(instance, slot, color)
     else
         RememberColor(color)
+        ApplyOwnSlotOptimistically({ PlayerColor = color, ArmyColor = color })
         instance:SendData(localModel.HostID(), { Type = 'SetColor', Color = color })
     end
 end
@@ -3479,6 +3503,7 @@ function RequestSetTeam(slot, team)
     if localModel.IsHost() then
         ApplyTeam(instance, slot, team)
     else
+        ApplyOwnSlotOptimistically({ Team = team })
         instance:SendData(localModel.HostID(), { Type = 'SetTeam', Team = team })
     end
 end
