@@ -345,7 +345,7 @@ local CustomLobbySlotBase = Class(Group) {
 
         -- a closed empty seat reads "- closed -" instead of "- open -"
         if entry.Closed and not entry.Player then
-            self.Name:SetText("- closed -")
+            self.Name:SetText(entry.SpawnMex and "- closed, spawns mex -" or "- closed -")
             self.Name:SetColor('ff6a7078')
         end
         -- a locked seat (only meaningful when occupied) shows the geold left-edge accent

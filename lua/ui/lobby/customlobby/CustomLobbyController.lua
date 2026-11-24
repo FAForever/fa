@@ -377,6 +377,52 @@ local function GetCommandLineFaction(default)
     return default
 end
 
+--- The faction choice the local player made last time (the multi-select list), or nil. Falls back
+--- to the legacy lobby's single `LastFaction` (the Random sentinel reads as "all factions").
+---@return number[] | nil
+function LastFactions()
+    local Prefs = import("/lua/user/prefs.lua")
+    local factions = Prefs.GetFromCurrentProfile('CustomLobbyLastFactions')
+    if type(factions) == 'table' and not table.empty(factions) then
+        return factions
+    end
+    local legacy = Prefs.GetFromCurrentProfile('LastFaction')
+    if type(legacy) == 'number' and legacy >= 1 and legacy <= CustomLobbyLaunchModel.RealFactionCount then
+        return { legacy }
+    end
+    return nil
+end
+
+--- The colour the local player used last time, or nil (the legacy lobby's `LastColorFAF`, sanitised
+--- against the palette in case a patch shrank it).
+---@return number | nil
+function LastColor()
+    local color = import("/lua/user/prefs.lua").GetFromCurrentProfile('LastColorFAF')
+    local count = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
+    if type(color) == 'number' and color >= 1 and color <= count then
+        return color
+    end
+    return nil
+end
+
+--- Remembers the local player's faction choice for the next lobby (also as the legacy single
+--- `LastFaction`, which the loading screen and other screens read).
+---@param factions number[]
+local function RememberFactions(factions)
+    local Prefs = import("/lua/user/prefs.lua")
+    local normalized = CustomLobbyLaunchModel.NormalizeFactions(factions)
+    Prefs.SetToCurrentProfile('CustomLobbyLastFactions', normalized)
+    Prefs.SetToCurrentProfile('LastFaction', CustomLobbyLaunchModel.RepresentativeFaction(normalized))
+end
+
+--- Remembers the local player's colour for the next lobby.
+---@param color number
+local function RememberColor(color)
+    if type(color) == 'number' then
+        import("/lua/user/prefs.lua").SetToCurrentProfile('LastColorFAF', color)
+    end
+end
+
 --- Builds the local player's options from the profile / engine name.
 ---@param instance UICustomLobbyInstance
 ---@return UICustomLobbyPlayer
@@ -398,13 +444,18 @@ function CreateLocalPlayer(instance)
     -- faction + team. The faction multi-select (`Factions`) is the source of truth: seed it from the
     -- single command-line / default faction — a concrete faction is a one-element set, the Random
     -- sentinel becomes "all factions" — and keep `Faction` as its representative.
-    player.Faction = GetCommandLineFaction(player.Faction)
-    if player.Faction and player.Faction <= CustomLobbyLaunchModel.RealFactionCount then
-        player.Factions = { player.Faction }
+    -- A faction on the command line wins; otherwise the player's last choice (see RememberFactions).
+    local commandLineFaction = GetCommandLineFaction(nil)
+    if commandLineFaction then
+        player.Factions = { commandLineFaction }
     else
-        player.Factions = CustomLobbyLaunchModel.NormalizeFactions(nil)   -- all factions = random
+        player.Factions = CustomLobbyLaunchModel.NormalizeFactions(LastFactions())
     end
     player.Faction = CustomLobbyLaunchModel.RepresentativeFaction(player.Factions)
+
+    -- the colour the player asks for (the host seats them in it when it is free)
+    player.PlayerColor = LastColor()
+    player.ArmyColor = player.PlayerColor
     player.Team = GetCommandLineNumber("/team", player.Team)
 
     -- identity + league standing
@@ -626,12 +677,14 @@ function OnHosting(instance)
     local player = CreateLocalPlayer(instance)
     player.OwnerID = id
     player.StartSpot = 1
-    player.PlayerColor = 1
-    player.ArmyColor = 1
+    player.PlayerColor = player.PlayerColor or 1
+    player.ArmyColor = player.PlayerColor
     CustomLobbyLaunchModel.SetPlayer(launch, 1, player)
 
-    instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
+    -- the lobby room has as many seats as the map has start spots (the map came with HostGame)
+    SizeSlotsToScenario()
 
+    instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
 end
 
 --- Called when our connection to the host succeeds.
@@ -729,8 +782,9 @@ function ProcessAddPlayer(instance, data)
     local slot = FindFreeSlot()
     if slot then
         player.StartSpot = slot
-        -- the seat's own colour unless an AI (or a moved player) already wears it
-        local color = FindFreeColor(slot, slot)
+        -- the colour the peer asks for (its last one), else the seat's own, else the first free one
+        local asked = player.PlayerColor
+        local color = (asked and not IsColorTaken(asked, slot)) and asked or FindFreeColor(slot, slot)
         player.PlayerColor = color
         player.ArmyColor = color
         CustomLobbyLaunchModel.SetPlayer(launch, slot, player)
@@ -1047,6 +1101,23 @@ local function ScenarioSlotCount(scenarioFile)
     return armies and table.getsize(armies) or 0
 end
 
+--- Host-side: sizes the lobby room to the selected map's start spots (capped at MaxSlots). Does not
+--- broadcast; returns whether the count changed. A map without readable start spots keeps the count.
+---@return boolean
+function SizeSlotsToScenario()
+    local count = ScenarioSlotCount(CustomLobbyLaunchModel.GetSingleton().ScenarioFile())
+    if count <= 0 then
+        return false
+    end
+    local session = CustomLobbySessionModel.GetSingleton()
+    local wanted = math.min(count, CustomLobbyLaunchModel.MaxSlots)
+    if session.SlotCount() == wanted then
+        return false
+    end
+    session.SlotCount:Set(wanted)
+    return true
+end
+
 --- The host picks the scenario (map). Host-only — backs the map-select dialog and a
 --- `/map <name>` chat command. Sets the scenario in the launch model, sizes the lobby room to the
 --- map's start spots, and broadcasts both; the map preview / unit-cap react to the new `ScenarioFile`.
@@ -1237,6 +1308,173 @@ local function LaunchBlockReason()
     return nil
 end
 
+--- Penguin auto-balance at launch (`TeamSpawn = penguin_autobalance`): re-seats the players by the
+--- best balance the auto-balance preview would offer (the legacy lobby clicked its auto-balance
+--- button here). Needs a two-sided AutoTeams mode with resolved sides; otherwise the players spawn as
+--- seated. Locked seats stay put, as in the preview. Returns the re-keyed payload.
+---@param playerOptions table<number, UICustomLobbyPlayer>
+---@return table<number, UICustomLobbyPlayer>
+local function ApplyPenguinBalance(playerOptions)
+    local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
+    local CustomLobbyBalancer = import("/lua/ui/lobby/customlobby/customlobbybalancer.lua")
+
+    local teams = CustomLobbySlotsDerivedModel.GetTeams()
+    if not (teams and teams.Mode and teams.Resolved) then
+        WARN("CustomLobby: penguin auto-balance needs a two-sided AutoTeams mode (top/bottom, left/right, odd/even); spawning as seated")
+        return playerOptions
+    end
+    local plan = CustomLobbyBalancer.BuildPlan(CustomLobbySlotsDerivedModel.GetSlots(), teams, nil, 1)[1]
+    if not plan then
+        return playerOptions
+    end
+
+    local byOwner = {}
+    for _, options in playerOptions do
+        byOwner[options.OwnerID] = options
+    end
+    local balanced = {}
+    for slot, ownerId in CustomLobbyBalancer.ToArrangement(plan) do
+        local options = byOwner[ownerId]
+        if not options then
+            WARN("CustomLobby: penguin auto-balance doesn't match the seated players; spawning as seated")
+            return playerOptions
+        end
+        options.StartSpot = slot
+        balanced[slot] = options
+    end
+    if table.getsize(balanced) ~= table.getsize(playerOptions) then
+        WARN("CustomLobby: penguin auto-balance doesn't match the seated players; spawning as seated")
+        return playerOptions
+    end
+    return balanced
+end
+
+--- Applies the AutoTeams mode and the TeamSpawn mode to the launch payload, the legacy lobby's
+--- `AssignAutoTeams` + `AssignRandomStartSpots`:
+---   * AutoTeams decides the team of a spot — by its position for top/bottom, left/right and
+---     odd/even, by the host's map-marker choice for manual (unset = no team); with none, each player
+---     keeps the team they picked;
+---   * TeamSpawn then deals the players to the open spots (see CustomLobbySpawns): random or
+---     balanced, the teams renumbered from the spot groups. Fixed and penguin leave the seating.
+--- Writes the match quality and the sim's random position groups into `gameOptions`. Returns the
+--- payload re-keyed by the seat each player spawns at.
+---@param playerOptions table<number, UICustomLobbyPlayer>
+---@param gameOptions table
+---@return table<number, UICustomLobbyPlayer>
+local function ApplyTeamsAndSpawns(playerOptions, gameOptions)
+    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
+    local CustomLobbySpawns = import("/lua/ui/lobby/customlobby/customlobbyspawns.lua")
+    local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local session = CustomLobbySessionModel.GetSingleton()
+
+    local autoTeams = gameOptions.AutoTeams or 'none'
+    local binaryMode = CustomLobbyRules.AutoTeamMode(gameOptions)
+    local resolver, resolved = nil, false
+    if binaryMode then
+        resolver, resolved = CustomLobbyRules.BuildSideResolver(binaryMode, CustomLobbyScenarioDerivedModel.GetScenario())
+    end
+    local manualTeams = launch.AutoTeams()
+    local spotsDecideTeams = binaryMode or autoTeams == 'manual'
+
+    --- The team a spot plays for under the AutoTeams mode, or nil when the mode doesn't decide it.
+    local function TeamOfSpot(spot)
+        if binaryMode then
+            local side = resolved and resolver(spot)
+            if side == 1 or side == 2 then
+                return side + 1     -- backend numbering: side 1 -> team 2, side 2 -> team 3
+            end
+            return nil
+        elseif autoTeams == 'manual' then
+            return manualTeams[spot] or 1
+        end
+        return nil
+    end
+
+    -- the teams for a fixed spawn
+    for _, options in playerOptions do
+        local team = TeamOfSpot(options.StartSpot)
+        if team then
+            options.Team = team
+        end
+    end
+
+    local teamSpawn = gameOptions.TeamSpawn or 'fixed'
+    if not CustomLobbySpawns.MovesPlayers(teamSpawn) then
+        return playerOptions
+    end
+
+    -- the open spots and the team each belongs to: decided by the spot, or with AutoTeams off by its
+    -- occupant's pick (an empty spot then deals nobody)
+    local closed = session.ClosedSlots()
+    local spots = {}
+    for spot = 1, session.SlotCount() do
+        if not closed[spot] then
+            local team
+            if spotsDecideTeams then
+                team = TeamOfSpot(spot)
+            else
+                team = playerOptions[spot] and playerOptions[spot].Team
+            end
+            if team ~= nil then
+                table.insert(spots, { Spot = spot, Team = team, Group = spotsDecideTeams and team or 1 })
+            end
+        end
+    end
+
+    -- every seated player has to sit on a dealable spot (a positional mode needs the map's start
+    -- positions); otherwise keep the seating rather than drop someone
+    local dealable = {}
+    for _, spot in spots do
+        dealable[spot.Spot] = true
+    end
+    local players = {}
+    for slot, options in playerOptions do
+        if not dealable[slot] then
+            WARN("CustomLobby: cannot resolve the " .. teamSpawn .. " spawn (seat " .. slot .. " has no team); spawning as seated")
+            return playerOptions
+        end
+        table.insert(players, { Slot = slot, Mean = options.MEAN or 1500, Dev = options.DEV or 500 })
+    end
+
+    local result = CustomLobbySpawns.Resolve(teamSpawn, spots, players)
+    if not result then
+        return playerOptions
+    end
+
+    local dealt = {}
+    for _, move in result.Moves do
+        local options = playerOptions[move.player]
+        options.StartSpot = move.slot
+        options.Team = move.team + 1
+        dealt[move.slot] = options
+    end
+    if table.getsize(dealt) ~= table.getsize(playerOptions) then
+        WARN("CustomLobby: the " .. teamSpawn .. " spawn left a player without a spot; spawning as seated")
+        return playerOptions
+    end
+
+    gameOptions.Quality = result.Quality
+    gameOptions.RandomPositionGroups = result.PositionGroups
+    return dealt
+end
+
+--- The number of sides in a launch payload: each distinct team, and every "no team" player on its own.
+---@param playerOptions table<number, UICustomLobbyPlayer>
+---@return number
+local function CountSides(playerOptions)
+    local teams, sides = {}, 0
+    for _, options in playerOptions do
+        if options.Team == 1 or not options.Team then
+            sides = sides + 1
+        elseif not teams[options.Team] then
+            teams[options.Team] = true
+            sides = sides + 1
+        end
+    end
+    return sides
+end
+
 --- Builds the engine launch configuration from the launch model — mirrors the autolobby's
 --- `LaunchThread` and the legacy lobby's `LaunchGame`:
 ---   * `GameOptions`: the host's values with lobby/scenario/mod defaults seeded over them, plus the
@@ -1264,9 +1502,6 @@ local function BuildGameConfiguration(instance)
     -- them); fold them in here as the preset-key array the sim expands (see simInit.lua)
     gameOptions.RestrictedCategories = launch.Restrictions() or {}
 
-    -- the engine wants the host's peer id on an AI (the lobby gives each AI its own, see the AI region)
-    local hostId = CustomLobbyLocalModel.GetSingleton().HostID()
-
     -- seated players (fresh copies; random faction resolved to a concrete one)
     local playerOptions = {}
     for slot = 1, CustomLobbyLaunchModel.MaxSlots do
@@ -1284,13 +1519,40 @@ local function BuildGameConfiguration(instance)
             end
             options.Factions = nil   -- launch payload carries the resolved single faction only
             options.StartSpot = options.StartSpot or slot
-            if not options.Human then
-                options.OwnerID = hostId
-                -- re-rate against the options being launched with, as the legacy lobby did
-                local rating = AIRatingFields(options.AIPersonality, gameOptions)
-                options.PL, options.MEAN, options.DEV = rating.PL, rating.MEAN, rating.DEV
-            end
             playerOptions[slot] = options
+        end
+    end
+
+    -- where everyone spawns and with whom: penguin auto-balance re-seats first, then the AutoTeams
+    -- mode decides each spot's team, then the TeamSpawn mode may deal the players to other spots
+    if gameOptions.TeamSpawn == 'penguin_autobalance' then
+        playerOptions = ApplyPenguinBalance(playerOptions)
+    end
+    playerOptions = ApplyTeamsAndSpawns(playerOptions, gameOptions)
+
+    -- a game needs two sides to fight, unless it is a sandbox: a lone player (a skirmish against
+    -- nobody, or everyone on one team) plays it as a sandbox, as the legacy lobby did. The lobby
+    -- option itself is untouched.
+    if gameOptions.Victory ~= 'sandbox' and CountSides(playerOptions) < 2 then
+        SPEW("CustomLobby: Victory changed from " .. tostring(gameOptions.Victory) .. " to sandbox for this launch (fewer than two sides)")
+        gameOptions.Victory = 'sandbox'
+    end
+
+    -- an adaptive map spawns extra mass at the seats the host closed as "spawn mex"
+    local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
+    local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
+    if scenario and scenario.Info and scenario.Info.AdaptiveMap then
+        gameOptions.SpawnMex = table.copy(launch.SpawnMex())
+    end
+
+    -- the engine wants the host's peer id on an AI (the lobby gives each AI its own, see the AI region)
+    local hostId = CustomLobbyLocalModel.GetSingleton().HostID()
+    for _, options in playerOptions do
+        if not options.Human then
+            options.OwnerID = hostId
+            -- re-rate against the options being launched with, as the legacy lobby did
+            local rating = AIRatingFields(options.AIPersonality, gameOptions)
+            options.PL, options.MEAN, options.DEV = rating.PL, rating.MEAN, rating.DEV
         end
     end
 
@@ -1305,25 +1567,6 @@ local function BuildGameConfiguration(instance)
     end
     gameOptions.Ratings = ratings
     gameOptions.ClanTags = clanTags
-
-    -- AutoTeams: under a binary positional mode (top/bottom, left/right, odd/even) the team is decided
-    -- by the start position, not the player's picked team — so resolve each seated player's `Team` from
-    -- its spot here. This is the lobby's position->team step (the balancer only re-seats; the team
-    -- falls out of position). Non-binary / manual teams are left untouched.
-    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
-    local mode = CustomLobbyRules.AutoTeamMode(gameOptions)
-    if mode then
-        local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
-        local resolver, resolved = CustomLobbyRules.BuildSideResolver(mode, CustomLobbyScenarioDerivedModel.GetScenario())
-        if resolved and resolver then
-            for _, options in playerOptions do
-                local side = resolver(options.StartSpot)
-                if side == 1 or side == 2 then
-                    options.Team = side + 1     -- backend numbering: side 1 -> team 2, side 2 -> team 3
-                end
-            end
-        end
-    end
 
     -- army numbers are assigned in slot order; tell the server each seated player's army settings
     local slots = {}
@@ -1664,11 +1907,16 @@ function RequestReopenClosedSlots()
         end
         -- then open the slots that were closed
         local opened = table.copy(session.ClosedSlots())
+        local spawnMexChanged = false
         for _, slot in closed do
             opened[slot] = nil
+            spawnMexChanged = CustomLobbyLaunchModel.SetSpawnMex(CustomLobbyLaunchModel.GetSingleton(), slot, false) or spawnMexChanged
         end
         session.ClosedSlots:Set(opened)
         BroadcastSessionState(instance)
+        if spawnMexChanged then
+            BroadcastLaunchInfo(instance)
+        end
     end))
 end
 
@@ -1699,6 +1947,109 @@ function RequestSetSlotClosed(slot, closed)
 
     CustomLobbySessionModel.SetClosed(session, slot, closed and true or false)
     BroadcastSessionState(instance)
+    -- a plain open / close is never a spawn-mex seat (RequestSetSlotSpawnMex makes one)
+    if CustomLobbyLaunchModel.SetSpawnMex(CustomLobbyLaunchModel.GetSingleton(), slot, false) then
+        BroadcastLaunchInfo(instance)
+    end
+end
+
+--- Whether the selected map is an adaptive map (one that can spawn extra mass at a closed seat).
+---@return boolean
+function IsAdaptiveMap()
+    local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
+    return (scenario and scenario.Info and scenario.Info.AdaptiveMap) and true or false
+end
+
+--- The host closes an empty seat as "spawn mex": on an adaptive map nobody plays there and the map
+--- spawns extra mass at it instead. Host-only — backs the slot menu and a right-click on the map
+--- marker. Closing is session state, the spawn-mex flag is launched (`GameOptions.SpawnMex`).
+---@param slot number
+function RequestSetSlotSpawnMex(slot)
+    local instance = LobbyInstance
+    if not instance then
+        WARN("CustomLobby: RequestSetSlotSpawnMex ignored — no lobby instance")
+        return
+    end
+
+    local session = CustomLobbySessionModel.GetSingleton()
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can close slots")
+        return
+    end
+    if type(slot) ~= 'number' or slot < 1 or slot > session.SlotCount() then
+        return
+    end
+    if CustomLobbyLaunchModel.GetSingleton().Players[slot]() then
+        WARN("CustomLobby: cannot close an occupied slot " .. tostring(slot))
+        return
+    end
+    if not IsAdaptiveMap() then
+        WARN("CustomLobby: spawn mex needs an adaptive map")
+        return
+    end
+
+    CustomLobbySessionModel.SetClosed(session, slot, true)
+    CustomLobbyLaunchModel.SetSpawnMex(CustomLobbyLaunchModel.GetSingleton(), slot, true)
+    BroadcastSessionState(instance)
+    BroadcastLaunchInfo(instance)
+end
+
+--- The host steps the team of a spot under the `manual` AutoTeams mode: no team → team 1 → … →
+--- team 6 → team 1, as the legacy lobby's marker click did. The seated player (if any) shows the team
+--- at once; at launch every spot's team comes from this table. Host-only — backs a click on a map
+--- marker while AutoTeams is manual.
+---@param slot number
+function RequestCycleManualTeam(slot)
+    local instance = LobbyInstance
+    if not instance then
+        WARN("CustomLobby: RequestCycleManualTeam ignored — no lobby instance")
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        return
+    end
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local session = CustomLobbySessionModel.GetSingleton()
+    if (launch.GameOptions().AutoTeams or 'none') ~= 'manual' then
+        return
+    end
+    if type(slot) ~= 'number' or slot < 1 or slot > session.SlotCount() or session.ClosedSlots()[slot] then
+        return
+    end
+
+    -- backend numbering: 1 = no team, 2..7 = teams 1..6; the legacy cycle wraps 7 back to 2
+    local current = launch.AutoTeams()[slot] or 1
+    local team = (current >= 7) and 2 or (current + 1)
+    CustomLobbyLaunchModel.SetAutoTeam(launch, slot, team)
+    BroadcastLaunchInfo(instance)
+    if launch.Players[slot]() then
+        CustomLobbyLaunchModel.SetPlayerField(launch, slot, 'Team', team)
+        BroadcastPlayers(instance)
+    end
+end
+
+--- The host marks a ready player as not ready again (e.g. before changing a setting that affects
+--- them). Host-only — backs the slot menu. An AI is always ready and is left alone.
+---@param slot number
+function RequestSetPlayerNotReady(slot)
+    local instance = LobbyInstance
+    if not instance then
+        WARN("CustomLobby: RequestSetPlayerNotReady ignored — no lobby instance")
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can unready players")
+        return
+    end
+    local player = PlayerInSlot(slot)
+    if not (player and player.Human and player.Ready) then
+        return
+    end
+    CustomLobbyLaunchModel.SetPlayerField(CustomLobbyLaunchModel.GetSingleton(), slot, 'Ready', false)
+    BroadcastPlayers(instance)
+    BroadcastSystemNotice(instance, "Host marked " .. (player.PlayerName or "a player") .. " as not ready.")
 end
 
 --- The host closes every currently-open empty slot in one go (the header "close empty slots" button).
@@ -1991,8 +2342,12 @@ function RequestSetFactions(slot, factions)
 
     local localModel = CustomLobbyLocalModel.GetSingleton()
     if localModel.IsHost() then
+        if slot == FindSlotForOwner(localModel.LocalPeerId()) then
+            RememberFactions(factions)
+        end
         ApplyFactions(instance, slot, factions)
     else
+        RememberFactions(factions)
         instance:SendData(localModel.HostID(), { Type = 'SetFactions', Factions = factions })
     end
 end
@@ -2009,8 +2364,12 @@ function RequestSetColor(slot, color)
 
     local localModel = CustomLobbyLocalModel.GetSingleton()
     if localModel.IsHost() then
+        if slot == FindSlotForOwner(localModel.LocalPeerId()) then
+            RememberColor(color)
+        end
         ApplyColor(instance, slot, color)
     else
+        RememberColor(color)
         instance:SendData(localModel.HostID(), { Type = 'SetColor', Color = color })
     end
 end

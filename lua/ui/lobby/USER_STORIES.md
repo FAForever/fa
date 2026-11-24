@@ -9,8 +9,9 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 > **Progress** (updated as the [`customlobby/`](customlobby/CLAUDE.md) rebuild lands slices):
 > ✅ done · 🟡 partial / works with gaps · ⬜ not started. Markers reflect the reactive-MVC
-> rebuild, not the legacy `lobby.lua`. Launch itself isn't wired yet, so anything that only
-> resolves *at launch* is ⬜ even when its inputs are configurable.
+> rebuild, not the legacy `lobby.lua`. Offline launch now builds the full engine config
+> (`BuildGameConfiguration` + `RequestLaunch`), so launch-time resolution counts as done; the
+> GPGNet path for launching from the FAF client is still pending.
 
 ---
 
@@ -27,7 +28,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 ## B. Slots & players
 
 - ✅ As a **host**, I want to open or close an empty slot, so that I control how many players can join. *(Per-seat **Close**/**Open** button on each empty/closed slot + a header **Close empty slots** button → `RequestSetSlotClosed` / `RequestCloseEmptySlots`; closing is rejected on an occupied seat.)*
-- ⬜ As a **host on an adaptive map**, I want to close a slot as "spawn-mex", so that the position yields mass instead of an ACU.
+- ✅ As a **host on an adaptive map**, I want to close a slot as "spawn-mex", so that the position yields mass instead of an ACU. *(Empty-seat menu **Close (spawn mex)** / right-click the map marker → `RequestSetSlotSpawnMex`; the seat closes with a mex marker and `BuildGameConfiguration` embeds the flags into `GameOptions.SpawnMex` on an adaptive map.)*
 - ✅ As a **player**, I want to occupy an empty open slot, so that I can join the game; *when* I'm not already marked ready.
 - ✅ As a **host**, I want to move a player to another slot or swap two players, so that I can arrange start positions and teams. *(Drag a row onto another → `RequestSwapSlots`.)*
 - 🟡 As a **host**, I want to kick a player with an optional message, so that I can remove someone; *and* the message is remembered for next time. *(Eject works; no message / recall.)*
@@ -40,9 +41,9 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - 🟡 As a **player**, I want to pick a colour, so that I'm visually distinct; *when* the colour is free — taken colours are hidden and the host reverts conflicts. *(Click the swatch → a colour grid; colours taken by another seated player are greyed, and the host rejects a taken colour if a race slips through → `RequestSetColor`.)*
 - 🟡 As a **player**, I want to set my team, so that I'm allied correctly; *when* AutoTeams is off and I'm not ready. *(Click the team tag → a team picker (No team / Team 1..8); hidden under a binary AutoTeams mode, where the start position decides the team → `RequestSetTeam`.)*
 - ✅ As a **player**, I want to toggle Ready, so that I signal I'm set; *and when* ready, my own controls lock until I unready.
-- ⬜ As a **host**, I want to force a player not-ready, so that I can change settings that affect them.
-- ⬜ As a **player**, I want to pick my start position on the map preview, so that I control where I spawn; *when* spawn is fixed (host gets swap/assign tools otherwise).
-- ⬜ As a **player**, I want my last faction/colour remembered, so that I don't re-pick every lobby.
+- ✅ As a **host**, I want to force a player not-ready, so that I can change settings that affect them. *(The host's slot menu **Force not ready** → `RequestSetPlayerNotReady`; the host applies and re-broadcasts the players with a system notice.)*
+- ✅ As a **player**, I want to pick my start position on the map preview, so that I control where I spawn; *when* spawn is fixed (host gets swap/assign tools otherwise). *(Left-click a marker → `OnSpawnPressed`: an open spot seats me (an observer joins there); the host picks a seated spot then another to swap the two.)*
+- ✅ As a **player**, I want my last faction/colour remembered, so that I don't re-pick every lobby. *(`LastFactions` / `LastColor` seed the local player from this machine's prefs — `CustomLobbyLastFactions` / `LastColorFAF`, falling back to the legacy `LastFaction` / `LastColorFAF` keys.)*
 
 ## D. AI management (host)
 
@@ -84,11 +85,11 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## H. Auto-teams & spawn
 
-- 🟡 As a **host**, I want AutoTeams modes (top/bottom, left/right, odd/even, manual), so that teams are assigned by position without manual fiddling. *(Selectable as a lobby option; the **binary positional modes** (top/bottom, left/right, odd/even) now resolve team-from-position at launch in `BuildGameConfiguration` — and drive the two-column display + auto-balance. The `manual` marker mode isn't wired.)*
-- ⬜ As a **host**, I want manual AutoTeams by clicking map markers, so that I can hand-place teams on random spawn.
-- 🟡 As a **host**, I want spawn variants (fixed, random, balanced/flex/reveal, penguin-autobalance), so that start placement matches the desired fairness/secrecy. *(Selectable as a lobby option; placement is resolved at launch, which isn't wired.)*
-- ⬜ As a **host on an adaptive map**, I want per-slot spawn-mex, so that closed positions still contribute economy.
-- 🟡 As a **system**, I want random factions/start spots/AI names and the ratings/clan tables resolved at launch, so that the final config is complete and fair. *(At launch `BuildGameConfiguration` resolves random factions to a concrete one, assigns army numbers in slot order, stamps the ratings/clan-tag tables, and resolves team-from-position for the binary AutoTeams modes; random start-spot assignment and AI names aren't done yet.)*
+- ✅ As a **host**, I want AutoTeams modes (top/bottom, left/right, odd/even, manual), so that teams are assigned by position without manual fiddling. *(Selectable as a lobby option; the **binary positional modes** (top/bottom, left/right, odd/even) resolve team-from-position at launch in `BuildGameConfiguration` and drive the two-column display + auto-balance, and the **manual** mode reads the host's per-spot team from the map markers.)*
+- ✅ As a **host**, I want manual AutoTeams by clicking map markers, so that I can hand-place teams on random spawn. *(Under the `manual` AutoTeams mode a left-click on a marker steps that spot's team (no team → 1 → … → 8 → no team) via `RequestCycleManualTeam`; `ApplyTeamsAndSpawns` reads the stored teams at launch.)*
+- ✅ As a **host**, I want spawn variants (fixed, random, balanced/flex/reveal, penguin-autobalance), so that start placement matches the desired fairness/secrecy. *(Resolved at launch in `CustomLobbySpawns` — a port of the legacy `AssignRandomStartSpots`/`autobalance_*`: fixed & penguin leave the seating, random/balanced/flex/reveal/mirrored deal the players to the team spots and write the match quality + random position groups into `GameOptions`.)*
+- ✅ As a **host on an adaptive map**, I want per-slot spawn-mex, so that closed positions still contribute economy. *(`RequestSetSlotSpawnMex` closes the seat with a spawn-mex flag; `BuildGameConfiguration` embeds `GameOptions.SpawnMex` on an adaptive map.)*
+- ✅ As a **system**, I want random factions/start spots/AI names and the ratings/clan tables resolved at launch, so that the final config is complete and fair. *(At launch `BuildGameConfiguration` resolves random factions to a concrete one, deals the start spots per the TeamSpawn mode (`CustomLobbySpawns`), names the AIs from their faction pools, assigns army numbers in slot order, and stamps the ratings/clan-tag tables.)*
 
 ## I. Map selection (host)
 
@@ -166,7 +167,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ⬜ As a **host**, I want a "players vs AI" AutoTeams option, so that all humans are teamed against the AIs automatically.
 - ⬜ As a **host**, I want closing a slot to auto-move its player to a free slot (in opti), so that rearranging doesn't drop anyone.
 - ✅ As a **host**, I want an opti team preview, so that I can see the balanced teams before committing. *(The auto-balance button opens a preview modal — `CustomLobbyBalancePreview` — showing the proposed two sides + match quality, with Apply / Cancel; nothing is re-seated until Apply.)*
-- ⬜ As a **host**, I want flexible mirror balancing, so that mirror match-ups can be balanced with some give.
+- ✅ As a **host**, I want flexible mirror balancing, so that mirror match-ups can be balanced with some give. *(The `balanced_flex(_reveal)` spawn mode picks at random among the splits within 95% of the best quality, and `balanced_reveal_mirrored` mirrors the chosen split so the n-th best of each team shares a relative spot — both in `CustomLobbySpawns.Resolve`.)*
 - 🟡 As a **host**, I want a system for balancing premades, so that pre-made groups are distributed fairly across teams. *(The mechanism exists — lock the premade's seats and the balancer holds them together while balancing the rest — but there is no automatic premade detection / grouping yet.)*
 - ⬜ As a **player**, I want easier rehosting — a dedicated in-game/lobby rehost button that works with the client, including rehosting someone else's lobby (when they're AFK, or just to duplicate it), so that rehosting is quick. *(Extends the "rehost my last game" stories in A/O.)*
 - ⬜ As a **non-host player**, I want to save presets as a client, so that I keep my setups even when I'm not hosting.

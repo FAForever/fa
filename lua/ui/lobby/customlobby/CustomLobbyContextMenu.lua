@@ -110,9 +110,12 @@ local CustomLobbyContextMenu = ClassUI(Group) {
                     control:SetAlpha(0.0)
                     return true
                 elseif event.Type == 'ButtonPress' then
-                    -- close first, so an action that opens another dialog isn't undone
-                    Hide()
-                    entry.action()
+                    -- only a left click picks an entry; a stray right click on a row does nothing
+                    if event.Modifiers.Left then
+                        -- close first, so an action that opens another dialog isn't undone
+                        Hide()
+                        entry.action()
+                    end
                     return true
                 end
                 return false

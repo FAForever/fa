@@ -283,6 +283,34 @@ function SetRestrictions(model, keys)
     model.Restrictions:Set(table.copy(keys))
 end
 
+--- Marks or clears a seat as "spawn mex" (an adaptive map spawns extra mass at a closed seat with this
+--- flag). Copy-then-Set; returns whether the flag changed.
+---@param model UICustomLobbyLaunchModel
+---@param slot number
+---@param on boolean
+---@return boolean
+function SetSpawnMex(model, slot, on)
+    local current = model.SpawnMex()
+    if (current[slot] and true or false) == (on and true or false) then
+        return false
+    end
+    local spawnMex = table.copy(current)
+    spawnMex[slot] = on and true or nil
+    model.SpawnMex:Set(spawnMex)
+    return true
+end
+
+--- Sets the team a spot plays for under the `manual` AutoTeams mode (1 = no team, 2..9 = teams 1..8).
+--- Copy-then-Set.
+---@param model UICustomLobbyLaunchModel
+---@param slot number
+---@param team number
+function SetAutoTeam(model, slot, team)
+    local autoTeams = table.copy(model.AutoTeams())
+    autoTeams[slot] = team
+    model.AutoTeams:Set(autoTeams)
+end
+
 --- Appends a player to the observer list (copy-then-Set).
 ---@param model UICustomLobbyLaunchModel
 ---@param player UICustomLobbyPlayer

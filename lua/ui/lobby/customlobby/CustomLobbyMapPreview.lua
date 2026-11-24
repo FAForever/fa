@@ -50,6 +50,9 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyScenarioPreview = import("/lua/ui/lobby/customlobby/customlobbyscenariopreview.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
+local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -58,77 +61,182 @@ local GlowTexture = '/scx_menu/gameselect/map-panel-glow_bmp.dds'
 local BackdropColor = 'ff000000'
 local Padding = 14                  -- map inset from the outer edge; the glow ring lives in this margin
 local SpawnIconSize = 32
+local SpawnDotSize = 18
 
 --------------------------------------------------------------------------------------------------
---#region Faction spawn icon
+--#region Spawn marker
 
--- A start-position marker: a faction icon placed at a spawn. Faction-only — no lobby coupling.
--- The surface calls `:Update(faction)` for a seated spot and `:Reset()` for an empty one (so empty
--- spots stay blank). Used only when the preview is `Bound`; unbound previews get numbered dots.
+-- A start-position marker on the lobby's map (bound previews only; the map-select dialog keeps the
+-- surface's numbered dots). It shows what the spot is:
+--   * a seated player - their faction icon;
+--   * an open spot    - a small square with the spot number (click it to sit there);
+--   * a closed spot   - a dimmed square; a spawn-mex spot (adaptive maps) - the mass icon;
+--   * under the manual AutoTeams mode, the spot's team ("T1".."T6") instead of the number;
+--   * the spot the host picked to swap from - highlighted gold.
+-- Clicks go to the owning map preview (`OnSpawnPressed`), which decides what they mean.
 
----@class UICustomLobbyMapPreviewSpawn : Bitmap
----@field Faction? number
-local MapPreviewSpawn = ClassUI(Bitmap) {
+local MarkerOpenColor = 'cc1c2228'
+local MarkerClosedColor = '661c2228'
+local MarkerSelectedColor = 'ffd9a441'
+local MarkerTextColor = 'ffd0d4d8'
+local MarkerClosedTextColor = 'ff6a7078'
 
-    EmptyPath = "/textures/ui/common/dialogs/mapselect02/commander_alpha.dds",
-    FactionIconPaths = {
-        "/textures/ui/common/faction_icon-lg/uef_med.dds",
-        "/textures/ui/common/faction_icon-lg/aeon_med.dds",
-        "/textures/ui/common/faction_icon-lg/cybran_med.dds",
-        "/textures/ui/common/faction_icon-lg/seraphim_med.dds",
-    },
+local FactionIconPaths = {
+    "/textures/ui/common/faction_icon-lg/uef_med.dds",
+    "/textures/ui/common/faction_icon-lg/aeon_med.dds",
+    "/textures/ui/common/faction_icon-lg/cybran_med.dds",
+    "/textures/ui/common/faction_icon-lg/seraphim_med.dds",
+}
+local SpawnMexIcon = "/game/build-ui/icon-mass_bmp.dds"
+
+--- What a spawn marker shows (built by the map preview's `GatherSpawnData`).
+---@class UICustomLobbySpawnMarkerData
+---@field Faction? number      # the seated player's faction (nil = nobody sits here)
+---@field Closed boolean
+---@field SpawnMex boolean
+---@field Team? number         # manual AutoTeams: the spot's team (backend numbering), else nil
+---@field Selected boolean     # the host's pending swap source
+
+---@class UICustomLobbyMapPreviewSpawn : Group
+---@field Index number
+---@field Owner UICustomLobbyMapPreview
+---@field Dot Bitmap
+---@field Icon Bitmap
+---@field Label Text
+---@field Hit Bitmap           # transparent click area on top (a Group itself gets no mouse events)
+---@field Data UICustomLobbySpawnMarkerData | false
+local MapPreviewSpawn = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapPreviewSpawn
     ---@param parent Control
-    __init = function(self, parent)
-        Bitmap.__init(self, parent, self.EmptyPath)
+    ---@param index number
+    ---@param owner UICustomLobbyMapPreview
+    __init = function(self, parent, index, owner)
+        Group.__init(self, parent, "CustomLobbyMapPreviewSpawn")
+        self.Index = index
+        self.Owner = owner
+        self.Data = false
 
-        self.Faction = nil
-        self:Hide()
+        self.Dot = Bitmap(self)
+        self.Dot:SetSolidColor(MarkerOpenColor)
+        self.Dot:DisableHitTest()
+
+        self.Icon = Bitmap(self)
+        self.Icon:DisableHitTest()
+
+        self.Label = UIUtil.CreateText(self, tostring(index), 11, UIUtil.bodyFont)
+        self.Label:SetColor(MarkerTextColor)
+        self.Label:DisableHitTest()
+
+        self.Hit = Bitmap(self)
+        self.Hit:SetSolidColor('00000000')
+        self.Hit.HandleEvent = function(control, event)
+            return self:OnMarkerEvent(event)
+        end
     end,
 
     ---@param self UICustomLobbyMapPreviewSpawn
     ---@param parent Control
     __post_init = function(self, parent)
-        Layouter(self):Width(SpawnIconSize):Height(SpawnIconSize):Over(parent, 32):End()
+        Layouter(self):Width(SpawnIconSize):Height(SpawnIconSize):End()
+        Layouter(self.Icon):Fill(self):End()
+        Layouter(self.Dot):AtCenterIn(self):Width(SpawnDotSize):Height(SpawnDotSize):End()
+        Layouter(self.Label):AtCenterIn(self.Dot):End()
+        Layouter(self.Hit):Fill(self):End()
+        self.Hit.Depth:Set(function() return self.Label.Depth() + 1 end)
     end,
 
+    --- Nothing to show at this spot (out of the lobby's slot range).
     ---@param self UICustomLobbyMapPreviewSpawn
     Reset = function(self)
-        self.Faction = nil
+        self.Data = false
         self:Hide()
     end,
 
-    ---@param self Control
-    ---@param event KeyEvent
-    ---@return boolean
-    HandleEvent = function(self, event)
-        if event.Type == 'MouseEnter' then
-            self:SetAlpha(0.25)
-        elseif event.Type == 'MouseExit' then
-            self:SetAlpha(1.0)
-        end
-        return true
+    --- Paints the marker for `data`.
+    ---@param self UICustomLobbyMapPreviewSpawn
+    ---@param data UICustomLobbySpawnMarkerData
+    Update = function(self, data)
+        self.Data = data
+        self:Paint()
     end,
 
+    ---@param self UICustomLobbyMapPreviewSpawn
+    Paint = function(self)
+        local data = self.Data
+        if not data then
+            self:Hide()
+            return
+        end
+        Group.Show(self)
+
+        local factionIcon = data.Faction and FactionIconPaths[data.Faction]
+        if factionIcon then
+            self.Icon:SetTexture(UIUtil.UIFile(factionIcon))
+            self.Icon:Show()
+            self.Icon:SetAlpha(data.Selected and 0.5 or 1.0)
+        elseif data.SpawnMex then
+            self.Icon:SetTexture(UIUtil.UIFile(SpawnMexIcon))
+            self.Icon:Show()
+            self.Icon:SetAlpha(1.0)
+        else
+            self.Icon:Hide()
+        end
+
+        -- the square: always for an empty spot, and for a seated one only to carry the manual team
+        -- or the swap highlight
+        local text = tostring(self.Index)
+        if data.Team then
+            text = (data.Team > 1) and ("T" .. (data.Team - 1)) or "-"
+        end
+        local showDot = (not data.Faction) or data.Team or data.Selected
+        if data.SpawnMex then
+            showDot = false
+        end
+        if showDot then
+            self.Dot:Show()
+            self.Label:Show()
+            self.Label:SetText(text)
+            if data.Selected then
+                self.Dot:SetSolidColor(MarkerSelectedColor)
+                self.Label:SetColor('ff000000')
+            elseif data.Closed then
+                self.Dot:SetSolidColor(MarkerClosedColor)
+                self.Label:SetColor(MarkerClosedTextColor)
+            else
+                self.Dot:SetSolidColor(MarkerOpenColor)
+                self.Label:SetColor(MarkerTextColor)
+            end
+        else
+            self.Dot:Hide()
+            self.Label:Hide()
+        end
+    end,
+
+    --- The surface's overlay toggle (and a parent's Show cascade) must not reveal a marker that has
+    --- nothing to show, nor parts the current state hides.
     ---@param self UICustomLobbyMapPreviewSpawn
     Show = function(self)
-        if self.Faction then
-            Bitmap.Show(self)
-        else
-            self:Hide()
-        end
+        self:Paint()
     end,
 
     ---@param self UICustomLobbyMapPreviewSpawn
-    ---@param faction number
-    Update = function(self, faction)
-        local factionIcon = self.FactionIconPaths[faction]
-        if factionIcon then
-            self.Faction = faction
-            self:SetTexture(UIUtil.UIFile(factionIcon))
-            self:Show()
+    ---@param event KeyEvent
+    ---@return boolean
+    OnMarkerEvent = function(self, event)
+        if event.Type == 'MouseEnter' then
+            self.Icon:SetAlpha(0.6)
+            return true
+        elseif event.Type == 'MouseExit' then
+            self.Icon:SetAlpha((self.Data and self.Data.Selected and self.Data.Faction) and 0.5 or 1.0)
+            return true
+        elseif event.Type == 'ButtonPress' then
+            if self.Owner and self.Data then
+                self.Owner:OnSpawnPressed(self.Index, event.Modifiers.Right and true or false)
+            end
+            return true
         end
+        return false
     end,
 }
 
@@ -148,6 +256,8 @@ local MapPreviewSpawn = ClassUI(Bitmap) {
 ---@field Surface UICustomLobbyScenarioPreview
 ---@field ScenarioObserver? LazyVar
 ---@field PlayerObservers? LazyVar[]
+---@field StateObservers? LazyVar[]
+---@field SwapFrom? number | false     # (bound, host) the spot picked as a swap source
 local CustomLobbyMapPreview = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapPreview
@@ -169,7 +279,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         -- the shared surface; faction-icon spawns when bound, numbered dots (the default) otherwise
         self.Surface = CustomLobbyScenarioPreview.Create(self, {
             CreateSpawnIcon = self.Bound and function(surface, index)
-                return MapPreviewSpawn(surface)
+                return MapPreviewSpawn(surface, index, self)
             end or nil,
         })
 
@@ -194,6 +304,20 @@ local CustomLobbyMapPreview = ClassUI(Group) {
                         playerLazy()
                         self:OnPlayersChanged()
                     end))
+            end
+
+            -- the rest of what a marker shows: open / closed / spawn mex, the manual teams, the slot
+            -- count and the host role (only the host sees the swap highlight)
+            local session = CustomLobbySessionModel.GetSingleton()
+            local localModel = CustomLobbyLocalModel.GetSingleton()
+            self.SwapFrom = false
+            self.StateObservers = {}
+            for _, source in { session.ClosedSlots, session.SlotCount, model.SpawnMex, model.AutoTeams, model.GameOptions, localModel.IsHost } do
+                table.insert(self.StateObservers, self.Trash:Add(
+                    LazyVarDerive(source, function(lazy)
+                        lazy()
+                        self:OnPlayersChanged()
+                    end)))
             end
         end
     end,
@@ -236,19 +360,115 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         self.Surface:SetSpawnData(self:GatherSpawnData())
     end,
 
-    --- The seated factions keyed by start spot (the spawn id the surface positions by).
+    --- What every start spot shows, keyed by spot (the spawn id the surface positions by). Spots past
+    --- the lobby's slot count get nothing (their marker hides).
     ---@param self UICustomLobbyMapPreview
-    ---@return table<number, number>
+    ---@return table<number, UICustomLobbySpawnMarkerData>
     GatherSpawnData = function(self)
         local model = CustomLobbyLaunchModel.GetSingleton()
-        local data = {}
+        local session = CustomLobbySessionModel.GetSingleton()
+        local closed = session.ClosedSlots()
+        local spawnMex = model.SpawnMex()
+        local manual = (model.GameOptions().AutoTeams or 'none') == 'manual'
+        local manualTeams = model.AutoTeams()
+        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
+
+        local factions = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             local player = model.Players[slot]()
             if player then
-                data[player.StartSpot or slot] = player.Faction
+                factions[player.StartSpot or slot] = player.Faction
             end
         end
+
+        local data = {}
+        for spot = 1, session.SlotCount() do
+            data[spot] = {
+                Faction = factions[spot],
+                Closed = closed[spot] and true or false,
+                SpawnMex = (closed[spot] and spawnMex[spot]) and true or false,
+                Team = (manual and not closed[spot]) and (manualTeams[spot] or 1) or nil,
+                Selected = (isHost and self.SwapFrom == spot) and true or false,
+            }
+        end
         return data
+    end,
+
+    --- (Bound only) A marker was clicked. Left click:
+    ---   * the host under the manual AutoTeams mode steps the spot's team;
+    ---   * an open spot: the host with a pending swap moves that player there, anyone else sits there
+    ---     (an observer joins the game at that spot);
+    ---   * the host on a seated spot: the first click picks it, a click on another spot swaps the two
+    ---     (a second click on the same spot drops the pick).
+    --- Right click (host only): closes an open spot, turns a closed spot into a spawn-mex spot on an
+    --- adaptive map (else opens it), and opens a spawn-mex spot - the legacy lobby's marker menu.
+    ---@param self UICustomLobbyMapPreview
+    ---@param spot number
+    ---@param right boolean
+    OnSpawnPressed = function(self, spot, right)
+        local model = CustomLobbyLaunchModel.GetSingleton()
+        local session = CustomLobbySessionModel.GetSingleton()
+        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
+        local closed = session.ClosedSlots()[spot]
+        local occupant = model.Players[spot]()
+
+        if right then
+            if not isHost or occupant then
+                return
+            end
+            if model.SpawnMex()[spot] then
+                CustomLobbyController.RequestSetSlotClosed(spot, false)
+            elseif closed then
+                if CustomLobbyController.IsAdaptiveMap() then
+                    CustomLobbyController.RequestSetSlotSpawnMex(spot)
+                else
+                    CustomLobbyController.RequestSetSlotClosed(spot, false)
+                end
+            else
+                CustomLobbyController.RequestSetSlotClosed(spot, true)
+            end
+            return
+        end
+
+        if isHost and (model.GameOptions().AutoTeams or 'none') == 'manual' then
+            CustomLobbyController.RequestCycleManualTeam(spot)
+            return
+        end
+
+        if closed then
+            return
+        end
+
+        if not occupant then
+            if isHost and self.SwapFrom then
+                local from = self.SwapFrom
+                self:SetSwapFrom(false)
+                CustomLobbyController.RequestSwapSlots(from, spot)
+            else
+                CustomLobbyController.RequestTakeSlot(spot)
+            end
+            return
+        end
+
+        if isHost then
+            if not self.SwapFrom then
+                self:SetSwapFrom(spot)
+            elseif self.SwapFrom == spot then
+                self:SetSwapFrom(false)
+            else
+                local from = self.SwapFrom
+                self:SetSwapFrom(false)
+                CustomLobbyController.RequestSwapSlots(from, spot)
+            end
+        end
+    end,
+
+    --- Sets (or clears) the host's pending swap source and repaints the markers.
+    ---@param self UICustomLobbyMapPreview
+    ---@param spot number | false
+    SetSwapFrom = function(self, spot)
+        self.SwapFrom = spot
+        self:OnPlayersChanged()
     end,
 }
 

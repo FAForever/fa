@@ -112,6 +112,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field Slot       number                            # slot index 1..MaxSlots
 ---@field Player     UICustomLobbyPlayer | false       # the seated player (raw), false when empty — for intents/drag
 ---@field Closed     boolean                           # session: seat closed (no army at launch)
+---@field SpawnMex   boolean                           # launch: a closed seat that spawns extra mass (adaptive maps)
 ---@field Locked     boolean                           # session: seat pinned in place for auto-balance
 ---@field StartSpot  number | false                    # the player's chosen start spot
 ---@field Position   table | false                     # {x, z} of that start spot on the map, or false
@@ -356,6 +357,7 @@ local function Signature(slots)
         -- rejects non-string elements
         parts[slot] = tostring(slot)
             .. "|" .. (entry.Closed and "C" or "_")
+            .. (entry.SpawnMex and "M" or "_")
             .. (entry.Locked and "L" or "_")
             .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. table.concat(pv.factionIcons, ",")) or "-")
             .. "|" .. (cv and (cv.text .. cv.textColor .. (cv.showIndicator and tostring(cv.indicatorColor) or "0")) or "-")
@@ -418,6 +420,7 @@ local SlotsModel = ClassSimple {
         end
         subscribe(CustomLobbySessionModel.GetSingleton().ClosedSlots)
         subscribe(CustomLobbySessionModel.GetSingleton().LockedSlots)
+        subscribe(launch.SpawnMex)
         subscribe(CustomLobbyLocalModel.GetSingleton().CpuBenchmarks)
         subscribe(CustomLobbyScenarioDerivedModel.GetScenarioVar())
         -- GameOptions feeds the AutoTeams mode (the side split); the per-face dedup keeps an unrelated
@@ -433,6 +436,7 @@ local SlotsModel = ClassSimple {
         local session = CustomLobbySessionModel.GetSingleton()
         local closedSlots = session.ClosedSlots()
         local lockedSlots = session.LockedSlots()
+        local spawnMex = launch.SpawnMex()
         local peerModel = CustomLobbyLocalModel.GetSingleton()
         local benchmarks = peerModel.CpuBenchmarks()
         local peerId = peerModel.LocalPeerId()
@@ -467,6 +471,7 @@ local SlotsModel = ClassSimple {
             local isLocalPeer = player and player.OwnerID == peerId or false
             slots[slot] = BuildSlot(slot, player, closedSlots[slot] and true or false,
                 lockedSlots[slot] and true or false, benchmarks, spawns, cap, side, isLocalPeer)
+            slots[slot].SpawnMex = (closedSlots[slot] and spawnMex[slot]) and true or false
             if player then
                 if side == 1 then
                     totalA = totalA + (player.PL or 0)

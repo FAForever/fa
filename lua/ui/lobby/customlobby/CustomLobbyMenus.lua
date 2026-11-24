@@ -51,6 +51,8 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 ---@field locked boolean            # this seat is pinned in place for auto-balance
 ---@field closed boolean            # this seat is closed (no one may sit there)
 ---@field isAI boolean              # this seat holds an AI
+---@field spawnMex boolean          # this closed seat spawns extra mass (adaptive maps)
+---@field adaptive boolean          # the selected map is an adaptive map
 
 --- A declarative slot-menu entry.
 ---@class UICustomLobbySlotMenuEntry
@@ -64,13 +66,13 @@ local SlotMenu = {
     {
         -- an observer joining a slot is "playing" it
         label = "Play this slot",
-        when = function(ctx) return ctx.isOpen and ctx.localIsObserver end,
+        when = function(ctx) return ctx.isOpen and not ctx.closed and ctx.localIsObserver end,
         action = function(ctx) CustomLobbyController.RequestTakeSlot(ctx.slot) end,
     },
     {
         -- a seated player relocating to another open slot
         label = "Take this slot",
-        when = function(ctx) return ctx.isOpen and not ctx.localIsObserver end,
+        when = function(ctx) return ctx.isOpen and not ctx.closed and not ctx.localIsObserver end,
         action = function(ctx) CustomLobbyController.RequestTakeSlot(ctx.slot) end,
     },
     {
@@ -96,6 +98,27 @@ local SlotMenu = {
         label = "Unlock slot",
         when = function(ctx) return ctx.isHost and ctx.player and ctx.locked end,
         action = function(ctx) CustomLobbyController.RequestSetSlotLocked(ctx.slot, false) end,
+    },
+    {
+        label = "Force not ready",
+        when = function(ctx) return ctx.isHost and ctx.player and ctx.player.Human and not ctx.isYou and ctx.player.Ready end,
+        action = function(ctx) CustomLobbyController.RequestSetPlayerNotReady(ctx.slot) end,
+    },
+    {
+        -- adaptive maps: nobody plays this seat, the map spawns extra mass there instead
+        label = "Close (spawn mex)",
+        when = function(ctx) return ctx.isHost and ctx.adaptive and ctx.isOpen and not ctx.spawnMex end,
+        action = function(ctx) CustomLobbyController.RequestSetSlotSpawnMex(ctx.slot) end,
+    },
+    {
+        label = "Close",
+        when = function(ctx) return ctx.isHost and ctx.isOpen and not ctx.closed end,
+        action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, true) end,
+    },
+    {
+        label = "Open",
+        when = function(ctx) return ctx.isHost and ctx.closed end,
+        action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, false) end,
     },
     {
         label = "Move to observers",
@@ -185,6 +208,8 @@ local function SlotContext(slot)
         locked = session.LockedSlots()[slot] and true or false,
         closed = session.ClosedSlots()[slot] and true or false,
         isAI = (player and not player.Human) and true or false,
+        spawnMex = launch.SpawnMex()[slot] and true or false,
+        adaptive = CustomLobbyController.IsAdaptiveMap(),
     }
 end
 
