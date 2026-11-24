@@ -55,13 +55,15 @@ local ReopenClosedSlotsDelay = 0.5
 -------------------------------------------------------------------------------
 --#region Helpers
 
---- First empty player slot within the active slot count, or nil.
+--- First empty, open player slot within the active slot count, or nil. A closed seat is skipped (as
+--- the legacy lobby's FindEmptySlot did) — a joiner was seated in one before.
 ---@return number | nil
 local function FindFreeSlot()
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local session = CustomLobbySessionModel.GetSingleton()
+    local closed = session.ClosedSlots() or {}
     for slot = 1, session.SlotCount() do
-        if not launch.Players[slot]() then
+        if not launch.Players[slot]() and not closed[slot] then
             return slot
         end
     end
@@ -228,7 +230,14 @@ local function TakeSlot(instance, ownerId, slot)
         if from == slot then
             return
         end
-        player = table.copy(launch.Players[from]())
+        -- a ready player's seat is locked: a move request that raced the ready flag (sent before the
+        -- player readied, handled after) is dropped, not applied (Story L74)
+        local seated = launch.Players[from]()
+        if seated and seated.Human and seated.Ready then
+            LOG("CustomLobby: ignoring a move for " .. tostring(seated.PlayerName) .. " — ready since the request")
+            return
+        end
+        player = table.copy(seated)
         CustomLobbyLaunchModel.ClearPlayer(launch, from)
         -- the player relocated; the seat it left must not stay locked (the lock was theirs)
         if ClearSlotLock(from) then
@@ -2897,10 +2906,32 @@ function RequestSetSlotClosed(slot, closed)
     if type(slot) ~= 'number' or slot < 1 or slot > session.SlotCount() then
         return
     end
-    -- closing an occupied seat would silently drop its player; require it empty first
-    if closed and CustomLobbyLaunchModel.GetSingleton().Players[slot]() then
-        WARN("CustomLobby: cannot close an occupied slot " .. tostring(slot))
-        return
+    -- closing an occupied seat moves its player out first (Story L170): to the first free seat, or,
+    -- with none, a human to the observers and an AI out of the lobby — nobody is dropped silently
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local occupant = closed and launch.Players[slot]()
+    if occupant then
+        CustomLobbySessionModel.SetClosed(session, slot, true)   -- so FindFreeSlot skips this seat
+        local target = FindFreeSlot()
+        if target then
+            local moved = table.copy(occupant)
+            moved.StartSpot = target
+            if occupant.Human then
+                moved.Ready = false   -- a reseat resets readiness, as in TakeSlot; an AI stays ready
+            end
+            CustomLobbyLaunchModel.ClearPlayer(launch, slot)
+            CustomLobbyLaunchModel.SetPlayer(launch, target, moved)
+            BroadcastSystemNotice(instance, tostring(occupant.PlayerName) .. " moved to seat " .. target .. ": seat " .. slot .. " was closed.")
+        elseif occupant.Human then
+            CustomLobbyLaunchModel.ClearPlayer(launch, slot)
+            CustomLobbyLaunchModel.AddObserver(launch, occupant)
+            BroadcastSystemNotice(instance, tostring(occupant.PlayerName) .. " moved to observers: seat " .. slot .. " was closed.")
+        else
+            CustomLobbyLaunchModel.ClearPlayer(launch, slot)
+            BroadcastSystemNotice(instance, tostring(occupant.PlayerName) .. " removed: seat " .. slot .. " was closed.")
+        end
+        ClearSlotLock(slot)
+        BroadcastPlayers(instance)
     end
 
     CustomLobbySessionModel.SetClosed(session, slot, closed and true or false)

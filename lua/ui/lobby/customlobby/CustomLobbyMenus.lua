@@ -116,6 +116,12 @@ local SlotMenu = {
         action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, true) end,
     },
     {
+        -- an occupied seat closes too: its player moves to a free seat (Story L170)
+        label = "Close (move player out)",
+        when = function(ctx) return ctx.isHost and ctx.player and not ctx.closed end,
+        action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, true) end,
+    },
+    {
         label = "Open",
         when = function(ctx) return ctx.isHost and ctx.closed end,
         action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, false) end,
