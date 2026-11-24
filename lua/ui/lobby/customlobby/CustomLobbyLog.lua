@@ -109,6 +109,11 @@ local function Append(kind, messageType, peer, error)
         table.remove(entries, 1)
     end
     model.Entries:Set(entries)
+
+    -- and to disk (Story L193): the game's own log file is the one file the front-end may write to,
+    -- so every entry also goes there in full, beyond the panel's in-memory cap
+    LOG(string.format("CustomLobby traffic: %s %s%s%s", kind, tostring(messageType or "?"),
+        peer and (" peer " .. tostring(peer)) or "", error and (" BLOCKED: " .. tostring(error)) or ""))
 end
 
 --- Logs an outgoing broadcast to every peer (`error` set when it was blocked as malformed).

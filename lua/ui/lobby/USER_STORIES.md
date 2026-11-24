@@ -190,4 +190,4 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 - ⬜ As a **developer**, I want mod-dependency management reworked in the lobby frontend so it no longer keys off singular version UUIDs, so that the dependency system is fixed at the source.
 - ⬜ As a **player**, I want a button to show where civilians are on map preview.
 - ⬜ As a **player**, I want a small team number (and slot?) on the map preview. to show where civilians are on map. 
-- ⬜ As a **player**, I want the logs of the custom lobby traffic to go to disk.
+- ✅ As a **player**, I want the logs of the custom lobby traffic to go to disk. *(Every entry of the Logs tab also goes to the game's log file on disk as `CustomLobby traffic: <kind> <type> [peer] [BLOCKED: reason]` — the one file front-end Lua may write; not capped like the in-memory panel.)*
