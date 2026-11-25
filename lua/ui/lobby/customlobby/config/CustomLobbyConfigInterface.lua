@@ -223,8 +223,9 @@ end
 ---@field Preview UICustomLobbyMapPreview
 ---@field Name Text
 ---@field Info Text
----@field Ranked Text            # amber "Unranked" note under the facts, shown when sim mods are active
+---@field Ranked Text            # amber "Unranked" note under the facts, shown when sim mods / restrictions are active
 ---@field RankedObserver LazyVar
+---@field RestrictionsRankedObserver LazyVar
 ---@field ArmyToggle UICustomLobbyPreviewTool
 ---@field ResourceToggle UICustomLobbyPreviewTool
 ---@field WaterToggle UICustomLobbyPreviewTool
@@ -346,10 +347,17 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 scenarioLazy()
                 self:RefreshFacts()
             end))
-        -- the unranked note reacts to the sim-mod set (the mods derived model's GameCount)
+        -- the unranked note reacts to the sim-mod set and the unit restrictions — either makes the
+        -- game unranked (what the server does). Both observers recompute the note from both sources.
         self.RankedObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyModsDerivedModel.GetModsVar(), function(modsLazy)
-                self:RefreshRanked(modsLazy().GameCount or 0)
+                modsLazy()
+                self:RefreshRanked()
+            end))
+        self.RestrictionsRankedObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(resLazy)
+                resLazy()
+                self:RefreshRanked()
             end))
         -- the change-map button is host-only and hides while the setup is locked (the gears are gated
         -- per-tab via their Visible LazyVar, the same CanEditSetup)
@@ -425,12 +433,21 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end
     end,
 
-    --- Shows an amber "Unranked" note when the game has active sim mods (what the server treats as
-    --- unranked — Story J); blank otherwise. Reactive via the mods derived model's `GameCount`.
+    --- Shows an amber "Unranked" note under the facts when the game can't be ranked — active sim mods
+    --- (Story J) or active unit restrictions (Story K rating eligibility), the two the server treats as
+    --- unranked; blank when neither applies. Reactive via the mods + restrictions derived models.
     ---@param self UICustomLobbyConfigInterface
-    ---@param gameCount number     # number of active sim (game) mods
-    RefreshRanked = function(self, gameCount)
-        self.Ranked:SetText(gameCount > 0 and "Unranked — sim mods on" or "")
+    RefreshRanked = function(self)
+        local gameCount = CustomLobbyModsDerivedModel.GetModsVar()().GameCount or 0
+        local restrictions = CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar()().Count or 0
+        local reasons = {}
+        if gameCount > 0 then
+            table.insert(reasons, "sim mods")
+        end
+        if restrictions > 0 then
+            table.insert(reasons, "restrictions")
+        end
+        self.Ranked:SetText(table.getn(reasons) > 0 and ("Unranked — " .. table.concat(reasons, ", ")) or "")
     end,
 
     ---@param self UICustomLobbyConfigInterface
