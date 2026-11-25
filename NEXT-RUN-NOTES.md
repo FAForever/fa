@@ -427,8 +427,24 @@ restriction is active (second observer on the restrictions derived model
 (`BuildSetupSnapshot`). Verified in-game (`/restricttest`, stripped): mod +
 2 restrictions -> "Unranked — sim mods, restrictions" in the screenshot, fits.
 
-Next: 41 (L131 on-demand CPU benchmark; L133 connection status per slot), 42
-(L141 missing-map fallback), 43 (L147 presets-with-players decision; L150 rehost
-displaces a human to observers), 44 (L173 premade detection; L174 live), phase 9
-(45-59). 56 (unit stats) + 58 (moddable UI) are propose/design-note-first, not
-build; 52 (avatar) offline part only; 32 + live rehost/premade bits -> PENDING.
+Item 41, committed "Show per-slot connection status, and settle the CPU
+benchmark story" (f06df9ea4):
+- L133: a seated remote human the local peer has no established connection to
+  shows "connecting…" (amber) in its CPU column — the slots derived model builds
+  the connected set from `PeerConnections` (either direction of the engine
+  `EstablishedPeers` matrix counts) and marks `entry.Connecting`, clearing it
+  when the mesh links up. Rides the CPU column like the poor-ping text, so no
+  slot-UI change. Verified in-game (`/conntest`, stripped): a fake un-meshed
+  remote seat showed "connecting…" in the screenshot; clean log.
+- L131: settled on the existing design — each peer shares its in-game
+  `PerformanceTrackingV2` history on connect, host re-broadcasts; that richer
+  real-game metric deliberately replaces the legacy one-off Lua stress score
+  (0–450, `CPUBenchmark`/`StressCPU` in lobby-old.lua), so there is no in-lobby
+  stress test to re-run on demand (the design note at the CPU-benchmark region
+  documents the choice). Marked ✅.
+
+Next: 42 (L141 missing-map in-lobby fallback), 43 (L147 presets-with-players
+decision; L150 rehost displaces a human to observers), 44 (L173 premade
+detection; L174 live), phase 9 (45-59). 56 (unit stats) + 58 (moddable UI) are
+propose/design-note-first, not build; 52 (avatar) offline part only; 32 + live
+rehost/premade bits -> PENDING.
