@@ -280,16 +280,16 @@ here.
 
 Done from phases 8-9 so far: 32 (leave prompt + /gpgnet quit), 33 (kick
 message), 34 (ping), 35 (per-map faction availability + L43/L44 reconciled),
-36 (optimistic own-slot changes), 37 (reset unreadies), 46 (ready move race),
-50 (confirmations), 54 (close occupied seat + FindFreeSlot fix), 55 (load
-preset keeping the map), 60 (traffic to the game log).
+36 (optimistic own-slot changes), 37 (launch button single-player/host-observing
+L73, already covered by the phase-2 gate + legacy parity; reset-unreadies L84
+was already done), 38 (map filters type/AI/hide-obsolete L99; terrain masks L100
+parked - need the scmap binary, no front-end reader), 46 (ready move race), 50
+(confirmations), 54 (close occupied seat + FindFreeSlot fix), 55 (load preset
+keeping the map), 60 (traffic to the game log).
 
 Phase 8 left:
 - 32: direct IP:port (L24) — code path exists (gameselect -> JoinGame);
   needs a host + client check with two local instances.
-- 37: launch button for single-player / host observing (L73).
-- 38: map filters type / AI markers / hide obsolete (L99); terrain masks in
-  the preview (L100) — park if the scmap data isn't reachable.
 - 39: unranked flag when sim mods are on (L106); mod list sort + expand
   (L108); favourites = presets? confirm (L109); per-slot missing-mod flag (L111).
 - 40: restrictions vs rating eligibility in the lobby (L118).
@@ -379,5 +379,32 @@ confirmed by the host" (91268c758):
   and applied a free one (-> 6). The real client optimism needs a second peer
   -> PENDING-LIVE-TESTS 24/25 (two local instances).
 
-Next: phase 8 item 37 (launch button enabled for single-player / host
-observing, L73 — the gate mostly covers it, close the rest).
+## 2026-11-26, run 7 ("mache alle items die noch ganz offen oder teilweise offen sind")
+
+Working the whole remaining 🟡/⬜ batch top-down, one commit per slice.
+
+Item 37, committed "Confirm the launch button covers single-player and
+host-observing" (c5d27043d): no code — the reactive gate (`LaunchBlockReason` +
+`CustomLobbyInterface.OnLaunchBlockChanged`, from phase 2) already enables Launch
+only when every *other* human is ready (host exempt as the clicker), so a lone
+host is single-player and a host observing a ready table can launch; a host
+observing with observers disallowed is blocked exactly as legacy `TryLaunch`
+(lobby-old.lua:2219). L84 (reset unreadies) was already done. Marked L73 ✅.
+
+Item 38, committed "Filter the map browser by type, AI markers and obsolete"
+(21b694f76): added the Type (official/custom, name set mirrored from the legacy
+`OFFICAL_MAPS`), AI-markers (`MapUtil.CheckMapHasMarkers`, memoised in a module
+`MarkerCache`, evaluated last/only when active — it loads the save), and
+Hide-obsolete (default on; newest same-named custom version wins) filters in
+`CustomLobbyMapSelect`, all persisted to `customlobby_mapselect`. FilterHeight
+134 -> 220. Verified in-game (`/maptest`, stripped): dialog opened clean (0
+"Error running lua", 0 circular), screenshot showed the new controls and "505 of
+523 maps" — hide-obsolete filtering 18 obsolete maps on real data. (The MAPTEST
+log dump races the async catalog stream, so it read 0; the live dialog is the
+real-data proof.) L100 terrain masks parked (no front-end scmap reader).
+
+Next: item 39 (mods) — L106 unranked flag when sim mods on, L108 mod list sort +
+expand/collapse, L109 favourites = presets (reconcile), L111 per-slot missing-mod
+flag (host has PeerMods + MissingModsFor already). Then 40-44, phase 9 (45-59).
+56 (unit stats) and 58 (moddable UI) are propose/design-note-first, not build;
+52 (avatar) offline part only; 32 and the live rehost/premade bits -> PENDING.
