@@ -448,3 +448,74 @@ decision; L150 rehost displaces a human to observers), 44 (L173 premade
 detection; L174 live), phase 9 (45-59). 56 (unit stats) + 58 (moddable UI) are
 propose/design-note-first, not build; 52 (avatar) offline part only; 32 + live
 rehost/premade bits -> PENDING.
+
+## 2026-11-25, run 8 (continuing the open/partial batch)
+
+One offline game-run (temporary `/mmtest` hook, stripped; log clean — 0 "Error
+running lua", 0 "circular dependency"; window capture confirmed the look).
+Committed, one slice each:
+
+- 639a73cf3 **item 42 (L141) + item 52 (L168)** "Flag a peer missing the map,
+  and show the FAF avatar box" — bundled because they share the launch-model
+  hunk (adjacent `BadMap` / `Avatar` player fields) and the slots-model
+  signature. Missing map: new `MissingMap` message (client→host), host flags
+  the peer's seat `BadMap` → red "no map" in the CPU column + a chat notice,
+  cleared on map change (`ClearBadMapFlags`); the host falls back to
+  `UIUtil.defaultScenario` in `ApplySetup` when it lacks a preset/rehost map.
+  Avatar: the reserved box renders `player.Avatar` (a client-supplied local
+  path) when present, else the placeholder; `/avatar` arg hook. Both have a
+  live step in PENDING (26, 27). Verified: capture showed slot 2 "no map" red +
+  the chat line.
+- c91922450 **item 53 (L169)** "Add a Players vs AI AutoTeams mode" — `pvsai`
+  splits by player type (humans vs AIs), resolved per-player in the slots model
+  (`IsPlayerTypeMode`); two-column Players|AI layout + team-score strip; launch
+  assigns teams by type in `ApplyTeamsAndSpawns`; auto-balance / penguin gate to
+  `IsPositionalMode`. No quick-cycle glyph (dropdown only; header falls back to
+  the `none` art). Verified: capture showed the Players|AI columns + "Auto Teams:
+  Players vs AI".
+- 46d2383e6 **item 43 (L150, L147)** "Displace a squatter on rehost, and settle
+  presets-with-players" — `RehostSeatFor(instance, ownerId)` moves a human in a
+  returner's old seat to the observers (legacy parity); design note records the
+  setup-only-presets decision (design/presets-and-rehost.md).
+- bb406ea14 **item 55 (L175)** "Let a client save (not load) setup presets" —
+  Presets button shows for everyone; a client Saves/Renames/Deletes its own local
+  presets; Load stays host-only (disabled for clients).
+
+Commit-splitting note (for the shared controller / slots-model / USER_STORIES):
+used `git add -p` with piped y/n/s answer streams, verifying `git diff --cached`
+by grep before each commit. The one gotcha: two **adjacent** changed story lines
+(L168 avatar / L169 pvsai) can't be separated by `s` (no context line between),
+so I temporarily reverted L169 with a script, staged, committed, then restored it
+for the pvsai commit. Same would bite any two neighbouring one-line doc edits.
+
+Still to do (phase 9 + 44): 45 LAN browser (L22, likely needs engine LAN
+discovery — investigate), 47 briefing dialog (L158), 48 large map preview (L159),
+49 skirmish save/load (L160), 51 observer freeze bug (L166, repro/warn), 57
+faster map loading (L182, MEASURE first), 59 civilians toggle + team numbers on
+the preview (L191/L192), 44 premade detection (L173) + client rehost (L174 live).
+56 (unit stats) is a proposal below; 58 (moddable UI) design note landed
+(design/moddable-lobby-and-mod-dependencies.md) — build only the chat-command
+extension sliver, rest awaits Jip.
+
+### Item 56 proposal — better unit stats in the unit manager (L181), PENDING JIP'S OK
+
+The story has no spec ("better" needs a definition of which stats). The unit
+hover already shows the legacy `UnitsTooltip` stats. Proposed stat set to add to
+the restrictions unit tiles' hover/detail, drawn from the blueprint
+(`UnitsAnalyzer` already loads it), grouped:
+
+- **Identity:** name, id, tech level, faction, unit categories (role tags).
+- **Cost:** mass / energy / build-time, and buildpower (for builders).
+- **Survivability:** health, regen, shield (if any), armour type.
+- **Offense:** DPS (computed from weapon damage × rate of fire, summed over
+  weapons), max weapon range, damage type(s).
+- **Mobility:** max speed, is-air/sea/land, fuel (for air).
+- **Economy (for eco units):** mass/energy production or storage.
+- **Vision:** vision radius, omni/radar/sonar radius.
+
+Presentation: a compact two-column label/value block in the unit tile's hover,
+same `LabelColor`/`ValueColor` format as the map/mod detail panels, only showing
+the rows a unit actually has (skip empties, like the detail stacking does). DPS
+and buildpower are the only computed values; the rest read straight off the
+blueprint. **Not built** — waiting on Jip to confirm this is the right set (and
+whether he wants comparison/sorting by a stat). Recorded here per task item 56.
