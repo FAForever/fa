@@ -268,9 +268,19 @@ local CustomLobbySlotBase = Class(Group) {
                 self.Flag:SetAlpha(0.0)
             end
         end
-        -- the avatar is a reserved placeholder for now: a dim box while the seat is occupied
+        -- the avatar box: a real FAF avatar when the player carries one (a local path from the client;
+        -- live only — see PENDING-LIVE-TESTS / Story L168), else a dim placeholder while the seat is taken
         if self.Avatar then
-            self.Avatar:SetAlpha(view and 1.0 or 0.0)
+            local avatar = view and view.avatar
+            if avatar then
+                -- a direct local/vfs path from the client, not a skin asset, so no UIFile resolution
+                self.Avatar:SetTexture(avatar)
+                self.Avatar:SetAlpha(1.0)
+            else
+                -- revert to the dim placeholder box (clears any avatar texture a previous occupant set)
+                self.Avatar:SetSolidColor('33ffffff')
+                self.Avatar:SetAlpha(view and 1.0 or 0.0)
+            end
         end
         self:RenderFactionIcons(view)
     end,

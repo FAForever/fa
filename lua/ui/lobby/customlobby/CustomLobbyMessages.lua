@@ -115,6 +115,25 @@ CustomLobbyMessages = {
         end,
     },
 
+    -- A client tells the host it does not have the currently selected map installed (Story L141), so
+    -- the host can flag the peer's seat ("no map") and warn the lobby. The host clears the flag on the
+    -- next map change; the client re-reports if it still lacks the new one.
+    MissingMap = {
+        ---@class UICustomLobbyMissingMapMessage : UILobbyReceivedMessage
+        ---@field ScenarioFile FileName   # the map the sender is missing (for the notice)
+
+        Validate = function(lobby, data)
+            return true
+        end,
+        Accept = function(lobby, data)
+            return RequireHost(lobby)
+        end,
+        ---@param data UICustomLobbyMissingMapMessage
+        Handler = function(lobby, data)
+            CustomLobbyController.ProcessMissingMap(lobby, data)
+        end,
+    },
+
     -- A seated client asks the host to move it to the observers (Story 60). The host only ever moves
     -- the sender's own seat, so the message carries nothing.
     RequestObserve = {

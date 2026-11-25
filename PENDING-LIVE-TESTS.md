@@ -142,3 +142,27 @@ a second peer. Launch two local instances with
     card, then snaps back to your real colour when the host's snapshot arrives
     — it never sticks. The same for a faction a restricted map disallows at
     your spot.
+
+## Missing map (commit "Flag a peer missing the map, and fall back to a default map")
+
+The flag and the host fallback were checked offline (a fake un-installed map on a
+seat shows a red "no map"; `ApplySetup` on a non-existent scenario falls back to
+`UIUtil.defaultScenario`). The real client-to-client report needs a second peer.
+
+26. **Peer missing the map.** Host a map a joiner doesn't have installed. Expected:
+    the joiner's seat shows a red **"no map"** in the CPU column for everyone, chat
+    says "<name> does not have this map installed.", and changing the map clears it
+    (the joiner re-reports if it also lacks the new one). The joiner's own preview
+    is blank but the lobby isn't broken.
+
+## FAF avatar (commit "Show a player's FAF avatar in the slot's avatar box")
+
+The rendering path is wired (a `player.Avatar` local path → the avatar box shows it;
+none → the dim placeholder). Offline there is no avatar data.
+
+27. **Avatar shown.** Launched from the real client with an account that has a FAF
+    avatar, confirm the avatar image appears in your slot's reserved box (top-right
+    of the card / after the colour swatch on the row) for every peer, and that a
+    player without one still shows the dim placeholder. Confirm the mechanism by
+    which the client supplies the avatar path (a `/avatar` argument is the assumed
+    hook in `CreateLocalPlayer`; adjust if the client delivers it another way).

@@ -69,6 +69,8 @@ RealFactionCount = table.getn(import("/lua/factions.lua").Factions)
 ---@field PlayerClan? string
 ---@field Country? string
 ---@field AIPersonality? string
+---@field BadMap? boolean         # host-set: this peer lacks the current map installed (Story L141)
+---@field Avatar? string          # local path to the player's FAF avatar image (from the client; live only — Story L168)
 
 --#endregion
 

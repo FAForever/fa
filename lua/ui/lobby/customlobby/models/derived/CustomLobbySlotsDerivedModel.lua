@@ -96,6 +96,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field rating       string              # the player's displayed rating (PL), "" when unrated
 ---@field games        string              # number of games played, "" when none / unknown
 ---@field flag         FileName | false    # country flag texture, false when no country
+---@field avatar       FileName | false    # the player's FAF avatar image (a local path from the client), false when none (Story L168)
 ---@field factionIcons FileName[]          # the selected factions as icons (single icon = Random when the full set is allowed)
 
 --- The CPU column's resolved presentation (false when there is no player / no benchmark to show).
@@ -118,6 +119,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field Position   table | false                     # {x, z} of that start spot on the map, or false
 ---@field Side       1 | 2 | false                     # binary auto-team side (keyed on start spot, else slot), false when none/unresolved
 ---@field Connecting boolean                            # a seated remote human we don't yet hold a connection to (Story L133)
+---@field BadMap     boolean                            # the seated peer lacks the current map installed (Story L141)
 ---@field PlayerView UICustomLobbySlotPlayerView | false
 ---@field CpuView    UICustomLobbySlotCpuView | false
 ---@field Benchmark  UIPerformanceMetrics | false      # raw metrics for the owner (the hover popover reads this)
@@ -253,6 +255,8 @@ local function BuildPlayerView(player)
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
+        -- a FAF avatar is a local image path the client supplies (live only); false offline → the box stays a dim placeholder
+        avatar = (type(player.Avatar) == 'string' and player.Avatar ~= "") and player.Avatar or false,
         factionIcons = FactionIcons(player),
     }
 end
@@ -302,6 +306,9 @@ PoorPingColor = 'ffd0a24c'   -- Style.Color.Warning
 
 --- The colour the CPU column uses while we don't yet hold a connection to a seated remote peer.
 ConnectingColor = 'ffd0a24c'   -- Style.Color.Warning
+
+--- The colour the CPU column uses for a peer that lacks the current map installed (Story L141).
+BadMapColor = 'ffcc4040'   -- Style.Color.Negative
 
 --- The set of peer ids the local peer currently holds a connection to (either direction of the
 --- engine's `EstablishedPeers` matrix counts), keyed as strings so number/string ids compare. Used
@@ -399,9 +406,10 @@ local function Signature(slots)
             .. "|" .. (entry.Closed and "C" or "_")
             .. (entry.SpawnMex and "M" or "_")
             .. (entry.Locked and "L" or "_")
-            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. table.concat(pv.factionIcons, ",")) or "-")
+            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
             .. "|" .. (cv and (cv.text .. cv.textColor .. (cv.showIndicator and tostring(cv.indicatorColor) or "0")) or "-")
             .. (entry.Connecting and "~" or "")
+            .. (entry.BadMap and "!" or "")
             .. "|" .. tostring(entry.StartSpot)
             .. "|" .. (pos and (tostring(pos[1]) .. ":" .. tostring(pos[2])) or "-")
             .. "|" .. tostring(entry.Side)
@@ -533,6 +541,18 @@ local SlotsModel = ClassSimple {
                 end
             else
                 slots[slot].Connecting = false
+            end
+            -- a peer missing the current map (host-flagged, Story L141) shows "no map" — most important,
+            -- so it overrides the ping / connecting text on that seat
+            if player and player.BadMap then
+                slots[slot].BadMap = true
+                if slots[slot].CpuView then
+                    slots[slot].CpuView.text = "no map"
+                    slots[slot].CpuView.textColor = BadMapColor
+                    slots[slot].CpuView.showIndicator = false
+                end
+            else
+                slots[slot].BadMap = false
             end
             slots[slot].SpawnMex = (closedSlots[slot] and spawnMex[slot]) and true or false
             if player then

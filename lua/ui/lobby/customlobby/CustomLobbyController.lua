@@ -186,6 +186,36 @@ local function BroadcastPlayers(instance)
     SyncSlotsToServer(instance)
 end
 
+--- Host clears every "missing map" flag (Story L141), so a peer can re-report against a new map.
+--- Does not broadcast — the caller's `BroadcastPlayers` carries the cleared flags. Returns whether
+--- anything changed.
+---@return boolean
+local function ClearBadMapFlags()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local changed = false
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.BadMap then
+            CustomLobbyLaunchModel.SetPlayerField(launch, slot, 'BadMap', nil)
+            changed = true
+        end
+    end
+    local observers = launch.Observers()
+    local copy, obsChanged = table.copy(observers), false
+    for i = 1, table.getn(copy) do
+        if copy[i].BadMap then
+            copy[i] = table.copy(copy[i])
+            copy[i].BadMap = nil
+            obsChanged = true
+        end
+    end
+    if obsChanged then
+        launch.Observers:Set(copy)
+        changed = true
+    end
+    return changed
+end
+
 --- Whether `slot` is a real, currently-open seat (in range, empty, not closed).
 ---@param slot any
 ---@return boolean
@@ -569,6 +599,14 @@ function CreateLocalPlayer(instance)
     player.Country = GetCommandLineString("/country", player.Country or "")
     player.DIV = GetCommandLineString("/division", player.DIV or "")
     player.SUBDIV = GetCommandLineString("/subdivision", player.SUBDIV or "")
+
+    -- the FAF avatar image: offline there is none, so the slot keeps its dim placeholder box. The real
+    -- client supplies the (locally cached) avatar path; we read it from a `/avatar` argument as the
+    -- plausible hook — the exact delivery is a live concern (Story L168, see PENDING-LIVE-TESTS).
+    local avatar = GetCommandLineString("/avatar", "")
+    if avatar ~= "" then
+        player.Avatar = avatar
+    end
 
     -- the game build, so the host can turn away a peer whose build would desync (Story 138)
     player.Version, player.GameType, player.Commit = import("/lua/version.lua").GetVersionData()
@@ -1162,6 +1200,82 @@ function ProcessSetAvailableMods(instance, data)
     CustomLobbyLocalModel.SetPeerMods(CustomLobbyLocalModel.GetSingleton(), data.SenderID, data.Mods)
 end
 
+--- Host records that a peer lacks the current map (Story L141): flags its seat (or observer entry) so
+--- every peer sees a "no map" marker in the CPU column, and warns the lobby once. A report naming an
+--- old map (the host has since changed it) is ignored. Cleared on the next map change.
+---@param instance UICustomLobbyInstance
+---@param data UICustomLobbyMissingMapMessage
+function ProcessMissingMap(instance, data)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local current = launch.ScenarioFile()
+    -- ignore a stale report for a map the host no longer has selected
+    if current and data.ScenarioFile
+        and string.lower(tostring(data.ScenarioFile)) ~= string.lower(tostring(current)) then
+        return
+    end
+
+    local name = FindNameForOwner(data.SenderID)
+    local slot = FindSlotForOwner(data.SenderID)
+    if slot then
+        local player = launch.Players[slot]()
+        if player and not player.BadMap then
+            CustomLobbyLaunchModel.SetPlayerField(launch, slot, 'BadMap', true)
+            BroadcastPlayers(instance)
+            BroadcastSystemNotice(instance, name .. " does not have this map installed.")
+        end
+        return
+    end
+
+    -- an observer can be missing the map too — flag it on the observer entry
+    local copy, changed = table.copy(launch.Observers()), false
+    for i = 1, table.getn(copy) do
+        if copy[i].OwnerID == data.SenderID and not copy[i].BadMap then
+            copy[i] = table.copy(copy[i])
+            copy[i].BadMap = true
+            changed = true
+        end
+    end
+    if changed then
+        launch.Observers:Set(copy)
+        BroadcastPlayers(instance)
+        BroadcastSystemNotice(instance, name .. " does not have this map installed.")
+    end
+end
+
+--- The map this peer last told the host it was missing (lowercased), so we report each missing map
+--- only once. Reset when we turn out to have the current map, so a later map can report afresh.
+---@type string | false
+local ReportedMissingMapFile = false
+
+--- Non-host: if the currently selected map can't be resolved locally (not installed), tell the host
+--- once so it flags our seat (Story L141). The host's own maps always resolve (ApplySetup falls back
+--- to the default map), so this never fires on the host.
+---@param instance UICustomLobbyInstance
+local function ReportMissingMapIfNeeded(instance)
+    if CustomLobbyLocalModel.GetSingleton().IsHost() then
+        return
+    end
+    local file = CustomLobbyLaunchModel.GetSingleton().ScenarioFile()
+    if not file then
+        ReportedMissingMapFile = false
+        return
+    end
+    local key = string.lower(tostring(file))
+    -- the scenario derived model resolved this file synchronously when ScenarioFile was Set above
+    local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
+    if scenario then
+        if ReportedMissingMapFile == key then
+            ReportedMissingMapFile = false
+        end
+        return
+    end
+    if ReportedMissingMapFile == key then
+        return
+    end
+    ReportedMissingMapFile = key
+    instance:SendData(CustomLobbyLocalModel.GetSingleton().HostID(), { Type = 'MissingMap', ScenarioFile = file })
+end
+
 --- Everyone applies the host's player + observer snapshot (launch state).
 ---@param instance UICustomLobbyInstance
 ---@param data table
@@ -1187,6 +1301,9 @@ function ProcessSentLaunchInfo(instance, data)
     launch.AutoTeams:Set(data.AutoTeams or {})
     launch.SpawnMex:Set(data.SpawnMex or {})
     launch.Restrictions:Set(data.Restrictions or {})
+
+    -- tell the host if we don't have this map installed, so it can flag our seat (Story L141)
+    ReportMissingMapIfNeeded(instance)
 end
 
 --- Everyone applies the host's session state (slot count / closed slots) — lobby-room
@@ -1898,6 +2015,10 @@ function RequestSetScenario(scenarioFile)
     if changed then
         -- this map's own options as they were at its last launch (BroadcastLaunchInfo below sends them)
         RestoreMapOptions(scenarioFile)
+        -- the old map's "missing map" flags no longer apply; peers re-report for the new map (L141)
+        if ClearBadMapFlags() then
+            BroadcastPlayers(instance)
+        end
     end
 
     -- size the lobby room to the map's start spots, so all of its slots show (capped at MaxSlots)
@@ -2618,6 +2739,7 @@ function ApplySetup(setup, keepMap)
     end
 
     local launch = CustomLobbyLaunchModel.GetSingleton()
+    local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 
     -- scenario first: it sizes the lobby room and drives the option schema below. With `keepMap` the
     -- lobby's map stays, and the option schema below is the current map's
@@ -2625,7 +2747,14 @@ function ApplySetup(setup, keepMap)
     if keepMap then
         scenario = launch.ScenarioFile()
     end
+    -- the host might not have the preset's / rehost's map installed; fall back to the default map so the
+    -- lobby isn't stuck on an unloadable scenario, as the legacy lobby did (Story L141)
+    if scenario and type(CustomLobbyMapCatalog.LoadInfo(scenario)) ~= "table" then
+        BroadcastSystemNotice(instance, "The saved map isn't installed; using the default map instead.")
+        scenario = import("/lua/ui/uiutil.lua").defaultScenario
+    end
     CustomLobbyLaunchModel.SetScenario(launch, scenario)
+    ClearBadMapFlags()
     local count = keepMap and 0 or ScenarioSlotCount(scenario)
     if count > 0 then
         local session = CustomLobbySessionModel.GetSingleton()
@@ -2639,7 +2768,6 @@ function ApplySetup(setup, keepMap)
 
     -- reconcile the saved option values against the current scenario+mods schema
     local OptionUtil = import("/lua/ui/optionutil.lua")
-    local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
     local schema = {}
     for _, option in OptionUtil.GetLobbyOptions() do table.insert(schema, option) end
     for _, option in CustomLobbyMapCatalog.LoadOptions(scenario) do table.insert(schema, option) end
