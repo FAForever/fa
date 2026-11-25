@@ -45,6 +45,7 @@ local ItemList = import("/lua/maui/itemlist.lua").ItemList
 
 local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -197,7 +198,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
             self:LoadSelected(modifiers and modifiers.Shift)
         end
         Tooltip.AddControlTooltipManual(self.LoadButton, "Load preset",
-            "Apply the selected preset's map, options, mods and restrictions to the lobby. Shift-click to keep the current map and apply only the rest.")
+            "Apply the selected preset's map, options, mods and restrictions to the lobby (host only). Shift-click to keep the current map and apply only the rest.")
 
         self.SaveButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Save>Save")
         self.SaveButton.OnClick = function(button, modifiers)
@@ -328,7 +329,13 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
             return
         end
 
-        self.LoadButton:Enable()
+        -- loading applies to the synced launch state (host-authoritative `ApplySetup`), so only the
+        -- host may Load; a client can still Save / Rename / Delete its own local presets (Story L175)
+        if CustomLobbyLocalModel.GetSingleton().IsHost() then
+            self.LoadButton:Enable()
+        else
+            self.LoadButton:Disable()
+        end
         self.DeleteButton:Enable()
         -- the reserved last-game entry can't be renamed (its name is the rehost contract)
         if name == CustomLobbyPresets.LastGamePresetName then

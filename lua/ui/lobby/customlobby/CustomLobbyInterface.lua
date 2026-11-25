@@ -162,7 +162,7 @@ end
 ---@field ActionArea Group
 ---@field StatusLabel Text
 ---@field LaunchButton Button
----@field PresetsButton Button   # host-only: opens the setup-presets dialog
+---@field PresetsButton Button   # opens the setup-presets dialog (host loads/saves; a client may save only)
 ---@field RehostButton Button    # host-only: restores the last launched game (RequestRehost)
 ---@field IsHostObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
@@ -274,7 +274,7 @@ local CustomLobbyInterface = Class(Group) {
             CustomLobbyPresetSelect.Open(GetFrame(0))
         end
         Tooltip.AddControlTooltipManual(self.PresetsButton, "Presets",
-            "Save the current setup as a named preset, or load a saved one (host only).")
+            "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.")
 
         -- host-only: restore the last launched game (setup, AIs and seats)
         self.RehostButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Rehost")
@@ -421,9 +421,11 @@ local CustomLobbyInterface = Class(Group) {
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
         self.StatusLabel:SetText(isHost and "You are the host." or "The host controls the game.")
+        -- Presets shows for everyone: a client can Save the host's current setup as a local preset for
+        -- when it hosts later (Story L175). Loading a preset is still host-only (gated in the dialog).
+        self.PresetsButton:Show()
         if isHost then
             self.LaunchButton:Show()
-            self.PresetsButton:Show()
             self.RehostButton:Show()
             -- the launch-block line replaces the plain host line once it exists (observer order
             -- between the two isn't guaranteed)
@@ -432,7 +434,6 @@ local CustomLobbyInterface = Class(Group) {
             end
         else
             self.LaunchButton:Hide()
-            self.PresetsButton:Hide()
             self.RehostButton:Hide()
         end
     end,
