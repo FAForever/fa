@@ -1157,7 +1157,7 @@ function ProcessAddPlayer(instance, data)
     -- a peer that chose "Observe" in the game browser comes in as an observer (Story 59)
     local slot = nil
     if not data.AsObserver then
-        slot = RehostSeatFor(player.OwnerID) or FindFreeSlot()
+        slot = RehostSeatFor(instance, player.OwnerID) or FindFreeSlot()
     end
     if slot then
         player.StartSpot = slot
@@ -2818,19 +2818,26 @@ end
 local RehostSeats = {}
 
 --- The seat a returning player had in the rehosted game, made free for it: an AI sitting there is
---- removed (the legacy lobby did the same). Nil when the player wasn't in it, or a human holds the
---- seat now. Does not broadcast; the caller seats the player and broadcasts.
+--- removed, and a *different human* squatting there is moved to the observers — exactly as the legacy
+--- lobby did (Story L150). Nil when the player wasn't in it, or the seat can't be freed. Broadcasts
+--- only the displacement (via `MoveToObserver`); the caller seats the returner and broadcasts that.
+---@param instance UICustomLobbyInstance
 ---@param ownerId UILobbyPeerId
 ---@return number | nil
-function RehostSeatFor(ownerId)
+function RehostSeatFor(instance, ownerId)
     local slot = RehostSeats[ownerId]
     if not slot then
         return nil
     end
     local occupant = PlayerInSlot(slot)
-    if occupant and not occupant.Human then
-        CustomLobbyLaunchModel.ClearPlayer(CustomLobbyLaunchModel.GetSingleton(), slot)
-        occupant = nil
+    if occupant and occupant.OwnerID ~= ownerId then
+        if occupant.Human then
+            -- the legacy lobby displaced a human in a returning player's old seat to the observers
+            MoveToObserver(instance, slot)
+        else
+            CustomLobbyLaunchModel.ClearPlayer(CustomLobbyLaunchModel.GetSingleton(), slot)
+        end
+        occupant = PlayerInSlot(slot)
     end
     if occupant or not IsOpenSlot(slot) then
         return nil
@@ -2873,7 +2880,7 @@ function RequestRehost()
             RehostSeats[seat.OwnerID] = seat.Slot
             -- the host, and anyone already here (an in-lobby rehost), moves back now
             if FindSlotForOwner(seat.OwnerID) and FindSlotForOwner(seat.OwnerID) ~= seat.Slot then
-                local slot = RehostSeatFor(seat.OwnerID)
+                local slot = RehostSeatFor(instance, seat.OwnerID)
                 if slot then
                     TakeSlot(instance, seat.OwnerID, slot)
                 end

@@ -144,10 +144,10 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## O. Presets & rehost
 
-- 🟡 As a **host**, I want to save the current setup (map, options, mods, restrictions, players) as a named preset, so that I can reuse it. *(Save/load of map, options, mods and restrictions works via the action-bar **Presets** dialog; presets are **setup-only by design** — players/observers are not stored.)*
+- ✅ As a **host**, I want to save the current setup (map, options, mods, restrictions, players) as a named preset, so that I can reuse it. *(Save/load of map, options, mods and restrictions works via the action-bar **Presets** dialog; presets are **setup-only by design** — players/observers are deliberately not stored, because a roster is session-specific peer state that wouldn't match a future lobby, and the rehost path (`lastGame` + `BuildRosterSnapshot`) already restores the roster separately. See [design/presets-and-rehost.md](customlobby/design/presets-and-rehost.md).)*
 - ✅ As a **host**, I want to load/delete/rename presets, so that I can manage reusable configurations. *(The Presets dialog loads/deletes/renames; loading applies the setup host-authoritatively and reconciles options to the current map+mods.)*
 - ✅ As a **system**, I want the last game auto-saved as a preset at launch, so that rehost can restore it. *(Launch auto-saves the reserved `lastGame` setup and, separately, the seating (`BuildRosterSnapshot` → `CustomLobbyPresets.SaveLastRoster`); presets stay setup-only.)*
-- 🟡 As a **host**, I want rehost to reseat returning players to their prior slots (displacing AIs/others as needed), so that a replay setup reconstitutes quickly. *(A returning player's old seat is freed of an AI and given back on join; a **human** sitting there keeps it (the legacy lobby moved them to observers) and the returner takes a free seat.)*
+- ✅ As a **host**, I want rehost to reseat returning players to their prior slots (displacing AIs/others as needed), so that a replay setup reconstitutes quickly. *(A returning player's old seat is freed on join (`RehostSeatFor`): an AI there is removed, and a **different human** squatting there is moved to the observers so the returner reclaims their exact seat — matching the legacy lobby (previously the rebuild kept the squatter and seated the returner elsewhere). Runs both when a returner joins and when the host rehosts with players still present. See [design/presets-and-rehost.md](customlobby/design/presets-and-rehost.md).)*
 
 ## P. Lobby preferences (per user)
 
