@@ -403,8 +403,24 @@ Hide-obsolete (default on; newest same-named custom version wins) filters in
 log dump races the async catalog stream, so it read 0; the live dialog is the
 real-data proof.) L100 terrain masks parked (no front-end scmap reader).
 
-Next: item 39 (mods) — L106 unranked flag when sim mods on, L108 mod list sort +
-expand/collapse, L109 favourites = presets (reconcile), L111 per-slot missing-mod
-flag (host has PeerMods + MissingModsFor already). Then 40-44, phase 9 (45-59).
-56 (unit stats) and 58 (moddable UI) are propose/design-note-first, not build;
-52 (avatar) offline part only; 32 and the live rehost/premade bits -> PENDING.
+Item 39 (mods), part done — committed "Flag the game unranked in the lobby when
+sim mods are on" (637020531):
+- L106: config column shows an amber "Unranked — sim mods on" note under the
+  facts line, reactive to the mods derived model's `GameCount` (a new `Ranked`
+  text + `RankedObserver` in `CustomLobbyConfigInterface`; a reserved row keeps
+  the tabs' position stable). Host + clients both see it. Verified in-game
+  (`/unrankedtest`, stripped): GameCount 0 -> 1, note rendered amber in the
+  screenshot, no errors. L118 (item 40) can extend the same note to restrictions.
+- L109: reconciled — one-click "activate favourites" is the mod-dialog presets
+  (save a selection, load in one click); marked ✅.
+Still open in 39: L108 (mod list sort + expand/collapse — needs the flat pooled
+`CustomLobbyModList` restructured into collapsible groups + a sort control; a
+slice of its own) and L111 (per-slot missing-mod flag — low value: the host
+already turns away a joiner lacking an active mod and `FilterModsToPeers` won't
+enable a mod a connected peer lacks, so a seated peer never lacks one; it'd be a
+defensive indicator over `PeerMods`).
+
+Next: 39 L108 + L111, then 40 (L118 — extend the unranked note to restrictions),
+41-44, phase 9 (45-59). 56 (unit stats) and 58 (moddable UI) are
+propose/design-note-first, not build; 52 (avatar) offline part only; 32 and the
+live rehost/premade bits -> PENDING.
