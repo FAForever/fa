@@ -95,6 +95,7 @@ local SpawnMexIcon = "/game/build-ui/icon-mass_bmp.dds"
 ---@field Closed boolean
 ---@field SpawnMex boolean
 ---@field Team? number         # manual AutoTeams: the spot's team (backend numbering), else nil
+---@field DisplayTeam? number  # the seated player's effective team (1-based) for the corner badge (Story L192), nil = none
 ---@field Selected boolean     # the host's pending swap source
 
 ---@class UICustomLobbyMapPreviewSpawn : Group
@@ -103,6 +104,7 @@ local SpawnMexIcon = "/game/build-ui/icon-mass_bmp.dds"
 ---@field Dot Bitmap
 ---@field Icon Bitmap
 ---@field Label Text
+---@field TeamBadge Text       # small team-number badge in the corner of a seated spot (Story L192)
 ---@field Hit Bitmap           # transparent click area on top (a Group itself gets no mouse events)
 ---@field Data UICustomLobbySpawnMarkerData | false
 local MapPreviewSpawn = ClassUI(Group) {
@@ -128,6 +130,14 @@ local MapPreviewSpawn = ClassUI(Group) {
         self.Label:SetColor(MarkerTextColor)
         self.Label:DisableHitTest()
 
+        -- a small team-number badge pinned to the corner of a seated spot (Story L192). White with a
+        -- drop shadow so it reads over any faction icon.
+        self.TeamBadge = UIUtil.CreateText(self, "", 10, UIUtil.bodyFont)
+        self.TeamBadge:SetColor('ffffffff')
+        self.TeamBadge:SetDropShadow(true)
+        self.TeamBadge:DisableHitTest()
+        self.TeamBadge:Hide()
+
         self.Hit = Bitmap(self)
         self.Hit:SetSolidColor('00000000')
         self.Hit.HandleEvent = function(control, event)
@@ -142,6 +152,8 @@ local MapPreviewSpawn = ClassUI(Group) {
         Layouter(self.Icon):Fill(self):End()
         Layouter(self.Dot):AtCenterIn(self):Width(SpawnDotSize):Height(SpawnDotSize):End()
         Layouter(self.Label):AtCenterIn(self.Dot):End()
+        Layouter(self.TeamBadge):AtLeftTopIn(self, 1, 0):End()
+        self.TeamBadge.Depth:Set(function() return self.Icon.Depth() + 2 end)
         Layouter(self.Hit):Fill(self):End()
         self.Hit.Depth:Set(function() return self.Label.Depth() + 1 end)
     end,
@@ -169,6 +181,14 @@ local MapPreviewSpawn = ClassUI(Group) {
             return
         end
         Group.Show(self)
+
+        -- the team-number badge rides a seated spot (Story L192); hidden on empty / closed spots
+        if data.Faction and data.DisplayTeam then
+            self.TeamBadge:SetText(tostring(data.DisplayTeam))
+            self.TeamBadge:Show()
+        else
+            self.TeamBadge:Hide()
+        end
 
         local factionIcon = data.Faction and FactionIconPaths[data.Faction]
         if factionIcon then
@@ -365,20 +385,51 @@ local CustomLobbyMapPreview = ClassUI(Group) {
     ---@param self UICustomLobbyMapPreview
     ---@return table<number, UICustomLobbySpawnMarkerData>
     GatherSpawnData = function(self)
+        local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
         local model = CustomLobbyLaunchModel.GetSingleton()
         local session = CustomLobbySessionModel.GetSingleton()
+        local options = model.GameOptions()
         local closed = session.ClosedSlots()
         local spawnMex = model.SpawnMex()
-        local manual = (model.GameOptions().AutoTeams or 'none') == 'manual'
+        local manual = (options.AutoTeams or 'none') == 'manual'
         local manualTeams = model.AutoTeams()
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
 
+        -- the effective team per seated spot, for the corner badge (Story L192): a binary AutoTeams
+        -- side, pvsai by player type, the manual team, else the player's own team pick.
+        local mode = CustomLobbyRules.AutoTeamMode(options)
+        local resolver, resolved = nil, false
+        if mode and not CustomLobbyRules.IsPlayerTypeMode(mode) then
+            resolver, resolved = CustomLobbyRules.BuildSideResolver(mode, CustomLobbyScenarioDerivedModel.GetScenario())
+        end
+
+        local players = {}
         local factions = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             local player = model.Players[slot]()
             if player then
-                factions[player.StartSpot or slot] = player.Faction
+                local spot = player.StartSpot or slot
+                factions[spot] = player.Faction
+                players[spot] = player
             end
+        end
+
+        --- The 1-based team to badge at `spot` (nil = no meaningful team to show).
+        local function DisplayTeam(spot)
+            local player = players[spot]
+            if not player then
+                return nil
+            end
+            if mode then
+                if CustomLobbyRules.IsPlayerTypeMode(mode) then
+                    return player.Human and 1 or 2
+                end
+                return (resolved and resolver and resolver(spot)) or nil
+            elseif manual then
+                local team = manualTeams[spot]
+                return (team and team > 1) and (team - 1) or nil
+            end
+            return (player.Team and player.Team > 1) and (player.Team - 1) or nil
         end
 
         local data = {}
@@ -388,6 +439,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
                 Closed = closed[spot] and true or false,
                 SpawnMex = (closed[spot] and spawnMex[spot]) and true or false,
                 Team = (manual and not closed[spot]) and (manualTeams[spot] or 1) or nil,
+                DisplayTeam = DisplayTeam(spot),
                 Selected = (isHost and self.SwapFrom == spot) and true or false,
             }
         end
