@@ -117,6 +117,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field StartSpot  number | false                    # the player's chosen start spot
 ---@field Position   table | false                     # {x, z} of that start spot on the map, or false
 ---@field Side       1 | 2 | false                     # binary auto-team side (keyed on start spot, else slot), false when none/unresolved
+---@field Connecting boolean                            # a seated remote human we don't yet hold a connection to (Story L133)
 ---@field PlayerView UICustomLobbySlotPlayerView | false
 ---@field CpuView    UICustomLobbySlotCpuView | false
 ---@field Benchmark  UIPerformanceMetrics | false      # raw metrics for the owner (the hover popover reads this)
@@ -299,6 +300,31 @@ end
 PoorPing = 300
 PoorPingColor = 'ffd0a24c'   -- Style.Color.Warning
 
+--- The colour the CPU column uses while we don't yet hold a connection to a seated remote peer.
+ConnectingColor = 'ffd0a24c'   -- Style.Color.Warning
+
+--- The set of peer ids the local peer currently holds a connection to (either direction of the
+--- engine's `EstablishedPeers` matrix counts), keyed as strings so number/string ids compare. Used
+--- to flag a seated remote peer we're still connecting to (Story L133).
+---@param connections table<UILobbyPeerId, UILobbyPeerId[]>
+---@param localId UILobbyPeerId
+---@return table<string, boolean>
+local function BuildConnectedSet(connections, localId)
+    local set = {}
+    local key = tostring(localId)
+    for _, other in (connections[localId] or {}) do
+        set[tostring(other)] = true     -- peers we report a link to
+    end
+    for id, row in connections do
+        for _, other in row do
+            if tostring(other) == key then
+                set[tostring(id)] = true  -- peers that report a link to us
+            end
+        end
+    end
+    return set
+end
+
 --- The CPU label for a benchmark (the max units at full speed, "—" without one), with no cap
 --- indicator. The observer list shows it beside each name; the slots use `BuildCpuView`.
 ---@param metrics UIPerformanceMetrics | nil
@@ -375,6 +401,7 @@ local function Signature(slots)
             .. (entry.Locked and "L" or "_")
             .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. table.concat(pv.factionIcons, ",")) or "-")
             .. "|" .. (cv and (cv.text .. cv.textColor .. (cv.showIndicator and tostring(cv.indicatorColor) or "0")) or "-")
+            .. (entry.Connecting and "~" or "")
             .. "|" .. tostring(entry.StartSpot)
             .. "|" .. (pos and (tostring(pos[1]) .. ":" .. tostring(pos[2])) or "-")
             .. "|" .. tostring(entry.Side)
@@ -437,6 +464,7 @@ local SlotsModel = ClassSimple {
         subscribe(launch.SpawnMex)
         subscribe(CustomLobbyLocalModel.GetSingleton().CpuBenchmarks)
         subscribe(CustomLobbyLocalModel.GetSingleton().Pings)
+        subscribe(CustomLobbyLocalModel.GetSingleton().PeerConnections)
         subscribe(CustomLobbyScenarioDerivedModel.GetScenarioVar())
         -- GameOptions feeds the AutoTeams mode (the side split); the per-face dedup keeps an unrelated
         -- option tweak from re-firing either var
@@ -456,6 +484,7 @@ local SlotsModel = ClassSimple {
         local benchmarks = peerModel.CpuBenchmarks()
         local pings = peerModel.Pings()
         local peerId = peerModel.LocalPeerId()
+        local connectedSet = BuildConnectedSet(peerModel.PeerConnections(), peerId)
 
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
         local spawns = scenario and scenario.Markers and scenario.Markers.Spawns or nil
@@ -492,6 +521,18 @@ local SlotsModel = ClassSimple {
             if ping and ping >= PoorPing and slots[slot].CpuView then
                 slots[slot].CpuView.text = slots[slot].CpuView.text .. " · " .. math.floor(ping) .. " ms"
                 slots[slot].CpuView.textColor = PoorPingColor
+            end
+            -- a seated remote human we don't yet hold a connection to shows "connecting…" in the CPU
+            -- column (Story L133) — transient, clears once the mesh links up. AIs and our own seat never.
+            if player and player.Human and not isLocalPeer and not connectedSet[tostring(player.OwnerID)] then
+                slots[slot].Connecting = true
+                if slots[slot].CpuView then
+                    slots[slot].CpuView.text = "connecting…"
+                    slots[slot].CpuView.textColor = ConnectingColor
+                    slots[slot].CpuView.showIndicator = false
+                end
+            else
+                slots[slot].Connecting = false
             end
             slots[slot].SpawnMex = (closedSlots[slot] and spawnMex[slot]) and true or false
             if player then
