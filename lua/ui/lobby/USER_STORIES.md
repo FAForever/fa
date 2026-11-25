@@ -103,10 +103,10 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## J. Mods manager
 
-- 🟡 As a **host**, I want to enable/disable sim mods, so that gameplay-affecting mods apply to everyone; *and* doing so disables ranking. *(Enable/disable + sync done via `RequestSetGameMods`; the ranking-disable side-effect isn't wired.)*
+- ✅ As a **host**, I want to enable/disable sim mods, so that gameplay-affecting mods apply to everyone; *and* doing so disables ranking. *(Enable/disable + sync via `RequestSetGameMods`; the config column shows an amber "Unranked — sim mods on" note under the facts line whenever an active sim mod is present — reactive to the mods derived model's `GameCount`, seen by host and clients alike, mirroring the server's rule that sim mods make a game unranked.)*
 - ✅ As a **player**, I want to enable UI mods locally, so that my client UI changes without affecting others.
 - 🟡 As a **player**, I want to browse, sort, search, expand/collapse and favorite mods, so that I can manage a large mod list; *and* my preferences persist. *(Browse, search, type filters, persistence done; sort + expand/collapse not; favorites replaced by presets — see next.)*
-- 🟡 As a **player**, I want "activate favorites" in one click, so that I quickly enable my usual set (host: sim+UI, client: UI only). *(Replaced by named **presets** — load a saved selection; the host/client sim-vs-UI split is honoured.)*
+- ✅ As a **player**, I want "activate favorites" in one click, so that I quickly enable my usual set (host: sim+UI, client: UI only). *(Delivered as named **presets** in the mod dialog — save a selection, then load it in one click; the host/client sim-vs-UI split is honoured (sim mods host-only, UI mods local). Supersedes the legacy per-mod "favorites" flag.)*
 - ✅ As a **player**, I want mod dependencies and conflicts handled automatically, so that I don't end up with a broken set. *(`ResolveEnable`/`ResolveDisable`.)*
 - 🟡 As a **host**, I want to see which peers lack a sim mod, so that missing-mod peers are flagged/auto-disabled or kicked rather than causing desyncs. *(Peers report their installed sim mods (`SetAvailableMods` → `PeerMods`); a mod a connected peer lacks is not enabled (`FilterModsToPeers`, mod dialog and presets) with a chat line naming the mod and the peer; a joiner lacking an active mod is turned away. No per-slot flag in the UI yet.)*
 

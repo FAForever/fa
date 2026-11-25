@@ -223,6 +223,8 @@ end
 ---@field Preview UICustomLobbyMapPreview
 ---@field Name Text
 ---@field Info Text
+---@field Ranked Text            # amber "Unranked" note under the facts, shown when sim mods are active
+---@field RankedObserver LazyVar
 ---@field ArmyToggle UICustomLobbyPreviewTool
 ---@field ResourceToggle UICustomLobbyPreviewTool
 ---@field WaterToggle UICustomLobbyPreviewTool
@@ -250,6 +252,12 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self.Info = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
         self.Info:SetColor(FactsColor)
         self.Info:DisableHitTest()
+
+        -- rating-eligibility note under the facts line: amber when the game can't be ranked. Sim mods
+        -- are the trigger here (what the server treats as unranked, Story J); other triggers can join.
+        self.Ranked = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Ranked:SetColor('ffd0a24c')   -- warning amber
+        self.Ranked:DisableHitTest()
 
         --#region preview tool strip (to the right of the map): overlay toggles + change-scenario
         local surface = self.Preview.Surface
@@ -338,6 +346,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 scenarioLazy()
                 self:RefreshFacts()
             end))
+        -- the unranked note reacts to the sim-mod set (the mods derived model's GameCount)
+        self.RankedObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyModsDerivedModel.GetModsVar(), function(modsLazy)
+                self:RefreshRanked(modsLazy().GameCount or 0)
+            end))
         -- the change-map button is host-only and hides while the setup is locked (the gears are gated
         -- per-tab via their Visible LazyVar, the same CanEditSetup)
         self.IsHostObserver = self.Trash:Add(
@@ -370,11 +383,12 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         Layouter(self.Name):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Preview, 8):End()
         Layouter(self.Info):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Name, 2):End()
+        Layouter(self.Ranked):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Info, 2):End()
 
-        -- the tabs fill the rest of the column below the facts line
+        -- the tabs fill the rest of the column below the facts line (+ the unranked note's reserved row)
         Layouter(self.Tabs)
             :AtLeftIn(self):AtRightIn(self)
-            :AnchorToBottom(self.Info, 8):AtBottomIn(self)
+            :AnchorToBottom(self.Ranked, 6):AtBottomIn(self)
             :End()
     end,
 
@@ -409,6 +423,14 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             self.Name:SetText(hasFile and "Unknown map" or "No map selected")
             self.Info:SetText("")
         end
+    end,
+
+    --- Shows an amber "Unranked" note when the game has active sim mods (what the server treats as
+    --- unranked — Story J); blank otherwise. Reactive via the mods derived model's `GameCount`.
+    ---@param self UICustomLobbyConfigInterface
+    ---@param gameCount number     # number of active sim (game) mods
+    RefreshRanked = function(self, gameCount)
+        self.Ranked:SetText(gameCount > 0 and "Unranked — sim mods on" or "")
     end,
 
     ---@param self UICustomLobbyConfigInterface
