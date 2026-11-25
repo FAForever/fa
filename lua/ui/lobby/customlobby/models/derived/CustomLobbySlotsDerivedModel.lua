@@ -513,14 +513,27 @@ local SlotsModel = ClassSimple {
         -- place; `resolved` is false for a positional mode whose map/start spots aren't loaded yet.
         local mode = CustomLobbyRules.AutoTeamMode(launch.GameOptions())
         local labels = CustomLobbyRules.SideLabels(mode)
-        local resolver, resolved = CustomLobbyRules.BuildSideResolver(mode, scenario)
+        -- `pvsai` splits by player type (human vs AI), resolved per-player below rather than by spot
+        local playerTypeMode = CustomLobbyRules.IsPlayerTypeMode(mode)
+        local resolver, resolved
+        if playerTypeMode then
+            resolver, resolved = nil, true
+        else
+            resolver, resolved = CustomLobbyRules.BuildSideResolver(mode, scenario)
+        end
 
         local slots = {}
         local totalA, totalB = 0, 0
         for slot = 1, MaxSlots do
             local player = launch.Players[slot]()
             local spot = (player and player.StartSpot) or slot
-            local side = (resolved and resolver and resolver(spot)) or false
+            local side
+            if playerTypeMode then
+                -- humans on side 1 (Players), AIs on side 2 (AI); empty seats stay unsided
+                side = player and (player.Human and 1 or 2) or false
+            else
+                side = (resolved and resolver and resolver(spot)) or false
+            end
             local isLocalPeer = player and player.OwnerID == peerId or false
             slots[slot] = BuildSlot(slot, player, closedSlots[slot] and true or false,
                 lockedSlots[slot] and true or false, benchmarks, spawns, cap, side, isLocalPeer)

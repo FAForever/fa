@@ -60,19 +60,43 @@ end
 --#region Auto-team sides
 
 -- The AutoTeams modes that resolve to exactly two sides; everything else (none / manual) has no
--- binary split. The labels mirror how the modes actually resolve at launch.
+-- binary split. The labels mirror how the modes actually resolve at launch. `pvsai` (players vs AI)
+-- is a two-sided mode too, but split by player *type* (human / AI), not by start position — so it is
+-- resolved per-player, not via `BuildSideResolver` (see `IsPlayerTypeMode` / `IsPositionalMode`).
 local BinaryModeLabels = {
-    tvsb = { "Top", "Bottom" },     -- by start-position Y
-    lvsr = { "Left", "Right" },     -- by start-position X
-    pvsi = { "Odd", "Even" },       -- by start-spot parity (needs no map)
+    tvsb = { "Top", "Bottom" },       -- by start-position Y
+    lvsr = { "Left", "Right" },       -- by start-position X
+    pvsi = { "Odd", "Even" },         -- by start-spot parity (needs no map)
+    pvsai = { "Players", "AI" },      -- by player type: all humans vs all AIs (needs no map)
 }
 
---- The AutoTeams mode in `gameOptions` when it forms two sides (tvsb / lvsr / pvsi), else nil.
+-- The subset of binary modes whose split is decided by start *position* (so they need the map's
+-- start spots, and auto-balance / penguin spawn apply). `pvsai` is excluded — it splits by type.
+local PositionalModes = { tvsb = true, lvsr = true, pvsi = true }
+
+--- The AutoTeams mode in `gameOptions` when it forms two sides (tvsb / lvsr / pvsi / pvsai), else nil.
 ---@param gameOptions table | nil
 ---@return string | nil
 function AutoTeamMode(gameOptions)
     local mode = (gameOptions or {}).AutoTeams
     return BinaryModeLabels[mode] and mode or nil
+end
+
+--- Whether `mode` splits the two sides by player *type* (human / AI) rather than by position — i.e.
+--- `pvsai`. Such a mode is resolved per-player (the slots model / launch read `player.Human`), never
+--- through the spot-based `BuildSideResolver`.
+---@param mode string | nil
+---@return boolean
+function IsPlayerTypeMode(mode)
+    return mode == 'pvsai'
+end
+
+--- Whether `mode` is a binary mode whose split is decided by start *position* (tvsb / lvsr / pvsi) —
+--- the modes that need the map's start spots and for which auto-balance / penguin spawn make sense.
+---@param mode string | nil
+---@return boolean
+function IsPositionalMode(mode)
+    return mode and PositionalModes[mode] and true or false
 end
 
 --- The two side labels for a binary mode (e.g. `{ "Left", "Right" }`), or nil for a non-binary mode.

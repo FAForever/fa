@@ -2295,10 +2295,11 @@ end
 local function ApplyPenguinBalance(playerOptions)
     local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
     local CustomLobbyBalancer = import("/lua/ui/lobby/customlobby/customlobbybalancer.lua")
+    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 
     local teams = CustomLobbySlotsDerivedModel.GetTeams()
-    if not (teams and teams.Mode and teams.Resolved) then
-        WARN("CustomLobby: penguin auto-balance needs a two-sided AutoTeams mode (top/bottom, left/right, odd/even); spawning as seated")
+    if not (teams and teams.Mode and teams.Resolved and CustomLobbyRules.IsPositionalMode(teams.Mode)) then
+        WARN("CustomLobby: penguin auto-balance needs a positional AutoTeams mode (top/bottom, left/right, odd/even); spawning as seated")
         return playerOptions
     end
     local plan = CustomLobbyBalancer.BuildPlan(CustomLobbySlotsDerivedModel.GetSlots(), teams, nil, 1)[1]
@@ -2347,6 +2348,16 @@ local function ApplyTeamsAndSpawns(playerOptions, gameOptions)
     local session = CustomLobbySessionModel.GetSingleton()
 
     local autoTeams = gameOptions.AutoTeams or 'none'
+
+    -- players vs AI: split by player type, not position — all humans on team 1, all AIs on team 2
+    -- (backend numbering: team 1 -> 2, team 2 -> 3). Spots are kept (no positional dealing).
+    if autoTeams == 'pvsai' then
+        for _, options in playerOptions do
+            options.Team = options.Human and 2 or 3
+        end
+        return playerOptions
+    end
+
     local binaryMode = CustomLobbyRules.AutoTeamMode(gameOptions)
     local resolver, resolved = nil, false
     if binaryMode then

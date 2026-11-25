@@ -80,15 +80,22 @@ local CloseEmptyIcon = '/dialogs/close_btn/close_btn_up.dds'   -- close all empt
 local AIIcon = '/hotstats/score/commander-icon.dds'         -- fill empty slots with an AI / remove all AIs
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
 
--- the auto-teams quick-cycle button steps through these modes in order (matches the options dropdown);
--- its glyph is the faction-skinned per-mode art the legacy lobby used (/BUTTON/autoteam/<mode>/).
+-- the auto-teams quick-cycle button steps through these modes in order; its glyph is the
+-- faction-skinned per-mode art the legacy lobby used (/BUTTON/autoteam/<mode>/). `pvsai` (players vs
+-- AI) ships no such art, so it is reachable through the Options dialog's AutoTeams dropdown, not the
+-- quick-cycle — and the glyph falls back to the `none` art while it is active (see AutoTeamIcon).
 local AutoTeamOrder = { 'none', 'tvsb', 'lvsr', 'pvsi', 'manual' }
 
---- The button glyph for an auto-teams mode.
+-- the modes that have /BUTTON/autoteam/<mode>/ art shipped (all skins); others fall back to `none`.
+local AutoTeamArt = { none = true, tvsb = true, lvsr = true, pvsi = true, manual = true }
+
+--- The button glyph for an auto-teams mode, falling back to the `none` glyph for a mode with no art
+--- (e.g. `pvsai`) so the button stays visible rather than referencing a missing texture.
 ---@param mode string
 ---@return FileName
 local function AutoTeamIcon(mode)
-    return '/BUTTON/autoteam/' .. mode .. '/_btn_up.dds'
+    local art = AutoTeamArt[mode] and mode or 'none'
+    return '/BUTTON/autoteam/' .. art .. '/_btn_up.dds'
 end
 
 --- The next mode in the cycle after `current` (wraps).
@@ -436,14 +443,16 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.BalanceButton:SetEnabled(self:CanAutoBalance())
     end,
 
-    --- Auto-balance is offered only when there are exactly two sides — i.e. a binary AutoTeams mode
-    --- whose split is resolved (a map loaded, for the positional ones; odd/even needs none). That's
-    --- exactly the slots derived model's `Teams` aggregate, so the gate reads it directly.
+    --- Auto-balance is offered only when there are exactly two *positional* sides — a binary AutoTeams
+    --- mode whose split is resolved (a map loaded, for the positional ones; odd/even needs none). The
+    --- `pvsai` mode is two-sided too, but splits by player type, so positional balancing doesn't apply
+    --- and the button stays off. That's the slots derived model's `Teams` aggregate, gated to the
+    --- positional modes.
     ---@param self UICustomLobbySlotsInterface
     ---@return boolean
     CanAutoBalance = function(self)
         local teams = CustomLobbySlotsDerivedModel.GetTeams()
-        return (teams.Mode and teams.Resolved) and true or false
+        return (teams.Mode and teams.Resolved and CustomLobbyRules.IsPositionalMode(teams.Mode)) and true or false
     end,
 
     --- The layout kind the current AutoTeams mode calls for: "two" for a binary team mode, else "one".
