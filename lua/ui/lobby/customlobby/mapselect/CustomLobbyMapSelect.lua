@@ -76,7 +76,7 @@ local PreviewSize = 220   -- square; kept small enough that the title + sections
                           -- under it in the preview column (DialogHeight) without overflowing
 local TitleHeight = 32
 local ActionHeight = 48
-local FilterHeight = 134
+local FilterHeight = 220
 local StatsHeight = 22
 
 -- map-detail presentation (mirrors the in-lobby Map tab — see config/CustomLobbyMapPanel.lua)
@@ -106,6 +106,71 @@ end
 
 -- comparison operators applied to the size / player filters
 local Operators = { "=", ">=", "<=" }
+
+-- Map-type filter (official / custom). `value` is matched in PassesFilters.
+local TypeFilters = {
+    { label = "Any type", value = 'any' },
+    { label = "Official", value = 'official' },
+    { label = "Custom", value = 'custom' },
+}
+
+-- AI-markers filter (does the map carry AI pathing markers). Evaluated last and only when active,
+-- because it loads each map's save (memoised in MarkerCache).
+local AiFilters = {
+    { label = "AI: any", value = 'any' },
+    { label = "AI markers", value = 'yes' },
+    { label = "No AI markers", value = 'no' },
+}
+
+-- The stock maps shipped with the game, by name — the "official" set the type filter and the
+-- hide-obsolete rule use (an official map is never obsolete). Mirrors the legacy map browser's
+-- `OFFICAL_MAPS` (lua/ui/dialogs/mapselect.lua) so the two agree on what counts as official.
+local OfficialMaps = {
+    ['Burial Mounds'] = true, ['Concord Lake'] = true, ["Drake's Ravine"] = true,
+    ['Emerald Crater'] = true, ["Gentleman's Reef"] = true, ["Ian's Cross"] = true,
+    ['Open Palms'] = true, ['Seraphim Glaciers'] = true, ["Seton's Clutch"] = true,
+    ['Sung Island'] = true, ['The Great Void'] = true, ['Theta Passage'] = true,
+    ['Winter Duel'] = true, ['The Bermuda Locket'] = true, ['Fields of Isis'] = true,
+    ['Canis River'] = true, ['Syrtis Major'] = true, ['Sentry Point'] = true,
+    ["Finn's Revenge"] = true, ['Roanoke Abyss'] = true, ['Alpha 7 Quarantine'] = true,
+    ['Arctic Refuge'] = true, ['Varga Pass'] = true, ['Crossfire Canal'] = true,
+    ['Saltrock Colony'] = true, ['Vya-3 Protectorate'] = true, ['The Scar'] = true,
+    ['Hanna Oasis'] = true, ['Betrayal Ocean'] = true, ['Frostmill Ruins'] = true,
+    ['Four-Leaf Clover'] = true, ['The Wilderness'] = true, ['White Fire'] = true,
+    ['High Noon'] = true, ['Paradise'] = true, ['Blasted Rock'] = true, ['Sludge'] = true,
+    ['Ambush Pass'] = true, ['Four-Corners'] = true, ['The Ditch'] = true,
+    ['Crag Dunes'] = true, ["Williamson's Bridge"] = true, ['Snoey Triangle'] = true,
+    ['Haven Reef'] = true, ['The Dark Heart'] = true, ["Daroza's Sanctuary"] = true,
+    ['Strip Mine'] = true, ['Thawing Glacier'] = true, ['Liberiam Battles'] = true,
+    ['Shards'] = true, ['Shuriken Island'] = true, ['Debris'] = true,
+    ['Flooded Strip Mine'] = true, ['Eye of the Storm'] = true,
+}
+
+--- Whether a scenario is one of the stock/official maps (by name).
+---@param scenario UILobbyScenarioInfo
+---@return boolean
+local function IsOfficialMap(scenario)
+    return OfficialMaps[scenario.name] == true
+end
+
+-- scenario.save (lowercased) -> has-AI-markers boolean. CheckMapHasMarkers loads the whole save, so
+-- the result is cached: the AI-markers filter touches a map's save at most once per dialog session.
+local MarkerCache = {}
+
+--- Whether a scenario carries AI pathing markers, memoised. Reads the save on first use (the legacy
+--- `MapUtil.CheckMapHasMarkers`), so callers evaluate it only when the AI filter is active.
+---@param scenario UILobbyScenarioInfo
+---@return boolean
+local function MapHasAiMarkers(scenario)
+    local key = scenario.save and string.lower(scenario.save)
+    if not key then
+        return false
+    end
+    if MarkerCache[key] == nil then
+        MarkerCache[key] = import("/lua/ui/maputil.lua").CheckMapHasMarkers(scenario) and true or false
+    end
+    return MarkerCache[key]
+end
 
 -- Map web pages we'll open in a browser (some scenarios carry a `url`). Matched against the
 -- URL's host — exact or as a subdomain — so "faforever.com" also covers "forums.faforever.com".
@@ -263,14 +328,25 @@ end
 ---@field PlayersLabel Text
 ---@field PlayersCombo Combo
 ---@field PlayersOpCombo Combo
+---@field TypeLabel Text
+---@field TypeCombo Combo
+---@field AiLabel Text
+---@field AiCombo Combo
+---@field ObsoleteCheck Checkbox
 ---@field SizeFilter number | false
 ---@field SizeOp string
 ---@field PlayerFilter number | false
 ---@field PlayerOp string
+---@field TypeFilter string
+---@field AiFilter string
+---@field HideObsolete boolean
+---@field LatestVersionByName table<string, number>
 ---@field SizeIndex number
 ---@field SizeOpIndex number
 ---@field PlayerIndex number
 ---@field PlayerOpIndex number
+---@field TypeIndex number
+---@field AiIndex number
 ---@field MapList UICustomLobbyMapList
 ---@field EmptyLabel Text
 ---@field SpawnsToggle Checkbox
@@ -333,10 +409,15 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.SizeOpIndex = ClampIndex(saved.sizeOpIndex, Operators)
         self.PlayerIndex = ClampIndex(saved.playersIndex, PlayerFilters)
         self.PlayerOpIndex = ClampIndex(saved.playersOpIndex, Operators)
+        self.TypeIndex = ClampIndex(saved.typeIndex, TypeFilters)
+        self.AiIndex = ClampIndex(saved.aiIndex, AiFilters)
         self.SizeFilter = SizeFilters[self.SizeIndex].value
         self.SizeOp = Operators[self.SizeOpIndex]
         self.PlayerFilter = PlayerFilters[self.PlayerIndex].value
         self.PlayerOp = Operators[self.PlayerOpIndex]
+        self.TypeFilter = TypeFilters[self.TypeIndex].value
+        self.AiFilter = AiFilters[self.AiIndex].value
+        self.HideObsolete = saved.hideObsolete ~= false   -- default on, as the legacy map browser
 
         -- areas
         self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
@@ -398,6 +479,27 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             function(index) self.PlayerIndex = index; self.PlayerFilter = PlayerFilters[index].value end,
             function(index) self.PlayerOpIndex = index; self.PlayerOp = Operators[index] end,
             "Player count", "Filter by number of start positions, with a comparison operator.")
+
+        self.TypeLabel = UIUtil.CreateText(self.FilterArea, "Type", 13, UIUtil.bodyFont)
+        self.TypeLabel:SetColor('ff9aa0a8')
+        self.TypeCombo = self:CreateChoiceCombo(TypeFilters, self.TypeIndex,
+            function(index) self.TypeIndex = index; self.TypeFilter = TypeFilters[index].value end,
+            "Map type", "Show only official (stock) maps or only custom maps.")
+
+        self.AiLabel = UIUtil.CreateText(self.FilterArea, "AI", 13, UIUtil.bodyFont)
+        self.AiLabel:SetColor('ff9aa0a8')
+        self.AiCombo = self:CreateChoiceCombo(AiFilters, self.AiIndex,
+            function(index) self.AiIndex = index; self.AiFilter = AiFilters[index].value end,
+            "AI markers", "Filter by whether the map carries AI pathing markers (reads the map file).")
+
+        self.ObsoleteCheck = UIUtil.CreateCheckbox(self.FilterArea, '/CHECKBOX/', "Hide obsolete", true, 13)
+        self.ObsoleteCheck:SetCheck(self.HideObsolete, true)
+        self.ObsoleteCheck.OnCheck = function(control, checked)
+            self.HideObsolete = checked
+            self:Populate()
+        end
+        Tooltip.AddControlTooltipManual(self.ObsoleteCheck, "Hide obsolete",
+            "Hide an older version of a custom map when a newer one is installed.")
         --#endregion
 
         --#region selection list + stats
@@ -590,6 +692,12 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         Layouter(self.PlayersCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.SizeCombo, 10):Width(110):End()
         Layouter(self.PlayersLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.PlayersCombo):End()
         Layouter(self.PlayersOpCombo):AnchorToRight(self.PlayersCombo, 8):AtVerticalCenterIn(self.PlayersCombo):Width(56):End()
+
+        Layouter(self.TypeCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.PlayersCombo, 10):Width(110):End()
+        Layouter(self.TypeLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.TypeCombo):End()
+        Layouter(self.AiCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.TypeCombo, 10):Width(110):End()
+        Layouter(self.AiLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.AiCombo):End()
+        Layouter(self.ObsoleteCheck):AtLeftIn(self.FilterArea):AnchorToBottom(self.AiCombo, 10):End()
         --#endregion
 
         --#region selection list + stats
@@ -680,6 +788,26 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         return valueCombo, opCombo
     end,
 
+    --- Builds a single choice combo (no comparison operator) over `values` ({label, value} rows),
+    --- wired to `onValue(index)` + a re-populate, with a tooltip. For the type / AI-markers filters.
+    ---@param self UICustomLobbyMapSelect
+    ---@param values table[]
+    ---@param index number
+    ---@param onValue fun(index: number)
+    ---@param tooltipTitle string
+    ---@param tooltipBody string
+    ---@return Combo
+    CreateChoiceCombo = function(self, values, index, onValue, tooltipTitle, tooltipBody)
+        local combo = Combo(self.FilterArea, 14, table.getn(values), nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        combo:AddItems(FilterLabels(values), index)
+        combo.OnClick = function(c, i, text)
+            onValue(i)
+            self:Populate()
+        end
+        Tooltip.AddControlTooltipManual(combo, tooltipTitle, tooltipBody)
+        return combo
+    end,
+
     --- Builds a labelled checkbox "switch" wired to `onChange(checked)`, with a tooltip.
     ---@param self UICustomLobbyMapSelect
     ---@param label string
@@ -746,6 +874,9 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             sizeOpIndex = self.SizeOpIndex,
             playersIndex = self.PlayerIndex,
             playersOpIndex = self.PlayerOpIndex,
+            typeIndex = self.TypeIndex,
+            aiIndex = self.AiIndex,
+            hideObsolete = self.HideObsolete,
             search = self.Search:GetText() or "",
         })
     end,
@@ -760,6 +891,18 @@ local CustomLobbyMapSelect = ClassUI(Group) {
 
         self.Filtered = {}
         local selectedRow = 0
+
+        -- the newest installed version of each map name, so the hide-obsolete filter can drop an
+        -- older copy (computed once per rebuild rather than scanning the whole list per scenario)
+        local latest = {}
+        for _, scenario in self.Scenarios do
+            local name = string.lower(scenario.name or "")
+            local version = scenario.map_version or 0
+            if not latest[name] or version > latest[name] then
+                latest[name] = version
+            end
+        end
+        self.LatestVersionByName = latest
 
         for _, scenario in self.Scenarios do
             -- search matches the map name or (when the scenario provides one) its author
@@ -807,6 +950,33 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         if not PassesComparison(ArmyCount(scenario), self.PlayerOp, self.PlayerFilter) then
             return false
         end
+
+        -- type: official (stock) vs custom
+        local official = IsOfficialMap(scenario)
+        if self.TypeFilter == 'official' and not official then
+            return false
+        end
+        if self.TypeFilter == 'custom' and official then
+            return false
+        end
+
+        -- hide obsolete: a non-official map with a newer same-named version installed (official maps
+        -- are never obsolete). A newer copy wins; the older one is hidden.
+        if self.HideObsolete and not official then
+            local newest = self.LatestVersionByName and self.LatestVersionByName[string.lower(scenario.name or "")]
+            if newest and (scenario.map_version or 0) < newest then
+                return false
+            end
+        end
+
+        -- AI markers last: it reads the map's save (memoised), so only touch it when the filter is on
+        if self.AiFilter == 'yes' and not MapHasAiMarkers(scenario) then
+            return false
+        end
+        if self.AiFilter == 'no' and MapHasAiMarkers(scenario) then
+            return false
+        end
+
         return true
     end,
 
