@@ -166,3 +166,14 @@ none → the dim placeholder). Offline there is no avatar data.
     player without one still shows the dim placeholder. Confirm the mechanism by
     which the client supplies the avatar path (a `/avatar` argument is the assumed
     hook in `CreateLocalPlayer`; adjust if the client delivers it another way).
+
+## Premade detection (Story L173) — needs client party data
+
+The balancing mechanism is done offline (lock a premade's seats and the balancer
+holds them together). What's missing is **automatic** premade detection.
+
+28. **Premade grouping.** With a real FAF client, a party that queues/joins together
+    should be detectable as a group. Confirm what group/party membership the client
+    exposes to the game lobby (if any) — the detection would lock each detected
+    group's seats before balancing. If the client exposes nothing, this stays a
+    client-side feature request rather than a lobby one.

@@ -519,3 +519,60 @@ the rows a unit actually has (skip empties, like the detail stacking does). DPS
 and buildpower are the only computed values; the rest read straight off the
 blueprint. **Not built** — waiting on Jip to confirm this is the right set (and
 whether he wants comparison/sorting by a stat). Recorded here per task item 56.
+
+### Run 8 continued — phase-9 batch 2 + the decisions
+
+More offline game-runs (temporary `/pvtest`, `/exttest` hooks, both stripped;
+logs clean — 0 "Error running lua", 0 circular; window captures confirmed the
+look). Committed, one slice each:
+
+- 774e69b68 **item 48 (L159)** "Add a large map preview dialog" —
+  `CustomLobbyLargePreview` modal (Popup) wrapping the bound `CustomLobbyMapPreview`
+  so it shows the live map big (spawns, team badges, resource overlays); opened by a
+  new **Enlarge** tool-strip button; torn down in CloseLobbyWindows. Terrain masks
+  stay parked (no scmap reader). Capture: the big Seton's Clutch preview.
+- eddb1a637 **item 59 L192** "Badge each seated start spot with its team on the
+  preview" — a small white `TeamBadge` on each seated spawn (`DisplayTeam` from the
+  AutoTeams side / pvsai type / manual team / own team pick). Capture: the "1" badge
+  on the UEF faction icon. L191 (civilians) parked — civilian positions are save
+  units under a non-playable army, a different extraction, needs a civilian map.
+- 1a850b36a **item 45 (L22)** "Mark the LAN game browse as done (gameselect)" — the
+  kept `gameselect.lua` already browses discovered LAN/IP games (DiscoveryService →
+  game name + player count) and Join/Observe go into this lobby; no code, just the
+  marking.
+- 2ee84aec1 **item 49 (L160)** "Add a host-only Load button for saved skirmish
+  games" — action-bar Load opens the engine's saveload dialog (relaunches into the
+  save, legacy-proven path); gated to hosting alone (`HasOtherPeers`). Capture: Load
+  in the action bar.
+- 0bbbfc68f **item 58 (L184, first slice)** "Add a public mod-extension facade with
+  a chat-command point" — `CustomLobbyExtensions.AddChatCommand` → the existing chat
+  registry; further points designed-not-exposed (await Jip). Verified: AddChatCommand
+  registered a command.
+
+Decisions / deferrals recorded in USER_STORIES (no code):
+
+- **47 / L158 briefing** — PARKED. A briefing is a campaign/operation feature
+  (`scenarioInfo.hasBriefing` ← `BriefingData` in `_strings.lua`); custom skirmish
+  maps in the browser don't carry one, so nothing to show and no way to verify the
+  render offline. The Map tab already shows the scenario description. Cheap hook if a
+  briefing-bearing skirmish map ever appears.
+- **51 / L166 observer bug** — 🟡 structurally mitigated. The legacy cause was a
+  shared-mutable-state race on the observer/player lists; the rebuild is
+  host-authoritative + copy-then-Set throughout, so that race is designed out. A
+  reliable repro of the *original* freeze (to confirm + add a targeted warning) needs
+  a debuggable multi-peer setup → PENDING-LIVE-TESTS.
+- **57 / L182 perf** — 🟡. The lobby open doesn't enumerate the vault (one current
+  map); the map dialog's catalog already streams across frames + memoises the save
+  doscript. A deeper speed-up (persisted index) needs profiling against a large
+  installed vault — deferred per "measure first".
+- **44 / L173 premade** — 🟡. The balancing *mechanism* (lock seats → the balancer
+  holds the group) is offline-complete; automatic *detection* needs party membership
+  from the FAF client (who queued together), which the game lobby doesn't have → a
+  client-data task (live). L174 client rehost stays in PENDING.
+
+Remaining open after this run: only the **live** items (PENDING-LIVE-TESTS 1–27:
+GPGNet round-trip, two-instance checks, client rehost L174, FAF avatar fetch L168,
+missing-map peer report, observer-freeze repro), the **propose-first** item 56 (unit
+stats, awaiting Jip), and the **needs-maintainer-sign-off** parts of 58 (further
+extension points) and 44 (premade detection / client party data). Everything in the
+offline scope of task.txt phases 8–9 is done.
