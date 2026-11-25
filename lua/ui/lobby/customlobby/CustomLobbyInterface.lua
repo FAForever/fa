@@ -163,6 +163,7 @@ end
 ---@field StatusLabel Text
 ---@field LaunchButton Button
 ---@field PresetsButton Button   # opens the setup-presets dialog (host loads/saves; a client may save only)
+---@field LoadButton Button      # host-only: open the engine's save/load dialog to load a skirmish save
 ---@field RehostButton Button    # host-only: restores the last launched game (RequestRehost)
 ---@field IsHostObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
@@ -284,6 +285,22 @@ local CustomLobbyInterface = Class(Group) {
         Tooltip.AddControlTooltipManual(self.RehostButton, "Rehost",
             "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join (host only).")
         Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line on the left says what is still missing.")
+
+        -- host-only: load a saved skirmish game (the engine's save/load dialog relaunches into it,
+        -- as the legacy lobby's single-player Load button did — Story L160)
+        self.LoadButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Load")
+        self.LoadButton.OnClick = function(button, modifiers)
+            -- loading a save relaunches into it, which would drop any connected peer — so, like the
+            -- legacy lobby's single-player-only Load button, only offer it when hosting alone
+            if self:HasOtherPeers() then
+                UIUtil.ShowInfoDialog(GetFrame(0),
+                    "Loading a saved game is only available when you are hosting alone.", "OK")
+                return
+            end
+            import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0))
+        end
+        Tooltip.AddControlTooltipManual(self.LoadButton, "Load game",
+            "Load a saved skirmish game (host only, when alone). The game relaunches into the save.")
         --#endregion
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
@@ -401,11 +418,12 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self.LeaveButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.StatusLabel):AnchorToRight(self.LeaveButton, 8):AtVerticalCenterIn(self.ActionArea):End()
         -- a long launch-block reason is cut at the host buttons instead of running under them
-        self.StatusLabel.Right:Set(function() return self.RehostButton.Left() - LayoutHelpers.ScaleNumber(8) end)
+        self.StatusLabel.Right:Set(function() return self.LoadButton.Left() - LayoutHelpers.ScaleNumber(8) end)
         self.StatusLabel:SetClipToWidth(true)
         Layouter(self.LaunchButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.PresetsButton):AnchorToLeft(self.LaunchButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
         Layouter(self.RehostButton):AnchorToLeft(self.PresetsButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
+        Layouter(self.LoadButton):AnchorToLeft(self.RehostButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
         --#endregion
 
         -- size-dependent children build their scrollbars / first render now that they're sized
@@ -427,6 +445,7 @@ local CustomLobbyInterface = Class(Group) {
         if isHost then
             self.LaunchButton:Show()
             self.RehostButton:Show()
+            self.LoadButton:Show()
             -- the launch-block line replaces the plain host line once it exists (observer order
             -- between the two isn't guaranteed)
             if self.LaunchBlock then
@@ -435,7 +454,24 @@ local CustomLobbyInterface = Class(Group) {
         else
             self.LaunchButton:Hide()
             self.RehostButton:Hide()
+            self.LoadButton:Hide()
         end
+    end,
+
+    --- Whether anyone other than the local (host) peer is in the lobby — a seated human elsewhere or
+    --- any observer. Used to keep the single-player-only Load button from dropping connected peers.
+    ---@param self UICustomLobbyInterface
+    ---@return boolean
+    HasOtherPeers = function(self)
+        local launch = CustomLobbyLaunchModel.GetSingleton()
+        local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+        for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+            local player = launch.Players[slot]()
+            if player and player.Human and player.OwnerID ~= localId then
+                return true
+            end
+        end
+        return table.getn(launch.Observers()) > 0
     end,
 
     --- Shows the host why the game can't launch yet, in the status line, and disables Launch until
