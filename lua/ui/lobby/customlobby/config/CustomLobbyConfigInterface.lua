@@ -54,6 +54,7 @@ local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customl
 local CustomLobbyModsPanel = import("/lua/ui/lobby/customlobby/config/customlobbymodspanel.lua")
 local CustomLobbyUnitsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyunitspanel.lua")
 local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
+local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
 local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
 local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
@@ -88,6 +89,7 @@ local ArmyIcon = '/dialogs/mapselect02/commander_alpha.dds'
 local ResourceIcon = '/game/build-ui/icon-mass_bmp.dds'
 local WaterIcon = '/game/camera-btn/pinned_btn_up.dds'
 local ConfigIcon = '/game/menu-btns/config_btn_up.dds'
+local EnlargeIcon = '/dialogs/zoom_btn/zoom_btn_up.dds'   -- open the large map preview (Story L159)
 
 -- the per-tab config gear (inside the tab, left of the label): a fully-skinned button
 -- (up/down/over/dis) that opens that tab's editor dialog
@@ -229,6 +231,7 @@ end
 ---@field ArmyToggle UICustomLobbyPreviewTool
 ---@field ResourceToggle UICustomLobbyPreviewTool
 ---@field WaterToggle UICustomLobbyPreviewTool
+---@field EnlargeButton UICustomLobbyPreviewTool
 ---@field ConfigButton UICustomLobbyPreviewTool
 ---@field Tabs UICustomLobbyTabs
 ---@field OptionsBadge LazyVar    # count of non-default options (Options tab pill)
@@ -276,6 +279,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self.WaterToggle:SetActive(false)
         self.WaterToggle.OnToggle = function(active) surface:SetOverlayVisible('water', active) end
         Tooltip.AddControlTooltipManual(self.WaterToggle.Bg, "Water", "Show or hide the water (placeholder).")
+
+        -- enlarge the preview into a modal large view, for everyone (Story L159)
+        self.EnlargeButton = PreviewTool(self, EnlargeIcon, false)
+        self.EnlargeButton.OnPress = function() CustomLobbyLargePreview.Open(GetFrame(0)) end
+        Tooltip.AddControlTooltipManual(self.EnlargeButton.Bg, "Enlarge", "Open a large view of the map to study it closely.")
 
         -- host-only action: open the map-select dialog to change the scenario
         self.ConfigButton = PreviewTool(self, ConfigIcon, false)
@@ -381,6 +389,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         placeTool(self.ArmyToggle):AtTopIn(self, Inset):End()
         placeTool(self.ResourceToggle):AnchorToBottom(self.ArmyToggle, ToolGap):End()
         placeTool(self.WaterToggle):AnchorToBottom(self.ResourceToggle, ToolGap):End()
+        placeTool(self.EnlargeButton):AnchorToBottom(self.WaterToggle, ToolGap):End()
         placeTool(self.ConfigButton):End()
         self.ConfigButton.Top:Set(function() return self.Preview.Bottom() - LayoutHelpers.ScaleNumber(ToolSize) end)
 

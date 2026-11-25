@@ -156,7 +156,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 ## Q. Other dialogs
 
 - ⬜ As a **host**, I want a briefing dialog for scenarios that have one, so that players see the operation context.
-- ⬜ As a **player**, I want a large map preview (with terrain/resource masks), so that I can study the map closely.
+- ✅ As a **player**, I want a large map preview (with terrain/resource masks), so that I can study the map closely. *(The config column's preview tool strip has an **Enlarge** button (shown to everyone) that opens a modal large preview (`CustomLobbyLargePreview`) — the same bound `CustomLobbyMapPreview`, so it renders the live state (faction spawns, team badges, the resource/wreck/spawn overlays) at a big size and stays in sync; dismissed with Esc or a click outside. **Terrain** masks (water/cliff/buildable) stay parked for the same reason as the small preview — no front-end scmap reader (see Story I.3 / L100); the resource + spawn overlays are shown.)*
 - ⬜ As a **host (skirmish)**, I want a save/load dialog, so that I can resume saved games.
 - ✅ As a **host**, I want confirmation prompts for destructive actions (kick, reset options), so that I don't trigger them by mistake. *(A kick goes through `CustomLobbyKickPrompt` (confirm + optional message); a reset only changes the options dialog's working values until OK, which is its confirmation.)*
 

@@ -190,6 +190,7 @@ local function CloseLobbyWindows()
         "presetselect/customlobbypresetselect.lua",
         "settings/customlobbysettingsdialog.lua",
         "customlobbybalancepreview.lua",
+        "customlobbylargepreview.lua",
         "customlobbykickprompt.lua",
     } do
         local ok, err = pcall(function() import(customlobby .. path).Close() end)
