@@ -75,8 +75,49 @@ local LeftWidth = 320
 local IconSize = 64
 local TitleHeight = 32
 local ActionHeight = 120  -- two stacked rows: presets on top, OK / Cancel at the bottom
-local FilterHeight = 120
+local FilterHeight = 152
 local StatsHeight = 22
+
+-- Sort orders for the mod list (Story J browse: status / type / name / author). Every order
+-- tie-breaks by name, so the list is stable. `value` is read in SortMods.
+local SortModes = {
+    { label = "Name", value = 'name' },
+    { label = "Author", value = 'author' },
+    { label = "Type", value = 'type' },
+    { label = "Selected first", value = 'status' },
+}
+
+--- Sort rank for a mod's type: game mods first, then UI, then the unavailable (blacklisted / missing
+--- dependency) — so the `type` order groups the list the way the type filters do.
+---@param mod UILobbyModInfo
+---@return number
+local function ModTypeRank(mod)
+    if mod.type == 'BLACKLISTED' or mod.type == 'NO_DEPENDENCY' then
+        return 3
+    end
+    return mod.ui_only and 2 or 1
+end
+
+--- Clamps a stored combo index into `options`' range (defaults to 1).
+---@param index any
+---@param options table[]
+---@return number
+local function ClampIndex(index, options)
+    if type(index) ~= 'number' or index < 1 or index > table.getn(options) then
+        return 1
+    end
+    return index
+end
+
+--- The `.label` column of SortModes, for the combo.
+---@return string[]
+local function SortLabels()
+    local labels = {}
+    for i, mode in SortModes do
+        labels[i] = mode.label
+    end
+    return labels
+end
 
 -- detail-panel label/value presentation (mirrors the map dialog / Map tab)
 local LabelColor = 'ff8a909a'        -- the section labels (Author / Description / …)
@@ -209,9 +250,13 @@ end
 ---@field GameToggle Checkbox
 ---@field UIToggle Checkbox
 ---@field UnavailableToggle Checkbox
+---@field SortLabel Text
+---@field SortCombo Combo
 ---@field ShowGame boolean
 ---@field ShowUI boolean
 ---@field ShowUnavailable boolean
+---@field SortIndex number
+---@field SortMode string
 ---@field ModList UICustomLobbyModList
 ---@field EmptyLabel Text
 ---@field CountLabel Text
@@ -274,6 +319,8 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.ShowGame = saved.showGame ~= false
         self.ShowUI = saved.showUI ~= false
         self.ShowUnavailable = saved.showUnavailable == true
+        self.SortIndex = ClampIndex(saved.sortIndex, SortModes)
+        self.SortMode = SortModes[self.SortIndex].value
 
         -- areas
         self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
@@ -313,6 +360,17 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.UnavailableToggle = self:CreateToggle("Deprecated", self.ShowUnavailable,
             function(checked) self.ShowUnavailable = checked; self:Populate() end,
             "Deprecated mods", "Show blacklisted mods and mods missing a dependency.")
+
+        self.SortLabel = UIUtil.CreateText(self.FilterArea, "Sort", 13, UIUtil.bodyFont)
+        self.SortLabel:SetColor('ff9aa0a8')
+        self.SortCombo = Combo(self.FilterArea, 14, table.getn(SortModes), nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        self.SortCombo:AddItems(SortLabels(), self.SortIndex)
+        self.SortCombo.OnClick = function(combo, index, text)
+            self.SortIndex = index
+            self.SortMode = SortModes[index].value
+            self:Populate()
+        end
+        Tooltip.AddControlTooltipManual(self.SortCombo, "Sort", "Order the mod list by name, author, type, or selected-first.")
         --#endregion
 
         --#region selection list + stats
@@ -484,6 +542,8 @@ local CustomLobbyModSelect = ClassUI(Group) {
         Layouter(self.GameToggle):AtLeftIn(self.FilterArea):AnchorToBottom(self.Search, 12):End()
         Layouter(self.UIToggle):AnchorToRight(self.GameToggle, 16):AtVerticalCenterIn(self.GameToggle):End()
         Layouter(self.UnavailableToggle):AnchorToRight(self.UIToggle, 16):AtVerticalCenterIn(self.UIToggle):End()
+        Layouter(self.SortLabel):AtLeftIn(self.FilterArea):AnchorToBottom(self.GameToggle, 12):End()
+        Layouter(self.SortCombo):AnchorToRight(self.SortLabel, 8):AtVerticalCenterIn(self.SortLabel):Width(130):End()
         --#endregion
 
         --#region selection list + stats
@@ -680,6 +740,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
             showGame = self.ShowGame,
             showUI = self.ShowUI,
             showUnavailable = self.ShowUnavailable,
+            sortIndex = self.SortIndex,
             search = self.Search:GetText() or "",
         })
     end,
@@ -703,6 +764,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
             end
         end
 
+        self:SortMods(self.Filtered)
         self.ModList:SetItems(self.Filtered)
         self.ModList:SetChecked(self.Selection)
 
@@ -719,6 +781,34 @@ local CustomLobbyModSelect = ClassUI(Group) {
         end
 
         self:UpdateStats()
+    end,
+
+    --- Sorts the filtered list in place by the current sort mode; every mode tie-breaks by name so
+    --- the order is stable. "Selected first" uses the working selection, so ticking a mod re-groups it.
+    ---@param self UICustomLobbyModSelect
+    ---@param list UILobbyModInfo[]
+    SortMods = function(self, list)
+        local mode = self.SortMode
+        local selection = self.Selection
+        local function nameKey(m) return string.lower(m.title or m.uid or "") end
+        local function authorKey(m) return string.lower(m.author or "") end
+        table.sort(list, function(a, b)
+            if mode == 'author' and authorKey(a) ~= authorKey(b) then
+                return authorKey(a) < authorKey(b)
+            elseif mode == 'type' then
+                local ra, rb = ModTypeRank(a), ModTypeRank(b)
+                if ra ~= rb then
+                    return ra < rb
+                end
+            elseif mode == 'status' then
+                local sa = selection[a.uid] and 0 or 1
+                local sb = selection[b.uid] and 0 or 1
+                if sa ~= sb then
+                    return sa < sb
+                end
+            end
+            return nameKey(a) < nameKey(b)
+        end)
     end,
 
     --- Whether a mod passes the type filters + name/author search.
