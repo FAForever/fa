@@ -403,24 +403,32 @@ Hide-obsolete (default on; newest same-named custom version wins) filters in
 log dump races the async catalog stream, so it read 0; the live dialog is the
 real-data proof.) L100 terrain masks parked (no front-end scmap reader).
 
-Item 39 (mods), part done — committed "Flag the game unranked in the lobby when
-sim mods are on" (637020531):
-- L106: config column shows an amber "Unranked — sim mods on" note under the
-  facts line, reactive to the mods derived model's `GameCount` (a new `Ranked`
-  text + `RankedObserver` in `CustomLobbyConfigInterface`; a reserved row keeps
-  the tabs' position stable). Host + clients both see it. Verified in-game
-  (`/unrankedtest`, stripped): GameCount 0 -> 1, note rendered amber in the
-  screenshot, no errors. L118 (item 40) can extend the same note to restrictions.
-- L109: reconciled — one-click "activate favourites" is the mod-dialog presets
-  (save a selection, load in one click); marked ✅.
-Still open in 39: L108 (mod list sort + expand/collapse — needs the flat pooled
-`CustomLobbyModList` restructured into collapsible groups + a sort control; a
-slice of its own) and L111 (per-slot missing-mod flag — low value: the host
-already turns away a joiner lacking an active mod and `FilterModsToPeers` won't
-enable a mod a connected peer lacks, so a seated peer never lacks one; it'd be a
-defensive indicator over `PeerMods`).
+Item 39 (mods) DONE across two commits:
+- "Flag the game unranked in the lobby when sim mods are on" (637020531) — L106:
+  config column amber "Unranked — …" note under the facts line, reactive to the
+  mods derived model `GameCount` (new `Ranked` text + `RankedObserver` in
+  `CustomLobbyConfigInterface`, reserved row keeps the tabs stable). L109
+  reconciled — one-click favourites = the mod-dialog presets. Verified in-game
+  (`/unrankedtest`, stripped): GameCount 0->1, amber note in the screenshot.
+- "Sort the mod list, and settle the remaining mod stories" (c59d00527) — L108:
+  a Sort combo (name / author / type / selected-first, tie-break by name) in the
+  mod dialog, applied in Populate, persisted to `customlobby_modselect`. The
+  legacy grid's expand/collapse is superseded by the always-visible side detail
+  panel (reconciled). L111 settled: the host never enables a mod a connected peer
+  lacks and turns away a joiner lacking an active one, so a seated peer can never
+  lack an active sim mod -> a per-slot flag would be dead UI; the enforcement
+  meets the intent. Verified in-game (`/modsorttest`, stripped): the mod dialog
+  opened clean, the Sort combo rendered, the list was alphabetical.
 
-Next: 39 L108 + L111, then 40 (L118 — extend the unranked note to restrictions),
-41-44, phase 9 (45-59). 56 (unit stats) and 58 (moddable UI) are
-propose/design-note-first, not build; 52 (avatar) offline part only; 32 and the
-live rehost/premade bits -> PENDING.
+Item 40, committed "Flag restrictions as unranked in the lobby too" (7df704aeb):
+L118 — extended the unranked note to list "restrictions" when any unit
+restriction is active (second observer on the restrictions derived model
+`Count`; note recomputes from both). Restrictions-in-presets was already done
+(`BuildSetupSnapshot`). Verified in-game (`/restricttest`, stripped): mod +
+2 restrictions -> "Unranked — sim mods, restrictions" in the screenshot, fits.
+
+Next: 41 (L131 on-demand CPU benchmark; L133 connection status per slot), 42
+(L141 missing-map fallback), 43 (L147 presets-with-players decision; L150 rehost
+displaces a human to observers), 44 (L173 premade detection; L174 live), phase 9
+(45-59). 56 (unit stats) + 58 (moddable UI) are propose/design-note-first, not
+build; 52 (avatar) offline part only; 32 + live rehost/premade bits -> PENDING.
