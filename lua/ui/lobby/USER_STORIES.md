@@ -19,7 +19,7 @@ Roles: **Host**, **Player** (human in a slot), **Observer**, **Joining client**
 
 ## A. Lifecycle & entry
 
-- ⬜ As a **player**, I want to browse discovered games (map, name, player count), so that I can pick one to join.
+- ✅ As a **player**, I want to browse discovered games (map, name, player count), so that I can pick one to join. *(The custom flow's entry screen `gameselect.lua` already browses discovered LAN/IP games: `lobbycomm.CreateDiscoveryService()` populates a live Server List of each host's game name + player count (`GameName`, `PlayerCount`/`MaxPlayers`), and Join / Observe on an entry go straight into this rebuilt lobby (`lobby.JoinGame(address, asObserver)`). The rebuild kept this browse screen and only rebuilt the in-lobby experience, so the discovery browse is in the custom flow as-is.)*
 - ✅ As a **host**, I want to create a game with a name and a starting map, so that others can find and join it. *(Given a valid nickname, 2–32 non-space chars.)* — *The entry screens (`gameselect.lua` → `gamecreate.lua`) lead into the custom lobby; `customlobby/CustomLobbyNames.lua` holds the rules (nickname 2–32 characters, no spaces; game name 1–32, not only spaces; counted in characters, surrounding spaces trimmed) and both screens show its reason. The screens themselves keep the legacy look.*
 - 🟡 As a **player**, I want to join by direct IP:port, so that I can connect when discovery doesn't list the game. *(Engine join path works in testing; no direct-IP entry UI yet.)*
 - ✅ As a **joining client**, I want to receive the full lobby state on connect, so that I immediately see the current map, slots, options and mods. *(`BroadcastPlayers` + `BroadcastLaunchInfo` + `BroadcastSessionState` on join.)*
