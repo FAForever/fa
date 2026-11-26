@@ -576,3 +576,33 @@ missing-map peer report, observer-freeze repro), the **propose-first** item 56 (
 stats, awaiting Jip), and the **needs-maintainer-sign-off** parts of 58 (further
 extension points) and 44 (premade detection / client party data). Everything in the
 offline scope of task.txt phases 8–9 is done.
+
+## 2026-11-26, phase 10 (fa#7156, BlackYps' UI.md)
+
+fa#7156 (BlackYps, closed, spec only): FEATURES.md identical to Jip's, its
+user-stories.md an older snapshot of ours, UI.md new — an element list with an
+empty priority column. Audited every element; the missing ones became
+tasks.txt items 60-66. Done, one commit each:
+
+- 69ec2ffcd 60 game title: session `Title`, host clicks the title bar to rename
+  (`RequestSetTitle`, cleaned to one ASCII line <= 60 chars), GameOption Title
+  to the server, GameName in the discovery summary.
+- b429ae21f 62+63 per-team totals for chosen teams + live Trueskill quality
+  next to "Players" (`CustomLobbyRules.ManualTeamTotals` / `MatchQuality`).
+- 4d0ff8731 61 division icon on the two-column cards. NOT on the one-column
+  rows: those files carry his uncommitted column-table experiment
+  (CustomLobbySlotColumns.lua), left untouched.
+- 2fd83c37e 64 author + reclaim row under the map facts, map name opens an
+  allowed map page; new CustomLobbyLinks.lua. Hit Lua 5.0's 32-upvalue limit
+  in the config interface's __init (module failed to load) — split into
+  CreateMeta / LayoutMeta.
+- c9130a396 65 mod description + allowed url in the Mods tab.
+- 66 proposed priorities: customlobby/design/ui-priorities.md (proposal only).
+
+Verified offline (temporary /uitest hook, stripped), Dunes of Oasis, host +
+client: 0 "Error running", 0 circular, 0 LazyVar failed on both; title
+clean/non-ASCII/blank/long cases, divisions resolved (Bronze II, Gold III),
+quality none 2v2 37% / lvsr 37% / random spawn hidden, map author darkstart
+25k/7k, link allow-list cases, mod urls + descriptions. Screenshots confirmed
+host and client. Not clicked by hand: the rename dialog, the map-name and mod
+links (they call OpenURL).
