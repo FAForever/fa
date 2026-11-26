@@ -55,6 +55,7 @@ local Derive = import("/lua/lazyvar.lua").Derive
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local ModUtilities = import("/lua/ui/modutilities.lua")
+local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Mods = import("/lua/mods.lua")
 
 -- shown when a mod declares no icon (or its icon file is missing) — matches the mod-select catalog
@@ -70,6 +71,8 @@ local FallbackIcon = '/textures/ui/common/dialogs/mod-manager/generic-icon_bmp.d
 ---@field Icon    string          # icon texture path — always set (FallbackIcon when the mod has none)
 ---@field Author  string          # formatted author ("UNKNOWN" when none)
 ---@field Version string          # formatted version ("vN", or "" when none)
+---@field Description string      # the mod's own description ("" when none)
+---@field Url     string | false  # the mod's web page when it is an allowed link (CustomLobbyLinks), else false
 ---@field UiOnly  boolean
 
 --- A group of enabled mods (game / ui).
@@ -94,6 +97,17 @@ local FallbackIcon = '/textures/ui/common/dialogs/mod-manager/generic-icon_bmp.d
 ---@type UICustomLobbyModsDerivedModel | nil
 local Instance = nil
 
+--- A mod_info text field without its surrounding whitespace ("" when not a string); several mods ship a
+--- description that is only a tab.
+---@param text any
+---@return string
+local function Trim(text)
+    if type(text) ~= "string" then
+        return ""
+    end
+    return (string.gsub(string.gsub(text, "^%s+", ""), "%s+$", ""))
+end
+
 --- Enriches one mod uid against the all-mods table; returns a minimal entry for an unknown uid.
 ---@param uid string
 ---@param allMods table<string, ModInfo>
@@ -101,7 +115,8 @@ local Instance = nil
 local function EnrichMod(uid, allMods)
     local mod = allMods[uid]
     if not mod then
-        return { Uid = uid, Name = uid, Icon = FallbackIcon, Author = "", Version = "", UiOnly = false }
+        return { Uid = uid, Name = uid, Icon = FallbackIcon, Author = "", Version = "", Description = "",
+            Url = false, UiOnly = false }
     end
 
     local icon = mod.icon
@@ -114,6 +129,8 @@ local function EnrichMod(uid, allMods)
         Icon = icon,
         Author = ModUtilities.FormatAuthor(mod),
         Version = ModUtilities.FormatVersion(mod),
+        Description = Trim(mod.description),
+        Url = CustomLobbyLinks.IsAllowed(mod.url) and mod.url or false,
         UiOnly = mod.ui_only and true or false,
     }
 end

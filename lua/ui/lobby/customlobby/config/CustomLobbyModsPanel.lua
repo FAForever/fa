@@ -40,6 +40,8 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
 
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
+local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
+local CustomLobbyStyle = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -51,6 +53,7 @@ local ScrollGap = 32       -- standard lobby scrollbar gutter (see ModSelect)
 local GridContentWidth = 360 - 6 - ScrollGap
 local LabelMaxChars = 28
 local NormalColor = 'ffc8ccd0'
+local DescriptionMaxChars = 400     -- the hover shows a long description cut to this
 
 --- Truncates `text` to `maxChars`, appending "…" when it had to cut.
 ---@param text string
@@ -171,8 +174,9 @@ local CustomLobbyModsPanel = ClassUI(Group) {
         return row
     end,
 
-    --- Builds one enabled-mod row: the mod's icon + name, with author/version on hover (the section
-    --- header conveys sim vs. UI).
+    --- Builds one enabled-mod row: the mod's icon + name. Hovering the row shows author · version and
+    --- the mod's description; a mod with an allowed web page lights its name and opens the page on a
+    --- click (UI.md "mod description" + "mod url"). The section header conveys sim vs. UI.
     ---@param self UICustomLobbyModsPanel
     ---@param mod UICustomLobbyMod
     ---@return Group
@@ -182,15 +186,43 @@ local CustomLobbyModsPanel = ClassUI(Group) {
 
         local icon = Bitmap(row)
         icon:SetTexture(mod.Icon)
+        icon:DisableHitTest()
         Layouter(icon):AtLeftIn(row, 4):AtVerticalCenterIn(row):Width(IconSize):Height(IconSize):End()
-        -- author · version on hover (titled with the mod's full name, in case it was truncated)
-        local facts = mod.Version ~= "" and (mod.Author .. "   ·   " .. mod.Version) or mod.Author
-        Tooltip.AddControlTooltipManual(icon, mod.Name, facts)
 
         local label = UIUtil.CreateText(row, Truncate(mod.Name, LabelMaxChars), 13, UIUtil.bodyFont)
         label:SetColor(NormalColor)
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, 4 + IconSize + 8):AtVerticalCenterIn(row):End()
+
+        -- the whole row is the hover / click target (a transparent fill over icon + name)
+        local hit = Bitmap(row)
+        hit:SetSolidColor('00000000')
+        Layouter(hit):Fill(row):End()
+
+        -- the hover: author · version, then the description; titled with the full name (it may be cut)
+        local body = mod.Version ~= "" and (mod.Author .. "   ·   " .. mod.Version) or mod.Author
+        if mod.Description ~= "" then
+            body = body .. "\n\n" .. Truncate(mod.Description, DescriptionMaxChars)
+        end
+        if mod.Url then
+            body = body .. "\n\nClick to open the mod's web page."
+        end
+        if mod.Url then
+            local url = mod.Url
+            hit.HandleEvent = function(control, event)
+                if event.Type == 'MouseEnter' then
+                    label:SetColor(CustomLobbyStyle.Color.Accent)
+                elseif event.Type == 'MouseExit' then
+                    label:SetColor(NormalColor)
+                elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                    CustomLobbyLinks.Open(url)
+                    return true
+                end
+                return false
+            end
+        end
+        -- (added after the click handler, so the tooltip wraps it)
+        Tooltip.AddControlTooltipManual(hit, mod.Name, body)
 
         return row
     end,
