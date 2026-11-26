@@ -54,6 +54,7 @@ local Instance = nil
 ---@field ClosedSlots LazyVar<table<number, boolean>>
 ---@field LockedSlots LazyVar<table<number, boolean>>    # host pinned a seat: its player is held in place by auto-balance
 ---@field SlotsPinned LazyVar<boolean>                   # host locked seating: only the host may change slots
+---@field Title       LazyVar<string>                    # the game's title as the host set it; "" = never renamed
 ---@field Destroyed   boolean
 local SessionModel = ClassSimple {
 
@@ -64,6 +65,7 @@ local SessionModel = ClassSimple {
         self.ClosedSlots = Create({})
         self.LockedSlots = Create({})
         self.SlotsPinned = Create(false)
+        self.Title       = Create("")
         self.Destroyed   = false
     end,
 
@@ -137,6 +139,13 @@ end
 ---@param pinned boolean
 function SetSlotsPinned(model, pinned)
     model.SlotsPinned:Set(pinned and true or false)
+end
+
+--- Sets the game's title ("" = not renamed; the title bar then shows its fallback).
+---@param model UICustomLobbySessionModel
+---@param title string
+function SetTitle(model, title)
+    model.Title:Set(title or "")
 end
 
 --#endregion

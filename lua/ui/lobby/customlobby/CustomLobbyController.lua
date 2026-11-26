@@ -1316,6 +1316,7 @@ function ProcessSetSessionState(instance, data)
     session.ClosedSlots:Set(data.ClosedSlots or {})
     session.LockedSlots:Set(data.LockedSlots or {})
     session.SlotsPinned:Set(data.SlotsPinned and true or false)
+    session.Title:Set(data.Title or "")
 end
 
 --- Host flips a peer's ready flag and re-broadcasts.
@@ -1516,6 +1517,7 @@ function BroadcastSessionState(instance)
         ClosedSlots = session.ClosedSlots(),
         LockedSlots = session.LockedSlots(),
         SlotsPinned = session.SlotsPinned(),
+        Title = session.Title(),
     })
 end
 
@@ -1818,6 +1820,9 @@ function SyncLaunchInfoToServer(instance, force, options)
         end
     end
 
+    -- the title lives in the session model (lobby-room state), but the server keeps it as an option
+    SyncTitleToServer(instance, force)
+
     -- the legacy lobby never sent the restricted categories themselves, only whether there are any
     local restrictions = launch.Restrictions() or {}
     SyncServerOption(instance, 'RestrictedCategories', table.getn(restrictions) > 0, force)
@@ -1831,6 +1836,21 @@ function SyncLaunchInfoToServer(instance, force, options)
     if force or ServerSync.Mods ~= modsKey then
         ServerSync.Mods = modsKey
         instance:SendGameModsToServer(uids)
+    end
+end
+
+--- Host-side: tells the server the game's title (`GameOption Title`, which renames the game in the
+--- client's game list — server `game.py` `on_title_changed`). Only a title the host actually set is
+--- sent: the server keeps the one the client hosted with until then.
+---@param instance UICustomLobbyInstance
+---@param force? boolean
+function SyncTitleToServer(instance, force)
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        return
+    end
+    local title = CustomLobbySessionModel.GetSingleton().Title()
+    if title ~= "" then
+        SyncServerOption(instance, 'Title', title, force)
     end
 end
 
@@ -1883,7 +1903,8 @@ function BuildGameConfigSummary(instance)
         Options = launch.GameOptions(),
         HostedBy = hostedBy,
         PlayerCount = count,
-        GameName = (instance and instance.GameName) or hostedBy,
+        GameName = (CustomLobbySessionModel.GetSingleton().Title() ~= "" and CustomLobbySessionModel.GetSingleton().Title())
+            or (instance and instance.GameName) or hostedBy,
         ProductCode = import("/lua/productcode.lua").productCode,
     }
 end
@@ -2968,6 +2989,64 @@ function RequestSetSlotsPinned(pinned)
 
     CustomLobbySessionModel.SetSlotsPinned(CustomLobbySessionModel.GetSingleton(), pinned)
     BroadcastSessionState(instance)
+end
+
+--- The longest game title the lobby accepts (the title bar fits about this many characters).
+MaxTitleLength = 60
+
+--- Cleans a requested game title the way the FAF server will judge it: one line, single-spaced,
+--- trimmed, at most `MaxTitleLength` characters. Returns the clean title, or false and the reason it can't be used —
+--- the server silently ignores a non-ASCII or empty title (`game.py` `name` setter), which would
+--- leave the lobby showing a name the game list doesn't have.
+---@param title string
+---@return string | false
+---@return string? reason
+function CleanTitle(title)
+    -- one line, single spaces (a tab or a pasted line break would show as a gap in the game list)
+    title = string.gsub(tostring(title or ""), "%s+", " ")
+    title = string.gsub(title, "^%s+", "")
+    title = string.gsub(title, "%s+$", "")
+    if title == "" then
+        return false, "A game title can't be empty."
+    end
+    if string.find(title, "[\128-\255]") then
+        return false, "A game title can only use plain (ASCII) letters, digits and punctuation."
+    end
+    if string.len(title) > MaxTitleLength then
+        title = string.sub(title, 1, MaxTitleLength)
+    end
+    return title
+end
+
+--- The host renames the game. Host-only — backs a click on the title bar. The title is lobby-room
+--- state (session model): every peer shows it, and the server gets it as `GameOption Title` so the
+--- client's game list shows the new name too, as the legacy lobby did (lobby-old.lua `ShowTitleDialog`).
+---@param title string
+function RequestSetTitle(title)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can rename the game")
+        return
+    end
+
+    local clean, reason = CleanTitle(title)
+    if not clean then
+        CustomLobbyChatModel.AppendSystem(CustomLobbyChatModel.GetSingleton(), reason)
+        return
+    end
+
+    local session = CustomLobbySessionModel.GetSingleton()
+    if session.Title() == clean then
+        return
+    end
+    CustomLobbySessionModel.SetTitle(session, clean)
+    BroadcastSessionState(instance)
+    SyncTitleToServer(instance)
+    BroadcastSystemNotice(instance, "Host renamed the game to \"" .. clean .. "\".")
 end
 
 --- The host locks or unlocks a single seat. Host-only — backs the slot context menu's "Lock in

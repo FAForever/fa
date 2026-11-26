@@ -60,6 +60,7 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Button = import("/lua/maui/button.lua").Button
 local Combo = import("/lua/ui/controls/combo.lua").Combo
 local CustomLobbyBackground = import("/lua/ui/lobby/customlobby/customlobbybackground.lua")
+local CustomLobbyStyle = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local CustomLobbyBackgrounds = import("/lua/ui/lobby/customlobby/customlobbybackgrounds.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
@@ -123,6 +124,9 @@ local LobbyHeight = 768
 
 local Pad = 8
 local TitleHeight = 48
+local DefaultTitle = "Custom game"      -- shown until the host renames the game
+local TitleColor = CustomLobbyStyle.Color.TextBright
+local TitleHoverColor = CustomLobbyStyle.Color.Accent
 local RightWidth = 360           -- the right column (map preview + options summary); the left fills the rest
 local ActionHeight = 52          -- the full-width action bar at the very bottom (status + launch)
 
@@ -148,6 +152,7 @@ end
 ---@field Content Group
 ---@field TitleArea Group
 ---@field Title Text
+---@field TitleObserver LazyVar
 ---@field BackgroundCombo Combo
 ---@field BackgroundPaths (FileName | false)[]   # parallel to the combo items; [1] is "(None)"
 ---@field LeaveButton Button
@@ -196,8 +201,26 @@ local CustomLobbyInterface = Class(Group) {
         --#endregion
 
         --#region title bar (title + background picker)
-        self.Title = UIUtil.CreateText(self.TitleArea, "Custom game", 20, UIUtil.titleFont)
-        self.Title:DisableHitTest()
+        -- the game's title (session model; "Custom game" until the host renames it). The host renames
+        -- the game by clicking it — legacy lobby-old.lua `ShowTitleDialog`.
+        self.Title = UIUtil.CreateText(self.TitleArea, DefaultTitle, 20, UIUtil.titleFont)
+        self.Title:SetColor(TitleColor)
+        self.Title.HandleEvent = function(control, event)
+            if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+                return false
+            end
+            if event.Type == 'MouseEnter' then
+                control:SetColor(TitleHoverColor)
+            elseif event.Type == 'MouseExit' then
+                control:SetColor(TitleColor)
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                self:OpenRenameDialog()
+                return true
+            end
+            return false
+        end
+        Tooltip.AddControlTooltipManual(self.Title, "Game title",
+            "The game's name, as the FAF game list shows it. The host can click it to rename the game.")
 
         -- a basic background picker: a combo of every *.png in the backgrounds folder (plus a
         -- leading "(None)"). The choice is local + cosmetic, persisted via CustomLobbyBackgrounds.
@@ -302,6 +325,12 @@ local CustomLobbyInterface = Class(Group) {
         Tooltip.AddControlTooltipManual(self.LoadButton, "Load game",
             "Load a saved skirmish game (host only, when alone). The game relaunches into the save.")
         --#endregion
+
+        self.TitleObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbySessionModel.GetSingleton().Title, function(titleLazy)
+                local title = titleLazy()
+                self.Title:SetText(title ~= "" and title or DefaultTitle)
+            end))
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
         self.IsHostObserver = self.Trash:Add(
@@ -439,6 +468,9 @@ local CustomLobbyInterface = Class(Group) {
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
         self.StatusLabel:SetText(isHost and "You are the host." or "The host controls the game.")
+        if not isHost then
+            self.Title:SetColor(TitleColor)
+        end
         -- Presets shows for everyone: a client can Save the host's current setup as a local preset for
         -- when it hosts later (Story L175). Loading a preset is still host-only (gated in the dialog).
         self.PresetsButton:Show()
@@ -456,6 +488,15 @@ local CustomLobbyInterface = Class(Group) {
             self.RehostButton:Hide()
             self.LoadButton:Hide()
         end
+    end,
+
+    --- Opens the host's rename dialog, prefilled with the current title.
+    ---@param self UICustomLobbyInterface
+    OpenRenameDialog = function(self)
+        local current = CustomLobbySessionModel.GetSingleton().Title()
+        UIUtil.CreateInputDialog(GetFrame(0), "Game title", function(dialog, title)
+            CustomLobbyController.RequestSetTitle(title)
+        end, nil, current ~= "" and current or nil)
     end,
 
     --- Whether anyone other than the local (host) peer is in the lobby — a seated human elsewhere or
