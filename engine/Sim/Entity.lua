@@ -450,7 +450,8 @@ end
 function Entity:SetVizToEnemies(type)
 end
 
---- Defines when the focus army of this entity gaisn vision of (the mesh of) this entity
+--- Defines when the army of this entity gains vision of (the mesh of) this entity. Observers use this setting too.
+--- 'Never' on a unit hides only its mesh: its strategic icon and lifebar still draw
 ---@param type VisionMode
 function Entity:SetVizToFocusPlayer(type)
 end

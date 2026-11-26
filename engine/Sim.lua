@@ -138,8 +138,9 @@ end
 function CreateAimController(weapon, label, yawBone, pitchBone, muzzleBone)
 end
 
---- Creates a bone manipulator for a unit, allowing it to be animated
----@param object BoneObject
+--- Creates a bone manipulator for a unit, allowing it to be animated.
+--- Only takes a unit: other entities error with "Incorrect type of game object"
+---@param object Unit
 ---@param alignWithSpeed? boolean    # if set, animation rate takes into account the speed of the unit. Defaults to false
 ---@return moho.AnimationManipulator
 function CreateAnimator(object, alignWithSpeed)
