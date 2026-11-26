@@ -98,6 +98,7 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
 
         self.Rating = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
         self.Rating:SetColor('ffc8ccd0')
+        self:CreateDivisionIcon()
 
         self.Cpu = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
         self.CpuIndicator = Bitmap(self)
@@ -129,7 +130,7 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
     LayoutContents = function(self)
         -- clear any horizontal edge a previous (opposite-orientation) pass pinned, so only the new
         -- anchor binds each control (the vertical anchors don't change between orientations)
-        for _, control in { self.Avatar, self.ColorSwatch, self.Name, self.Flag, self.Ready, self.FactionIcons, self.Team, self.Rating, self.Cpu, self.CpuIndicator } do
+        for _, control in { self.Avatar, self.ColorSwatch, self.Name, self.Flag, self.Ready, self.FactionIcons, self.Team, self.Rating, self.Division, self.Cpu, self.CpuIndicator } do
             ResetHorizontalEdges(control)
         end
 
@@ -147,6 +148,7 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
             Layouter(self.Cpu):AtLeftIn(self, 6):AtVerticalCenterIn(self.Flag):End()
             Layouter(self.CpuIndicator):AnchorToRight(self.Cpu, 5):AtVerticalCenterIn(self.Flag):Width(8):Height(12):End()
             Layouter(self.Rating):AnchorToRight(self.CpuIndicator, 8):AtVerticalCenterIn(self.Flag):End()
+            Layouter(self.Division):AnchorToRight(self.Rating, 4):AtVerticalCenterIn(self.Flag):Width(16):Height(16):End()
         else
             -- line 1 (top): avatar · swatch · name … ready
             Layouter(self.Avatar):AtLeftIn(self, 6):AtTopIn(self, 6):Width(16):Height(16):End()
@@ -161,6 +163,7 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
             Layouter(self.Cpu):AtRightIn(self, 6):AtVerticalCenterIn(self.Flag):End()
             Layouter(self.CpuIndicator):AnchorToLeft(self.Cpu, 5):AtVerticalCenterIn(self.Flag):Width(8):Height(12):End()
             Layouter(self.Rating):AnchorToLeft(self.CpuIndicator, 8):AtVerticalCenterIn(self.Flag):End()
+            Layouter(self.Division):AnchorToLeft(self.Rating, 4):AtVerticalCenterIn(self.Flag):Width(16):Height(16):End()
         end
         self:LayoutFactionIcons()
 
