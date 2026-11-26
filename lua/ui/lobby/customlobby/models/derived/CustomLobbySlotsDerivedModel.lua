@@ -133,6 +133,8 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field Labels   table | false              # the two side labels {a, b}, or false for a non-binary mode
 ---@field Resolved boolean                     # whether the split is determined (false: positional mode, no map yet)
 ---@field Totals   table                       # accumulated rating per side {a, b}
+---@field TeamTotals { Label: string, Total: number }[] | false  # per chosen team, for the non-binary modes (2+ teams), else false
+---@field Quality  number | false              # live trueskill match quality in % (CustomLobbyRules.MatchQuality), or false
 
 --#endregion
 
@@ -417,6 +419,20 @@ local function Signature(slots)
     return table.concat(parts, "/")
 end
 
+--- The per-team totals as a string, for the `Teams` signature.
+---@param list { Label: string, Total: number }[] | false
+---@return string
+local function TeamTotalsSignature(list)
+    if not list then
+        return "-"
+    end
+    local parts = {}
+    for _, entry in list do
+        table.insert(parts, entry.Label .. "=" .. tostring(entry.Total))
+    end
+    return table.concat(parts, ",")
+end
+
 --- A compact signature of the `Teams` aggregate (mode + labels + resolved + the two totals), so the
 --- rebuild only re-publishes `Teams` when the split or a side total actually moved.
 ---@param teams UICustomLobbyTeams
@@ -426,6 +442,8 @@ local function TeamsSignature(teams)
         .. "|" .. (teams.Labels and (teams.Labels[1] .. "/" .. teams.Labels[2]) or "-")
         .. "|" .. tostring(teams.Resolved)
         .. "|" .. tostring(teams.Totals[1]) .. "/" .. tostring(teams.Totals[2])
+        .. "|" .. tostring(teams.Quality)
+        .. "|" .. TeamTotalsSignature(teams.TeamTotals)
 end
 
 --- Reactive derived-slots singleton — a `ClassSimple` implementing `Destroyable`, registered in the
@@ -447,7 +465,8 @@ local SlotsModel = ClassSimple {
     __init = function(self)
         self.Trash = TrashBag()
         self.Slots = self.Trash:Add(Create({}))
-        self.Teams = self.Trash:Add(Create({ Mode = false, Labels = false, Resolved = false, Totals = { 0, 0 } }))
+        self.Teams = self.Trash:Add(Create({ Mode = false, Labels = false, Resolved = false, Totals = { 0, 0 },
+            TeamTotals = false, Quality = false }))
         self.Observers = {}
         self.LoadedSignature = false
         self.LoadedTeamsSignature = false
@@ -477,6 +496,8 @@ local SlotsModel = ClassSimple {
         -- GameOptions feeds the AutoTeams mode (the side split); the per-face dedup keeps an unrelated
         -- option tweak from re-firing either var
         subscribe(launch.GameOptions)
+        -- the manual marker mode's per-spot teams (the strength + quality readouts follow them)
+        subscribe(launch.AutoTeams)
     end,
 
     --- Rebuilds the whole lookup table + team aggregate from the current launch / session / local /
@@ -524,6 +545,10 @@ local SlotsModel = ClassSimple {
 
         local slots = {}
         local totalA, totalB = 0, 0
+        -- the seated players with their resolved side / team, for the strength + quality readouts
+        local seated = {}
+        local manualMode = (launch.GameOptions() or {}).AutoTeams == 'manual'
+        local manualTeams = launch.AutoTeams() or {}
         for slot = 1, MaxSlots do
             local player = launch.Players[slot]()
             local spot = (player and player.StartSpot) or slot
@@ -569,6 +594,13 @@ local SlotsModel = ClassSimple {
             end
             slots[slot].SpawnMex = (closedSlots[slot] and spawnMex[slot]) and true or false
             if player then
+                -- a binary split names the side; otherwise the player's chosen team decides
+                -- (the manual marker mode: the start spot's marked team, as the launch resolves it)
+                local team = player.Team
+                if manualMode then
+                    team = manualTeams[spot] or 1
+                end
+                table.insert(seated, { Player = player, Side = (labels and side) or false, Team = team })
                 if side == 1 then
                     totalA = totalA + (player.PL or 0)
                 elseif side == 2 then
@@ -590,6 +622,10 @@ local SlotsModel = ClassSimple {
             Labels = labels or false,
             Resolved = resolved,
             Totals = { math.floor(totalA), math.floor(totalB) },
+            -- the binary modes show their two side totals; the others sum each chosen team
+            TeamTotals = (not labels) and CustomLobbyRules.ManualTeamTotals(seated) or false,
+            Quality = ((not labels) or resolved)
+                and CustomLobbyRules.MatchQuality(seated, (launch.GameOptions() or {}).TeamSpawn) or false,
         }
         local teamsSignature = TeamsSignature(teams)
         if teamsSignature ~= self.LoadedTeamsSignature then

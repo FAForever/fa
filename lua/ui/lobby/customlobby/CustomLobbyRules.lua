@@ -237,6 +237,93 @@ end
 --#endregion
 
 -------------------------------------------------------------------------------
+--#region Team strength + match quality
+--
+-- The live readouts over the seated players (UI.md "combined team strength" + "game quality"):
+-- pure functions, fed by the slots derived model.
+
+--- The team a seat counts for: its auto-team side when the binary split resolved one, else its team
+--- (2..9; the seat's `Team` override — the manual marker mode — or the player's chosen team). `false`
+--- for a player without a team (Team 1 = "no team", or unset).
+---@param seat { Player: UICustomLobbyPlayer, Side?: number | false, Team?: number }
+---@return number | false
+local function TeamKey(seat)
+    if seat.Side then
+        return seat.Side
+    end
+    local team = seat.Team or seat.Player.Team or 1
+    return team > 1 and team or false
+end
+
+--- The summed rating per chosen team, in team order — the strength readout for the non-binary modes
+--- (the binary ones already show the two side totals). `false` unless at least two teams are seated.
+---@param seated { Player: UICustomLobbyPlayer, Team?: number }[]
+---@return { Label: string, Total: number }[] | false
+function ManualTeamTotals(seated)
+    local totals = {}
+    for _, seat in seated do
+        local team = TeamKey(seat)
+        if team then
+            totals[team] = (totals[team] or 0) + (seat.Player.PL or 0)
+        end
+    end
+    local list = {}
+    for team = 2, 9 do
+        if totals[team] then
+            table.insert(list, { Label = "Team " .. (team - 1), Total = math.floor(totals[team]) })
+        end
+    end
+    return table.getn(list) >= 2 and list or false
+end
+
+--- Trueskill match quality (a percentage, 0..100) of the seated players as they would play now: grouped by their
+--- resolved side or chosen team, a player without a team on a team of its own (lobby-old.lua
+--- `ShowGameQuality`). `false` when it can't be known: a spawn mode that moves players at launch
+--- (only `fixed` keeps the seats), fewer than two teams, or a player without a rating.
+---@param seated { Player: UICustomLobbyPlayer, Side: number | false, Team?: number }[]
+---@param teamSpawn? string
+---@return number | false
+function MatchQuality(seated, teamSpawn)
+    if teamSpawn and teamSpawn ~= 'fixed' then
+        return false
+    end
+
+    local Trueskill = import("/lua/ui/lobby/trueskill.lua")
+    local teams = Trueskill.Teams.create()
+    -- trueskill wants its teams numbered 1..n without gaps
+    local index = {}
+    local count = 0
+    for _, seat in seated do
+        local player = seat.Player
+        if not player.MEAN or player.MEAN == 0 then
+            return false
+        end
+        local key = TeamKey(seat)
+        local team = key and index[key]
+        if not team then
+            count = count + 1
+            team = count
+            if key then
+                index[key] = team
+            end
+        end
+        teams:addPlayer(team, Trueskill.Player.create(player.PlayerName or "",
+            Trueskill.Rating.create(player.MEAN, player.DEV or 0)))
+    end
+    if count < 2 then
+        return false
+    end
+
+    local ok, quality = pcall(Trueskill.computeQuality, teams)
+    if not ok or not quality or quality ~= quality or quality <= 0 then
+        return false
+    end
+    return quality
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
 --#region Debugging
 
 function __moduleinfo.OnDirty()

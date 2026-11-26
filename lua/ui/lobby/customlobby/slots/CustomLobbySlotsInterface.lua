@@ -47,6 +47,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbyBalancePreview = import("/lua/ui/lobby/customlobby/customlobbybalancepreview.lua")
+local CustomLobbyStyle = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
 local CustomLobbyMenus = import("/lua/ui/lobby/customlobby/customlobbymenus.lua")
 local CustomLobbyPerformancePopover = import("/lua/ui/lobby/customlobby/customlobbyperformancepopover.lua")
@@ -227,6 +228,8 @@ local SlotTool = Class(Group) {
 ---@field Header Text
 ---@field LockIcon Bitmap                         # lock glyph shown (with LockLabel) while seating is pinned
 ---@field LockLabel Text                          # "Locked" notice, visible to everyone while pinned
+---@field Strength Text                           # live team strength (manual teams) + match quality, for everyone
+---@field StrengthObserver LazyVar
 ---@field Tools Group                            # host-only tool strip (right of the header)
 ---@field PinButton UICustomLobbySlotTool
 ---@field AutoTeamsButton UICustomLobbySlotTool
@@ -272,6 +275,13 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.LockLabel:SetColor('ffd9c97a')
         self.LockLabel:DisableHitTest()
         self.LockLabel:Hide()
+
+        -- the live readout, for everyone: the summed rating of each chosen team (the binary modes show
+        -- their two sides in the team-score strip instead) and the trueskill match quality
+        self.Strength = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Strength:SetColor(CustomLobbyStyle.Color.TextSecondary)
+        Tooltip.AddControlTooltipManual(self.Strength, "Team strength",
+            "Each team's summed rating, and the match quality: how likely an even game is (Trueskill, as the FAF client rates it). No quality when a spawn mode moves players at launch, or with fewer than two teams.")
 
         -- host-only tool strip, right-aligned in the header band: pin seating · auto-balance ·
         -- reopen closed slots. Grouped so a single Show/Hide gates them all on host status.
@@ -386,6 +396,11 @@ local CustomLobbySlotsInterface = Class(Group) {
                 self:UpdateBalanceGate()
             end))
 
+        self.StrengthObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbySlotsDerivedModel.GetTeamsVar(), function(teamsLazy)
+                self:RefreshStrength(teamsLazy())
+            end))
+
         -- the active layout body, picked by the AutoTeams mode (created now, laid out on mount)
         self:RebuildBody()
 
@@ -433,8 +448,28 @@ local CustomLobbySlotsInterface = Class(Group) {
         placeTool(self.AutoTeamsButton):LeftOf(self.BalanceButton, ToolGap):End()
         placeTool(self.PinButton):LeftOf(self.AutoTeamsButton, ToolGap):End()
 
+        -- the strength readout sits just left of the (host) tool strip; a client has no strip, so the
+        -- strip's (hidden) slot still reserves the same place and the readout doesn't jump
+        Layouter(self.Strength):AnchorToLeft(self.Tools, 12):AtVerticalCenterIn(self.Header):End()
+
         self.Mounted = true
         self:LayoutBody()
+    end,
+
+    --- Paints the live team strength + match quality from the slots model's team aggregate.
+    ---@param self UICustomLobbySlotsInterface
+    ---@param teams UICustomLobbyTeams
+    RefreshStrength = function(self, teams)
+        local parts = {}
+        if teams.TeamTotals then
+            for _, entry in teams.TeamTotals do
+                table.insert(parts, entry.Label .. "  " .. tostring(entry.Total))
+            end
+        end
+        if teams.Quality then
+            table.insert(parts, "Quality " .. math.floor(teams.Quality + 0.5) .. "%")
+        end
+        self.Strength:SetText(table.concat(parts, "   ·   "))
     end,
 
     --- Re-evaluates whether auto-balance is offered and (en/dis)ables the button.
