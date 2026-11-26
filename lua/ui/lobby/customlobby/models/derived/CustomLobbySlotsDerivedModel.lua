@@ -97,8 +97,6 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field games        string              # number of games played, "" when none / unknown
 ---@field flag         FileName | false    # country flag texture, false when no country
 ---@field avatar       FileName | false    # the player's FAF avatar image (a local path from the client), false when none (Story L168)
----@field division     FileName | false    # league division icon (/textures/divisions), false when none / unlisted
----@field divisionName string              # "Gold III", "" when none
 ---@field factionIcons FileName[]          # the selected factions as icons (single icon = Random when the full set is allowed)
 
 --- The CPU column's resolved presentation (false when there is no player / no benchmark to show).
@@ -232,43 +230,6 @@ local function StepColor(step)
     return Color.ColorHSV(hue, 1.0, 0.85, 1.0)
 end
 
---- Division icon paths already looked up on disk, by "<division> <subdivision>" (false = no icon).
----@type table<string, FileName | false>
-local DivisionIcons = {}
-
---- The league division a player carries (`DIV` / `SUBDIV`, from the client's /division and
---- /subdivision) as an icon + a readable name. The icons are `/textures/divisions/<div> <sub>.png`
---- (no space and no subdivision for grandmaster), the same set the matchmaker lobby uses; the
---- `_medium` variant is preferred for the small slot. "unlisted" or no division shows nothing.
----@param player UICustomLobbyPlayer
----@return FileName | false icon
----@return string name
-local function DivisionView(player)
-    local division = type(player.DIV) == 'string' and string.lower(player.DIV) or ""
-    if division == "" or division == "unlisted" then
-        return false, ""
-    end
-    local sub = type(player.SUBDIV) == 'string' and player.SUBDIV or ""
-    local key = sub ~= "" and (division .. " " .. sub) or division
-
-    local icon = DivisionIcons[key]
-    if icon == nil then
-        icon = false
-        for _, path in { '/textures/divisions/' .. key .. '_medium.png', '/textures/divisions/' .. key .. '.png' } do
-            if DiskGetFileInfo(path) then
-                icon = path
-                break
-            end
-        end
-        DivisionIcons[key] = icon
-    end
-    if not icon then
-        return false, ""
-    end
-    local name = string.upper(string.sub(division, 1, 1)) .. string.sub(division, 2)
-    return icon, sub ~= "" and (name .. " " .. sub) or name
-end
-
 --- The player presentation for a seated player.
 ---@param player UICustomLobbyPlayer
 ---@return UICustomLobbySlotPlayerView
@@ -283,7 +244,6 @@ local function BuildPlayerView(player)
     if player.NG and player.NG > 0 then
         games = tostring(player.NG)
     end
-    local division, divisionName = DivisionView(player)
 
     return {
         colorHex = GameColors.PlayerColors[player.PlayerColor] or 'ffffffff',
@@ -299,8 +259,6 @@ local function BuildPlayerView(player)
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
         -- a FAF avatar is a local image path the client supplies (live only); false offline → the box stays a dim placeholder
         avatar = (type(player.Avatar) == 'string' and player.Avatar ~= "") and player.Avatar or false,
-        division = division,
-        divisionName = divisionName,
         factionIcons = FactionIcons(player),
     }
 end
@@ -450,7 +408,7 @@ local function Signature(slots)
             .. "|" .. (entry.Closed and "C" or "_")
             .. (entry.SpawnMex and "M" or "_")
             .. (entry.Locked and "L" or "_")
-            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. tostring(pv.division) .. table.concat(pv.factionIcons, ",")) or "-")
+            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
             .. "|" .. (cv and (cv.text .. cv.textColor .. (cv.showIndicator and tostring(cv.indicatorColor) or "0")) or "-")
             .. (entry.Connecting and "~" or "")
             .. (entry.BadMap and "!" or "")

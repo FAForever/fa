@@ -51,7 +51,7 @@ is also a pointer to the code that would move.
 | Priority | Element           | Where it is now |
 |----------|-------------------|-----------------|
 | 1        | rating            | Slot. |
-| 2        | division          | Icon next to the rating on the two-column cards, named on hover. Not on the one-column rows yet. |
+| 0        | division          | Not shown: decided 2026-11-26 that the lobby doesn't need it (the rating says enough). The client still passes `/division`, which the lobby reads and ignores. |
 | 2        | game count        | Slot. |
 | 2        | avatar            | Slot (reserved box; the image arrives from the client, live only). |
 | 1        | selected color    | Slot swatch. |

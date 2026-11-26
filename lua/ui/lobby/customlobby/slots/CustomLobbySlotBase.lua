@@ -133,8 +133,6 @@ local FactionIconGap = 2
 ---@field Games? Text
 ---@field Flag? Bitmap
 ---@field Avatar? Bitmap
----@field Division? Bitmap               # league division icon (CreateDivisionIcon), named on hover
----@field DivisionName? string
 ---@field SlotButton? UICustomLobbySlotButton    # host-only per-seat close/open button
 ---@field SlotButtonMode? "close" | "open" | false
 local CustomLobbySlotBase = Class(Group) {
@@ -284,39 +282,7 @@ local CustomLobbySlotBase = Class(Group) {
                 self.Avatar:SetAlpha(view and 1.0 or 0.0)
             end
         end
-        if self.Division then
-            local icon = view and view.division
-            if icon then
-                -- a texture path from the game's /textures/divisions, not a skin asset (no UIFile)
-                self.Division:SetTexture(icon)
-                self.Division:SetAlpha(1.0)
-            else
-                self.Division:SetAlpha(0.0)
-            end
-            self.DivisionName = (view and view.divisionName) or ""
-        end
         self:RenderFactionIcons(view)
-    end,
-
-    --- Creates the optional league-division icon (a presentation calls this, then lays it out). It is
-    --- invisible until a player with a division sits here; hovering it names the division.
-    ---@param self UICustomLobbySlotBase
-    ---@return Bitmap
-    CreateDivisionIcon = function(self)
-        self.Division = Bitmap(self)
-        self.Division:SetSolidColor('00000000')
-        self.Division:SetAlpha(0.0)
-        self.DivisionName = ""
-        self.Division.HandleEvent = function(control, event)
-            if event.Type == 'MouseEnter' and self.DivisionName ~= "" then
-                import("/lua/ui/game/tooltip.lua").CreateMouseoverDisplay(control,
-                    { text = "Division", body = self.DivisionName .. " (FAF league)" }, nil, true)
-            elseif event.Type == 'MouseExit' then
-                import("/lua/ui/game/tooltip.lua").DestroyMouseoverDisplay()
-            end
-            return false
-        end
-        return self.Division
     end,
 
     --- Paints the faction icon strip from `view.factionIcons` (one icon per allowed faction; a single

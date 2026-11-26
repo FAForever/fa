@@ -598,6 +598,8 @@ tasks.txt items 60-66. Done, one commit each:
   CreateMeta / LayoutMeta.
 - c9130a396 65 mod description + allowed url in the Mods tab.
 - 66 proposed priorities: customlobby/design/ui-priorities.md (proposal only).
+- 61 withdrawn the same night: the division isn't needed in the lobby (his
+  call). 4d0ff8731 reverted; ui-priorities.md lists it as 0 (not shown).
 
 Verified offline (temporary /uitest hook, stripped), Dunes of Oasis, host +
 client: 0 "Error running", 0 circular, 0 LazyVar failed on both; title
