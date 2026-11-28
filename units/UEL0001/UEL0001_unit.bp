@@ -661,6 +661,12 @@ UnitBlueprint{
         OrderOverrides = {
             RULEUCC_Nuke = { helpText = "fire_billy" },
             RULEUCC_SiloBuildNuke = { helpText = "build_billy" },
+            RULEUTC_WeaponToggle = {
+                bitmapId = "dronerebuild",
+                helpText = "drone_rebuild",
+                behavior = "DroneRebuildToggleBehavior",
+                initialStateFunc = "DroneRebuildToggleInit",
+            },
         },
         QuickSelectPriority = 1,
         SelectionPriority = 3,

@@ -720,6 +720,86 @@ local function DroneInit(self, selection)
 
 end
 
+--- Turns the drones' auto-rebuild on for every selected unit when the toggle is mixed, like the shield toggle
+---@see ConstructionPodComponent.SetPodsAutoRebuild
+local function DroneRebuildToggleBehavior(self, modifiers, subState)
+    local state
+    if subState ~= nil then
+        state = subState
+    else
+        state = self:IsChecked()
+    end
+    if self._mixedIcon then
+        state = false
+        self._mixedIcon:Destroy()
+        self._mixedIcon = nil
+    end
+
+    ToggleScriptBit(currentSelection, self._data.extraInfo, state)
+
+    Tooltip.SetTooltipText(self._curHelpText)
+    if subState == nil then
+        Checkbox.OnClick(self)
+    end
+end
+
+--- Reads the auto-rebuild of each drone of the selected units, including the dead ones, and of the selected drones
+---@see ConstructionPodSyncData
+local function DroneRebuildToggleInit(control, unitList, subCheck)
+    local result = nil
+    local mixed = false
+    local bit = control._data.extraInfo
+    for _, unit in unitList do
+        local slots = UnitData[unit:GetEntityId()].ConstructionPods
+        if slots then
+            for _, slot in slots do
+                if not slot.Enabled then
+                    continue
+                end
+                if result == nil then
+                    result = slot.AutoRebuild
+                elseif result ~= slot.AutoRebuild then
+                    mixed = true
+                end
+            end
+        -- the UI's blueprint has the toggle caps as a string of their names
+        elseif string.find(unit:GetBlueprint().General.ToggleCaps or '', 'RULEUTC_WeaponToggle', 1, true) then
+            local state = GetScriptBit({ unit }, bit)
+            if result == nil then
+                result = state
+            elseif result ~= state then
+                mixed = true
+            end
+        end
+    end
+    if mixed then
+        result = true
+        control._mixedIcon = Bitmap(control, UIUtil.UIFile('/game/orders-panel/question-mark_bmp.dds'))
+        LayoutHelpers.AtRightTopIn(control._mixedIcon, control, -2, 2)
+    end
+    if not subCheck then
+        control:SetCheck(result or false)
+    else
+        return result, mixed
+    end
+end
+
+--- Rebuilds a dead drone of the selected unit. A rebuild is an economy event that can't be paused, so clicking the
+--- button again does nothing
+---@see ConstructionPodComponent.RebuildPod
+local function DroneRebuildBehavior(self, modifiers)
+    if self:IsChecked() then
+        return
+    end
+    local data = self._podRebuild
+    SimCallback({ Func = 'RebuildConstructionPod', Args = { Unit = data.Parent, Pod = data.Name } })
+    self:SetCheck(true)
+end
+
+local function DroneRebuildInit(self, selection)
+    self:SetCheck(self._podRebuild.Rebuilding)
+end
+
 local function ExternalFactoryBehavior(self, modifiers)
     if modifiers.Left then
         SelectUnits(self._unit)
@@ -1186,7 +1266,20 @@ local commonOrders = {
 local overrideFunctionTable = {
     AutoDeployInit = AutoDeployInit,
     AutoDeployBehavior = AutoDeployBehavior,
+    DroneRebuildToggleInit = DroneRebuildToggleInit,
+    DroneRebuildToggleBehavior = DroneRebuildToggleBehavior,
 }
+
+-- Replaces the button of a dead drone of a `ConstructionPodComponent` unit
+local droneRebuildOrder = {
+    bitmapId = 'dronerebuild',
+    helpText = 'drone_rebuild_paused',
+    behavior = DroneRebuildBehavior,
+    initialStateFunc = DroneRebuildInit,
+}
+
+-- The buttons of a `ConstructionPodComponent` unit's drones, whose names are sorted (`LeftPod`, `RightPod`)
+local droneOrders = { 'DroneL', 'DroneR' }
 
 --[[
 Add an order to a particular slot, destroys what's currently in the slot if anything
@@ -1390,9 +1483,38 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
 
     --- Pods
     local podUnits = {}
+    local podRebuilds = {}
     local podStagingPlatforms = EntityCategoryFilterDown(categories.PODSTAGINGPLATFORM, units)
     local pods = EntityCategoryFilterDown(categories.POD, units)
-    if not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
+    local podSlots = table.getn(units) == 1 and UnitData[units[1]:GetEntityId()].ConstructionPods
+    if podSlots then
+        -- a `ConstructionPodComponent` unit shows its dead drones too
+        local parentId = units[1]:GetEntityId()
+        local names = {}
+        for name, slot in podSlots do
+            if slot.Enabled then
+                table.insert(names, name)
+            end
+        end
+        table.sort(names)
+        for i, name in names do
+            local order = droneOrders[i]
+            if not order then
+                break
+            end
+            local slot = podSlots[name]
+            local pod = slot.Pod and GetUnitById(slot.Pod)
+            if pod then
+                table.insert(availableOrders, order)
+                assistingUnitList[order] = { pod }
+                podUnits[order] = { pod }
+            elseif not slot.Pod then
+                table.insert(availableOrders, order)
+                standardOrdersTable[order] = table.merged(standardOrdersTable[order], droneRebuildOrder)
+                podRebuilds[order] = { Parent = parentId, Name = name, Rebuilding = slot.Rebuilding }
+            end
+        end
+    elseif not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
         local assistingUnits = {}
         if not table.empty(pods) then
             for _, pod in pods do
@@ -1548,6 +1670,10 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
 
             if podUnits[availOrder] then
                 orderCheckbox._pod = podUnits[availOrder]
+            end
+
+            if podRebuilds[availOrder] then
+                orderCheckbox._podRebuild = podRebuilds[availOrder]
             end
 
             if orderInfo.initialStateFunc then

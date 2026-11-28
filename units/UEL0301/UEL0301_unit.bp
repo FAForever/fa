@@ -537,6 +537,14 @@ UnitBlueprint{
         ConstructionBar = true,
         FactionName = "UEF",
         Icon = "amph",
+        OrderOverrides = {
+            RULEUTC_WeaponToggle = {
+                bitmapId = "dronerebuild",
+                helpText = "drone_rebuild",
+                behavior = "DroneRebuildToggleBehavior",
+                initialStateFunc = "DroneRebuildToggleInit",
+            },
+        },
         SelectionPriority = 3,
     },
     Intel = {

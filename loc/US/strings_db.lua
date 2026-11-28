@@ -7658,6 +7658,8 @@ tooltipui0640 = "Removes units which hover"
 tooltipui0696 = "Rehost"
 tooltipui0800 = "Pin Minimap Window"
 tooltipui0801 = "Locks the position and layout of the minimap window"
+tooltipui0802 = "Rebuild Drone"
+tooltipui0803 = "Rebuild this drone, whose auto-rebuild is off"
 
 tooltipui1000="Mass Income"
 tooltipui1001="Mass being generated with mass fabricators per second"

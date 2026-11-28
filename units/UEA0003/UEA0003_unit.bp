@@ -110,6 +110,8 @@ UnitBlueprint{
             RULEUTC_WeaponToggle = {
                 bitmapId = "dronerebuild",
                 helpText = "drone_rebuild",
+                behavior = "DroneRebuildToggleBehavior",
+                initialStateFunc = "DroneRebuildToggleInit",
             },
         },
         SelectionPriority = 6,
