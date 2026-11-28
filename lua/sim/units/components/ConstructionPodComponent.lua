@@ -2,10 +2,11 @@ local CreateUnitHPR = CreateUnitHPR
 local CreateEconomyEvent = CreateEconomyEvent
 local RemoveEconomyEvent = RemoveEconomyEvent
 local KillThread = KillThread
+local ResumeThread = ResumeThread
+local SuspendCurrentThread = SuspendCurrentThread
 local WaitFor = WaitFor
-local WaitTicks = WaitTicks
 
---- Removes the drone from the rebuild queue, so that the next queued drone starts its rebuild
+--- Removes the drone from the rebuild queue. If it was first, resumes the rebuild of the next drone
 ---@param unit ConstructionPodUnit
 ---@param name string
 local function LeavePodRebuildQueue(unit, name)
@@ -14,6 +15,10 @@ local function LeavePodRebuildQueue(unit, name)
         for i, queued in queue do
             if queued == name then
                 table.remove(queue, i)
+                local first = queue[1]
+                if i == 1 and first then
+                    ResumeThread(unit.PodSlots[first].RebuildThread)
+                end
                 break
             end
         end
@@ -177,6 +182,14 @@ ConstructionPodComponent = ClassSimple {
     RebuildPod = function(self, name)
         local slot = self:GetPodSlot(name)
         if slot.Enabled and not slot.RebuildThread and not self:GetPod(name) then
+            if self.PodDefinitions[name].QueueRebuild then
+                local queue = self.PodRebuildQueue
+                if not queue then
+                    queue = {}
+                    self.PodRebuildQueue = queue
+                end
+                table.insert(queue, name)
+            end
             slot.RebuildThread = self:ForkThread(self.RebuildPodThread, name)
         end
     end,
@@ -187,16 +200,11 @@ ConstructionPodComponent = ClassSimple {
         local definition = self.PodDefinitions[name]
         local slot = self:GetPodSlot(name)
 
+        -- rebuild in the order the drones died, one at a time. `LeavePodRebuildQueue` resumes the next one
         if definition.QueueRebuild then
-            -- rebuild in the order the drones died, one at a time
             local queue = self.PodRebuildQueue
-            if not queue then
-                queue = {}
-                self.PodRebuildQueue = queue
-            end
-            table.insert(queue, name)
             while queue[1] ~= name do
-                WaitTicks(1)
+                SuspendCurrentThread()
             end
         end
 
