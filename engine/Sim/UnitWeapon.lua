@@ -7,11 +7,15 @@
 -- State 1: Building ammo
 -- Checks every 10 ticks if ammo is loaded, afterwards transitioning to State 2.
 -- State 2: Waiting to fire
--- If unit not busy, give a fire command and increment State. Always waits 3 ticks afterwards.
+-- If unit not busy, set the weapon's target (`OnGotTarget`), fire it once (`OnFire`) and increment State. Always waits 3 ticks afterwards.
+-- Both run in the same tick, so `OnFire` runs in the state that `OnGotTarget` switched to.
 -- State 3: Firing
 -- Check if unit busy, in which case increment State. Always waits 3 ticks afterwards.
+-- If `OnFire` never sets the unit busy, the task waits here.
 -- State 4: Finished firing
 -- If unit not busy, end the task, otherwise wait 3 ticks.
+-- Ending the task (completion, a new order without shift, a stop, `IssueClearCommands`) clears the unit's Busy state,
+-- even if Lua set it.
 
 -- Only weapons with `ManualFire = true` and `OverChargeWeapon = false` in their blueprint can be used for tactical/nuke fire orders.
 
