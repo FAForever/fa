@@ -1,0 +1,1 @@
+- Fix UEF ACU and SACU drones removing their enhancement when they die with auto-rebuild off. The drone now waits instead: rebuild it with its button in the unit's orders panel, or turn auto-rebuild back on with the unit's new toggle, which sets all its drones (#7440).
