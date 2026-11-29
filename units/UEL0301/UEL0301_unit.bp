@@ -540,7 +540,7 @@ UnitBlueprint{
         OrderOverrides = {
             RULEUTC_WeaponToggle = {
                 bitmapId = "dronerebuild",
-                helpText = "drone_rebuild",
+                helpText = "drone_rebuild_parent",
                 behavior = "DroneRebuildToggleBehavior",
                 initialStateFunc = "DroneRebuildToggleInit",
             },

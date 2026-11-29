@@ -1519,6 +1519,9 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
             elseif not slot.Pod then
                 table.insert(availableOrders, order)
                 standardOrdersTable[order] = table.merged(standardOrdersTable[order], droneRebuildOrder)
+                if slot.Rebuilding then
+                    standardOrdersTable[order].helpText = 'drone_rebuilding'
+                end
                 podRebuilds[order] = { Parent = parentId, Name = name, Rebuilding = slot.Rebuilding }
             end
         end
