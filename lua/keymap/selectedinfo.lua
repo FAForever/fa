@@ -1,30 +1,32 @@
 ---@alias RolloverUnitInfo RolloverInfo | RolloverInfoSpotted | RolloverInfoUnspotted
 
---- Fields of every rollover table. The focus fields are only on the table `GetRolloverInfo` returns, not on nested ones
+--- Fields of every rollover table
 ---@class RolloverInfoBase
 ---@field armyIndex number # 0-based
----@field focus? RolloverUnitInfo | RolloverFocusTargetInfo # The attack target as `RolloverFocusTargetInfo`, otherwise the focus unit
----@field focusProp? RolloverFocusPropInfo # Set when the focus is a prop, such as a reclaim target
----@field focusUpgrade? RolloverUnitInfo # The focus unit while the unit upgrades
----@field guarded? RolloverUnitInfo # The guarded unit. Not set when the unit has an attack target or a focus
----@field teamColor string
+---@field teamColor string # hex color with alpha
 
 --- Rollover of a focus army unit
 ---@class RolloverInfo : RolloverInfoBase, EconData, MissileInfo
----@field blueprintId string
+---@field blueprintId BlueprintId
 ---@field customName? string
 ---@field entityId string
----@field fuelRatio number
+---@field fuelRatio number | -1
 ---@field health number
 ---@field kills number
 ---@field maxHealth number
 ---@field shieldRatio number
 ---@field userUnit UserUnit
 ---@field workProgress number
+---@field focus?
+---| RolloverUnitInfo # Building/repairing a unit in our army
+---| RolloverFocusTargetInfo # Attacking a unit
+---@field focusProp? RolloverFocusPropInfo # Reclaiming a prop
+---@field focusUpgrade? RolloverUnitInfo # Unit we're upgrading to
+---@field guarded? RolloverUnitInfo # Unit in our army that we're guarding, set while not doing anything else
 
---- Rollover of an enemy unit the focus army has spotted. The UI sees it through a recon blip (entity id 0x3xxxxxxx)
+--- Rollover of another army's unit the focus army has spotted
 ---@class RolloverInfoSpotted : RolloverInfoBase
----@field blueprintId string
+---@field blueprintId BlueprintId
 ---@field customName? string
 ---@field energyConsumed -1
 ---@field energyProduced -1
@@ -45,17 +47,17 @@
 ---@field tacticalSiloStorageCount 0
 ---@field workProgress -1
 
---- Rollover of an enemy unit the focus army has never spotted, such as a radar contact
+--- Rollover of another army's unit focus army has never spotted (radar blip)
 ---@class RolloverInfoUnspotted : RolloverInfoBase
 ---@field blueprintId "unknown"
 
 ---@class RolloverFocusTargetInfo
----@field blueprintId string | "unknown" # "unknown" until identified: in line of sight now for mobile units, spotted ever for others
----@field health? number # nil until identified
----@field maxHealth? number # nil until identified
+---@field blueprintId BlueprintId | "unknown" # "unknown" until spotted
+---@field health? number # nil until spotted
+---@field maxHealth? number # nil until spotted
 
 ---@class RolloverFocusPropInfo
----@field blueprintId string | "unknown" # "unknown" when the prop has no blueprint
+---@field blueprintId BlueprintId | "unknown" # "unknown" when the prop has no blueprint
 ---@field fractionComplete number
 
 --- Gets rollover information for the given unit. 
