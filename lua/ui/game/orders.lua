@@ -756,9 +756,17 @@ local function DroneRebuildToggleInit(control, unitList, subCheck)
                 if not slot.Enabled then
                     continue
                 end
+                -- a live drone's own bit, in case its toggle changed after the last sync
+                local pod = slot.Pod and GetUnitById(slot.Pod)
+                local state
+                if pod then
+                    state = GetScriptBit({ pod }, bit)
+                else
+                    state = slot.AutoRebuild
+                end
                 if result == nil then
-                    result = slot.AutoRebuild
-                elseif result ~= slot.AutoRebuild then
+                    result = state
+                elseif result ~= state then
                     mixed = true
                 end
             end
