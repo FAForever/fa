@@ -44,6 +44,7 @@ local UpdateAssistersConsumptionCats = categories.REPAIR - categories.INSIGNIFIC
 local DefaultTerrainType = GetTerrainType(-1, -1)
 
 local GetNearestPlayablePoint = import("/lua/scenarioframework.lua").GetNearestPlayablePoint
+local UnitQueueDataToCommand = import("/lua/sim/commands/shared.lua").UnitQueueDataToCommand
 
 --- Helper function that returns a unit's shield and its assist costs,
 --- or nil if the shield cannot be assisted or does not have custom assist costs.
@@ -143,6 +144,7 @@ SyncMeta = {
 
 local cUnit = moho.unit_methods
 local cUnitGetBuildRate = cUnit.GetBuildRate
+local cUnitSetReclaimable = cUnit.SetReclaimable
 local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 
 ---@class UnitBuffsTable
@@ -181,6 +183,8 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field SiloWeapon? Weapon
 ---@field SiloProjectile? ProjectileBlueprint
 ---@field ReclaimTimeMultiplier? number
+---@field BeingReclaimedWhileBeingBuilt? table<EntityId, Unit> # Units that started reclaiming this unit while it was being built
+---@field CanBeReclaimed? boolean # The last value passed to `SetReclaimable`
 ---@field CaptureTimeMultiplier? number
 ---@field PlatoonHandle? Platoon
 ---@field tickIssuedShieldRepair number? # Used by shields to keep track of when this unit's guards were ordered to start shield repair instantly
@@ -254,6 +258,10 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     -- kept for backwards compatibility, these default to true
     CanTakeDamage = true,
     CanBeKilled = true,
+
+    --- Set to false to prevent the unit from changing army, such as a hatched egg that would spawn its unit again
+    ---@type boolean
+    CanBeGiven = true,
 
     EnergyModifier = 0,
     MassModifier = 0,
@@ -643,10 +651,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:StopUnitAmbientSound('ConstructLoop')
         end
 
-        -- When paused we reclaim at a speed of 0, with thanks to:
-        -- - https://github.com/FAForever/FA-Binary-Patches/pull/19
+        -- Reclaim effects are disabled when paused because this engine patch sets reclaim
+        -- speed to 0 when paused: https://github.com/FAForever/FA-Binary-Patches/pull/19
+
+        local reclaimTarget = self.EntityBeingReclaimed
         ---@diagnostic disable-next-line: param-type-mismatch
-        if self.EntityBeingReclaimed and (not IsDestroyed(self.EntityBeingReclaimed)) and IsProp(self.EntityBeingReclaimed) then
+        if reclaimTarget.IsProp and not IsDestroyed(reclaimTarget) then
             self:StopReclaimEffects(self.EntityBeingReclaimed)
             self:StopUnitAmbientSound('ReclaimLoop')
             self:PlayUnitSound('StopReclaim')
@@ -663,10 +673,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:PlayUnitAmbientSound('ConstructLoop')
         end
 
-        -- When paused we reclaim at a speed of 0, with thanks to:
-        -- - https://github.com/FAForever/FA-Binary-Patches/pull/19
+        -- Reclaim effects are disabled when paused because this engine patch sets reclaim
+        -- speed to 0 when paused: https://github.com/FAForever/FA-Binary-Patches/pull/19
+
+        local reclaimTarget = self.EntityBeingReclaimed
         ---@diagnostic disable-next-line: param-type-mismatch
-        if self.EntityBeingReclaimed and (not IsDestroyed(self.EntityBeingReclaimed)) and IsProp(self.EntityBeingReclaimed) then
+        if reclaimTarget.IsProp and not IsDestroyed(reclaimTarget) then
             self:StartReclaimEffects(self.EntityBeingReclaimed)
             self:PlayUnitSound('StartReclaim')
             self:PlayUnitAmbientSound('ReclaimLoop')
@@ -927,22 +939,38 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param self Unit
     ---@param target Unit | Prop
     OnStartReclaim = function(self, target)
+        -- units without reclaim only get here through the engine clearing a build site, see `GetReclaimCosts`
+        local canReclaim = self.Blueprint.CategoriesHash.RECLAIM
+
         -- When paused we reclaim at a speed of 0, with thanks to:
         -- - https://github.com/FAForever/FA-Binary-Patches/pull/19
-        if not self:IsPaused() then
+        if canReclaim and not self:IsPaused() then
             self:StartReclaimEffects(target)
             self:PlayUnitSound('StartReclaim')
             self:PlayUnitAmbientSound('ReclaimLoop')
         end
 
-        self.EntityBeingReclaimed = target
+        -- leave it unset so pausing doesn't start reclaim effects either
+        if canReclaim then
+            self.EntityBeingReclaimed = target
+        end
         self:SetUnitState('Reclaiming', true)
+
+        if target.IsUnit and target:IsBeingBuilt() then
+            local reclaimers = target.BeingReclaimedWhileBeingBuilt
+            if reclaimers then
+                reclaimers[self.EntityId] = self
+            else
+                target.BeingReclaimedWhileBeingBuilt = { [self.EntityId] = self }
+                target:ForkThread(target.BeingReclaimedWhileBeingBuiltThread)
+            end
+        end
         self:SetFocusEntity(target)
         self:CheckAssistersFocus()
         self:DoUnitCallbacks('OnStartReclaim', target)
 
         -- add state to be able to show the amount reclaimed in the UI
-        if target.IsProp then
+        if self.ReclaimedMass and target.IsProp then
             self.OnStartReclaimPropStartTick = GetGameTick() + 2
 
             local time, energy, mass = target:GetReclaimCosts(self)
@@ -962,9 +990,16 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:DoUnitCallbacks('OnStopReclaim', target)
         self:StopReclaimEffects(target)
         self:StopUnitAmbientSound('ReclaimLoop')
-        self:PlayUnitSound('StopReclaim')
+        if self.Blueprint.CategoriesHash.RECLAIM then
+            self:PlayUnitSound('StopReclaim')
+        end
         self:SetUnitState('Reclaiming', false)
         self.EntityBeingReclaimed = nil
+
+        local reclaimers = target.BeingReclaimedWhileBeingBuilt
+        if reclaimers then
+            reclaimers[self.EntityId] = nil
+        end
 
         if target and target.IsProp then
             ---@cast target -Unit
@@ -1071,13 +1106,13 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                 SetIgnoreArmyUnitCap(captor.Army, true)
             end
 
-            if ScenarioInfo.CampaignMode and not captorBrain.IgnoreArmyCaps then
-                SetIgnoreArmyUnitCap(captor.Army, false)
-            end
-
             -- Fix captured units not retaining their data
             self:ResetCaptors()
             local newUnits = SimUtils.TransferUnitsOwnership({self}, captor.Army, true) or {}
+
+            if ScenarioInfo.CampaignMode and not captorBrain.IgnoreArmyCaps then
+                SetIgnoreArmyUnitCap(captor.Army, false)
+            end
 
             -- The unit transfer function returns a table of units. Since we transferred 1 unit, the table contains 1 unit (The new unit).
             -- If table would have been nil (Set to {} above), was empty, or contains more than one, kill this sequence
@@ -2503,6 +2538,32 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         if self.Dead or self:BeenDestroyed() then -- Sanity check, can prevent strange shield bugs and stuff
             self:Kill()
             return false
+        end
+
+        -- a reclaim that started while the unit was being built keeps unbuilding it for its full
+        -- build cost, and reissuing the order restarts it as the reclaim of a finished unit
+        local reclaimers = self.BeingReclaimedWhileBeingBuilt
+        if reclaimers then
+            self.BeingReclaimedWhileBeingBuilt = nil
+            local canReissue = true
+            for id, reclaimer in reclaimers do
+                if reclaimer.EntityBeingReclaimed ~= self then
+                    reclaimers[id] = nil
+                elseif not reclaimer:CanReissueCommandQueue() then
+                    canReissue = false
+                end
+            end
+
+            if canReissue then
+                for _, reclaimer in reclaimers do
+                    reclaimer:ReissueCommandQueue()
+                end
+            elseif not table.empty(reclaimers) then
+                -- the reclaim tasks drop their orders when the target is unreclaimable for a
+                -- tick, which keeps the rest of the queues but also drops reissued orders
+                cUnitSetReclaimable(self, false)
+                self:ForkThread(self.RestoreReclaimableThread)
+            end
         end
 
         -- Create any idle effects on unit
@@ -4130,6 +4191,15 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@return number energy    # only applies to props
     ---@return number mass      # only applies to props
     GetReclaimCosts = function(self, target)
+        -- A mobile build order reclaims the props in the way of the build site, even for
+        -- builders that can't reclaim such as the CZAR, the Fatboy and external factories.
+        -- Those builders get nothing and take forever, so the order waits instead.
+        -- Command caps only tell the UI that reclaim is available; the sim accepts reclaim
+        -- orders based on the RECLAIM category, so check that instead of `TestCommandCaps`.
+        if not self.Blueprint.CategoriesHash.RECLAIM then
+            return 1e9, 0, 0
+        end
+
         if target.IsProp then
             return target:GetReclaimCosts(self)
         end
@@ -4636,6 +4706,90 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     SetMaxHealth = function(self, maxhealth)
         UnitSetMaxHealth(self, maxhealth)
         self:UpdateShieldAssistersConsumption()
+    end,
+
+    ---@param self Unit
+    ---@param reclaimable boolean
+    SetReclaimable = function(self, reclaimable)
+        self.CanBeReclaimed = reclaimable
+        cUnitSetReclaimable(self, reclaimable)
+    end,
+
+    ---@param self Unit
+    RestoreReclaimableThread = function(self)
+        WaitTicks(2)
+        cUnitSetReclaimable(self, self.CanBeReclaimed ~= false)
+    end,
+
+    --- Returns whether `ReissueCommandQueue` can issue every order in the queue again
+    ---@see Unit.ReissueCommandQueue
+    ---@param self Unit
+    ---@return boolean
+    CanReissueCommandQueue = function(self)
+        for _, order in self:GetCommandQueue() do
+            if not UnitQueueDataToCommand[order.commandType].Callback then
+                return false
+            end
+        end
+        return true
+    end,
+
+    --- Clears the command queue and issues it again, which restarts the current order.
+    --- Orders without a callback in `UnitQueueDataToCommand` are dropped
+    ---@see Unit.CanReissueCommandQueue
+    ---@param self Unit
+    ReissueCommandQueue = function(self)
+        local queue = self:GetCommandQueue()
+        IssueToUnitClearCommands(self)
+        local units = { self }
+        for _, order in queue do
+            local commandInfo = UnitQueueDataToCommand[order.commandType]
+            local issueOrder = commandInfo.Callback
+            if issueOrder then
+                local position = { order.x, order.y, order.z }
+                if commandInfo.Type == 'BuildMobile' then
+                    issueOrder(units, position, order.blueprintId, {})
+                else
+                    issueOrder(units, order.target or position)
+                end
+            end
+        end
+    end,
+
+    --- Destroys the unit when reclaimers hold it at no progress while a builder keeps building
+    --- it. Without a builder the engine decays it and calls `OnDecayed`
+    ---@see Unit.OnDecayed
+    ---@param self Unit
+    BeingReclaimedWhileBeingBuiltThread = function(self)
+        local lastFraction = -1
+        local unchangedTicks = 0
+        while self:IsBeingBuilt() do
+            local reclaimers = self.BeingReclaimedWhileBeingBuilt
+            if not reclaimers or table.empty(reclaimers) then
+                self.BeingReclaimedWhileBeingBuilt = nil
+                return
+            end
+
+            local fraction = self:GetFractionComplete()
+            if fraction == lastFraction then
+                unchangedTicks = unchangedTicks + 1
+            else
+                unchangedTicks = 0
+            end
+            lastFraction = fraction
+
+            -- the builder's progress in the same tick can keep the fraction just above 0
+            if fraction <= 0 or unchangedTicks >= 10 then
+                for _, reclaimer in reclaimers do
+                    if reclaimer.EntityBeingReclaimed == self and reclaimer:IsUnitState('Reclaiming') then
+                        self:OnDecayed()
+                        return
+                    end
+                end
+            end
+
+            WaitTicks(1)
+        end
     end,
 
     -------------------------------------------------------------------------------------------
