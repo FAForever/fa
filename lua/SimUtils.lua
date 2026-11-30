@@ -278,10 +278,13 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         -- Only allow units not attached to be given. This is because units will give all of its
         -- children over as well, so we only want the top level units to be given.
         -- Units currently being captured are also denied
+        -- Command units are only given without restrictions (see `ChangeUnitArmy` in SimHooks.lua)
         if owner == toArmy or
             unit:GetParent() ~= unit or (unit.Parent and unit.Parent ~= unit) or
             unit.CaptureProgress > 0 or
-            unit:GetFractionComplete() < 1.0
+            unit:GetFractionComplete() < 1.0 or
+            not unit.CanBeGiven or
+            (not noRestrictions and unit.Blueprint.CategoriesHash["COMMAND"])
         then
             continue
         end
@@ -343,6 +346,22 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             end
         end
 
+        -- UEF ACU and SACU drones are recreated by their enhancements after the transfer. A drone docked
+        -- on its parent is cargo, which the engine transfers as an extra drone without a parent, so destroy
+        -- the drones here. Remember the health of the ones that were alive so that the recreated drones keep
+        -- it, and dead drones are rebuilt instead of being recreated for free.
+        local podHealth
+        if unit.GetPods then
+            podHealth = {}
+            for _, pod in unit:GetPods() do
+                local podName = pod.Pod
+                if podName and not pod.Dead then
+                    podHealth[podName] = pod:GetHealth()
+                    pod:Destroy()
+                end
+            end
+        end
+
         if unit.TransferUpgradeProgress and shareUpgrades then
             local progress = unit:GetWorkProgress()
             local upgradeBuildTime = unit.UpgradeBuildTime
@@ -385,6 +404,18 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         -- changing owner
         local newUnit = ChangeUnitArmy(unit, toArmy, noRestrictions or false)
         if not newUnit then
+            unit.IsBeingTransferred = nil
+            -- the transfer failed (unit cap), so give back the drones that we destroyed
+            if podHealth and not unit.Dead then
+                unit.TransferredPodHealth = podHealth
+                for podName in podHealth do
+                    local processEnhancement = unit['ProcessEnhancement' .. podName]
+                    if processEnhancement then
+                        processEnhancement(unit)
+                    end
+                end
+                unit.TransferredPodHealth = nil
+            end
             continue
         end
 
@@ -425,6 +456,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             if TableEmpty(activeEnhancements) then
                 newUnit.OnStopBeingBuiltEnhancementsThread = nil
             else
+                newUnit.TransferredPodHealth = podHealth
                 newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(function()
                     WaitTicks(1)
                     if newUnit and not newUnit.Dead and not IsDestroyed(newUnit) then
@@ -432,6 +464,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
                             newUnit:CreateEnhancement(enh)
                         end
                     end
+                    newUnit.TransferredPodHealth = nil
                     newUnit.OnStopBeingBuiltEnhancementsThread = nil
                 end)
             end
@@ -505,7 +538,9 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             upgradeUnits[upgradeUnitCount] = newUnit
         end
 
-        if FacRebuild_UnitId then
+        -- A captured factory isn't rebuilt, so it doesn't get the data either. Otherwise the data
+        -- would stay on it and rebuild the old progress for free when it is given later.
+        if FacRebuild_UnitId and not captured then
             local newFactoryUnit = newUnit--[[@as Unit | ExternalFactoryComponent]].ExternalFactory or newUnit
             local data = factoryRebuildDataTable[FacRebuild_UnitId]
             if not data then
@@ -1540,6 +1575,37 @@ end
 -- Chat-relay helpers moved to `/lua/ChatUtils.lua`:
 --   * `SendChatMessage`  — trusted sim relay that feeds `Sync.ChatMessages`.
 
+local MaxStorageStat = {
+    MASS = 'Economy_MaxStorage_Mass',
+    ENERGY = 'Economy_MaxStorage_Energy',
+}
+
+--- Gives `fraction` of the sender's stored `resource` to the receiver, up to what the receiver can store
+---@param fromBrain AIBrain
+---@param toBrain AIBrain
+---@param resource ResourceType
+---@param fraction number
+---@return number given
+local function GiveResourceFraction(fromBrain, toBrain, resource, fraction)
+    -- `not (x > 0)` also skips NaN
+    if not (fraction > 0) then
+        return 0
+    end
+
+    -- `GiveResource` adds to the receiver's income, which reaches storage next tick along
+    -- with its trend. Anything past max storage is lost, so only take what fits
+    local capacity = toBrain:GetArmyStat(MaxStorageStat[resource], 0).Value
+        - toBrain:GetEconomyStored(resource) - toBrain:GetEconomyTrend(resource)
+        - toBrain:GetPendingResourceGift(resource)
+    if capacity <= 0 then
+        return 0
+    end
+
+    local given = fromBrain:TakeResource(resource, math.min(fraction * fromBrain:GetEconomyStored(resource), capacity))
+    toBrain:GiveResource(resource, given)
+    return given
+end
+
 ---@param data {From: Army, To: Army, Mass: number, Energy: number, Sender?: string, Msg?: table}
 function GiveResourcesToPlayer(data)
     -- The refactored chat path (see `ChatUtils.SendChatMessage`) still fires
@@ -1559,25 +1625,12 @@ function GiveResourcesToPlayer(data)
 
     local fromBrain = ArmyBrains[data.From]
     local toBrain = ArmyBrains[data.To]
-    -- Abort if any of the armies is defeated or if trying to send a negative value
-    if fromBrain:IsDefeated() or toBrain:IsDefeated() or data.Mass < 0 or data.Energy < 0 then
+    if fromBrain:IsDefeated() or toBrain:IsDefeated() then
         return
     end
-    local massTaken = fromBrain:TakeResource('MASS', data.Mass * fromBrain:GetEconomyStored('MASS'))
-    local energyTaken = fromBrain:TakeResource('ENERGY', data.Energy * fromBrain:GetEconomyStored('ENERGY'))
 
-    -- `GiveResource` silently caps at the receiver's max storage, and
-    -- storage stats only update next tick, so derive what actually lands
-    -- up front from `MaxStorage - Stored`.
-    local massCapacity = toBrain:GetArmyStat('Economy_MaxStorage_Mass', 0).Value
-        - toBrain:GetEconomyStored('MASS')
-    local energyCapacity = toBrain:GetArmyStat('Economy_MaxStorage_Energy', 0).Value
-        - toBrain:GetEconomyStored('ENERGY')
-    local massGiven = math.min(massTaken, massCapacity)
-    local energyGiven = math.min(energyTaken, energyCapacity)
-
-    toBrain:GiveResource('MASS', massGiven)
-    toBrain:GiveResource('ENERGY', energyGiven)
+    local massGiven = GiveResourceFraction(fromBrain, toBrain, 'MASS', data.Mass)
+    local energyGiven = GiveResourceFraction(fromBrain, toBrain, 'ENERGY', data.Energy)
 
     -- Whisper from giver → receiver so the line reads with the giver's
     -- attribution. Three LOC keys rather than one templated string so each
