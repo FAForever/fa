@@ -486,7 +486,6 @@
     "zthuee",
     "Zulip"
   ],
-  "Lua.diagnostics.disable": ["inject-field", "unsupport-symbol"],
   "workbench.colorCustomizations": {
     "activityBar.activeBackground": "#399857",
     "activityBar.activeBorder": "#e7e7e7",
