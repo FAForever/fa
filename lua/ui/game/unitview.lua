@@ -406,6 +406,8 @@ local nameShownFor = nil
 local nameFontSize = 14
 local abilitiesShownFor = nil
 local abilitiesShown = false
+-- the text of each ability line, checked every frame
+local abilityLines = {}
 
 --- Whether the bitmap still shows what the helpers set last with this request.
 local function BitmapUnchanged(control, request)
@@ -457,10 +459,19 @@ local function SetFont(control, family, size)
     end
 end
 
-local function SetShown(control, shown)
+--- Shows or hides the control. Showing a control shows all its children again, and the panel used to show these
+--- controls every frame, so a child that something else hid came back on the next frame: the children given are
+--- shown again when the control already is.
+local function SetShown(control, shown, child1, child2, child3, child4, child5)
     if shown then
         if control:IsHidden() then
             control:Show()
+        elseif child1 then
+            if child1:IsHidden() then child1:Show() end
+            if child2 and child2:IsHidden() then child2:Show() end
+            if child3 and child3:IsHidden() then child3:Show() end
+            if child4 and child4:IsHidden() then child4:Show() end
+            if child5 and child5:IsHidden() then child5:Show() end
         end
     elseif not control:IsHidden() then
         control:Hide()
@@ -594,7 +605,7 @@ function UpdateWindow(info)
                 else
                     SetText(controls.statGroups[i].value, statFuncs[i](info, bp))
                 end
-                SetShown(controls.statGroups[i].icon, true)
+                SetShown(controls.statGroups[i].icon, true, controls.statGroups[i].value)
             else
                 SetShown(controls.statGroups[i].icon, false)
                 if controls.statGroups[i].color then
@@ -604,7 +615,7 @@ function UpdateWindow(info)
         end
 
         if info.shieldRatio > 0 then
-            SetShown(controls.shieldBar, true)
+            SetShown(controls.shieldBar, true, controls.shieldBar._bar)
             SetBarValue(controls.shieldBar, info.shieldRatio)
         else
             SetShown(controls.shieldBar, false)
@@ -621,7 +632,7 @@ function UpdateWindow(info)
         end
 
         if info.health then
-            SetShown(controls.healthBar, true)
+            SetShown(controls.healthBar, true, controls.healthBar._bar, controls.health)
 
             -- Removing a MaxHealth buff causes health > maxhealth until a damage event for some reason
             info.health = math.min(info.health, info.maxHealth)
@@ -822,6 +833,7 @@ function UpdateWindow(info)
                     end
                 end
             end
+            abilityLines = {}
             if lines and (not table.empty(lines)) then
                 local i = 1
                 local maxWidth = 0
@@ -839,6 +851,7 @@ function UpdateWindow(info)
                     else
                         controls.abilityText[i]:SetText(lines[index])
                     end
+                    abilityLines[i] = lines[index]
                     maxWidth = math.max(maxWidth, controls.abilityText[i].Width())
                     index = index - 1
                     i = i + 1
@@ -856,8 +869,17 @@ function UpdateWindow(info)
                 abilitiesShown = false
             end
         end
-        -- checked every frame: showing the panel (Expand) shows every control in it
+        -- checked every frame: showing the panel (Expand) shows every control in it, and something else may have
+        -- written to the lines since
         SetShown(controls.abilities, abilitiesShown)
+        if abilitiesShown then
+            for i, line in abilityLines do
+                local text = controls.abilityText[i]
+                if text then
+                    SetText(text, line)
+                end
+            end
+        end
     end
     if options.gui_enhanced_unitview ~= 0 then
         -- Replace fuel bar with progress bar
@@ -903,12 +925,14 @@ function UpdateWindow(info)
     end
 
     -- the final state of the controls decided above
-    SetShown(controls.fuelBar, fuelShown)
+    SetShown(controls.fuelBar, fuelShown, controls.fuelBar._bar)
     if fuelShown then
         SetBarValue(controls.fuelBar, fuelValue)
     end
-    SetShown(controls.vetBar, vetShown)
-    SetShown(controls.ReclaimGroup, reclaimShown)
+    SetShown(controls.vetBar, vetShown, controls.vetBar._bar, controls.nextVet, controls.vetTitle)
+    local reclaim = controls.ReclaimGroup
+    SetShown(reclaim, reclaimShown, reclaim.Debug, reclaim.MassIcon, reclaim.EnergyIcon, reclaim.MassText,
+        reclaim.EnergyText)
     for i = 1, 5 do
         SetShown(controls.vetIcons[i], vetStars >= i)
         if vetStars >= i then
