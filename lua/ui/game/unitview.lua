@@ -391,15 +391,11 @@ function CreateQueueGrid(parent)
 end
 
 -- UpdateWindow runs every frame while a unit is selected or under the cursor (the panel's OnFrame). Setting a control
--- to the texture, text, font, value or shown state it already has still costs the engine and the layout their work,
+-- to the texture, text, font, value, or shown state it already has still costs the engine and the layout their work,
 -- and hiding a control only to show it again later in the same frame runs its OnHide callbacks twice. So UpdateWindow
--- works out each control's final state first and sets it through the helpers below, which compare before they set.
--- Text, bar values and the shown state are compared with what the control holds. A bitmap holds both a texture and a
--- solid colour and a text's font family may be a LazyVar, so for those the helpers remember what they set last, and
--- the control's texture, border, colour or font right after; they set again when the request differs or when
--- anything else (a mod, a layout, a skin change) changed the control since. SetLayout forgets them as well.
-local setTextures = setmetatable({}, { __mode = 'k' })
-local setFonts = setmetatable({}, { __mode = 'k' })
+-- works out each control's final state first and sets it once. Bitmaps, texts, and status bars skip a texture, text,
+-- font, colour, or value they already have themselves; the shown state is compared below, since hiding a hidden control
+-- still hides its children again.
 local sizedEnhancements = setmetatable({}, { __mode = 'k' })
 -- The unit name and the ability list are worked out from the blueprint: they are laid out again only when it changes.
 local nameShownFor = nil
@@ -408,56 +404,6 @@ local abilitiesShownFor = nil
 local abilitiesShown = false
 -- the text of each ability line, checked every frame
 local abilityLines = {}
-
---- Whether the bitmap still shows what the helpers set last with this request.
-local function BitmapUnchanged(control, request)
-    local set = setTextures[control]
-    return set ~= nil and set.request == request and set.texture == control._filename._texture() and
-        set.border == control._filename._border and set.color == control._color()
-end
-
-local function RememberBitmap(control, request)
-    local filename, color = control._filename, control._color
-    if filename and color then
-        setTextures[control] = { request = request, texture = filename._texture(), border = filename._border,
-            color = color() }
-    end
-end
-
-local function SetTexture(control, texture)
-    if not BitmapUnchanged(control, texture) then
-        control:SetTexture(texture)
-        RememberBitmap(control, texture)
-    end
-end
-
-local function SetSolidColor(control, color)
-    local request = 'color:' .. color
-    if not BitmapUnchanged(control, request) then
-        control:SetSolidColor(color)
-        RememberBitmap(control, request)
-    end
-end
-
-local function SetText(control, text)
-    text = tostring(text)
-    if control:GetText() ~= text then
-        control:SetText(text)
-    end
-end
-
-local function SetFont(control, family, size)
-    local set = setFonts[control]
-    local font = control._font
-    if set and font and set.family == family and set.size == size and set.familyName == font._family() and
-        set.pointSize == font._pointsize() then
-        return
-    end
-    control:SetFont(family, size)
-    if font then
-        setFonts[control] = { family = family, size = size, familyName = font._family(), pointSize = font._pointsize() }
-    end
-end
 
 --- Shows or hides the control. Showing a control shows all its children again, and the panel used to show these
 --- controls every frame, so a child that something else hid came back on the next frame: the children given are
@@ -478,18 +424,8 @@ local function SetShown(control, shown, child1, child2, child3, child4, child5)
     end
 end
 
-local function SetBarValue(bar, value)
-    -- a bar a mod put in place may keep its value elsewhere: then it is set every time, as before
-    local current = bar._value
-    if not current or current() ~= value then
-        bar:SetValue(value)
-    end
-end
-
---- Forgets what the helpers above remember, for a layout that sets the panel's textures and fonts again.
+--- Forgets what is remembered above, for a layout that lays the panel out again.
 local function ForgetSetValues()
-    setTextures = setmetatable({}, { __mode = 'k' })
-    setFonts = setmetatable({}, { __mode = 'k' })
     sizedEnhancements = setmetatable({}, { __mode = 'k' })
     nameShownFor = nil
     abilitiesShownFor = nil
@@ -507,15 +443,15 @@ function UpdateWindow(info)
     local vetStarTexture = nil
 
     if info.blueprintId == 'unknown' then
-        SetText(controls.name, LOC('<LOC rollover_0000>Unknown Unit'))
+        controls.name:SetText(LOC('<LOC rollover_0000>Unknown Unit'))
         nameShownFor = nil
-        SetTexture(controls.icon, '/textures/ui/common/game/unit_view_icons/unidentified.dds')
-        SetTexture(controls.stratIcon, '/textures/ui/common/game/strategicicons/icon_structure_generic_selected.dds')
+        controls.icon:SetTexture('/textures/ui/common/game/unit_view_icons/unidentified.dds')
+        controls.stratIcon:SetTexture('/textures/ui/common/game/strategicicons/icon_structure_generic_selected.dds')
         for index = 1, table.getn(controls.statGroups) do
             local i = index
             SetShown(controls.statGroups[i].icon, false)
             if controls.statGroups[i].color then
-                SetSolidColor(controls.statGroups[i].color, '00000000')
+                controls.statGroups[i].color:SetSolidColor('00000000')
             end
         end
         SetShown(controls.healthBar, false)
@@ -530,15 +466,15 @@ function UpdateWindow(info)
         local bp = __blueprints[info.blueprintId]
         local icon = '/icons/units/' .. (bp.BaseBlueprintId or bp.BlueprintId) .. '_icon.dds'
         if DiskGetFileInfo(UIUtil.UIFile(icon, true)) then
-            SetTexture(controls.icon, UIUtil.UIFile(icon, true))
+            controls.icon:SetTexture(UIUtil.UIFile(icon, true))
         else
-            SetTexture(controls.icon, '/textures/ui/common/game/unit_view_icons/unidentified.dds')
+            controls.icon:SetTexture('/textures/ui/common/game/unit_view_icons/unidentified.dds')
         end
         if DiskGetFileInfo('/textures/ui/common/game/strategicicons/' .. bp.StrategicIconName .. '_selected.dds') then
-            SetTexture(controls.stratIcon, '/textures/ui/common/game/strategicicons/' ..
+            controls.stratIcon:SetTexture('/textures/ui/common/game/strategicicons/' ..
                 bp.StrategicIconName .. '_selected.dds')
         else
-            SetSolidColor(controls.stratIcon, '00000000')
+            controls.stratIcon:SetSolidColor('00000000')
         end
         local techLevel = false
         local levels = { TECH1 = 1, TECH2 = 2, TECH3 = 3 }
@@ -567,56 +503,56 @@ function UpdateWindow(info)
             nameShownFor = name .. description
             nameFontSize = 14
             LayoutHelpers.AtTopIn(controls.name, controls.bg, 10)
-            SetFont(controls.name, UIUtil.bodyFont, nameFontSize)
-            SetText(controls.name, name .. description)
+            controls.name:SetFont(UIUtil.bodyFont, nameFontSize)
+            controls.name:SetText(name .. description)
             local scale = controls.name.Width() / controls.name.TextAdvance()
             if scale < 1 then
                 nameFontSize = 14 * scale
                 LayoutHelpers.AtTopIn(controls.name, controls.bg, 10 / scale)
-                SetFont(controls.name, UIUtil.bodyFont, nameFontSize)
+                controls.name:SetFont(UIUtil.bodyFont, nameFontSize)
             end
         else
-            SetText(controls.name, name .. description)
-            SetFont(controls.name, UIUtil.bodyFont, nameFontSize)
+            controls.name:SetText(name .. description)
+            controls.name:SetFont(UIUtil.bodyFont, nameFontSize)
         end
         for index = 1, table.getn(statFuncs) do
             local i = index
             if statFuncs[i](info, bp) then
                 if i == 1 then
                     local value, iconType, color = statFuncs[i](info, bp)
-                    SetSolidColor(controls.statGroups[i].color, color)
-                    SetTexture(controls.statGroups[i].icon, iconType)
-                    SetText(controls.statGroups[i].value, value)
+                    controls.statGroups[i].color:SetSolidColor(color)
+                    controls.statGroups[i].icon:SetTexture(iconType)
+                    controls.statGroups[i].value:SetText(value)
                 elseif i == 3 then
                     local value, iconType, color = statFuncs[i](info, bp)
-                    SetText(controls.statGroups[i].value, value)
-                    SetTexture(controls.statGroups[i].icon, UIUtil.UIFile(Factions.Factions[
+                    controls.statGroups[i].value:SetText(value)
+                    controls.statGroups[i].icon:SetTexture(UIUtil.UIFile(Factions.Factions[
                         Factions.FactionIndexMap[string.lower(bp.General.FactionName)] ].VeteranIcon))
                 elseif i == 5 then
                     local text, iconType = statFuncs[i](info, bp)
-                    SetText(controls.statGroups[i].value, text)
+                    controls.statGroups[i].value:SetText(text)
                     if iconType == 'strategic' then
-                        SetTexture(controls.statGroups[i].icon, UIUtil.UIFile('/game/unit_view_icons/missiles.dds'))
+                        controls.statGroups[i].icon:SetTexture(UIUtil.UIFile('/game/unit_view_icons/missiles.dds'))
                     elseif iconType == 'attached' then
-                        SetTexture(controls.statGroups[i].icon, UIUtil.UIFile('/game/unit_view_icons/attached.dds'))
+                        controls.statGroups[i].icon:SetTexture(UIUtil.UIFile('/game/unit_view_icons/attached.dds'))
                     else
-                        SetTexture(controls.statGroups[i].icon, UIUtil.UIFile('/game/unit_view_icons/tactical.dds'))
+                        controls.statGroups[i].icon:SetTexture(UIUtil.UIFile('/game/unit_view_icons/tactical.dds'))
                     end
                 else
-                    SetText(controls.statGroups[i].value, statFuncs[i](info, bp))
+                    controls.statGroups[i].value:SetText(statFuncs[i](info, bp))
                 end
                 SetShown(controls.statGroups[i].icon, true, controls.statGroups[i].value)
             else
                 SetShown(controls.statGroups[i].icon, false)
                 if controls.statGroups[i].color then
-                    SetSolidColor(controls.statGroups[i].color, '00000000')
+                    controls.statGroups[i].color:SetSolidColor('00000000')
                 end
             end
         end
 
         if info.shieldRatio > 0 then
             SetShown(controls.shieldBar, true, controls.shieldBar._bar)
-            SetBarValue(controls.shieldBar, info.shieldRatio)
+            controls.shieldBar:SetValue(info.shieldRatio)
         else
             SetShown(controls.shieldBar, false)
         end
@@ -642,13 +578,13 @@ function UpdateWindow(info)
                 unitHP.blueprintId = info.blueprintId
             end
 
-            SetBarValue(controls.healthBar, info.health / info.maxHealth)
+            controls.healthBar:SetValue(info.health / info.maxHealth)
             if info.health / info.maxHealth > .75 then
-                SetTexture(controls.healthBar._bar, UIUtil.UIFile('/game/unit-build-over-panel/healthbar_green.dds'))
+                controls.healthBar._bar:SetTexture(UIUtil.UIFile('/game/unit-build-over-panel/healthbar_green.dds'))
             elseif info.health / info.maxHealth > .25 then
-                SetTexture(controls.healthBar._bar, UIUtil.UIFile('/game/unit-build-over-panel/healthbar_yellow.dds'))
+                controls.healthBar._bar:SetTexture(UIUtil.UIFile('/game/unit-build-over-panel/healthbar_yellow.dds'))
             else
-                SetTexture(controls.healthBar._bar, UIUtil.UIFile('/game/unit-build-over-panel/healthbar_red.dds'))
+                controls.healthBar._bar:SetTexture(UIUtil.UIFile('/game/unit-build-over-panel/healthbar_red.dds'))
             end
             healthText = string.format("%d / %d", info.health, info.maxHealth)
         else
@@ -693,7 +629,7 @@ function UpdateWindow(info)
                         else
                             text = experience .. '/' .. string.format('%d', upperThreshold)
                         end
-                        SetText(controls.nextVet, text)
+                        controls.nextVet:SetText(text)
 
                     -- show total experience
                     else
@@ -710,13 +646,13 @@ function UpdateWindow(info)
                         else
                             text = experience
                         end
-                        SetText(controls.nextVet, text)
+                        controls.nextVet:SetText(text)
                     end
 
                     -- always show it, regardless
                     vetShown = true
-                    SetBarValue(controls.vetBar, progress)
-                    SetText(controls.vetTitle, title)
+                    controls.vetBar:SetValue(progress)
+                    controls.vetTitle:SetText(title)
 
                 -- show reclaim statistics
                 else
@@ -727,8 +663,8 @@ function UpdateWindow(info)
                     end
                     if reclaimedMass or reclaimedEnergy then
                         reclaimShown = true
-                        SetText(controls.ReclaimGroup.MassText, tostring(reclaimedMass or 0))
-                        SetText(controls.ReclaimGroup.EnergyText, tostring(reclaimedEnergy or 0))
+                        controls.ReclaimGroup.MassText:SetText(tostring(reclaimedMass or 0))
+                        controls.ReclaimGroup.EnergyText:SetText(tostring(reclaimedEnergy or 0))
                     end
                 end
             end
@@ -771,38 +707,38 @@ function UpdateWindow(info)
 
         if info.focus then
             if DiskGetFileInfo(UIUtil.UIFile('/icons/units/' .. info.focus.blueprintId .. '_icon.dds', true)) then
-                SetTexture(controls.actionIcon, UIUtil.UIFile('/icons/units/' .. info.focus.blueprintId .. '_icon.dds',
+                controls.actionIcon:SetTexture(UIUtil.UIFile('/icons/units/' .. info.focus.blueprintId .. '_icon.dds',
                     true))
             else
-                SetTexture(controls.actionIcon, '/textures/ui/common/game/unit_view_icons/unidentified.dds')
+                controls.actionIcon:SetTexture('/textures/ui/common/game/unit_view_icons/unidentified.dds')
             end
             if info.focus.health and info.focus.maxHealth then
-                SetFont(controls.actionText, UIUtil.bodyFont, 14)
-                SetText(controls.actionText, string.format('%d%%', (info.focus.health / info.focus.maxHealth) * 100))
+                controls.actionText:SetFont(UIUtil.bodyFont, 14)
+                controls.actionText:SetText(string.format('%d%%', (info.focus.health / info.focus.maxHealth) * 100))
             elseif queueTextures[unitQueue[1].type] then
-                SetFont(controls.actionText, UIUtil.bodyFont, 10)
-                SetText(controls.actionText, LOC(queueTextures[unitQueue[1].type].text))
+                controls.actionText:SetFont(UIUtil.bodyFont, 10)
+                controls.actionText:SetText(LOC(queueTextures[unitQueue[1].type].text))
             else
-                SetText(controls.actionText, '')
+                controls.actionText:SetText('')
             end
             SetShown(controls.actionIcon, true)
             SetShown(controls.actionText, true)
         elseif info.focusUpgrade then
-            SetTexture(controls.actionIcon, queueTextures.Upgrade.texture)
-            SetFont(controls.actionText, UIUtil.bodyFont, 14)
-            SetText(controls.actionText, string.format('%d%%', info.workProgress * 100))
+            controls.actionIcon:SetTexture(queueTextures.Upgrade.texture)
+            controls.actionText:SetFont(UIUtil.bodyFont, 14)
+            controls.actionText:SetText(string.format('%d%%', info.workProgress * 100))
             SetShown(controls.actionIcon, true)
             SetShown(controls.actionText, true)
         elseif info.userUnit and queueTextures[unitQueue[1].type] and not info.userUnit:IsInCategory('FACTORY') then
-            SetFont(controls.actionText, UIUtil.bodyFont, 10)
-            SetText(controls.actionText, LOC(queueTextures[unitQueue[1].type].text))
-            SetTexture(controls.actionIcon, queueTextures[unitQueue[1].type].texture)
+            controls.actionText:SetFont(UIUtil.bodyFont, 10)
+            controls.actionText:SetText(LOC(queueTextures[unitQueue[1].type].text))
+            controls.actionIcon:SetTexture(queueTextures[unitQueue[1].type].texture)
             SetShown(controls.actionIcon, true)
             SetShown(controls.actionText, true)
         elseif info.userUnit and info.userUnit:IsIdle() then
-            SetTexture(controls.actionIcon, UIUtil.UIFile('/game/unit_view_icons/idle.dds'))
-            SetFont(controls.actionText, UIUtil.bodyFont, 10)
-            SetText(controls.actionText, LOC('<LOC _Idle>'))
+            controls.actionIcon:SetTexture(UIUtil.UIFile('/game/unit_view_icons/idle.dds'))
+            controls.actionText:SetFont(UIUtil.bodyFont, 10)
+            controls.actionText:SetText(LOC('<LOC _Idle>'))
             SetShown(controls.actionIcon, true)
             SetShown(controls.actionText, true)
         else
@@ -876,7 +812,7 @@ function UpdateWindow(info)
             for i, line in abilityLines do
                 local text = controls.abilityText[i]
                 if text then
-                    SetText(text, line)
+                    text:SetText(line)
                 end
             end
         end
@@ -927,7 +863,7 @@ function UpdateWindow(info)
     -- the final state of the controls decided above
     SetShown(controls.fuelBar, fuelShown, controls.fuelBar._bar)
     if fuelShown then
-        SetBarValue(controls.fuelBar, fuelValue)
+        controls.fuelBar:SetValue(fuelValue)
     end
     SetShown(controls.vetBar, vetShown, controls.vetBar._bar, controls.nextVet, controls.vetTitle)
     local reclaim = controls.ReclaimGroup
@@ -936,18 +872,18 @@ function UpdateWindow(info)
     for i = 1, 5 do
         SetShown(controls.vetIcons[i], vetStars >= i)
         if vetStars >= i then
-            SetTexture(controls.vetIcons[i], vetStarTexture)
+            controls.vetIcons[i]:SetTexture(vetStarTexture)
         end
     end
     if healthText then
-        SetText(controls.health, healthText)
+        controls.health:SetText(healthText)
     end
     -- the shield text exists only if the detailed unit view was on when the panel was made; it is hidden for an unknown
     -- unit, as the shield bar is, and when the detailed unit view was turned off since
     if controls.shieldText then
         SetShown(controls.shieldText, shieldTextShown)
         if shieldTextShown then
-            SetText(controls.shieldText, shieldText)
+            controls.shieldText:SetText(shieldText)
         end
     end
 
@@ -976,7 +912,7 @@ function UpdateEnhancementIcons(info)
         local texture = GetEnhancementPrefix(bpId, enhancementBp.Icon) .. '_btn_up.dds'
 
         SetShown(enhancement, true)
-        SetTexture(enhancement, UIUtil.UIFile(texture, true))
+        enhancement:SetTexture(UIUtil.UIFile(texture, true))
         local size = LayoutHelpers.ScaleNumber(30)
         if not sizedEnhancements[enhancement] or enhancement.Width() ~= size or enhancement.Height() ~= size then
             sizedEnhancements[enhancement] = true
