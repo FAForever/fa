@@ -939,6 +939,8 @@ function CommonLogic()
             LayoutHelpers.SetDimensions(control.Icon, 48, 48)
             --control.Icon.Height:Set(48)
             --control.Icon.Width:Set(48)
+            -- buttons are reused: an arrow raises the icon over the low fuel glow
+            control.Icon.Depth:Set(function() return control.Depth() + 1 end)
             control.LowFuel:SetAlpha(0, true)
             -- buttons are reused, and an arrow hides the strategic icon
             if control.StratIcon:IsHidden() then
@@ -2949,7 +2951,8 @@ end
 
 function BuildTemplate(key, modifiers)
     for _, item in controls.choices.Items do
-        if item.BuildKey == key then
+        -- hidden spare buttons keep the key of the template they showed last
+        if item.BuildKey == key and not item:IsHidden() then
             OnClickHandler(item, modifiers)
             return true
         end
