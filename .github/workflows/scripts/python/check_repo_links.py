@@ -24,7 +24,7 @@ import subprocess
 import sys
 from urllib.parse import unquote
 
-from link_check_utils import annotate, line_of, markdown_files, regex_escape
+from link_check_utils import annotate, line_of, markdown_files, regex_escape, without_default_port
 from urlchecker.core.fileproc import collect_links_from_file
 
 
@@ -72,10 +72,12 @@ def main() -> int:
     missing = []
     for file in markdown_files(args.folder, excluded):
         for link in collect_links_from_file(file):
-            match = prefix.match(link)
+            # The web link check excludes the links that match the pattern after lychee removes a default port.
+            url = without_default_port(link)
+            match = prefix.match(url)
             if not match:
                 continue
-            path = unquote(re.split("[#?]", link[match.end():], maxsplit=1)[0])
+            path = unquote(re.split("[#?]", url[match.end():], maxsplit=1)[0])
             checked.add(link)
             if path_exists(args.rev, path):
                 print(f"  ok      {link}")

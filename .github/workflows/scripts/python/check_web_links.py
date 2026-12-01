@@ -32,6 +32,25 @@ MISSING = {404, 410}
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 
+# How lychee 0.24.2 describes a host that can't be reached: it doesn't resolve, refuses or drops the connection, or
+# fails the TLS handshake (lychee-lib/src/utils/reqwest.rs). Redirect errors and timeouts aren't included.
+CONNECTION_FAILURES = (
+    "Connection failed",
+    "Connection refused",
+    "Connection reset",
+    "Connection broken",
+    "Connection closed",
+    "Connection was closed",
+    "DNS resolution failed",
+    "DNS temporarily unavailable",
+    "No route to host",
+    "Network unreachable",
+    "Address not available",
+    "Permission denied",
+    "TLS",
+    "SSL certificate",
+)
+
 # lychee reports a link that isn't a valid URL with this text, and `error:` as its URL.
 # The link ends at the quote before ` (Attribute`, so a link with a quote in it is read whole.
 INVALID = re.compile(r'Error building URL for "(.*)" \(')
@@ -72,8 +91,7 @@ def classify(entry: dict) -> tuple[str, str]:
     if INVALID.match(text):
         return "error", f"not a valid URL ({status.get('details') or text})"
     details = status.get("details") or ""
-    if text.startswith("Network error") and details.startswith("Connection failed"):
-        # Includes hosts that don't resolve anymore.
+    if details.startswith(CONNECTION_FAILURES):
         return "error", details
     # Such as too many redirects: the page may still work in a browser.
     return "warning", text
