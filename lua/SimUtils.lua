@@ -237,6 +237,51 @@ local function TransferUnitsOwnershipComparator(a, b)
     return a.Economy.BuildCostMass > b.Economy.BuildCostMass
 end
 
+--- Calls the `Before` functions of a unit's transfer callbacks, and removes the callbacks whose `Before` errors
+---@param unit Unit
+---@param callbacks table<string, UnitTransferCallback>
+---@return table<string, any>? data # The values that the `Before` functions returned, by key
+local function CallBeforeTransferCallbacks(unit, callbacks)
+    local data
+    for key, callback in callbacks do
+        local before = callback.Before
+        if before then
+            local ok, result = pcall(before, unit)
+            if not ok then
+                WARN(string.format("Transfer callback '%s' failed before the transfer and is removed: %s", key, tostring(result)))
+                -- its `After` could restore state that `Before` didn't save
+                callbacks[key] = nil
+            elseif result ~= nil then
+                data = data or {}
+                data[key] = result
+            end
+        end
+    end
+    return data
+end
+
+--- Calls the `After` functions of a unit's transfer callbacks, and removes the callbacks whose `After` errors from the
+--- unit
+---@param unit Unit # The new unit, or the old unit if the transfer failed
+---@param callbacks table<string, UnitTransferCallback> # The old unit's callbacks
+---@param transferFailed boolean
+---@param data? table<string, any>
+local function CallAfterTransferCallbacks(unit, callbacks, transferFailed, data)
+    for key, callback in callbacks do
+        local after = callback.After
+        if after then
+            local ok, msg = pcall(after, unit, transferFailed, data[key])
+            if not ok then
+                WARN(string.format("Transfer callback '%s' failed after the transfer and is removed: %s", key, tostring(msg)))
+                local unitCallbacks = unit.TransferCallbacks
+                if unitCallbacks[key] == callback then
+                    unitCallbacks[key] = nil
+                end
+            end
+        end
+    end
+end
+
 local sharedUnits = {}
 
 --- Transfers units to an army, returning the new units (since changing the army
@@ -278,10 +323,13 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         -- Only allow units not attached to be given. This is because units will give all of its
         -- children over as well, so we only want the top level units to be given.
         -- Units currently being captured are also denied
+        -- Command units are only given without restrictions (see `ChangeUnitArmy` in SimHooks.lua)
         if owner == toArmy or
             unit:GetParent() ~= unit or (unit.Parent and unit.Parent ~= unit) or
             unit.CaptureProgress > 0 or
-            unit:GetFractionComplete() < 1.0
+            unit:GetFractionComplete() < 1.0 or
+            not unit.CanBeGiven or
+            (not noRestrictions and unit.Blueprint.CategoriesHash["COMMAND"])
         then
             continue
         end
@@ -382,10 +430,39 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             end
         end
 
+        local transferData = unit:OnBeforeTransfer()
+        local transferCallbacks = unit.TransferCallbacks
+        local callbackData
+        if transferCallbacks then
+            callbackData = CallBeforeTransferCallbacks(unit, transferCallbacks)
+        end
+
         -- changing owner
         local newUnit = ChangeUnitArmy(unit, toArmy, noRestrictions or false)
         if not newUnit then
+            unit.IsBeingTransferred = nil
+            -- the transfer failed (unit cap), so give back what `OnBeforeTransfer` and the callbacks took
+            if not unit.Dead then
+                unit:OnAfterTransfer(true, transferData)
+                if transferCallbacks then
+                    CallAfterTransferCallbacks(unit, transferCallbacks, true, callbackData)
+                end
+            end
             continue
+        end
+        newUnit:OnAfterTransfer(false, transferData)
+        if transferCallbacks then
+            for key, callback in transferCallbacks do
+                if callback.Persist then
+                    local newCallbacks = newUnit.TransferCallbacks
+                    if not newCallbacks then
+                        newCallbacks = {}
+                        newUnit.TransferCallbacks = newCallbacks
+                    end
+                    newCallbacks[key] = callback
+                end
+            end
+            CallAfterTransferCallbacks(newUnit, transferCallbacks, false, callbackData)
         end
 
         newUnitCount = newUnitCount + 1
@@ -505,7 +582,9 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             upgradeUnits[upgradeUnitCount] = newUnit
         end
 
-        if FacRebuild_UnitId then
+        -- A captured factory isn't rebuilt, so it doesn't get the data either. Otherwise the data
+        -- would stay on it and rebuild the old progress for free when it is given later.
+        if FacRebuild_UnitId and not captured then
             local newFactoryUnit = newUnit--[[@as Unit | ExternalFactoryComponent]].ExternalFactory or newUnit
             local data = factoryRebuildDataTable[FacRebuild_UnitId]
             if not data then
@@ -1540,6 +1619,37 @@ end
 -- Chat-relay helpers moved to `/lua/ChatUtils.lua`:
 --   * `SendChatMessage`  — trusted sim relay that feeds `Sync.ChatMessages`.
 
+local MaxStorageStat = {
+    MASS = 'Economy_MaxStorage_Mass',
+    ENERGY = 'Economy_MaxStorage_Energy',
+}
+
+--- Gives `fraction` of the sender's stored `resource` to the receiver, up to what the receiver can store
+---@param fromBrain AIBrain
+---@param toBrain AIBrain
+---@param resource ResourceType
+---@param fraction number
+---@return number given
+local function GiveResourceFraction(fromBrain, toBrain, resource, fraction)
+    -- `not (x > 0)` also skips NaN
+    if not (fraction > 0) then
+        return 0
+    end
+
+    -- `GiveResource` adds to the receiver's income, which reaches storage next tick along
+    -- with its trend. Anything past max storage is lost, so only take what fits
+    local capacity = toBrain:GetArmyStat(MaxStorageStat[resource], 0).Value
+        - toBrain:GetEconomyStored(resource) - toBrain:GetEconomyTrend(resource)
+        - toBrain:GetPendingResourceGift(resource)
+    if capacity <= 0 then
+        return 0
+    end
+
+    local given = fromBrain:TakeResource(resource, math.min(fraction * fromBrain:GetEconomyStored(resource), capacity))
+    toBrain:GiveResource(resource, given)
+    return given
+end
+
 ---@param data {From: Army, To: Army, Mass: number, Energy: number, Sender?: string, Msg?: table}
 function GiveResourcesToPlayer(data)
     -- The refactored chat path (see `ChatUtils.SendChatMessage`) still fires
@@ -1559,25 +1669,12 @@ function GiveResourcesToPlayer(data)
 
     local fromBrain = ArmyBrains[data.From]
     local toBrain = ArmyBrains[data.To]
-    -- Abort if any of the armies is defeated or if trying to send a negative value
-    if fromBrain:IsDefeated() or toBrain:IsDefeated() or data.Mass < 0 or data.Energy < 0 then
+    if fromBrain:IsDefeated() or toBrain:IsDefeated() then
         return
     end
-    local massTaken = fromBrain:TakeResource('MASS', data.Mass * fromBrain:GetEconomyStored('MASS'))
-    local energyTaken = fromBrain:TakeResource('ENERGY', data.Energy * fromBrain:GetEconomyStored('ENERGY'))
 
-    -- `GiveResource` silently caps at the receiver's max storage, and
-    -- storage stats only update next tick, so derive what actually lands
-    -- up front from `MaxStorage - Stored`.
-    local massCapacity = toBrain:GetArmyStat('Economy_MaxStorage_Mass', 0).Value
-        - toBrain:GetEconomyStored('MASS')
-    local energyCapacity = toBrain:GetArmyStat('Economy_MaxStorage_Energy', 0).Value
-        - toBrain:GetEconomyStored('ENERGY')
-    local massGiven = math.min(massTaken, massCapacity)
-    local energyGiven = math.min(energyTaken, energyCapacity)
-
-    toBrain:GiveResource('MASS', massGiven)
-    toBrain:GiveResource('ENERGY', energyGiven)
+    local massGiven = GiveResourceFraction(fromBrain, toBrain, 'MASS', data.Mass)
+    local energyGiven = GiveResourceFraction(fromBrain, toBrain, 'ENERGY', data.Energy)
 
     -- Whisper from giver → receiver so the line reads with the giver's
     -- attribution. Three LOC keys rather than one templated string so each
