@@ -10,6 +10,7 @@ local UnitStartBeingBuiltEffects = Unit.StartBeingBuiltEffects
 local UnitStopBeingBuiltEffects = Unit.StopBeingBuiltEffects
 local UnitDoTakeDamage = Unit.DoTakeDamage
 local UnitCreateWreckage = Unit.CreateWreckage
+local UnitOnSiloBuildStart = Unit.OnSiloBuildStart
 
 local BlinkingLightsUnitComponent = import("/lua/sim/units/components/blinkinglightsunitcomponent.lua").BlinkingLightsUnitComponent
 
@@ -74,6 +75,7 @@ local StructureUnitRotateStaticArty = categories.ARTILLERY * (categories.TECH2 +
 ---@field OnBeingBuiltEffectsBag TrashBag
 ---@field AdjacencyBeamsBag TrashBag
 ---@field BuildEffectsBag TrashBag
+---@field SiloBlocksProgress? number # Progress kept by `RestartSiloBuild` until the engine starts the missile again
 StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
     LandBuiltHiddenBones = {'Floatation'},
     MinConsumptionPerSecondEnergy = 1,
@@ -881,6 +883,21 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         self:RestartSiloBuild()
     end,
 
+    ---@param self StructureUnit
+    ---@param weapon Weapon
+    OnSiloBuildStart = function(self, weapon)
+        UnitOnSiloBuildStart(self, weapon)
+
+        -- `Unit.OnSiloBuildStart` sets work progress to 0, and the engine only writes the
+        -- progress restored by `RestartSiloBuild` back to work progress on the next silo tick.
+        -- Use the kept progress until then, or a restart or unit transfer in that tick reads 0.
+        local progress = self.SiloBlocksProgress
+        if progress then
+            self:SetWorkProgress(progress)
+            self.SiloBlocksProgress = nil
+        end
+    end,
+
     --- Restarts the missile under construction so that the engine recalculates its cost with the
     --- current adjacency buffs, keeping the progress made so far.
     ---
@@ -923,6 +940,8 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         end
 
         self:GiveNukeSiloBlocks(progress)
+        -- `OnSiloBuildStart` restores this when the engine starts the queued missile
+        self.SiloBlocksProgress = progress
         self:SetAutoMode(autoModeEnabled)
     end,
 
