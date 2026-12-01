@@ -75,9 +75,10 @@ Text = ClassUI(moho.text_methods, Control) {
         if font then
             local size = ScaleNumber(pointsize)
             -- a family given as a LazyVar is compared by identity: its value may be the same while the control is
-            -- not bound to it
-            if rawequal(self._fontFamily, family) and font._pointsize() == size and
-                (iscallable(family) or font._family() == family) then
+            -- not bound to it. A plain function may read anything, so it is evaluated again each time.
+            local kind = type(family)
+            if kind ~= 'function' and rawequal(self._fontFamily, family) and font._pointsize() == size and
+                (kind == 'table' or font._family() == family) then
                 return
             end
             self._fontFamily = family
