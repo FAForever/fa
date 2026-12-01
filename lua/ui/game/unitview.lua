@@ -513,6 +513,8 @@ function UpdateWindow(info)
         SetShown(controls.actionText, false)
         SetShown(controls.abilities, false)
         abilitiesShownFor = nil
+        -- the build queue of a factory under the cursor
+        SetShown(controls.queue, false)
     else
         local bp = __blueprints[info.blueprintId]
         local icon = '/icons/units/' .. (bp.BaseBlueprintId or bp.BlueprintId) .. '_icon.dds'
