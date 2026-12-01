@@ -155,6 +155,7 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 --- this class in their own file
 ---@see Unit.OnBeforeTransfer
 ---@class UnitTransferData
+---@field SiloProgress? number # Progress of the missile under construction
 
 --- A pair of functions that `TransferUnitsOwnership` calls around the transfer of one unit
 ---@see Unit.AddTransferCallback
@@ -1200,6 +1201,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param self Unit
     ---@return UnitTransferData?
     OnBeforeTransfer = function(self)
+        if self:IsUnitState('SiloBuildingAmmo') then
+            local progress = self:GetWorkProgress()
+            if progress > 0 then
+                return { SiloProgress = progress }
+            end
+        end
     end,
 
     --- Called by `TransferUnitsOwnership` on the new unit right after it changed army, or on the old unit if the
@@ -1209,6 +1216,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param transferFailed boolean # Whether `self` is the old unit
     ---@param data? UnitTransferData # The value returned by `OnBeforeTransfer`
     OnAfterTransfer = function(self, transferFailed, data)
+        -- a failed transfer keeps the missile under construction
+        if transferFailed then return end
+        local siloProgress = data.SiloProgress
+        if siloProgress then
+            self:GiveNukeSiloBlocks(siloProgress)
+        end
     end,
 
     --- Adds functions that `TransferUnitsOwnership` calls around the transfer of this unit, for state that isn't part
