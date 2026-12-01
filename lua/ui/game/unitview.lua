@@ -866,8 +866,7 @@ function UpdateWindow(info)
             end
         end
     end
-    local detailed = options.gui_detailed_unitview ~= 0 and info.blueprintId ~= 'unknown'
-    if detailed then
+    if options.gui_detailed_unitview ~= 0 then
         if info.blueprintId ~= 'unknown' then
             if info.userUnit ~= nil then
                 local regen = info.userUnit:GetStat("HitpointsRegeneration", 0).Value or 0
@@ -917,7 +916,9 @@ function UpdateWindow(info)
     if healthText then
         SetText(controls.health, healthText)
     end
-    if detailed then
+    -- the shield text exists only if the detailed unit view was on when the panel was made; it is hidden for an unknown
+    -- unit, as the shield bar is, and when the detailed unit view was turned off since
+    if controls.shieldText then
         SetShown(controls.shieldText, shieldTextShown)
         if shieldTextShown then
             SetText(controls.shieldText, shieldText)
