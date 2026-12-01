@@ -8,6 +8,9 @@ local Group = import("/lua/maui/group.lua").Group
 local TableGetN = table.getn
 
 ---@class SpecialGrid : Group
+---@field calcCount? integer    # number of fills (`CalcVisible` calls), read by the construction panel
+---@field _rightDirty? boolean  # `Right` was marked dirty since the last fill
+---@field _itemsRight? number   # `Right` when the items were last cleared
 SpecialGrid = ClassUI(Group) {
 
     ---@param self SpecialGrid
