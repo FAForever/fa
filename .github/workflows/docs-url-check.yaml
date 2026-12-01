@@ -52,7 +52,7 @@ jobs:
         with:
           python-version: '3.14'
 
-      # Used by the steps below to extract the links, so that all of them see the same URLs.
+      # Used by the repository and site link checks below to extract the links.
       - name: Install urlchecker
         run: python -m pip install urlchecker==0.0.34
 
@@ -74,19 +74,34 @@ jobs:
         if: ${{ !cancelled() && steps.repo-links.outcome != 'skipped' }}
         run: python .github/workflows/scripts/python/check_site_links.py docs --site-url https://faforever.github.io/fa --exclude docs/README.md
 
-      # The other links are checked over HTTP. Each URL is requested once,
-      # however many files link to it, and one host at a time, so that a site
-      # doesn't block a burst of requests for the same page.
-      - name: Check web links
-        # Also runs when the checks above fail, but not when an earlier step failed.
+      # Checks the web links. Installed after the checks above, so that a failed
+      # download doesn't skip them. The checksum is the one published with the release.
+      - name: Install lychee
+        id: lychee
         if: ${{ !cancelled() && steps.repo-links.outcome != 'skipped' }}
         env:
+          VERSION: lychee-v0.24.2
+          SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/lychee.tar.gz" \
+            "https://github.com/lycheeverse/lychee/releases/download/$VERSION/lychee-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/lychee.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/lychee"
+          tar --extract --gzip --file "$RUNNER_TEMP/lychee.tar.gz" --directory "$RUNNER_TEMP/lychee"
+          echo "LYCHEE=$(find "$RUNNER_TEMP/lychee" -type f -name lychee)" >> "$GITHUB_ENV"
+
+      # The other links are checked over HTTP by lychee. Each URL is requested
+      # once, however many files link to it, and one request per second per
+      # host, so that a site doesn't block a burst of requests.
+      - name: Check web links
+        # Also runs when the checks above fail, but not when an earlier step failed.
+        if: ${{ !cancelled() && steps.lychee.outcome == 'success' }}
+        env:
           # Checked by the steps above.
-          REPO_LINKS: ${{ steps.repo-links.outputs.exclude_urls }}
-          SITE_LINKS: ${{ steps.site-links.outputs.exclude_urls }}
-          # Not all types of URLs are supported, see also:
-          # - https://github.com/urlstechie/urlchecker-action/issues/105
-          UNSUPPORTED: https://code.visualstudio.com/shortcuts/keyboard-shortcuts-windows.pdf,https://github.com/FAForever/fa/deployments,https://github.com/FAForever/fa/deployments/production
+          REPO_LINKS: ${{ steps.repo-links.outputs.exclude_pattern }}
+          SITE_LINKS: ${{ steps.site-links.outputs.exclude_pattern }}
+          # Only visible when signed in, so they are a 404 to the check.
+          SIGNED_IN: https://github.com/FAForever/fa/deployments,https://github.com/FAForever/fa/deployments/production
         run: >-
-          python .github/workflows/scripts/python/check_web_links.py docs --exclude docs/README.md
-          --exclude-urls "$REPO_LINKS" --exclude-urls "$SITE_LINKS" --exclude-urls "$UNSUPPORTED" --retry-count 2
+          python .github/workflows/scripts/python/check_web_links.py docs --exclude docs/README.md --lychee "$LYCHEE"
+          --exclude-pattern "$REPO_LINKS" --exclude-pattern "$SITE_LINKS" --exclude-urls "$SIGNED_IN" --retry-count 2

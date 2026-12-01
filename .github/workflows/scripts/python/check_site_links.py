@@ -12,8 +12,10 @@ passes, and a link to a page or heading that doesn't exist fails:
 
 A heading in a link must match the id of a heading on the target page.
 
-The URL check excludes the absolute links to the site that this script checked,
-so the script writes them to `$GITHUB_OUTPUT` as `exclude_urls`.
+The web link check skips the absolute links to the site, so the script writes a
+pattern that matches them to `$GITHUB_OUTPUT` as `exclude_pattern`. A pattern
+and not a list of URLs, because lychee matches its exclusions against the URLs
+as it normalizes them, which can differ from how they are written.
 
 Usage:
     python3 check_site_links.py --site-url https://faforever.github.io/fa \
@@ -27,7 +29,7 @@ import re
 import sys
 from urllib.parse import unquote, urljoin, urlsplit
 
-from link_check_utils import annotate, line_of
+from link_check_utils import annotate, line_of, regex_escape
 from urlchecker.core.fileproc import collect_links_from_file
 
 # Front matter may be empty: two lines of `---` make Jekyll render the file as a page.
@@ -225,14 +227,12 @@ def main() -> int:
     excluded = {os.path.normpath(file) for file in args.exclude}
 
     checked = 0
-    absolute = set()
     errors = []
     warnings = []
     for page in pages.values():
         if os.path.normpath(page.file) in excluded:
             continue
         links = list(local_links(page))
-        # Absolute links are extracted with urlchecker, so that the URL check can exclude exactly these.
         for value in collect_links_from_file(page.file):
             try:
                 parts = urlsplit(value)
@@ -265,9 +265,6 @@ def main() -> int:
                     reason = f"resolves to {resolved}, outside the base path {base_path} of the site"
                 errors.append((page.file, line, value, reason))
                 continue
-            if kind == "absolute":
-                # Only links within the site are left out of the URL check.
-                absolute.add(value)
             target = resolved[len(base_path):]
 
             checked += 1
@@ -289,7 +286,11 @@ def main() -> int:
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
-            handle.write(f"exclude_urls={','.join(sorted(u for u in absolute if ',' not in u))}\n")
+            # The links that this script reads as absolute links to the site: the host in any case, the base path, and
+            # then the end of the URL or a separator. lychee removes dot segments before it matches, so links that leave
+            # the base path don't match and are checked over HTTP too.
+            pattern = rf"^(?i:https?://{regex_escape(site.netloc)}){regex_escape(base_path)}(?:[/?#]|$)"
+            handle.write(f"exclude_pattern={pattern}\n")
 
     print(f"Checked {checked} links between {len(pages)} pages and {len(files)} files of the site.")
     for file, line, value, reason in sorted(warnings):

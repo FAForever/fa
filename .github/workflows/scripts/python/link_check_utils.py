@@ -19,6 +19,11 @@ def annotate(severity: str, file: str, line: int, message: str) -> None:
     print(f"::{severity} file={escape_property(file)},line={line}::{escape_data(message)}")
 
 
+def regex_escape(value: str) -> str:
+    """Escape a value for a pattern of lychee, which uses the Rust regex syntax."""
+    return "".join("\\" + char if char in "\\.+*?()|[]{}^$#&-~" else char for char in value)
+
+
 def markdown_files(folder: str, excluded: set[str]):
     """The Markdown files below `folder`, except the ones in `excluded` (normalized paths)."""
     for root, _, files in os.walk(folder):
