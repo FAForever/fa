@@ -38,6 +38,8 @@ local LazyVarCreate = import("/lua/lazyvar.lua").Create
 ---@class Bitmap : moho.bitmap_methods, Control, InternalObject
 ---@field _filename BitmapTexture
 ---@field _color LazyVar<Color>
+---@field _shows? 'texture' | 'color' # which of the texture and the solid colour was applied last
+---@field _request? Lazy<FileName> | Lazy<Color> # what it was given, to tell a binding to a LazyVar from a copy of its value
 ---@overload fun(parent: Control, filename: Lazy<FileName>?, debugname: string?): Bitmap
 Bitmap = ClassUI(moho.bitmap_methods, Control) {
     ---@param self Bitmap
@@ -52,10 +54,14 @@ Bitmap = ClassUI(moho.bitmap_methods, Control) {
 
         self._filename = {_texture = LazyVarCreate(), _border = 1}
         self._color = LazyVarCreate()
+        -- either one may still be bound to a LazyVar (a skin colour or file) that changes later: what the bitmap
+        -- shows is whichever was applied last
         self._color.OnDirty = function(var)
+            self._shows = 'color'
             self:InternalSetSolidColor(self._color())
         end
         self._filename._texture.OnDirty = function(var)
+            self._shows = 'texture'
             self:SetNewTexture(self._filename._texture(), self._filename._border)
         end
 
@@ -64,20 +70,38 @@ Bitmap = ClassUI(moho.bitmap_methods, Control) {
         end
     end,
 
+    --- Sets the texture. Setting the texture the bitmap already shows does nothing: setting a LazyVar to the value it
+    --- holds still marks everything that depends on it, and the engine sets the texture again.
     ---@param self Bitmap
     ---@param texture Lazy<FileName>
     ---@param border? number defaults to 1
     SetTexture = function(self, texture, border)
-        if self._filename then
+        local filename = self._filename
+        if filename then
             border = border or 1
-            self._filename._border = border
-            self._filename._texture:Set(texture)
+            -- only a file name is compared: a skinnable file is bound again, and the frames of an animation are a
+            -- new table each time
+            if self._shows == 'texture' and type(texture) == 'string' and self._request == texture and
+                filename._border == border and filename._texture() == texture then
+                return
+            end
+            self._shows = 'texture'
+            self._request = texture
+            filename._border = border
+            filename._texture:Set(texture)
         end
     end,
 
+    --- Sets a solid colour in place of the texture. Setting the colour the bitmap already shows does nothing, as with
+    --- `SetTexture`.
     ---@param self Bitmap
     ---@param color Lazy<Color>
     SetSolidColor = function(self, color)
+        if self._shows == 'color' and type(color) == 'string' and self._request == color and self._color() == color then
+            return
+        end
+        self._shows = 'color'
+        self._request = color
         self._color:Set(color)
     end,
 
