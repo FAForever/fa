@@ -33,7 +33,8 @@ MISSING = {404, 410}
 DEFAULT_PORTS = {"http": 80, "https": 443}
 
 # lychee reports a link that isn't a valid URL with this text, and `error:` as its URL.
-INVALID = re.compile(r'Error building URL for "(.*?)"')
+# The link ends at the quote before ` (Attribute`, so a link with a quote in it is read whole.
+INVALID = re.compile(r'Error building URL for "(.*)" \(')
 
 
 def normalize(url: str) -> str:
@@ -57,7 +58,8 @@ def exact_pattern(url: str) -> str:
 def link_of(entry: dict) -> str:
     """The URL of a failed link in the lychee report, or the text of the link when it isn't a valid URL."""
     match = INVALID.match(entry["status"].get("text", ""))
-    return match[1] if match else entry["url"]
+    # lychee escapes the link like a Rust string.
+    return re.sub(r"\\(.)", r"\1", match[1]) if match else entry["url"]
 
 
 def classify(entry: dict) -> tuple[str, str]:
@@ -69,9 +71,10 @@ def classify(entry: dict) -> tuple[str, str]:
     text = status.get("text", "")
     if INVALID.match(text):
         return "error", f"not a valid URL ({status.get('details') or text})"
-    if text.startswith("Network error"):
+    details = status.get("details") or ""
+    if text.startswith("Network error") and details.startswith("Connection failed"):
         # Includes hosts that don't resolve anymore.
-        return "error", status.get("details") or text
+        return "error", details
     # Such as too many redirects: the page may still work in a browser.
     return "warning", text
 
@@ -94,12 +97,18 @@ def main() -> int:
     excluded_files = {os.path.normpath(file) for file in args.exclude}
     excluded_urls = sorted({url for value in args.exclude_urls for url in value.split(",") if url})
     files = list(markdown_files(args.folder, excluded_files))
+    if not files:
+        # lychee requires at least one input.
+        print(f"No Markdown files to check in {args.folder}.")
+        return 0
 
     with tempfile.TemporaryDirectory() as folder:
         report_file = os.path.join(folder, "report.json")
         command = [
             args.lychee,
             "--no-progress",
+            # Adds the links that pass and the excluded links to the report, which are listed in the log.
+            "--verbose",
             "--format", "json",
             "--output", report_file,
             "--scheme", "http",
@@ -113,13 +122,15 @@ def main() -> int:
         # An empty pattern would match every URL, such as when a step that outputs one didn't run.
         for pattern in [exact_pattern(url) for url in excluded_urls] + [p for p in args.exclude_pattern if p]:
             command += ["--exclude", pattern]
-        # lychee exits with 2 when links fail; any other failure means it didn't finish the check.
+        # lychee exits with 2 when links fail; any other failure means it didn't finish the check. Its own output
+        # repeats the report, so it's only shown then.
         try:
-            completed = subprocess.run(command + ["--", *files])
+            completed = subprocess.run(command + ["--", *files], capture_output=True, text=True, errors="replace")
         except OSError as error:
             print(f"lychee could not be started: {error}", file=sys.stderr)
             return 1
         if completed.returncode not in (0, 2) or not os.path.exists(report_file):
+            print(completed.stdout + completed.stderr, file=sys.stderr)
             print(f"lychee exited with {completed.returncode} without a report", file=sys.stderr)
             return 1
         with open(report_file, encoding="utf-8") as handle:
@@ -137,6 +148,18 @@ def main() -> int:
                 severity, reason = ("warning", "timeout") if kind == "timeout_map" else classify(entry)
                 failures.append((file, line, url, severity, reason))
     counts = {severity: len({f[2] for f in failures if f[3] == severity}) for severity in ("error", "warning")}
+
+    # The result of each URL, the worst when it fails in one file and passes in another.
+    labels = {}
+    for kind, label in (("excluded_map", "excluded"), ("success_map", "ok")):
+        for entries in report.get(kind, {}).values():
+            # Local links are excluded by their scheme; the site link check covers them.
+            labels.update((entry["url"], label) for entry in entries if entry["url"].startswith(("http://", "https://")))
+    for _, _, url, severity, _ in failures:
+        if labels.get(url) != "failed":
+            labels[url] = "failed" if severity == "error" else "warning"
+    for url in sorted(labels):
+        print(f"  {labels[url]:8}  {url}")
     print(
         f"Checked {report['unique']} URLs, linked {report['total']} times; "
         f"{report['excludes']} excluded, {counts['error']} failed, {counts['warning']} possibly blocked."

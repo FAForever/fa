@@ -289,7 +289,10 @@ def main() -> int:
             # The links that this script reads as absolute links to the site: the host in any case, the base path, and
             # then the end of the URL or a separator. lychee removes dot segments before it matches, so links that leave
             # the base path don't match and are checked over HTTP too.
-            pattern = rf"^(?i:https?://{regex_escape(site.netloc)}){regex_escape(base_path)}(?:[/?#]|$)"
+            # lychee leaves out a default port, so only another port is part of the pattern.
+            port = f":{site.port}" if site.port not in (None, {"http": 80, "https": 443}.get(site.scheme)) else ""
+            host = regex_escape(site.hostname + port)
+            pattern = rf"^(?i:https?://{host}){regex_escape(base_path)}(?:[/?#]|$)"
             handle.write(f"exclude_pattern={pattern}\n")
 
     print(f"Checked {checked} links between {len(pages)} pages and {len(files)} files of the site.")
