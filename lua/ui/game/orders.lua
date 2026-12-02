@@ -720,78 +720,6 @@ local function DroneInit(self, selection)
 
 end
 
---- Turns the drones' auto-rebuild on for every selected unit when the toggle is mixed, like the shield toggle
----@see ConstructionPodComponent.SetPodsAutoRebuild
-local function DroneRebuildToggleBehavior(self, modifiers, subState)
-    local state
-    if subState ~= nil then
-        state = subState
-    else
-        state = self:IsChecked()
-    end
-    if self._mixedIcon then
-        state = false
-        self._mixedIcon:Destroy()
-        self._mixedIcon = nil
-    end
-
-    ToggleScriptBit(currentSelection, self._data.extraInfo, state)
-
-    Tooltip.SetTooltipText(self._curHelpText)
-    if subState == nil then
-        Checkbox.OnClick(self)
-    end
-end
-
---- Reads the auto-rebuild of each drone of the selected units, including the dead ones, and of the selected drones
----@see ConstructionPodSyncData
-local function DroneRebuildToggleInit(control, unitList, subCheck)
-    local result = nil
-    local mixed = false
-    local bit = control._data.extraInfo
-    for _, unit in unitList do
-        local slots = UnitData[unit:GetEntityId()].ConstructionPods
-        if slots then
-            for _, slot in slots do
-                if not slot.Enabled then
-                    continue
-                end
-                -- a live drone's own bit, in case its toggle changed after the last sync
-                local pod = slot.Pod and GetUnitById(slot.Pod)
-                local state
-                if pod then
-                    state = GetScriptBit({ pod }, bit)
-                else
-                    state = slot.AutoRebuild
-                end
-                if result == nil then
-                    result = state
-                elseif result ~= state then
-                    mixed = true
-                end
-            end
-        -- the UI's blueprint has the toggle caps as a string of their names
-        elseif string.find(unit:GetBlueprint().General.ToggleCaps or '', 'RULEUTC_WeaponToggle', 1, true) then
-            local state = GetScriptBit({ unit }, bit)
-            if result == nil then
-                result = state
-            elseif result ~= state then
-                mixed = true
-            end
-        end
-    end
-    if mixed then
-        result = true
-        control._mixedIcon = Bitmap(control, UIUtil.UIFile('/game/orders-panel/question-mark_bmp.dds'))
-        LayoutHelpers.AtRightTopIn(control._mixedIcon, control, -2, 2)
-    end
-    if not subCheck then
-        control:SetCheck(result or false)
-    else
-        return result, mixed
-    end
-end
-
 --- Rebuilds a dead drone of the selected unit. A rebuild is an economy event that can't be paused, so clicking the
 --- button again does nothing
 ---@see ConstructionPodComponent.RebuildPod
@@ -1274,8 +1202,6 @@ local commonOrders = {
 local overrideFunctionTable = {
     AutoDeployInit = AutoDeployInit,
     AutoDeployBehavior = AutoDeployBehavior,
-    DroneRebuildToggleInit = DroneRebuildToggleInit,
-    DroneRebuildToggleBehavior = DroneRebuildToggleBehavior,
 }
 
 -- Replaces the button of a dead drone of a `ConstructionPodComponent` unit

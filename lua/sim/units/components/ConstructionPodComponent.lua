@@ -6,7 +6,7 @@ local ResumeThread = ResumeThread
 local SuspendCurrentThread = SuspendCurrentThread
 local WaitFor = WaitFor
 
--- The drone's toggle, which the unit carries too while it has a drone
+-- The drone's rebuild toggle
 local RebuildToggle = 'RULEUTC_WeaponToggle'
 
 --- Removes the drone from the rebuild queue. If it was first, resumes the rebuild of the next drone
@@ -69,21 +69,15 @@ end
 ---@class ConstructionPodSyncData
 ---@field Enabled boolean
 ---@field Pod EntityId | false # The drone, if it is alive
----@field AutoRebuild boolean
 ---@field Rebuilding boolean
 
 --- Gives a unit drones (`TConstructionPodUnit`) that assist it, are rebuilt when they die, and are removed with their
 --- enhancement. The unit defines [PodDefinitions](lua://ConstructionPodComponent.PodDefinitions) and calls the
 --- component's functions. The component doesn't override any unit functions, and carries the drones over a transfer
 --- with the transfer callback `ConstructionPods`
----
---- While it has a drone, the unit has the drones' rebuild toggle (script bit 1). Its bit is set when every drone
---- rebuilds itself, and setting or clearing it sets every drone. The unit calls
---- [SetPodsAutoRebuild](lua://ConstructionPodComponent.SetPodsAutoRebuild) from `OnScriptBitSet` and `OnScriptBitClear`
 ---@class ConstructionPodComponent
 ---@field PodDefinitions table<string, ConstructionPodDefinition>
 ---@field PodSlots? table<string, ConstructionPodSlot>
----@field PodToggleLock? boolean # Set while the component changes script bit 1 of the unit or its drones
 ---@field PodRebuildQueue? string[] # Drones with `QueueRebuild` that wait for or are in their rebuild. The first one is being rebuilt
 ConstructionPodComponent = ClassSimple {
 
@@ -275,76 +269,23 @@ ConstructionPodComponent = ClassSimple {
     ---@param autoRebuild boolean
     SetPodAutoRebuild = function(self, name, autoRebuild)
         self:GetPodSlot(name).AutoRebuild = autoRebuild
-        self:SyncPods()
-        -- the unit's toggle shows the drones' state
-        self:RequestRefreshUI()
     end,
 
-    --- Sets the auto-rebuild of every drone, and rebuilds the dead ones if it is on. Call it when the unit's script
-    --- bit 1 is set or cleared
-    ---@param self ConstructionPodUnit
-    ---@param autoRebuild boolean
-    SetPodsAutoRebuild = function(self, autoRebuild)
-        if self.PodToggleLock then
-            return
-        end
-        self.PodToggleLock = true
-        for name, slot in self.PodSlots or {} do
-            if slot.Enabled then
-                slot.AutoRebuild = autoRebuild
-                local pod = self:GetPod(name)
-                if pod then
-                    if pod:GetScriptBit(RebuildToggle) ~= autoRebuild then
-                        pod:SetScriptBit(RebuildToggle, autoRebuild)
-                        pod:RequestRefreshUI()
-                    end
-                elseif autoRebuild then
-                    self:RebuildPod(name)
-                end
-            end
-        end
-        self.PodToggleLock = false
-        self:SyncPods()
-        self:RequestRefreshUI()
-    end,
-
-    --- Gives the unit the rebuild toggle while one of its drones is alive, sets its script bit 1 when every drone
-    --- rebuilds itself, and sends the drones' state to the orders panel. While every drone is dead, their rebuild
-    --- buttons replace the toggle
+    --- Sends the drones' state to the orders panel, which shows a dead drone's rebuild button in place of its button
     ---@param self ConstructionPodUnit
     SyncPods = function(self)
-        if self.PodToggleLock or self.Dead then
+        if self.Dead then
             return
         end
 
         local data = {}
-        local enabled = false
-        local alive = false
-        local autoRebuild = true
         for name, slot in self.PodSlots or {} do
             local pod = self:GetPod(name)
             data[name] = {
                 Enabled = slot.Enabled,
                 Pod = pod and pod.EntityId or false,
-                AutoRebuild = slot.AutoRebuild,
                 Rebuilding = slot.RebuildThread ~= nil,
             }
-            if slot.Enabled then
-                enabled = true
-                alive = alive or pod ~= nil
-                autoRebuild = autoRebuild and slot.AutoRebuild
-            end
-        end
-
-        if alive then
-            self:AddToggleCap(RebuildToggle)
-        else
-            self:RemoveToggleCap(RebuildToggle)
-        end
-        if enabled and self:GetScriptBit(RebuildToggle) ~= autoRebuild then
-            self.PodToggleLock = true
-            self:SetScriptBit(RebuildToggle, autoRebuild)
-            self.PodToggleLock = false
         end
 
         local sync = self.Sync

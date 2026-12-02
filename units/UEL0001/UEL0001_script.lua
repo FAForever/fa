@@ -230,24 +230,6 @@ UEL0001 = ClassUnit(ACUUnit, ConstructionPodComponent) {
     end,
 
     ---@param self UEL0001
-    ---@param bit number
-    OnScriptBitSet = function(self, bit)
-        ACUUnit.OnScriptBitSet(self, bit)
-        if bit == 1 then
-            self:SetPodsAutoRebuild(true)
-        end
-    end,
-
-    ---@param self UEL0001
-    ---@param bit number
-    OnScriptBitClear = function(self, bit)
-        ACUUnit.OnScriptBitClear(self, bit)
-        if bit == 1 then
-            self:SetPodsAutoRebuild(false)
-        end
-    end,
-
-    ---@param self UEL0001
     ---@param bone Bone
     ---@param attachee Unit
     OnTransportAttach = function(self, bone, attachee)
