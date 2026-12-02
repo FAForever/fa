@@ -720,6 +720,22 @@ local function DroneInit(self, selection)
 
 end
 
+--- Rebuilds a dead drone of the selected unit. A rebuild is an economy event that can't be paused, so clicking the
+--- button again does nothing
+---@see ConstructionPodComponent.RebuildPod
+local function DroneRebuildBehavior(self, modifiers)
+    if self:IsChecked() then
+        return
+    end
+    local data = self._podRebuild
+    SimCallback({ Func = 'RebuildConstructionPod', Args = { Unit = data.Parent, Pod = data.Name } })
+    self:SetCheck(true)
+end
+
+local function DroneRebuildInit(self, selection)
+    self:SetCheck(self._podRebuild.Rebuilding)
+end
+
 local function ExternalFactoryBehavior(self, modifiers)
     if modifiers.Left then
         SelectUnits(self._unit)
@@ -1188,6 +1204,17 @@ local overrideFunctionTable = {
     AutoDeployBehavior = AutoDeployBehavior,
 }
 
+-- Replaces the button of a dead drone of a `ConstructionPodComponent` unit
+local droneRebuildOrder = {
+    bitmapId = 'dronerebuild',
+    helpText = 'drone_rebuild_paused',
+    behavior = DroneRebuildBehavior,
+    initialStateFunc = DroneRebuildInit,
+}
+
+-- The buttons of a `ConstructionPodComponent` unit's drones, whose names are sorted (`LeftPod`, `RightPod`)
+local droneOrders = { 'DroneL', 'DroneR' }
+
 --[[
 Add an order to a particular slot, destroys what's currently in the slot if anything
 Returns checkbox if you need to add any data to the structure
@@ -1390,9 +1417,41 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
 
     --- Pods
     local podUnits = {}
+    local podRebuilds = {}
     local podStagingPlatforms = EntityCategoryFilterDown(categories.PODSTAGINGPLATFORM, units)
     local pods = EntityCategoryFilterDown(categories.POD, units)
-    if not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
+    local podSlots = table.getn(units) == 1 and UnitData[units[1]:GetEntityId()].ConstructionPods
+    if podSlots then
+        -- a `ConstructionPodComponent` unit shows its dead drones too
+        local parentId = units[1]:GetEntityId()
+        local names = {}
+        for name, slot in podSlots do
+            if slot.Enabled then
+                table.insert(names, name)
+            end
+        end
+        table.sort(names)
+        for i, name in names do
+            local order = droneOrders[i]
+            if not order then
+                break
+            end
+            local slot = podSlots[name]
+            local pod = slot.Pod and GetUnitById(slot.Pod)
+            if pod then
+                table.insert(availableOrders, order)
+                assistingUnitList[order] = { pod }
+                podUnits[order] = { pod }
+            elseif not slot.Pod then
+                table.insert(availableOrders, order)
+                standardOrdersTable[order] = table.merged(standardOrdersTable[order], droneRebuildOrder)
+                if slot.Rebuilding then
+                    standardOrdersTable[order].helpText = 'drone_rebuilding'
+                end
+                podRebuilds[order] = { Parent = parentId, Name = name, Rebuilding = slot.Rebuilding }
+            end
+        end
+    elseif not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
         local assistingUnits = {}
         if not table.empty(pods) then
             for _, pod in pods do
@@ -1548,6 +1607,10 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
 
             if podUnits[availOrder] then
                 orderCheckbox._pod = podUnits[availOrder]
+            end
+
+            if podRebuilds[availOrder] then
+                orderCheckbox._podRebuild = podRebuilds[availOrder]
             end
 
             if orderInfo.initialStateFunc then
