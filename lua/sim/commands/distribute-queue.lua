@@ -182,16 +182,46 @@ DistributeOrders = function(units, target, clearCommands, doPrint)
 
         -- retrieve all transports we use in orders
         local transports = {}
+        local seenTransports = {}
+        local transportLoadTargets = {}
+        local preserveTransportCommands = false
         for k, order in groups[indexOfTransportOrder] do
-            if order.target and EntityCategoryContains(categories.TRANSPORTATION, order.target) then
-                TableInsert(transports, order.target)
+            local loadTarget = order.target
+            if loadTarget and EntityCategoryContains(categories.TRANSPORTATION, loadTarget) then
+                local transportId = loadTarget:GetEntityId()
+                if not seenTransports[transportId] then
+                    seenTransports[transportId] = true
+                    TableInsert(transports, loadTarget)
+                end
+                transportLoadTargets[transportId] = loadTarget
+
+                -- A ferry load command targets the transport itself while it is
+                -- close to the cargo. Preserve its route while rebuilding the
+                -- cargo queues.
+                preserveTransportCommands = true
+            elseif loadTarget and EntityCategoryContains(categories.FERRYBEACON, loadTarget) then
+                -- When the ferry is away from the pickup point, the cargo load
+                -- command targets the ferry beacon instead of the transport.
+                -- Resolve the beacon back to its assigned transport.
+                local armyTransports = brain:GetListOfUnits(categories.TRANSPORTATION, false)
+                for _, transport in armyTransports do
+                    if transport:GetTransportFerryBeacon() == loadTarget then
+                        local transportId = transport:GetEntityId()
+                        if not seenTransports[transportId] then
+                            seenTransports[transportId] = true
+                            TableInsert(transports, transport)
+                        end
+                        transportLoadTargets[transportId] = loadTarget
+                        preserveTransportCommands = true
+                    end
+                end
             end
         end
 
         -- try and issue the transport orders. Only apply distribution to units that are transported
         if (TableGetn(transports) > 0) and (TableGetn(unitsWithNoTransports) > 0) then
             local transportedUnits, transportsUsed, remainingUnits, remainingTransports = LoadIntoTransports(unitsWithNoTransports
-                , transports, true, true)
+                , transports, true, true, preserveTransportCommands, transportLoadTargets)
             units = transportedUnits
         end
 
