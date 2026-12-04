@@ -1,1 +1,1 @@
-- Allow Distribute Orders to preserve ferry routes and distribute orders to units loading through ferry beacons (#7xxx).
+- Allow Distribute Orders to preserve ferry routes and distribute orders to units loading through ferry beacons (#7448).
