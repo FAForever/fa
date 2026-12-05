@@ -1119,7 +1119,20 @@ function GUI_OldMap(over)
     LayoutHelpers.SetDimensions(dialogContent, 1000, 100)
 
     local OldMapPopup = Popup(GUI, dialogContent)
+
+    -- the popup's Escape handler pops itself before calling this, so `OnClosed` must not pop it again
+    local escapeHandlerPopped = false
+    OldMapPopup.OnEscapePressed = function(self)
+        escapeHandlerPopped = true
+        self:Close()
+    end
+
     OldMapPopup.OnClosed = function()
+        -- this replaces `Popup.OnClosed`, so pop the Escape handler that it would pop on the OK and shadow-click closes
+        if not escapeHandlerPopped then
+            import("/lua/ui/dialogs/eschandler.lua").PopEscapeHandler()
+        end
+
         -- mark the changelog of this version as seen, like closing the changelog dialog does
         local version = import("/lua/version.lua").GetVersionData()
         Prefs.SetToCurrentProfile('LobbyChangelog', tonumber(version))
