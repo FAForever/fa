@@ -1,1 +1,1 @@
-- Your explanation here... [Don't forget to change the category in the filename] (#7449).
+- Fix selecting an outdated map in the lobby's map selection doing nothing and erroring, instead of selecting the map and showing the outdated map warning (#7449).
