@@ -1118,10 +1118,11 @@ function GUI_OldMap(over)
     local dialogContent = Group(GUI)
     LayoutHelpers.SetDimensions(dialogContent, 1000, 100)
 
-    local ChangelogData = import("/lua/ui/lobby/changelogdata.lua")
     local OldMapPopup = Popup(GUI, dialogContent)
     OldMapPopup.OnClosed = function()
-        Prefs.SetToCurrentProfile('LobbyChangelog', ChangelogData.last_version)
+        -- mark the changelog of this version as seen, like closing the changelog dialog does
+        local version = import("/lua/version.lua").GetVersionData()
+        Prefs.SetToCurrentProfile('LobbyChangelog', tonumber(version))
     end
 
     -- Title --
