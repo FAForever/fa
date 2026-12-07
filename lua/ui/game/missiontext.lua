@@ -23,7 +23,10 @@ local movieText = ""
 local currentlyPlaying = false
 local textHistory = ""
 local subtitleThread = false
+--- Transmissions that arrived while another one was playing: `{movie = , text = }` or `{voice = }`
 local videoQueue = {}
+--- True while a queued dialogue voice line plays, so the next transmission waits for it
+local queuedVoicePlaying = false
 
 local prefix = {
     Cybran = {texture = '/icons/comm_cybran.dds', cue = 'UI_Comm_CYB'},
@@ -67,7 +70,7 @@ local currentMovie = false
 ---@param movie table # {movie file, voice bank, voice cue, faction}
 ---@param text? string[] # subtitles, from `Sync.VideoText`
 function PlayMFDMovie(movie, text)
-    if not controls.movieBrackets then
+    if not controls.movieBrackets and not queuedVoicePlaying then
         controls.movieBrackets = Bitmap(GetFrame(0), UIUtil.SkinnableFile('/game/transmission/video-brackets.dds'))
         controls.movieBrackets.Height:Set(1)
         controls.movieBrackets.Width:Set(1)
@@ -212,7 +215,17 @@ function PlayMFDMovie(movie, text)
         controls.movieBrackets:DisableHitTest(true)
         SetLayout()
     else
-        table.insert(videoQueue, {movie, text})
+        table.insert(videoQueue, {movie = movie, text = text})
+    end
+end
+
+--- Plays a voice-only dialogue line, or queues it behind the transmissions that are playing.
+---@param voice {Cue: string, Bank: string, Duration: number} # `Duration` is how long the sim waits after it
+function PlayDialogueVoice(voice)
+    if controls.movieBrackets or queuedVoicePlaying then
+        table.insert(videoQueue, {voice = voice})
+    else
+        PlayVoice(Sound({Cue = voice.Cue, Bank = voice.Bank}), true)
     end
 end
 
@@ -360,11 +373,24 @@ function ResumeTransmission()
     end
 end
 
---- Plays the next queued transmission movie, if any.
+--- Plays the next queued transmission, if any.
 function UpdateQueue()
-    local nextMovie = table.remove(videoQueue, 1)
-    if nextMovie then
-        PlayMFDMovie(nextMovie[1], nextMovie[2])
+    local nextEntry = table.remove(videoQueue, 1)
+    if not nextEntry then
+        return
+    end
+    local voice = nextEntry.voice
+    if voice then
+        -- a voice line has no end event, so give it the time the sim gave it
+        PlayVoice(Sound({Cue = voice.Cue, Bank = voice.Bank}), true)
+        queuedVoicePlaying = true
+        ForkThread(function()
+            WaitSeconds(voice.Duration)
+            queuedVoicePlaying = false
+            UpdateQueue()
+        end)
+    else
+        PlayMFDMovie(nextEntry.movie, nextEntry.text)
     end
 end
 

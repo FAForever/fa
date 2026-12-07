@@ -335,6 +335,12 @@ function OnSync()
             end
         end
     end
+    if Sync.DialogueVoice then
+        local MissionText = import("/lua/ui/game/missiontext.lua")
+        for _, voice in Sync.DialogueVoice do
+            MissionText.PlayDialogueVoice(voice)
+        end
+    end
 
     if Sync.AddTransmissions then
         import("/lua/ui/game/transmissionlog.lua").OnPostLoad(Sync.AddTransmissions)
