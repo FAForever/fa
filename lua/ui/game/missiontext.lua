@@ -64,12 +64,12 @@ end
 
 local currentMovie = false
 
---- Plays a transmission movie, or queues it while another one is still on screen.
---- The sim sends the next movie as soon as the first player finishes the current one,
---- so slower players can still be showing the previous movie when it arrives.
+--- Plays a transmission movie, or queues it while another transmission plays
 ---@param movie table # {movie file, voice bank, voice cue, faction}
 ---@param text? string[] # subtitles, from `Sync.VideoText`
 function PlayMFDMovie(movie, text)
+    -- the sim sends the next movie once the first player finishes the current one, so a slower
+    -- player can still be showing the previous one
     if not controls.movieBrackets and not queuedVoicePlaying then
         controls.movieBrackets = Bitmap(GetFrame(0), UIUtil.SkinnableFile('/game/transmission/video-brackets.dds'))
         controls.movieBrackets.Height:Set(1)
@@ -219,7 +219,7 @@ function PlayMFDMovie(movie, text)
     end
 end
 
---- Plays a voice-only dialogue line, or queues it behind the transmissions that are playing.
+--- Plays a voice-only dialogue line, or queues it while a transmission plays
 ---@param voice {Cue: string, Bank: string, Duration: number} # `Duration` is how long the sim waits after it
 function PlayDialogueVoice(voice)
     if controls.movieBrackets or queuedVoicePlaying then
@@ -373,7 +373,7 @@ function ResumeTransmission()
     end
 end
 
---- Plays the next queued transmission, if any.
+--- Plays the next queued transmission
 function UpdateQueue()
     local nextEntry = table.remove(videoQueue, 1)
     if not nextEntry then
