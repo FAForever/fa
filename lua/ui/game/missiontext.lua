@@ -389,7 +389,8 @@ function UpdateQueue()
         queuedVoicePlaying = true
         ForkThread(function()
             local endTick = GameTick() + voice.Duration * 10
-            while GameTick() < endTick do
+            -- a pause at the end tick still holds the queue, and keeps the flag for `OnGamePause`
+            while GameTick() < endTick or SessionIsPaused() do
                 WaitSeconds(0.1)
             end
             queuedVoicePlaying = false
