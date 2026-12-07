@@ -60,6 +60,12 @@ function OnGamePause(paused)
 end
 
 local currentMovie = false
+
+--- Plays a transmission movie, or queues it while another one is still on screen.
+--- The sim sends the next movie as soon as the first player finishes the current one,
+--- so slower players can still be showing the previous movie when it arrives.
+---@param movie table # {movie file, voice bank, voice cue, faction}
+---@param text? string[] # subtitles, from `Sync.VideoText`
 function PlayMFDMovie(movie, text)
     if not controls.movieBrackets then
         controls.movieBrackets = Bitmap(GetFrame(0), UIUtil.SkinnableFile('/game/transmission/video-brackets.dds'))
@@ -144,6 +150,7 @@ function PlayMFDMovie(movie, text)
                     }
                     import("/lua/ui/game/transmissionlog.lua").AddEntry(entryData)
                     SimCallback( { Func = "OnMovieFinished", Args = movie[1]} )
+                    UpdateQueue()
                 end
             end
         end
@@ -204,6 +211,8 @@ function PlayMFDMovie(movie, text)
 
         controls.movieBrackets:DisableHitTest(true)
         SetLayout()
+    else
+        table.insert(videoQueue, {movie, text})
     end
 end
 
@@ -351,10 +360,11 @@ function ResumeTransmission()
     end
 end
 
+--- Plays the next queued transmission movie, if any.
 function UpdateQueue()
-    if not table.empty(videoQueue) then
-        PlayMFDMovie({videoQueue[1][1], videoQueue[1][2], videoQueue[1][3], videoQueue[1][4]}, videoQueue[1][5])
-        table.remove(videoQueue, 1)
+    local nextMovie = table.remove(videoQueue, 1)
+    if nextMovie then
+        PlayMFDMovie(nextMovie[1], nextMovie[2])
     end
 end
 
