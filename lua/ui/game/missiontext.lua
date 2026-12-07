@@ -59,6 +59,8 @@ end
 function OnGamePause(paused)
     if controls.movieBrackets then
         controls.movieBrackets:Pause(paused)
+    elseif queuedVoicePlaying then
+        PauseVoice("VO", paused)
     end
 end
 
@@ -381,11 +383,15 @@ function UpdateQueue()
     end
     local voice = nextEntry.voice
     if voice then
-        -- a voice line has no end event, so give it the time the sim gave it
+        -- a voice line has no end event, so give it the game time the sim gave it. `GameTick` stops
+        -- while the game is paused, unlike `WaitSeconds` in the UI
         PlayVoice(Sound({Cue = voice.Cue, Bank = voice.Bank}), true)
         queuedVoicePlaying = true
         ForkThread(function()
-            WaitSeconds(voice.Duration)
+            local endTick = GameTick() + voice.Duration * 10
+            while GameTick() < endTick do
+                WaitSeconds(0.1)
+            end
             queuedVoicePlaying = false
             UpdateQueue()
         end)
