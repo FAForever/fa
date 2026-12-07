@@ -304,6 +304,13 @@ function OnSync()
         import("/lua/ui/campaign/campaignmanager.lua").campaignMode = Sync.CampaignMode
     end
 
+    -- before the movie: in one sync, the dialogue's voice lines come before its movie
+    if Sync.DialogueVoice then
+        local MissionText = import("/lua/ui/game/missiontext.lua")
+        for _, voice in Sync.DialogueVoice do
+            MissionText.PlayDialogueVoice(voice)
+        end
+    end
     if Sync.PlayMFDMovie then
         import("/lua/ui/game/missiontext.lua").PlayMFDMovie(Sync.PlayMFDMovie, Sync.VideoText)
     end

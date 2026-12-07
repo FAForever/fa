@@ -23,7 +23,10 @@ local movieText = ""
 local currentlyPlaying = false
 local textHistory = ""
 local subtitleThread = false
+--- Transmissions that arrived while another one was playing: `{movie = , text = }` or `{voice = }`
 local videoQueue = {}
+--- True while a queued dialogue voice line plays, so the next transmission waits for it
+local queuedVoicePlaying = false
 
 local prefix = {
     Cybran = {texture = '/icons/comm_cybran.dds', cue = 'UI_Comm_CYB'},
@@ -56,12 +59,20 @@ end
 function OnGamePause(paused)
     if controls.movieBrackets then
         controls.movieBrackets:Pause(paused)
+    elseif queuedVoicePlaying then
+        PauseVoice("VO", paused)
     end
 end
 
 local currentMovie = false
+
+--- Plays a transmission movie, or queues it while another transmission plays
+---@param movie table # {movie file, voice bank, voice cue, faction}
+---@param text? string[] # subtitles, from `Sync.VideoText`
 function PlayMFDMovie(movie, text)
-    if not controls.movieBrackets then
+    -- the sim sends the next movie once the first player finishes the current one, so a slower
+    -- player can still be showing the previous one
+    if not controls.movieBrackets and not queuedVoicePlaying then
         controls.movieBrackets = Bitmap(GetFrame(0), UIUtil.SkinnableFile('/game/transmission/video-brackets.dds'))
         controls.movieBrackets.Height:Set(1)
         controls.movieBrackets.Width:Set(1)
@@ -144,6 +155,7 @@ function PlayMFDMovie(movie, text)
                     }
                     import("/lua/ui/game/transmissionlog.lua").AddEntry(entryData)
                     SimCallback( { Func = "OnMovieFinished", Args = movie[1]} )
+                    UpdateQueue()
                 end
             end
         end
@@ -204,6 +216,18 @@ function PlayMFDMovie(movie, text)
 
         controls.movieBrackets:DisableHitTest(true)
         SetLayout()
+    else
+        table.insert(videoQueue, {movie = movie, text = text})
+    end
+end
+
+--- Plays a voice-only dialogue line, or queues it while a transmission plays
+---@param voice {Cue: string, Bank: string, Duration: number} # `Duration` is how long the sim waits after it
+function PlayDialogueVoice(voice)
+    if controls.movieBrackets or queuedVoicePlaying then
+        table.insert(videoQueue, {voice = voice})
+    else
+        PlayVoice(Sound({Cue = voice.Cue, Bank = voice.Bank}), true)
     end
 end
 
@@ -351,10 +375,29 @@ function ResumeTransmission()
     end
 end
 
+--- Plays the next queued transmission
 function UpdateQueue()
-    if not table.empty(videoQueue) then
-        PlayMFDMovie({videoQueue[1][1], videoQueue[1][2], videoQueue[1][3], videoQueue[1][4]}, videoQueue[1][5])
-        table.remove(videoQueue, 1)
+    local nextEntry = table.remove(videoQueue, 1)
+    if not nextEntry then
+        return
+    end
+    local voice = nextEntry.voice
+    if voice then
+        -- a voice line has no end event, so give it the game time the sim gave it. `GameTick` stops
+        -- while the game is paused, unlike `WaitSeconds` in the UI
+        PlayVoice(Sound({Cue = voice.Cue, Bank = voice.Bank}), true)
+        queuedVoicePlaying = true
+        ForkThread(function()
+            local endTick = GameTick() + voice.Duration * 10
+            -- a pause at the end tick still holds the queue, and keeps the flag for `OnGamePause`
+            while GameTick() < endTick or SessionIsPaused() do
+                WaitSeconds(0.1)
+            end
+            queuedVoicePlaying = false
+            UpdateQueue()
+        end)
+    else
+        PlayMFDMovie(nextEntry.movie, nextEntry.text)
     end
 end
 
