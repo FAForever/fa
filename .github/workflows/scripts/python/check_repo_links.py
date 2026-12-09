@@ -6,9 +6,10 @@ exists in the commit that is checked out. On a pull request that is the merge
 commit, so a link to a file that the pull request adds passes, while a link to
 a file that does not exist after the merge fails.
 
-The links are extracted with urlchecker, the same package that the URL check
-uses, so the script sees the same URLs. It writes the URLs that it checked to
-`$GITHUB_OUTPUT` as `exclude_urls`, so that the URL check skips exactly those.
+The script writes a pattern that matches these links to `$GITHUB_OUTPUT` as
+`exclude_pattern`, so that the web link check skips them. A pattern and not a
+list of URLs, because lychee matches its exclusions against the URLs as it
+normalizes them, which can differ from how they are written.
 
 Usage:
     python3 check_repo_links.py --repository FAForever/fa --branch develop \
@@ -23,7 +24,7 @@ import subprocess
 import sys
 from urllib.parse import unquote
 
-from link_check_utils import annotate, line_of, markdown_files
+from link_check_utils import annotate, line_of, markdown_files, regex_escape, without_default_port
 from urlchecker.core.fileproc import collect_links_from_file
 
 
@@ -62,16 +63,21 @@ def main() -> int:
     prefix = re.compile(
         rf"(?i:https?://(?:www\.)?github\.com/{re.escape(args.repository)}/(?:blob|tree)/){re.escape(args.branch)}/"
     )
+    # The same prefix for lychee, which lowercases the host but keeps the case of the path.
+    exclude_pattern = (
+        rf"^(?i:https?://(?:www\.)?github\.com/{regex_escape(args.repository)}/(?:blob|tree)/){regex_escape(args.branch)}/"
+    )
     excluded = {os.path.normpath(file) for file in args.exclude}
     checked = set()
     missing = []
     for file in markdown_files(args.folder, excluded):
         for link in collect_links_from_file(file):
-            match = prefix.match(link)
-            # The URL check splits its exclusions at commas, so such links are left to it.
-            if not match or "," in link:
+            # The web link check excludes the links that match the pattern after lychee removes a default port.
+            url = without_default_port(link)
+            match = prefix.match(url)
+            if not match:
                 continue
-            path = unquote(re.split("[#?]", link[match.end():], maxsplit=1)[0])
+            path = unquote(re.split("[#?]", url[match.end():], maxsplit=1)[0])
             checked.add(link)
             if path_exists(args.rev, path):
                 print(f"  ok      {link}")
@@ -79,11 +85,11 @@ def main() -> int:
                 print(f"  missing {link}")
                 missing.append((file, link, path))
 
-    # The URL check runs even when this check fails, and skips the links that this check reported.
+    # The web link check runs even when this check fails, and skips the links that this check reported.
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
-            handle.write(f"exclude_urls={','.join(sorted(checked))}\n")
+            handle.write(f"exclude_pattern={exclude_pattern}\n")
 
     print(f"Checked {len(checked)} links to {' and '.join(prefixes)} against {args.rev}.")
     for file, link, path in missing:
