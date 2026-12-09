@@ -247,6 +247,7 @@
 --- If [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also defined,
 --- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
 --- If neither is defined, both use their defaults: `2.5` for this field and `0.05` for the relative one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to `0` instead.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- 
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
@@ -270,6 +271,7 @@
 --- If [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is also defined,
 --- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
 --- If neither is defined, both use their defaults: `0.05` for this field and `2.5` for the absolute one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to no variation instead.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
 --- 
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
