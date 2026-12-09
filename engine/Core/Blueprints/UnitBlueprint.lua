@@ -242,10 +242,11 @@
 --- maximum airspeed
 ---@field MaxAirspeed number
 --- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
---- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. 
---- Defaults to `2.5` if [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also undefined.
---- 
---- If it is smaller, [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is used.
+--- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `2.5` for this field and `0.05` for the relative one.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- 
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
@@ -264,10 +265,11 @@
 --- random min time to switch combat state in seconds for winged aircraft. Defaults to 3
 ---@field RandomMinChangeCombatStateTime? number
 --- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
---- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. 
---- Defaults to `0.05` if [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also undefined.
---- 
---- If it is smaller, [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is used.
+--- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `0.05` for this field and `2.5` for the absolute one.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
 --- 
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
@@ -282,6 +284,8 @@
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMaxRise` is set, neither is used
 ---@field RandomElevationMin? number
 --- Distance to upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
 ---@see UnitBlueprintPhysics.Elevation
@@ -290,6 +294,8 @@
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMin` is set, neither is used
 ---@field RandomElevationMaxRise? number
 --- distance from target at which to start turning to align with it
 ---@field StartTurnDistance number

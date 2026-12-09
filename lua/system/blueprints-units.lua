@@ -677,7 +677,11 @@ local function PostProcessUnit(unit)
                 airBp.EnableVisionWhileFalling = true
             end
 
-            if not airBp.RandomElevationMin or not airBp.RandomElevationMaxRise then
+            local min, maxRise = airBp.RandomElevationMin, airBp.RandomElevationMaxRise
+            if (not min) ~= (not maxRise) then
+                WARN(string.format("Unit ( %s ) defines only one of Air.RandomElevationMin and Air.RandomElevationMaxRise, its elevation is not randomized"
+                    , tostring(unit.BlueprintId)))
+            elseif not min then
                 local elevation = unit.Physics.Elevation
                 if elevation then
                     local mult = airBp.RandomElevationDeltaMaxRelative
@@ -687,19 +691,22 @@ local function PostProcessUnit(unit)
                         diff = 2.5
                     end
 
-                    local minDiff
-                    if mult > 0 then
-                        minDiff = elevation < 0 and (-elevation * mult) or (elevation * mult)
-                        if diff > 0 and diff < minDiff then
-                            minDiff = diff
-                        end
-                    elseif diff > 0 then
-                        minDiff = diff
+                    local delta
+                    if mult then
+                        delta = math.abs(elevation) * mult
+                    end
+                    if diff and (not delta or diff < delta) then
+                        delta = diff
                     end
 
-                    if minDiff then
-                        airBp.RandomElevationMin = elevation - minDiff
-                        airBp.RandomElevationMaxRise = minDiff * 2
+                    if delta > 0 then
+                        airBp.RandomElevationMin = elevation - delta
+                        airBp.RandomElevationMaxRise = delta * 2
+                    else
+                        ---@diagnostic disable: assign-type-mismatch
+                        airBp.RandomElevationMin = false
+                        airBp.RandomElevationMaxRise = false
+                        ---@diagnostic enable: assign-type-mismatch
                     end
                     airBp.RandomElevationDeltaMaxRelative = nil
                     airBp.RandomElevationDeltaMaxAbsolute = nil
