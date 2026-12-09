@@ -1,0 +1,1 @@
+- Fix the host kicking the wrong observer, or failing to kick one, after an earlier observer left the lobby (#7452).
