@@ -199,7 +199,7 @@ function getKeyTables()
         end
     end
 
-    -- Handle signs for upgrades seperately
+    -- Handle signs for upgrades separately
     if upgradeKey then
         if signs[upgradeKey.key] then
             upgradeKey.key = signs[upgradeKey.key]
