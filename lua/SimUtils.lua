@@ -237,6 +237,51 @@ local function TransferUnitsOwnershipComparator(a, b)
     return a.Economy.BuildCostMass > b.Economy.BuildCostMass
 end
 
+--- Calls the `Before` functions of a unit's transfer callbacks, and removes the callbacks whose `Before` errors
+---@param unit Unit
+---@param callbacks table<string, UnitTransferCallback>
+---@return table<string, any>? data # The values that the `Before` functions returned, by key
+local function CallBeforeTransferCallbacks(unit, callbacks)
+    local data
+    for key, callback in callbacks do
+        local before = callback.Before
+        if before then
+            local ok, result = pcall(before, unit)
+            if not ok then
+                WARN(string.format("Transfer callback '%s' failed before the transfer and is removed: %s", key, tostring(result)))
+                -- its `After` could restore state that `Before` didn't save
+                callbacks[key] = nil
+            elseif result ~= nil then
+                data = data or {}
+                data[key] = result
+            end
+        end
+    end
+    return data
+end
+
+--- Calls the `After` functions of a unit's transfer callbacks, and removes the callbacks whose `After` errors from the
+--- unit
+---@param unit Unit # The new unit, or the old unit if the transfer failed
+---@param callbacks table<string, UnitTransferCallback> # The old unit's callbacks
+---@param transferFailed boolean
+---@param data? table<string, any>
+local function CallAfterTransferCallbacks(unit, callbacks, transferFailed, data)
+    for key, callback in callbacks do
+        local after = callback.After
+        if after then
+            local ok, msg = pcall(after, unit, transferFailed, data[key])
+            if not ok then
+                WARN(string.format("Transfer callback '%s' failed after the transfer and is removed: %s", key, tostring(msg)))
+                local unitCallbacks = unit.TransferCallbacks
+                if unitCallbacks[key] == callback then
+                    unitCallbacks[key] = nil
+                end
+            end
+        end
+    end
+end
+
 local sharedUnits = {}
 
 --- Transfers units to an army, returning the new units (since changing the army
@@ -295,7 +340,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         -- B E F O R E
         local orientation = unit:GetOrientation()
-        local siloWorkProgress = unit:IsUnitState("SiloBuildingAmmo") and unit:GetWorkProgress() or 0
         local numNukes = unit:GetNukeSiloAmmoCount() -- nuclear missiles; SML or SMD
         local numTacMsl = unit:GetTacticalSiloAmmoCount()
         local massKilled = unit.VetExperience
@@ -346,22 +390,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             end
         end
 
-        -- UEF ACU and SACU drones are recreated by their enhancements after the transfer. A drone docked
-        -- on its parent is cargo, which the engine transfers as an extra drone without a parent, so destroy
-        -- the drones here. Remember the health of the ones that were alive so that the recreated drones keep
-        -- it, and dead drones are rebuilt instead of being recreated for free.
-        local podHealth
-        if unit.GetPods then
-            podHealth = {}
-            for _, pod in unit:GetPods() do
-                local podName = pod.Pod
-                if podName and not pod.Dead then
-                    podHealth[podName] = pod:GetHealth()
-                    pod:Destroy()
-                end
-            end
-        end
-
         if unit.TransferUpgradeProgress and shareUpgrades then
             local progress = unit:GetWorkProgress()
             local upgradeBuildTime = unit.UpgradeBuildTime
@@ -401,22 +429,39 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             end
         end
 
+        local transferData = unit:OnBeforeTransfer()
+        local transferCallbacks = unit.TransferCallbacks
+        local callbackData
+        if transferCallbacks then
+            callbackData = CallBeforeTransferCallbacks(unit, transferCallbacks)
+        end
+
         -- changing owner
         local newUnit = ChangeUnitArmy(unit, toArmy, noRestrictions or false)
         if not newUnit then
             unit.IsBeingTransferred = nil
-            -- the transfer failed (unit cap), so give back the drones that we destroyed
-            if podHealth and not unit.Dead then
-                unit.TransferredPodHealth = podHealth
-                for podName in podHealth do
-                    local processEnhancement = unit['ProcessEnhancement' .. podName]
-                    if processEnhancement then
-                        processEnhancement(unit)
-                    end
+            -- the transfer failed (unit cap), so give back what `OnBeforeTransfer` and the callbacks took
+            if not unit.Dead then
+                unit:OnAfterTransfer(true, transferData)
+                if transferCallbacks then
+                    CallAfterTransferCallbacks(unit, transferCallbacks, true, callbackData)
                 end
-                unit.TransferredPodHealth = nil
             end
             continue
+        end
+        newUnit:OnAfterTransfer(false, transferData)
+        if transferCallbacks then
+            for key, callback in transferCallbacks do
+                if callback.Persist then
+                    local newCallbacks = newUnit.TransferCallbacks
+                    if not newCallbacks then
+                        newCallbacks = {}
+                        newUnit.TransferCallbacks = newCallbacks
+                    end
+                    newCallbacks[key] = callback
+                end
+            end
+            CallAfterTransferCallbacks(newUnit, transferCallbacks, false, callbackData)
         end
 
         newUnitCount = newUnitCount + 1
@@ -456,7 +501,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             if TableEmpty(activeEnhancements) then
                 newUnit.OnStopBeingBuiltEnhancementsThread = nil
             else
-                newUnit.TransferredPodHealth = podHealth
                 newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(function()
                     WaitTicks(1)
                     if newUnit and not newUnit.Dead and not IsDestroyed(newUnit) then
@@ -464,7 +508,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
                             newUnit:CreateEnhancement(enh)
                         end
                     end
-                    newUnit.TransferredPodHealth = nil
                     newUnit.OnStopBeingBuiltEnhancementsThread = nil
                 end)
             end
@@ -490,10 +533,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         if numTacMsl and numTacMsl > 0 then
             newUnit:GiveTacticalSiloAmmo(numTacMsl - newUnit:GetTacticalSiloAmmoCount())
-        end
-
-        if newUnit.Blueprint.CategoriesHash["SILO"] then
-            newUnit:GiveNukeSiloBlocks(siloWorkProgress)
         end
 
         local newShield = newUnit.MyShield

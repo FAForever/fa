@@ -987,9 +987,15 @@ function GetPlayerDisplayName(playerInfo)
     end
 end
 
+--- Maps a row of `GUI.observerList` (0-based) to the observer shown on it. Rows of team ratings, headers, and blank lines have no entry.
+--- `gameInfo.Observers` is keyed by slot and can have gaps, so a row can't be converted to a slot by arithmetic.
+---@type table<number, PlayerData>
+local observerListRows = {}
+
 -- Refresh (with a sledgehammer) all the items in the observer list.
 local function refreshObserverList()
     GUI.observerList:DeleteAllItems()
+    observerListRows = {}
 
     -- create the table that will hold the data for displaying team rating information
     local teamRatings = {}
@@ -1047,6 +1053,7 @@ local function refreshObserverList()
         end
 
         observer.ObserverListIndex = GUI.observerList:GetItemCount() -- Pin-head William made this zero-based
+        observerListRows[observer.ObserverListIndex] = observer
 
         -- Create a label for this observer of the form:
         -- PlayerName (R:xxx, P:xxx, C:xxx)
@@ -4442,39 +4449,18 @@ function CreateUI(maxPlayers)
     LayoutHelpers.AtRightBottomIn(GUI.observerList, GUI.observerPanel, 15)
     GUI.observerList.OnClick = function(self, row, event)
         if isHost and event.Modifiers.Right then
-            -- determine the number of teams (excluding the no team (-) option that equals 1 on the backend)
-            local teams = {}
-            local numTeams = 0
-            for i, player in gameInfo.PlayerOptions:pairs() do
-                if not teams[player.Team] and player.Team ~= 1 then
-                    teams[player.Team] = true
-                    numTeams = numTeams + 1
-                end
-            end
+            -- only rows that show an observer have an entry, which excludes team ratings and headers
+            local observer = observerListRows[row]
 
-            -- adjust index by 1 because 0-based (ItemList rows) vs 1-based (Lua array) indexing
-            local obsIndex = row + 1
-            local maxObsIndex = self:GetItemCount()
-
-            -- adjust index by the number of rows taken up by team ratings. 
-            ---@see refreshObserverList
-            if gameInfo.GameOptions['TeamSpawn'] == 'fixed' then
-                if numTeams < 3 then
-                    obsIndex = obsIndex - numTeams
-                else
-                    -- 3+ teams has ratings at the end of the list, don't allow kicking when clicking those rating rows
-                    maxObsIndex = maxObsIndex - numTeams
-                end
-            end
-            
-            -- the host can get the kick dialog brought up for observer list rows that are players (aka, they have
-            -- a positive observer index and thereby aren't team ratings) and that aren't the local player (the host)
-            -- and that aren't the rows with team ratings when there are 3 or more teams
-            if obsIndex > 0 and gameInfo.Observers[obsIndex].OwnerID ~= localPlayerID and obsIndex <= maxObsIndex then
+            -- the host can't kick themselves
+            if observer and observer.OwnerID ~= localPlayerID then
+                -- capture the target now: the list can refresh while the dialog is open
+                local ownerID = observer.OwnerID
+                local playerName = observer.PlayerName
                 UIUtil.QuickDialog(GUI, "<LOC lobui_0166>Are you sure?",
                                         "<LOC lobui_0167>Kick Player", function()
-                                            SendSystemMessage("lobui_0756", gameInfo.Observers[obsIndex].PlayerName)
-                                            lobbyComm:EjectPeer(gameInfo.Observers[obsIndex].OwnerID, "KickedByHost")
+                                            SendSystemMessage("lobui_0756", playerName)
+                                            lobbyComm:EjectPeer(ownerID, "KickedByHost")
                                         end,
                                         "<LOC _Cancel>", nil,
                                         nil, nil,

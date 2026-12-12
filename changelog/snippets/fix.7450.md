@@ -1,0 +1,1 @@
+- Fix campaign and co-op transmission movies being skipped for slower players when they arrive while the previous one is still on screen. In co-op this could also stop all later dialogue for that player and desync the game (#7450).
