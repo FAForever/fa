@@ -1,0 +1,88 @@
+# Posts the `Balance Team approvals` commit status on pull requests: whether a PR labelled
+# `balance: needs review` has the 2 approvals from Balance Team Senior Members that the Balance Team
+# statute requires. Every other PR gets a passing status straight away.
+#
+# This workflow always runs the default branch's copy of the script and never checks out pull
+# request code, so a pull request can't change the code that judges it. Reviews reach it through
+# `balance-approvals-review.yaml` (see there for why), and the PR is found from the branch GitHub
+# reports for that run, which a fork can't change.
+#
+# Statuses are posted as the Balance Team GitHub App, and the required check accepts them from that
+# App only. The App's key is a secret of the `balance-approvals` environment, which only the default
+# branch may use, so a workflow in another branch can't get the key and post a fake status.
+#
+# Needs, from an organization owner: the `balance-team` team and its child team `balance-team-lead`,
+# and a GitHub App with organization Members: read and repository Commit statuses: write, whose
+# client ID is in the `BALANCE_APP_CLIENT_ID` variable and private key in the
+# `BALANCE_APP_PRIVATE_KEY` secret of the `balance-approvals` environment.
+
+name: Balance Team approvals
+
+on:
+  # Label changes decide whether a PR is a balance PR, and new commits move the head the status
+  # sits on.
+  pull_request_target:
+    types: [opened, reopened, edited, labeled, unlabeled, ready_for_review, synchronize]
+
+  # A review was submitted, edited, or dismissed.
+  workflow_run:
+    workflows: ["Balance Team approvals: record review"]
+    types: [completed]
+
+  # Re-checks every open PR: team membership changes fire no repository event, and PRs opened
+  # before this check existed have no status yet.
+  workflow_dispatch:
+
+permissions:
+  statuses: write # post the error status when the App token is missing
+  pull-requests: read # read labels, reviews, and changed files
+  contents: read # check out the default branch
+
+jobs:
+  check:
+    name: Count approvals
+    runs-on: ubuntu-latest
+    # PRs into other branches (stacked PRs) are checked once they're retargeted to the default branch,
+    # which fires `edited`; the environment wouldn't let their runs have the App key anyway.
+    if: >-
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'pull_request_target' || github.event.pull_request.base.ref == github.event.repository.default_branch)
+    environment:
+      name: balance-approvals
+      deployment: false
+    steps:
+      - name: Check out the default branch's script
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: .github/workflows/scripts/python/balance_approvals.py
+
+      - name: Get the Balance Team App's token
+        id: app-token
+        if: vars.BALANCE_APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.BALANCE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BALANCE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-members: read
+          permission-statuses: write
+
+      - name: Count approvals and post the status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+        run: |
+          script=.github/workflows/scripts/python/balance_approvals.py
+          case "$EVENT" in
+            pull_request_target) python3 "$script" --pr "$PR_NUMBER" ;;
+            workflow_run) python3 "$script" --head "$HEAD" ;;
+            *) python3 "$script" --all ;;
+          esac
