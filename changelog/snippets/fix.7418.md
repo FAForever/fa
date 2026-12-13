@@ -1,0 +1,1 @@
+- Fix the unit view keeping the shield text of the unit before, and the build queue of a factory under the cursor, when the cursor moves onto an unknown radar blip (#7418).
