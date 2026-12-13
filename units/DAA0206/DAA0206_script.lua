@@ -33,23 +33,27 @@ DAA0206 = ClassUnit(AAirUnit) {
     ---@param self DAA0206
     ---@param weapon DefaultProjectileWeapon
     DisableWeaponThread = function(self, weapon)
-        local interval = weapon.Blueprint.TargetCheckInterval * 10 + 1
+        local enabled
         while not self.Dead do
             -- only let weapon fire when it makes sense
-            if -- we're trying to attack
+            local enable =
+                -- we're trying to attack
                 self:IsUnitState('Attacking')
                 or self:IsUnitState('Patrolling')
                 or self:IsUnitState('Guarding')
                 -- engineer trying to take us
                 or self:IsUnitState('BeingCaptured')
                 or self:IsUnitState('BeingReclaimed')
-            then
-                weapon:SetEnabled(true)
-            else
-                weapon:SetEnabled(false)
+
+            -- `SetEnabled(true)` wakes the fire task at once, so only call it when the state changes
+            if enable ~= enabled then
+                enabled = enable
+                weapon:SetEnabled(enable)
             end
 
-            WaitTicks(interval)
+            -- check every tick: an attack order given close to the target must enable the
+            -- weapon before the Mercy flies past it
+            WaitTicks(1)
         end
     end,
 
