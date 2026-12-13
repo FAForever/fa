@@ -45,11 +45,17 @@ DAA0206 = ClassUnit(AAirUnit) {
                 or self:IsUnitState('BeingCaptured')
                 or self:IsUnitState('BeingReclaimed')
 
-            -- `SetEnabled(true)` wakes the fire task at once, so only call it when the state changes
-            if enable ~= enabled then
-                enabled = enable
-                weapon:SetEnabled(enable)
+            -- `SetEnabled(true)` wakes the fire task at once, so only call it when the order
+            -- changes. Keep disabling every tick: other code, such as undocking from air staging,
+            -- can enable the weapon again
+            if enable then
+                if not enabled then
+                    weapon:SetEnabled(true)
+                end
+            else
+                weapon:SetEnabled(false)
             end
+            enabled = enable
 
             -- check every tick: an attack order given close to the target must enable the
             -- weapon before the Mercy flies past it
