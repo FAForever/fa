@@ -64,7 +64,6 @@ DAA0206 = ClassUnit(AAirUnit) {
 
     ---@param self DAA0206
     ProjectileFired = function(self)
-        self:GetWeapon(1).IdleState.Main = function(self) end
         self:PlayUnitSound('Killed')
         self:PlayUnitSound('Destroyed')
         self:Destroy()
