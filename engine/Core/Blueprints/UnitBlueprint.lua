@@ -249,7 +249,7 @@
 --- If neither is defined, both use their defaults: `2.5` for this field and `0.05` for the relative one.
 --- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to `0` instead.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
---- 
+---
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
 ---@see UnitBlueprintAir.RandomElevationMin
 --- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
@@ -273,7 +273,7 @@
 --- If neither is defined, both use their defaults: `0.05` for this field and `2.5` for the absolute one.
 --- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to no variation instead.
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
---- 
+---
 --- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
 ---@see UnitBlueprintAir.RandomElevationMin
 --- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
@@ -282,7 +282,7 @@
 --- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
 ---@see UnitBlueprintPhysics.Elevation
 ---
---- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) 
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
@@ -292,7 +292,7 @@
 --- Distance to upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
 ---@see UnitBlueprintPhysics.Elevation
 ---
---- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) 
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
 --- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
 ---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
