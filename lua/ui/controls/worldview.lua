@@ -1264,7 +1264,7 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                 -- The marker follows its location's projection every frame. Its position functions are made once and
                 -- set again only when the projection moved, and Hide/Show run only on a control whose state differs:
                 -- setting new functions and calling Hide/Show on every marker every frame made each marker's whole
-                -- group lay out again and run its OnHide callbacks every frame, about 0.3 ms a frame with 12 markers.
+                -- group lay out again and run its OnHide callbacks every frame, about 0.3 ms a frame with 12 markers
                 local function PingLeft() return self.Left() + (PingGroup.coords.x - PingGroup.Height() / 2) end
                 local function PingTop() return self.Top() + (PingGroup.coords.y - PingGroup.Width() / 2) end
                 local function SetShown(control, shown)

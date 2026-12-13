@@ -31,7 +31,7 @@ local iconTextures = {
 }
 
 -- unitview.lua calls PositionWindow and UpdateStatusBars every frame. They anchor only when the branch they
--- take changes: anchoring again every frame laid the whole panel out every frame. SetLayout forgets them.
+-- take changes: anchoring again every frame laid the whole panel out every frame. SetLayout forgets them
 local positionedFor = nil
 local statusBarsFor = nil
 
@@ -181,7 +181,7 @@ end
 function PositionWindow()
     local branch = consControl:IsHidden() and 1 or 2
     -- Showing the panel (unitview.lua's Expand) shows every control in it, so the two bracket parts are checked every
-    -- frame, not only when the branch changes.
+    -- frame, not only when the branch changes
     local bracketsShown = branch == 2
     if controls.bracketMax:IsHidden() == bracketsShown then
         if bracketsShown then

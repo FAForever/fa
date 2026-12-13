@@ -31,7 +31,7 @@ local iconTextures = {
 }
 
 -- unitview.lua calls PositionWindow and UpdateStatusBars every frame. They anchor only when the branch they
--- take changes: anchoring again every frame laid the whole panel out every frame. SetLayout forgets them.
+-- take changes: anchoring again every frame laid the whole panel out every frame. SetLayout forgets them
 local positionedFor = nil
 local statusBarsFor = nil
 
