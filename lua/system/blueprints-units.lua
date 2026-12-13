@@ -687,7 +687,7 @@ local function PostProcessUnit(unit)
                     local mult = airBp.RandomElevationDeltaMaxRelative
                     local diff = airBp.RandomElevationDeltaMaxAbsolute
                     if not (mult or diff) then
-                        if isTransport and not isGunship then
+                        if isTransport and not unit.CategoriesHash['GROUNDATTACK'] then
                             diff = 0
                         else
                             mult = 0.05
