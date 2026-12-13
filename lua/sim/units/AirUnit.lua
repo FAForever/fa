@@ -28,6 +28,7 @@ AirUnit = ClassUnit(MobileUnit) {
         MobileUnitOnCreate(self)
         self.HasFuel = true
         self:AddPingPong()
+        self:RandomizeElevation()
     end,
 
     ---@param self AirUnit
@@ -40,6 +41,15 @@ AirUnit = ClassUnit(MobileUnit) {
                 self:AddPingPongScroller(bp.Ping1, bp.Ping1Speed, bp.Pong1, bp.Pong1Speed,
                     bp.Ping2, bp.Ping2Speed, bp.Pong2, bp.Pong2Speed)
             end
+        end
+    end,
+
+    ---@param self AirUnit
+    RandomizeElevation = function(self)
+        local bpAir = self.Blueprint.Air
+        local min, maxRise = bpAir.RandomElevationMin, bpAir.RandomElevationMaxRise
+        if min and maxRise then
+            self:SetElevation(min + Random() * maxRise)
         end
     end,
 
