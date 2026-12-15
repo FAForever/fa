@@ -390,30 +390,78 @@ function CreateQueueGrid(parent)
     controls.queue:Hide()
 end
 
+-- UpdateWindow runs every frame while a unit is selected or under the cursor (the panel's OnFrame). Setting a control
+-- to the texture, text, font, value, or shown state it already has still costs the engine and the layout their work,
+-- and hiding a control only to show it again later in the same frame runs its OnHide callbacks twice. So UpdateWindow
+-- works out each control's final state first and sets it once. Bitmaps, texts, and status bars skip a texture, text,
+-- font, colour, or value they already have themselves; the shown state is compared below, since hiding a hidden control
+-- still hides its children again.
+local sizedEnhancements = setmetatable({}, { __mode = 'k' })
+-- The unit name and the ability list are worked out from the blueprint: they are laid out again only when it changes.
+local nameShownFor = nil
+local nameFontSize = 14
+local abilitiesShownFor = nil
+local abilitiesShown = false
+-- the text of each ability line, checked every frame
+local abilityLines = {}
+
+--- Shows or hides the control. Showing a control shows all its children again, and the panel used to show these
+--- controls every frame, so a child that something else hid came back on the next frame: the children given are
+--- shown again when the control already is.
+local function SetShown(control, shown, child1, child2, child3, child4, child5)
+    if shown then
+        if control:IsHidden() then
+            control:Show()
+        elseif child1 then
+            if child1:IsHidden() then child1:Show() end
+            if child2 and child2:IsHidden() then child2:Show() end
+            if child3 and child3:IsHidden() then child3:Show() end
+            if child4 and child4:IsHidden() then child4:Show() end
+            if child5 and child5:IsHidden() then child5:Show() end
+        end
+    elseif not control:IsHidden() then
+        control:Hide()
+    end
+end
+
+--- Forgets what is remembered above, for a layout that lays the panel out again.
+local function ForgetSetValues()
+    sizedEnhancements = setmetatable({}, { __mode = 'k' })
+    nameShownFor = nil
+    abilitiesShownFor = nil
+end
+
 ---@param info RolloverInfo
 function UpdateWindow(info)
+    -- the final state of the controls that more than one part below decides
+    local fuelShown, fuelValue = false, nil
+    local vetShown = false
+    local reclaimShown = false
+    local shieldTextShown, shieldText = false, nil
+    local healthText = nil
+    local vetStars = 0
+    local vetStarTexture = nil
+
     if info.blueprintId == 'unknown' then
         controls.name:SetText(LOC('<LOC rollover_0000>Unknown Unit'))
+        nameShownFor = nil
         controls.icon:SetTexture('/textures/ui/common/game/unit_view_icons/unidentified.dds')
         controls.stratIcon:SetTexture('/textures/ui/common/game/strategicicons/icon_structure_generic_selected.dds')
         for index = 1, table.getn(controls.statGroups) do
             local i = index
-            controls.statGroups[i].icon:Hide()
+            SetShown(controls.statGroups[i].icon, false)
             if controls.statGroups[i].color then
                 controls.statGroups[i].color:SetSolidColor('00000000')
             end
-            if controls.vetIcons[i] then
-                controls.vetIcons[i]:Hide()
-            end
         end
-        controls.healthBar:Hide()
-        controls.shieldBar:Hide()
-        controls.fuelBar:Hide()
-        controls.vetBar:Hide()
-        controls.actionIcon:Hide()
-        controls.actionText:Hide()
-        controls.abilities:Hide()
-        controls.ReclaimGroup:Hide()
+        SetShown(controls.healthBar, false)
+        SetShown(controls.shieldBar, false)
+        SetShown(controls.actionIcon, false)
+        SetShown(controls.actionText, false)
+        SetShown(controls.abilities, false)
+        abilitiesShownFor = nil
+        -- the build queue of a factory under the cursor
+        SetShown(controls.queue, false)
     else
         local bp = __blueprints[info.blueprintId]
         local icon = '/icons/units/' .. (bp.BaseBlueprintId or bp.BlueprintId) .. '_icon.dds'
@@ -440,8 +488,6 @@ function UpdateWindow(info)
         if techLevel then
             description = LOC('<LOC _Tech>') .. techLevel .. ' ' .. description
         end
-        LayoutHelpers.AtTopIn(controls.name, controls.bg, 10)
-        controls.name:SetFont(UIUtil.bodyFont, 14)
         local name = ''
         if info.customName then
             name = LOC(info.customName)
@@ -451,11 +497,23 @@ function UpdateWindow(info)
         if name ~= '' then
             name = name .. ': '
         end
-        controls.name:SetText(name .. description)
-        local scale = controls.name.Width() / controls.name.TextAdvance()
-        if scale < 1 then
-            LayoutHelpers.AtTopIn(controls.name, controls.bg, 10 / scale)
-            controls.name:SetFont(UIUtil.bodyFont, 14 * scale)
+        -- the name's font shrinks to fit the panel: worked out and anchored again only when the name changes; its
+        -- text and font are checked every frame
+        if nameShownFor ~= name .. description then
+            nameShownFor = name .. description
+            nameFontSize = 14
+            LayoutHelpers.AtTopIn(controls.name, controls.bg, 10)
+            controls.name:SetFont(UIUtil.bodyFont, nameFontSize)
+            controls.name:SetText(name .. description)
+            local scale = controls.name.Width() / controls.name.TextAdvance()
+            if scale < 1 then
+                nameFontSize = 14 * scale
+                LayoutHelpers.AtTopIn(controls.name, controls.bg, 10 / scale)
+                controls.name:SetFont(UIUtil.bodyFont, nameFontSize)
+            end
+        else
+            controls.name:SetText(name .. description)
+            controls.name:SetFont(UIUtil.bodyFont, nameFontSize)
         end
         for index = 1, table.getn(statFuncs) do
             local i = index
@@ -483,29 +541,24 @@ function UpdateWindow(info)
                 else
                     controls.statGroups[i].value:SetText(statFuncs[i](info, bp))
                 end
-                controls.statGroups[i].icon:Show()
+                SetShown(controls.statGroups[i].icon, true, controls.statGroups[i].value)
             else
-                controls.statGroups[i].icon:Hide()
+                SetShown(controls.statGroups[i].icon, false)
                 if controls.statGroups[i].color then
                     controls.statGroups[i].color:SetSolidColor('00000000')
                 end
             end
         end
 
-        controls.fuelBar:Hide()
-        controls.vetBar:Hide()
-        controls.ReclaimGroup:Hide()
-
         if info.shieldRatio > 0 then
-            controls.shieldBar:Show()
+            SetShown(controls.shieldBar, true, controls.shieldBar._bar)
             controls.shieldBar:SetValue(info.shieldRatio)
         else
-            controls.shieldBar:Hide()
+            SetShown(controls.shieldBar, false)
         end
 
         if info.fuelRatio > 0 then
-            controls.fuelBar:Show()
-            controls.fuelBar:SetValue(info.fuelRatio)
+            fuelShown, fuelValue = true, info.fuelRatio
         end
 
         if info.shieldRatio > 0 and info.fuelRatio > 0 then
@@ -515,7 +568,7 @@ function UpdateWindow(info)
         end
 
         if info.health then
-            controls.healthBar:Show()
+            SetShown(controls.healthBar, true, controls.healthBar._bar, controls.health)
 
             -- Removing a MaxHealth buff causes health > maxhealth until a damage event for some reason
             info.health = math.min(info.health, info.maxHealth)
@@ -533,14 +586,9 @@ function UpdateWindow(info)
             else
                 controls.healthBar._bar:SetTexture(UIUtil.UIFile('/game/unit-build-over-panel/healthbar_red.dds'))
             end
-            controls.health:SetText(string.format("%d / %d", info.health, info.maxHealth))
+            healthText = string.format("%d / %d", info.health, info.maxHealth)
         else
-            controls.healthBar:Hide()
-        end
-
-        -- always hide veterancy stars initially
-        for i = 1, 5 do
-            controls.vetIcons[i]:Hide()
+            SetShown(controls.healthBar, false)
         end
 
         -- Control the veterancy stars
@@ -561,11 +609,9 @@ function UpdateWindow(info)
                     end
 
                     -- show stars
-                    for i = 1, 5 do
-                        if level >= i then
-                            controls.vetIcons[i]:Show()
-                            controls.vetIcons[i]:SetTexture(UIUtil.UIFile(Factions.Factions[Factions.FactionIndexMap[string.lower(bp.General.FactionName)] ].VeteranIcon))
-                        end
+                    vetStars = level
+                    if level >= 1 then
+                        vetStarTexture = UIUtil.UIFile(Factions.Factions[Factions.FactionIndexMap[string.lower(bp.General.FactionName)] ].VeteranIcon)
                     end
 
                     -- show veterancy to gain
@@ -604,7 +650,7 @@ function UpdateWindow(info)
                     end
 
                     -- always show it, regardless
-                    controls.vetBar:Show()
+                    vetShown = true
                     controls.vetBar:SetValue(progress)
                     controls.vetTitle:SetText(title)
 
@@ -616,7 +662,7 @@ function UpdateWindow(info)
                         reclaimedEnergy = unit:GetStat('ReclaimedEnergy').Value
                     end
                     if reclaimedMass or reclaimedEnergy then
-                        controls.ReclaimGroup:Show()
+                        reclaimShown = true
                         controls.ReclaimGroup.MassText:SetText(tostring(reclaimedMass or 0))
                         controls.ReclaimGroup.EnergyText:SetText(tostring(reclaimedEnergy or 0))
                     end
@@ -653,10 +699,10 @@ function UpdateWindow(info)
                 -- show that queue
                 controls.queue.grid:UpdateQueue(PeekCurrentFactoryForQueueDisplay(factory))
             else
-                controls.queue:Hide()
+                SetShown(controls.queue, false)
             end
         else
-            controls.queue:Hide()
+            SetShown(controls.queue, false)
         end
 
         if info.focus then
@@ -675,104 +721,116 @@ function UpdateWindow(info)
             else
                 controls.actionText:SetText('')
             end
-            controls.actionIcon:Show()
-            controls.actionText:Show()
+            SetShown(controls.actionIcon, true)
+            SetShown(controls.actionText, true)
         elseif info.focusUpgrade then
             controls.actionIcon:SetTexture(queueTextures.Upgrade.texture)
             controls.actionText:SetFont(UIUtil.bodyFont, 14)
             controls.actionText:SetText(string.format('%d%%', info.workProgress * 100))
-            controls.actionIcon:Show()
-            controls.actionText:Show()
+            SetShown(controls.actionIcon, true)
+            SetShown(controls.actionText, true)
         elseif info.userUnit and queueTextures[unitQueue[1].type] and not info.userUnit:IsInCategory('FACTORY') then
             controls.actionText:SetFont(UIUtil.bodyFont, 10)
             controls.actionText:SetText(LOC(queueTextures[unitQueue[1].type].text))
             controls.actionIcon:SetTexture(queueTextures[unitQueue[1].type].texture)
-            controls.actionIcon:Show()
-            controls.actionText:Show()
+            SetShown(controls.actionIcon, true)
+            SetShown(controls.actionText, true)
         elseif info.userUnit and info.userUnit:IsIdle() then
             controls.actionIcon:SetTexture(UIUtil.UIFile('/game/unit_view_icons/idle.dds'))
             controls.actionText:SetFont(UIUtil.bodyFont, 10)
             controls.actionText:SetText(LOC('<LOC _Idle>'))
-            controls.actionIcon:Show()
-            controls.actionText:Show()
+            SetShown(controls.actionIcon, true)
+            SetShown(controls.actionText, true)
         else
-            controls.actionIcon:Hide()
-            controls.actionText:Hide()
+            SetShown(controls.actionIcon, false)
+            SetShown(controls.actionText, false)
         end
 
-        local lines = nil
-        if Prefs.GetOption('uvd_format') == 'full' then
-            lines = {}
-            --Get not autodetected abilities
-            if bp.Display.Abilities then
-                for _, id in bp.Display.Abilities do
-                    local ability = unitviewDetail.ExtractAbilityFromString(id)
-                    if not unitviewDetail.IsAbilityExist[ability] then
-                        table.insert(lines, LOC(id))
+        local abilitiesFormat = Prefs.GetOption('uvd_format')
+        if abilitiesShownFor ~= info.blueprintId .. ':' .. tostring(abilitiesFormat) then
+            abilitiesShownFor = info.blueprintId .. ':' .. tostring(abilitiesFormat)
+            local lines = nil
+            if abilitiesFormat == 'full' then
+                lines = {}
+                --Get not autodetected abilities
+                if bp.Display.Abilities then
+                    for _, id in bp.Display.Abilities do
+                        local ability = unitviewDetail.ExtractAbilityFromString(id)
+                        if not unitviewDetail.IsAbilityExist[ability] then
+                            table.insert(lines, LOC(id))
+                        end
+                    end
+                end
+                --Autodetect abilities
+                for id, func in unitviewDetail.IsAbilityExist do
+                    if (id ~= 'ability_building') and (id ~= 'ability_repairs') and
+                        (id ~= 'ability_reclaim') and (id ~= 'ability_capture') and func(bp) then
+                        table.insert(lines, LOC('<LOC ' .. id .. '>'))
                     end
                 end
             end
-            --Autodetect abilities
-            for id, func in unitviewDetail.IsAbilityExist do
-                if (id ~= 'ability_building') and (id ~= 'ability_repairs') and
-                    (id ~= 'ability_reclaim') and (id ~= 'ability_capture') and func(bp) then
-                    table.insert(lines, LOC('<LOC ' .. id .. '>'))
+            abilityLines = {}
+            if lines and (not table.empty(lines)) then
+                local i = 1
+                local maxWidth = 0
+                local index = table.getn(lines)
+                while lines[index] do
+                    if not controls.abilityText[i] then
+                        controls.abilityText[i] = UIUtil.CreateText(controls.abilities, lines[index], 12, UIUtil.bodyFont)
+                        controls.abilityText[i]:DisableHitTest()
+                        if i == 1 then
+                            LayoutHelpers.AtLeftIn(controls.abilityText[i], controls.abilities)
+                            LayoutHelpers.AtBottomIn(controls.abilityText[i], controls.abilities)
+                        else
+                            LayoutHelpers.Above(controls.abilityText[i], controls.abilityText[i - 1])
+                        end
+                    else
+                        controls.abilityText[i]:SetText(lines[index])
+                    end
+                    abilityLines[i] = lines[index]
+                    maxWidth = math.max(maxWidth, controls.abilityText[i].Width())
+                    index = index - 1
+                    i = i + 1
                 end
+                while controls.abilityText[i] do
+                    controls.abilityText[i]:Destroy()
+                    controls.abilityText[i] = nil
+                    i = i + 1
+                end
+                controls.abilities.Width:Set(maxWidth)
+                controls.abilities.Height:Set(function() return controls.abilityText[1].Height() *
+                    table.getsize(controls.abilityText) end)
+                abilitiesShown = true
+            else
+                abilitiesShown = false
             end
         end
-        if lines and (not table.empty(lines)) then
-            local i = 1
-            local maxWidth = 0
-            local index = table.getn(lines)
-            while lines[index] do
-                if not controls.abilityText[i] then
-                    controls.abilityText[i] = UIUtil.CreateText(controls.abilities, lines[index], 12, UIUtil.bodyFont)
-                    controls.abilityText[i]:DisableHitTest()
-                    if i == 1 then
-                        LayoutHelpers.AtLeftIn(controls.abilityText[i], controls.abilities)
-                        LayoutHelpers.AtBottomIn(controls.abilityText[i], controls.abilities)
-                    else
-                        LayoutHelpers.Above(controls.abilityText[i], controls.abilityText[i - 1])
-                    end
-                else
-                    controls.abilityText[i]:SetText(lines[index])
+        -- checked every frame: showing the panel (Expand) shows every control in it, and something else may have
+        -- written to the lines since
+        SetShown(controls.abilities, abilitiesShown)
+        if abilitiesShown then
+            for i, line in abilityLines do
+                local text = controls.abilityText[i]
+                if text then
+                    text:SetText(line)
                 end
-                maxWidth = math.max(maxWidth, controls.abilityText[i].Width())
-                index = index - 1
-                i = i + 1
             end
-            while controls.abilityText[i] do
-                controls.abilityText[i]:Destroy()
-                controls.abilityText[i] = nil
-                i = i + 1
-            end
-            controls.abilities.Width:Set(maxWidth)
-            controls.abilities.Height:Set(function() return controls.abilityText[1].Height() *
-                table.getsize(controls.abilityText) end)
-            if controls.abilities:IsHidden() then
-                controls.abilities:Show()
-            end
-        elseif not controls.abilities:IsHidden() then
-            controls.abilities:Hide()
         end
     end
     if options.gui_enhanced_unitview ~= 0 then
         -- Replace fuel bar with progress bar
         if info.blueprintId ~= 'unknown' then
-            controls.fuelBar:Hide()
+            fuelShown, fuelValue = false, nil
             if info.workProgress > 0 then
-                controls.fuelBar:Show()
-                controls.fuelBar:SetValue(info.workProgress)
+                fuelShown, fuelValue = true, info.workProgress
             end
         end
     end
     if options.gui_detailed_unitview ~= 0 then
         if info.blueprintId ~= 'unknown' then
-            controls.shieldText:Hide()
-
             if info.userUnit ~= nil then
                 local regen = info.userUnit:GetStat("HitpointsRegeneration", 0).Value or 0
-                controls.health:SetText(string.format("%d / %d +%d/s", info.health, info.maxHealth, regen))
+                healthText = string.format("%d / %d +%d/s", info.health, info.maxHealth, regen)
             end
 
             if info.shieldRatio > 0 then
@@ -792,14 +850,40 @@ function UpdateWindow(info)
                 local shieldMaxHealth, shieldRegenRate = shield.ShieldMaxHealth or 0, shield.ShieldRegenRate or 0
                 if shieldMaxHealth > 0 then
                     local shieldHealth = math.floor(shieldMaxHealth * info.shieldRatio)
-                    local shieldText = string.format("%d / %d", shieldHealth, shieldMaxHealth)
+                    shieldText = string.format("%d / %d", shieldHealth, shieldMaxHealth)
                     if shieldRegenRate > 0 then
                         shieldText = shieldText .. string.format("+%d/s", shieldRegenRate)
                     end
-                    controls.shieldText:Show()
-                    controls.shieldText:SetText(shieldText)
+                    shieldTextShown = true
                 end
             end
+        end
+    end
+
+    -- the final state of the controls decided above
+    SetShown(controls.fuelBar, fuelShown, controls.fuelBar._bar)
+    if fuelShown then
+        controls.fuelBar:SetValue(fuelValue)
+    end
+    SetShown(controls.vetBar, vetShown, controls.vetBar._bar, controls.nextVet, controls.vetTitle)
+    local reclaim = controls.ReclaimGroup
+    SetShown(reclaim, reclaimShown, reclaim.Debug, reclaim.MassIcon, reclaim.EnergyIcon, reclaim.MassText,
+        reclaim.EnergyText)
+    for i = 1, 5 do
+        SetShown(controls.vetIcons[i], vetStars >= i)
+        if vetStars >= i then
+            controls.vetIcons[i]:SetTexture(vetStarTexture)
+        end
+    end
+    if healthText then
+        controls.health:SetText(healthText)
+    end
+    -- the shield text exists only if the detailed unit view was on when the panel was made; it is hidden for an unknown
+    -- unit, as the shield bar is, and when the detailed unit view was turned off since
+    if controls.shieldText then
+        SetShown(controls.shieldText, shieldTextShown)
+        if shieldTextShown then
+            controls.shieldText:SetText(shieldText)
         end
     end
 
@@ -818,7 +902,7 @@ function UpdateEnhancementIcons(info)
         if unit == nil or
             (not unit:IsInCategory('COMMAND') and not unit:IsInCategory('SUBCOMMANDER')) or
             existingEnhancements == nil or existingEnhancements[slot] == nil then
-            enhancement:Hide()
+            SetShown(enhancement, false)
             continue
         end
 
@@ -827,9 +911,13 @@ function UpdateEnhancementIcons(info)
         local enhancementBp = bp.Enhancements[ existingEnhancements[slot] ]
         local texture = GetEnhancementPrefix(bpId, enhancementBp.Icon) .. '_btn_up.dds'
 
-        enhancement:Show()
+        SetShown(enhancement, true)
         enhancement:SetTexture(UIUtil.UIFile(texture, true))
-        LayoutHelpers.SetDimensions(enhancement, 30, 30)
+        local size = LayoutHelpers.ScaleNumber(30)
+        if not sizedEnhancements[enhancement] or enhancement.Width() ~= size or enhancement.Height() ~= size then
+            sizedEnhancements[enhancement] = true
+            LayoutHelpers.SetDimensions(enhancement, 30, 30)
+        end
     end
 end
 
@@ -837,6 +925,7 @@ function ShowROBox()
 end
 
 function SetLayout(layout)
+    ForgetSetValues()
     unitViewLayout = import(UIUtil.GetLayoutFilename('unitview'))
     unitViewLayout.SetLayout()
 end

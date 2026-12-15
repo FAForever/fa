@@ -294,7 +294,7 @@ function GiveUnitToArmy(unit, army, triggerOnGiven)
     end
     IgnoreRestrictions(false)
 
-    if triggerOnGiven then
+    if triggerOnGiven and newUnit then
         unit:OnGiven(newUnit)
     end
 
@@ -741,7 +741,9 @@ local function playDialogue()
                     local text = dialogue.text
                     local vid = dialogue.vid
                     if not vid and bank and cue then
-                        SyncVoice({Cue = cue, Bank = bank})
+                        -- not `SyncVoice`: the UI queues dialogue lines behind its transmission movies
+                        Sync.DialogueVoice = Sync.DialogueVoice or {}
+                        table.insert(Sync.DialogueVoice, {Cue = cue, Bank = bank, Duration = delay or 5})
                         if not delay then
                             WaitSeconds(5)
                         end
