@@ -1,1 +1,1 @@
-- Add a `UnitDatabaseData` comment above the transport speed reduction defaults so that the unit database can read them (#7457).
+- Add a `UnitDatabaseData` comment for the transport speed reduction defaults (#7457).
