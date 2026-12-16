@@ -1130,6 +1130,19 @@ AbandonedArmyGracePeriod = 3
 -- team is victorious but before the sim is stopped.
 GameIsEnding = false
 
+--- The units of a set, in entity id order. Tables keyed by units iterate in an order that can
+--- differ between clients, so what changes the game can't depend on it.
+---@param set table<Unit, any>
+---@return Unit[]
+local function SortedUnits(set)
+    local units = {}
+    for unit in set do
+        table.insert(units, unit)
+    end
+    table.sort(units, function(a, b) return tonumber(a.EntityId) < tonumber(b.EntityId) end)
+    return units
+end
+
 --- Kills all given units, if not already dead
 ---@param toKill Entity[]
 local function KillUnits(toKill)
@@ -1494,7 +1507,7 @@ function RecallAbandonedArmy(self, allies)
     local hadCommanders = not table.empty(recall.Commanders)
     while GetGameTick() < recall.EndTick and not table.empty(recall.Commanders) do
         WaitTicks(1)
-        for unit in recall.Commanders do
+        for _, unit in SortedUnits(recall.Commanders) do
             if unit.Dead or IsDestroyed(unit) then
                 recall.Commanders[unit] = nil
 
@@ -1519,11 +1532,7 @@ function RecallAbandonedArmy(self, allies)
         return
     end
 
-    local recalling = {}
-    for unit in recall.Commanders do
-        table.insert(recalling, unit)
-    end
-    FakeTeleportUnits(recalling, true)
+    FakeTeleportUnits(SortedUnits(recall.Commanders), true)
 
     -- the allies keep the units
     TransferOwnershipOfBorrowedUnits(GetAllegianceCategories(selfIndex).Allies, selfIndex)
