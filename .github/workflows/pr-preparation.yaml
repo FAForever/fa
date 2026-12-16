@@ -73,7 +73,7 @@ jobs:
             category="graphics"
           elif echo "$LABELS" | grep -q 'area: AI'; then
             category="ai"
-          elif echo "$LABELS" | grep -q 'area: balance idea'; then
+          elif echo "$LABELS" | grep -q -E 'balance: needs review|balance: community interest'; then
             category="balance"
             template="sections/template-snippet-balance.md"
           elif echo "$LABELS" | grep -q -E 'area: documentation|area: tooling'; then
