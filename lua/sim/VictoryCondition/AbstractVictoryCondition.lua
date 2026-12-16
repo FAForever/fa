@@ -89,7 +89,7 @@ AbstractVictoryCondition = Class(DebugComponent) {
             return false
         end
 
-        -- units such as the recalling ACUs of an abandoned army don't keep their army in the game.
+        -- units such as the recalling ACUs of an abandoned army don't keep their army in the game
 
         if unit.IgnoredByVictoryCondition then
             return false
