@@ -9,19 +9,27 @@ local AAirUnit = import("/lua/aeonunits.lua").AAirUnit
 local DefaultProjectileWeapon = import("/lua/sim/defaultweapons.lua").DefaultProjectileWeapon
 
 ---@class DAA0206SuicideWeapon : DefaultProjectileWeapon
----@field CanFireOnOrder boolean # set by `DAA0206.DisableWeaponThread` from the Mercy's current order
+---@field CanFireOnOrder boolean # whether the Mercy's current order allows it to fire
+---@field RequestedEnabled boolean # the last state other code passed to `SetEnabled`
 local SuicideWeapon = ClassWeapon(DefaultProjectileWeapon) {
     CanFireOnOrder = false,
+    RequestedEnabled = true,
 
-    --- Keeps the weapon disabled while the Mercy's order doesn't allow it to fire, whichever
-    --- code tries to enable it, such as undocking from air staging or a unit transfer
+    --- Keeps the weapon disabled while the Mercy's order doesn't allow it to fire, and saves the
+    --- requested state for when it does, such as a disable while docked in air staging
     ---@param self DAA0206SuicideWeapon
     ---@param enable boolean
     SetEnabled = function(self, enable)
-        if enable and not self.CanFireOnOrder then
-            return
-        end
-        DefaultProjectileWeapon.SetEnabled(self, enable)
+        self.RequestedEnabled = enable
+        DefaultProjectileWeapon.SetEnabled(self, enable and self.CanFireOnOrder)
+    end,
+
+    --- Applies the requested state once the Mercy's order allows it to fire, or disables the weapon
+    ---@param self DAA0206SuicideWeapon
+    ---@param canFire boolean
+    SetCanFireOnOrder = function(self, canFire)
+        self.CanFireOnOrder = canFire
+        DefaultProjectileWeapon.SetEnabled(self, canFire and self.RequestedEnabled)
     end,
 }
 
@@ -43,8 +51,8 @@ DAA0206 = ClassUnit(AAirUnit) {
     StartDisableWeaponThread = function(self)
         local weapon = self:GetWeaponByLabel('Suicide')
         if weapon then
-            -- weapons start enabled, and the thread only calls `SetEnabled` when the order changes
-            weapon:SetEnabled(false)
+            -- weapons start enabled, and the thread only changes that when the order changes
+            weapon:SetCanFireOnOrder(false)
             self.Trash:Add(ForkThread(self.DisableWeaponThread, self, weapon))
         end
     end,
@@ -63,10 +71,9 @@ DAA0206 = ClassUnit(AAirUnit) {
                 or self:IsUnitState('BeingCaptured')
                 or self:IsUnitState('BeingReclaimed')
 
-            -- `SetEnabled(true)` wakes the fire task at once, so only call it when the order changes
+            -- enabling wakes the fire task at once, so only do it when the order changes
             if enable ~= weapon.CanFireOnOrder then
-                weapon.CanFireOnOrder = enable
-                weapon:SetEnabled(enable)
+                weapon:SetCanFireOnOrder(enable)
             end
 
             -- check every tick: an attack order given close to the target must enable the
