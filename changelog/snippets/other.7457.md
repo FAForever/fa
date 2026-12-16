@@ -1,0 +1,1 @@
+- Add a `UnitDatabaseData` comment for the transport speed reduction defaults (#7457).

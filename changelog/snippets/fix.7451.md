@@ -1,0 +1,1 @@
+- Fix closing popups out of order, or destroying them without closing them, removing the wrong escape handler and logging "Error popping escape handler". Closing a dialog whose button callback already destroyed it no longer errors (#7451, #7235).

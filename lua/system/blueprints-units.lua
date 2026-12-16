@@ -570,6 +570,7 @@ local function PostProcessUnit(unit)
     -- Experimentals and structures have a TransportSpeedReduction of 1 due to transports gaining 1 speed
     -- and some survival maps loading experimentals or structures into transports.
     -- Naval units also gain a TransportSpeedReduction of 1 to ensure mod compatibility.
+    -- UnitDatabaseData: {"transportSpeedReduction": {"LAND+TECH1": 0.15, "LAND+TECH2": 0.3, "SUBCOMMANDER": 1, "LAND+TECH3": 0.6, "LAND+EXPERIMENTAL": 1, "COMMAND": 1, "NAVAL": 1, "STRUCTURE": 1}, "transportSpeedReductionCap": 0.7}
     if unit.Physics and not unit.Physics.TransportSpeedReduction then
         if isLand and isTech1 then
             unit.Physics.TransportSpeedReduction = 0.15
@@ -670,10 +671,52 @@ local function PostProcessUnit(unit)
 
     if isAir then
         local airBp = unit.Air
-        if airBp and airBp.EnableVisionWhileFalling == nil
-            and unit.CategoriesHash["SCOUT"]
-        then
-            airBp.EnableVisionWhileFalling = true
+        if airBp then
+            if airBp.EnableVisionWhileFalling == nil
+                and unit.CategoriesHash["SCOUT"]
+            then
+                airBp.EnableVisionWhileFalling = true
+            end
+
+            local min, maxRise = airBp.RandomElevationMin, airBp.RandomElevationMaxRise
+            if (not min) ~= (not maxRise) then
+                WARN(string.format("Unit ( %s ) defines only one of Air.RandomElevationMin and Air.RandomElevationMaxRise, its elevation is not randomized"
+                    , tostring(unit.BlueprintId)))
+            elseif not min then
+                local elevation = unit.Physics.Elevation
+                if elevation then
+                    local mult = airBp.RandomElevationDeltaMaxRelative
+                    local diff = airBp.RandomElevationDeltaMaxAbsolute
+                    if not (mult or diff) then
+                        if isTransport and not unit.CategoriesHash['GROUNDATTACK'] then
+                            diff = 0
+                        else
+                            mult = 0.05
+                            diff = 2.5
+                        end
+                    end
+
+                    local delta
+                    if mult then
+                        delta = math.abs(elevation) * mult
+                    end
+                    if diff and (not delta or diff < delta) then
+                        delta = diff
+                    end
+
+                    if delta > 0 then
+                        airBp.RandomElevationMin = elevation - delta
+                        airBp.RandomElevationMaxRise = delta * 2
+                    else
+                        ---@diagnostic disable: assign-type-mismatch
+                        airBp.RandomElevationMin = false
+                        airBp.RandomElevationMaxRise = false
+                        ---@diagnostic enable: assign-type-mismatch
+                    end
+                    airBp.RandomElevationDeltaMaxRelative = nil
+                    airBp.RandomElevationDeltaMaxAbsolute = nil
+                end
+            end
         end
     end
 end
