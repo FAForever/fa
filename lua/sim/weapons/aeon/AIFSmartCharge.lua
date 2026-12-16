@@ -27,9 +27,12 @@ AIFSmartCharge = ClassWeapon(DefaultProjectileWeapon) {
 
     ---@param self AIFSmartCharge
     ---@param muzzle string
-    ---@return Projectile
+    ---@return Projectile?
     CreateProjectileAtMuzzle = function(self, muzzle)
         local proj = DefaultProjectileWeapon.CreateProjectileAtMuzzle(self, muzzle)
+        if not proj then
+            return nil
+        end
         local blueprint = self.Blueprint.DepthCharge
         if blueprint then
             proj:AddDepthCharge(blueprint)
