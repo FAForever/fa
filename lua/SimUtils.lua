@@ -1300,15 +1300,20 @@ end
 function GetShareRecipients(self, allies)
     SortBrainsByRating(allies)
 
-    local chosen = self.AbandonRecipient and ArmyBrains[self.AbandonRecipient]
+    -- the choice is made when leaving: it doesn't apply to a defeat
+    local chosen = self.AbandonedAt and self.AbandonRecipient
     if chosen then
         for i, brain in allies do
-            if brain == chosen then
+            if brain.Army == chosen then
                 table.remove(allies, i)
-                table.insert(allies, 1, chosen)
-                break
+                table.insert(allies, 1, brain)
+                return allies
             end
         end
+
+        -- the chosen ally was defeated meanwhile: the default order applies, as if the player
+        -- didn't choose
+        self.AbandonRecipient = nil
     end
 
     return allies
