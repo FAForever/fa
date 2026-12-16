@@ -47,7 +47,11 @@ local GetWeaponCycleDamage = BlueprintUtils.GetWeaponCycleDamage
 local GetWeaponDPS = BlueprintUtils.GetWeaponDPS
 
 ---@param bp UnitBlueprint
+---@param cache table
+---@param projectileBPs? table<string, ProjectileBlueprint> # to count projectile fragments and missile build time; without it neither is counted
 function SetThreatValuesOfUnit(bp, cache, projectileBPs)
+    -- `__blueprints` doesn't exist yet while blueprints load, so don't let the shared module fall back to it
+    projectileBPs = projectileBPs or {}
 
         -- localize for performance
         local TableFind = TableFind
@@ -239,7 +243,7 @@ function SetThreatValuesOfUnit(bp, cache, projectileBPs)
 end
 
 ---@param unitBPs UnitBlueprint[]
----@param projectileBPs? table<string, ProjectileBlueprint> # to count projectile fragments, defaults to `__blueprints`
+---@param projectileBPs? table<string, ProjectileBlueprint> # to count projectile fragments and missile build time; without it neither is counted
 function SetThreatValuesOfUnits(unitBPs, projectileBPs)
     -- re-use for performance
     local cache = {}
