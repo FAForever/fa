@@ -13,6 +13,8 @@ local VisionMarkerOpti = import('/lua/sim/VizMarker.lua').VisionMarkerOpti
 ---@class AirUnit : MobileUnit
 ---@field GroundImpacted? true
 ---@field OverKillRatio number
+---@field deathWep? WeaponBlueprint # The `DeathImpact` weapon, set when the unit dies in the air
+---@field DeathCrashDamage? number # Crash damage still to deal, reduced by each shield the wreck hits
 AirUnit = ClassUnit(MobileUnit) {
     -- Contrails
     ContrailEffects = { '/effects/emitters/contrail_polytrail_01_emit.bp', },
