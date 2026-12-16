@@ -57,6 +57,16 @@ local SuicideWeapon = ClassWeapon(DeathWeaponKamikaze) {
         -- the engine keeps a target from before the switch while it is in range
         self:ResetTarget()
     end,
+
+    ---@param self XRL0302_Suicide
+    OnFire = function(self)
+        -- the tracking thread polls every 6 ticks, so it can lag behind a new attack order
+        if not self.OrderedTargetOnly and self.unit:GetCommandQueue()[1].commandType == 10 then
+            self:SetOrderedTargetOnly(true)
+            return
+        end
+        DeathWeaponKamikaze.OnFire(self)
+    end,
 }
 
 ---@class DeathWeaponEMP : Weapon
