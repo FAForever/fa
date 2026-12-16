@@ -1,6 +1,4 @@
-{% unit <BlueprintID> %}
-<Formatted Unit Name>
+{% unit xrl0302 %}
+Fire Beetle
 {% endunit %}
-<Description> (#7458)
-- <Category>:
-  - <Parameter Name>: <value before> -> <value after>
+While on an attack order, the Fire Beetle only detonates on the ordered target or ground position, instead of on any enemy it passes on the way. Use attack-move to detonate on the first enemy in range (#7458).
