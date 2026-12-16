@@ -1381,7 +1381,7 @@ end
 ---@return Unit[]
 function GetForwardableUnits(self, holder)
     local units = {}
-    for unit in self.AbandonedUnits or {} do
+    for _, unit in SortedUnits(self.AbandonedUnits or {}) do
         -- the garbage collector may not have removed destroyed units yet
         if not IsDestroyed(unit) and not unit.Dead and unit.Army == holder then
             table.insert(units, unit)
