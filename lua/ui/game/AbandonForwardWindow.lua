@@ -14,7 +14,7 @@ local ChatFactionBadge = import("/lua/ui/game/chat/ChatFactionBadge.lua").ChatFa
 local ArmyListModule = import("/lua/ui/game/abandonarmylist.lua")
 
 -- Seconds before "Pass on" can be clicked, so that a click meant for something else doesn't pass
--- the army on. Selecting a player ends the wait.
+-- the army on. Selecting a player ends the wait
 local PassOnDelay = 1.5
 
 -- Rows shown by default before the list scrolls
