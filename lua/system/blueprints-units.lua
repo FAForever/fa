@@ -570,6 +570,7 @@ local function PostProcessUnit(unit)
     -- Experimentals and structures have a TransportSpeedReduction of 1 due to transports gaining 1 speed
     -- and some survival maps loading experimentals or structures into transports.
     -- Naval units also gain a TransportSpeedReduction of 1 to ensure mod compatibility.
+    -- UnitDatabaseData: {"transportSpeedReduction": {"LAND+TECH1": 0.15, "LAND+TECH2": 0.3, "SUBCOMMANDER": 1, "LAND+TECH3": 0.6, "LAND+EXPERIMENTAL": 1, "COMMAND": 1, "NAVAL": 1, "STRUCTURE": 1}, "transportSpeedReductionCap": 0.7}
     if unit.Physics and not unit.Physics.TransportSpeedReduction then
         if isLand and isTech1 then
             unit.Physics.TransportSpeedReduction = 0.15
