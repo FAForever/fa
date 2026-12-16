@@ -13,7 +13,7 @@ local ArmyListModule = import("/lua/ui/game/abandonarmylist.lua")
 -- Real seconds between sending the choice and leaving. A sim command only runs on the other
 -- clients once this client has sent the beat it belongs to, and `SessionEndGame` stops all sending.
 -- Beats go out about every 100 ms, or after 250 ms when the game is paused, where the command still
--- runs (the sim only stops ticking).
+-- runs (the sim only stops ticking)
 local LeaveDelay = 0.5
 
 -- Rows shown before the list scrolls
