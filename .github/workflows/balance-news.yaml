@@ -1,0 +1,143 @@
+# Posts balance news to Discord: pull requests with a balance label when they're merged or labeled
+# for testing, their later changes once they've been quiet for a day, and commits pushed by hand to
+# the staging branches. Issues with `balance: community interest` are cross-posted to the Discord
+# balance forum. The deployment news is posted by the deploy workflows. See
+# `scripts/python/balance_news.py` for what is posted when.
+#
+# `pull_request_target` and `issues` run the workflow of `develop` with access to secrets, also for
+# pull requests from forks. The pull request's snippet is read through the API; its code is never
+# checked out or run.
+#
+# Needs, from a Discord admin: a webhook of the balance news channel in the
+# `DISCORD_BALANCE_NEWS_WEBHOOK` secret and one of the balance forum channel in
+# `DISCORD_BALANCE_FORUM_WEBHOOK`. Without them the messages are only written to the run summary.
+
+name: Balance news
+
+on:
+  pull_request_target:
+    types: [labeled, unlabeled, synchronize, edited, closed, reopened]
+    branches: [develop]
+  issues:
+    types: [opened, labeled, closed, reopened]
+  push:
+    branches: [staging/fafbeta, staging/fafdevelop]
+  # Posts the updates of pull requests that have been quiet for a day
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pull-request:
+    name: Pull request news
+    if: >-
+      github.event_name == 'pull_request_target' && (
+        contains(github.event.pull_request.labels.*.name, 'balance: needs review') ||
+        contains(github.event.pull_request.labels.*.name, 'balance: community interest'))
+    runs-on: ubuntu-latest
+    # Events of one pull request run one after another. A queued run that is replaced loses
+    # nothing, because each run compares the pull request as it is now with the recorded state
+    concurrency:
+      group: balance-news-${{ github.event.pull_request.number }}
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          # The schedules are read from the workflows
+          sparse-checkout: .github/workflows
+
+      - name: Post news
+        run: python3 .github/workflows/scripts/python/balance_news.py pr "${{ github.event.pull_request.number }}"
+
+  issue:
+    name: Balance idea cross-post
+    if: >-
+      github.event_name == 'issues' &&
+      contains(github.event.issue.labels.*.name, 'balance: community interest')
+    runs-on: ubuntu-latest
+    # `opened` and `labeled` both fire for an issue form that sets the label
+    concurrency:
+      group: balance-news-${{ github.event.issue.number }}
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_FORUM_WEBHOOK: ${{ secrets.DISCORD_BALANCE_FORUM_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+
+      - name: Post to the forum
+        run: python3 .github/workflows/scripts/python/balance_news.py issue "${{ github.event.issue.number }}"
+
+  staging:
+    name: Manual staging commits
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: balance-news-${{ github.ref }}
+    env:
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Post news
+        env:
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          # The commit before a force push may no longer be on any branch
+          git fetch --quiet origin "$AFTER"
+          git fetch --quiet origin "$BEFORE" || true
+          python3 .github/workflows/scripts/python/balance_news.py push "$BRANCH" --before "$BEFORE" --after "$AFTER"
+
+  flush:
+    name: Quiet pull request updates
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: balance-news-flush
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+
+      - name: Post updates
+        run: python3 .github/workflows/scripts/python/balance_news.py flush

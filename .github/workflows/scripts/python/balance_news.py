@@ -1,0 +1,578 @@
+#!/usr/bin/env python3
+"""Posts balance news to Discord and cross-posts balance idea issues to the
+Discord balance forum.
+
+Change news: a pull request with a balance label is announced in the balance
+news channel when it is merged or labeled for testing on FAF Beta or FAF
+Develop. The announcement quotes its balance changelog snippet and says which
+deployment it is expected in. Later changes (new commits, a new title, another
+testing label) are collected and posted as a one-line update that links back to
+the announcement once the pull request has been quiet for a day. The
+announcement itself is edited to the latest snippet. Merging or closing the
+pull request is posted right away. Removing all testing labels stops the
+updates; the next deployment news mentions it.
+
+Deployment news: after a deployment of FAF Beta or FAF Develop, the balance
+pull requests that it added, updated or dropped since the previous deployment,
+and the commits pushed by hand to the staging branch that have a balance
+snippet, are listed with links to their announcements.
+
+Manual staging commits: commits pushed by hand to a staging branch are
+announced, quoting their balance snippet if they have one.
+
+Balance ideas: an issue with the community interest label gets a post in the
+balance forum, and its closing and reopening are posted in that thread.
+
+The state of each pull request or issue lives in hidden metadata of a comment
+by this workflow, which also links the Discord message.
+
+Usage (staging branches and schedules are read like staging.py does):
+
+    balance_news.py pr <number>
+        Compare the pull request with its recorded state and post what changed.
+    balance_news.py issue <number>
+        Cross-post the issue to the forum, or post its closing or reopening.
+    balance_news.py push <staging branch> --before SHA --after SHA
+        Announce commits pushed by hand to a staging branch.
+    balance_news.py flush
+        Post the updates of pull requests that have been quiet for a day.
+    balance_news.py deployment <staging branch> --staging SHA --previous SHA
+        Post the deployment news.
+
+Messages go to the webhooks in DISCORD_BALANCE_NEWS_WEBHOOK and
+DISCORD_BALANCE_FORUM_WEBHOOK. Without the webhook, or outside GitHub Actions,
+messages are printed and no comment is written.
+"""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import staging  # noqa: E402  (shares the GitHub wrapper, schedules and git helpers)
+from staging import REPO, REPO_URL, STAGED_RE, encode, git_out, iso, next_cron, now, parse_time  # noqa: E402
+
+NEWS_LABELS = ("balance: needs review", "balance: community interest")
+IDEA_LABEL = "balance: community interest"
+QUIET = timedelta(hours=float(os.environ.get("BALANCE_NEWS_QUIET_HOURS", "24")))
+GUILD = os.environ.get("DISCORD_GUILD_ID", "197033481883222026")
+MAX_MESSAGE = 2000
+MAX_THREAD_NAME = 100
+CHANGELOG_URL = "https://faforever.github.io/fa/changelog/"
+
+MARKER = "<!-- balance-news -->"
+DATA_RE = re.compile(r"<!-- balance-news-data: (\{.*?\}) -->", re.S)
+SNIPPET_RE = re.compile(r"^changelog/snippets/balance\.[^/]+\.md$")
+UNIT_RE = re.compile(r"\{%\s*unit\s+(\w+)\s*%\}\s*(.*?)\s*\{%\s*endunit\s*%\}", re.S)
+TAG_RE = re.compile(r"\{%.*?%\}", re.S)
+MERGED_SUBJECT_RE = re.compile(r"\(#(\d+)\)$")
+
+# Discord: don't ping anyone named in a title, and don't unfurl GitHub links
+NO_MENTIONS = {"parse": []}
+SUPPRESS_EMBEDS = 1 << 2
+
+
+#region Discord
+
+
+class Discord:
+    """Posts and edits messages of one webhook. Without a URL it prints them"""
+
+    def __init__(self, url, name):
+        self.url, self.name = url, name
+        self.printed = []
+
+    @property
+    def live(self):
+        return bool(self.url) and staging.LIVE
+
+    def _request(self, method, url, body):
+        data = json.dumps(body).encode("utf-8")
+        for _ in range(5):
+            request = urllib.request.Request(url, data=data, method=method, headers={
+                "Content-Type": "application/json", "User-Agent": "FAForever-fa-balance-news"})
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    text = response.read().decode("utf-8")
+                    return json.loads(text) if text else None
+            except urllib.error.HTTPError as error:
+                if error.code != 429:
+                    raise RuntimeError(f"Discord {method} failed: {error.code} {error.read().decode('utf-8', 'replace')}")
+                time.sleep(float(json.loads(error.read() or b"{}").get("retry_after", 1)))
+        raise RuntimeError(f"Discord {method} was rate limited five times")
+
+    def _print(self, what, content):
+        text = f"--- {self.name}: {what} ---\n{content}\n"
+        self.printed.append((what, content))
+        print(text, file=sys.stderr)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as f:
+                f.write(f"#### {self.name}: {what}\n\n```\n{content}\n```\n\n")
+
+    def post(self, content, thread_name=None, thread=None):
+        """Returns (channel id, message id). A new forum post's channel is its thread"""
+        if not self.live:
+            self._print(f"new post{' in thread ' + thread if thread else ''}"
+                        f"{' titled ' + repr(thread_name) if thread_name else ''}", content)
+            return None, None
+        body = {"content": content, "allowed_mentions": NO_MENTIONS, "flags": SUPPRESS_EMBEDS}
+        if thread_name:
+            body["thread_name"] = thread_name[:MAX_THREAD_NAME]
+        url = f"{self.url}?wait=true" + (f"&thread_id={thread}" if thread else "")
+        message = self._request("POST", url, body)
+        return message["channel_id"], message["id"]
+
+    def edit(self, message, content, thread=None):
+        if not self.live:
+            self._print(f"edit of {message}", content)
+            return
+        url = f"{self.url}/messages/{message}" + (f"?thread_id={thread}" if thread else "")
+        self._request("PATCH", url, {"content": content, "allowed_mentions": NO_MENTIONS})
+
+
+def jump(channel, message=None):
+    return f"https://discord.com/channels/{GUILD}/{channel}" + (f"/{message}" if message else "")
+
+
+def stamp(t, style="f"):
+    return f"<t:{int(t.timestamp())}:{style}>"
+
+
+#endregion
+
+#region State comment
+
+
+class State:
+    """The comment of one pull request or issue that links its Discord message
+    and holds the state in hidden metadata"""
+
+    def __init__(self, gh, number):
+        self.gh, self.number = gh, number
+        self.id, self.data = None, {}
+
+    def load(self):
+        found = [c for c in self.gh.comments(self.number)
+                 if c["user"]["login"] == staging.BOT and MARKER in c["body"]]
+        if found:
+            comment = max(found, key=lambda c: c["id"])
+            self.id = comment["id"]
+            match = DATA_RE.search(comment["body"])
+            self.data = json.loads(match.group(1)) if match else {}
+        return self
+
+    def save(self, updates, text, live):
+        """Writes the comment only when the Discord message was really posted,
+        so that a dry run never claims an announcement"""
+        self.data.update(updates)
+        body = f"{MARKER}\n<!-- balance-news-data: {encode(self.data)} -->\n{text}\n"
+        if not live:
+            print(f"--- Comment on #{self.number} ---\n{body}", file=sys.stderr)
+            return
+        if self.id:
+            self.gh.edit_comment(self.id, body)
+        else:
+            self.id = self.gh.create_comment(self.number, body)["id"]
+
+
+def news_comment(data):
+    return (f"📣 Announced in the balance news channel on Discord: {jump(data['channel'], data['message'])}\n\n"
+            f"Changes to this pull request are posted there {QUIET.total_seconds() / 3600:g} hours after "
+            "it was last changed, while it's labeled for testing. Merging or closing it is posted right away.")
+
+
+def forum_comment(data):
+    return f"💬 Discussed in the balance forum on Discord: {jump(data['thread'])}"
+
+
+#endregion
+
+#region Messages
+
+
+def render_snippet(text):
+    """A changelog snippet as a Discord quote. Unit tags become the unit's name
+    in bold with its blueprint id"""
+    text = UNIT_RE.sub(lambda m: f"**{' '.join(m[2].split())}** ({m[1]})", text)
+    text = TAG_RE.sub("", text).strip()
+    return "\n".join(f"> {line}" if line.strip() else ">" for line in text.splitlines())
+
+
+def fit(head, quote, tail, more_url):
+    """Joins the parts of a message, cutting the quote by whole lines so that the
+    message fits Discord's limit"""
+    parts = [p for p in (head, quote, tail) if p]
+    message = "\n".join(parts)
+    if len(message) <= MAX_MESSAGE:
+        return message
+    cut = f"> … [full snippet](<{more_url}>)"
+    budget = MAX_MESSAGE - len(head) - len(tail) - len(cut) - 3
+    lines, used = [], 0
+    for line in quote.splitlines():
+        if used + len(line) + 1 > budget:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(p for p in (head, "\n".join(lines + [cut]), tail) if p)
+
+
+def next_deployment(cfg, after):
+    """The first deployment that includes a change made at `after`: the stage
+    run copies the change to the staging branch, the deployment after it ships it"""
+    return next_cron(cfg["deploy_cron"], next_cron(cfg["stage_cron"], after))
+
+
+def expected(config, status, testing, at):
+    if status == "merged":
+        times = sorted((next_deployment(c, at), c["name"]) for c in config)
+        targets = ", ".join(f"{name} on {stamp(t)}" for t, name in times)
+        return f"Merged: in {targets}, and live with the next release"
+    if status == "closed":
+        return "Closed without merging"
+    by_label = {c["label"]: c for c in config}
+    targets = [f"{by_label[l]['name']} on {stamp(next_deployment(by_label[l], at))}" for l in testing if l in by_label]
+    return f"Testing: expected in {', '.join(targets)}" if targets else "Not labeled for testing"
+
+
+def pr_url(number):
+    return f"{REPO_URL}/pull/{number}"
+
+
+def announcement(pr, config, status, testing, snippet, at, updated=None):
+    head = f"**{pr['title']}** ([#{pr['number']}](<{pr_url(pr['number'])}>))\n{expected(config, status, testing, at)}"
+    tail = f"-# Last updated {stamp(updated, 'R')}" if updated else ""
+    return fit(head, render_snippet(snippet) if snippet else "", tail, f"{pr_url(pr['number'])}/files")
+
+
+UPDATE_WORDS = {"commits": "new commits", "title": "new title", "testing": "testing labels changed",
+                "snippet": "changelog snippet changed"}
+
+
+def update_line(pr, data, config, status, testing, reasons, at):
+    link = jump(data["channel"], data["message"])
+    if status in ("merged", "closed"):
+        what = expected(config, status, testing, at)
+    else:
+        changed = ", ".join(UPDATE_WORDS[r] for r in sorted(reasons)) or "updated"
+        what = f"Updated ({changed}). {expected(config, status, testing, at)}"
+    return f"**{pr['title']}** ([#{pr['number']}](<{pr_url(pr['number'])}>)) · {what} · [announcement]({link})"
+
+
+#endregion
+
+#region Pull requests
+
+
+def pr_status(pr):
+    return "merged" if pr.get("merged") or pr.get("merged_at") else ("closed" if pr["state"] == "closed" else "open")
+
+
+def labels_of(pr):
+    return [label["name"] for label in pr["labels"]]
+
+
+def pr_snippet(gh, number, head):
+    """The balance changelog snippets that the pull request adds or changes, read
+    through the API at its head commit. The code of the pull request is never
+    checked out"""
+    pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls/{number}/files?per_page=100"])
+    files = [f for page in pages for f in page if SNIPPET_RE.match(f["filename"]) and f["status"] != "removed"]
+    texts = []
+    for f in sorted(files, key=lambda f: f["filename"]):
+        content = gh.api(f["contents_url"].split("api.github.com/", 1)[-1])
+        texts.append(base64_text(content["content"]))
+    return "\n\n".join(t.strip() for t in texts)
+
+
+def base64_text(data):
+    return base64.b64decode(data).decode("utf-8")
+
+
+def digest(text):
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
+
+
+def sync_pr(gh, news, config, number, at=None):
+    """Compares a pull request with its recorded state and posts what is due"""
+    at = at or now()
+    pr = gh.api(f"repos/{REPO}/pulls/{number}")
+    labels = labels_of(pr)
+    if not any(label in labels for label in NEWS_LABELS):
+        return "not news"
+    status = pr_status(pr)
+    testing = sorted(c["label"] for c in config if c["label"] in labels) if status == "open" else []
+    state = State(gh, number).load()
+    data = state.data
+    seen = {"head": pr["head"]["sha"], "title": pr["title"], "testing": testing, "status": status}
+
+    if not data.get("message"):
+        if status == "closed" or (status == "open" and not testing):
+            return "not announced"
+        snippet = pr_snippet(gh, number, pr["head"]["sha"])
+        channel, message = news.post(announcement(pr, config, status, testing, snippet, at))
+        new = {**seen, "channel": channel, "message": message, "snippet": digest(snippet),
+               "changed": iso(at), "pending": [], "announced": iso(at)}
+        state.save(new, news_comment(new) if news.live else "", news.live)
+        return "announced"
+
+    if status != "open":
+        if data.get("status") != "open":
+            return "already final"
+        snippet = pr_snippet(gh, number, pr["head"]["sha"])
+        news.edit(data["message"], announcement(pr, config, status, testing, snippet, at, updated=at))
+        news.post(update_line(pr, data, config, status, testing, [], at))
+        state.save({**seen, "pending": [], "changed": iso(at)}, news_comment(data), news.live)
+        return status
+
+    reasons = set(data.get("pending") or [])
+    if pr["head"]["sha"] != data.get("head"):
+        reasons.add("commits")
+    if pr["title"] != data.get("title"):
+        reasons.add("title")
+    if testing != data.get("testing"):
+        reasons.add("testing")
+    if reasons == set(data.get("pending") or []):
+        return "unchanged"
+    if not testing:
+        # Removing the testing labels stops the updates, the next deployment
+        # news says that it was dropped
+        state.save({**seen, "pending": []}, news_comment(data), news.live)
+        return "stopped"
+    state.save({**seen, "pending": sorted(reasons), "changed": iso(at)}, news_comment(data), news.live)
+    return "pending"
+
+
+def flush(gh, news, config, at=None):
+    """Posts the updates of open pull requests that have been quiet long enough"""
+    at = at or now()
+    pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls?state=open&per_page=100"])
+    done = []
+    for pr in (p for page in pages for p in page):
+        if not any(label in labels_of(pr) for label in NEWS_LABELS):
+            continue
+        state = State(gh, pr["number"]).load()
+        data = state.data
+        if not data.get("message") or not data.get("pending"):
+            continue
+        if at - parse_time(data["changed"]) < QUIET:
+            continue
+        testing = sorted(c["label"] for c in config if c["label"] in labels_of(pr))
+        if not testing:
+            state.save({"pending": [], "testing": []}, news_comment(data), news.live)
+            continue
+        snippet = pr_snippet(gh, pr["number"], pr["head"]["sha"])
+        reasons = set(data["pending"])
+        if digest(snippet) != data.get("snippet"):
+            reasons.add("snippet")
+        news.edit(data["message"], announcement(pr, config, "open", testing, snippet, at, updated=at))
+        news.post(update_line(pr, data, config, "open", testing, reasons, at))
+        state.save({"pending": [], "snippet": digest(snippet), "testing": testing, "head": pr["head"]["sha"],
+                    "title": pr["title"]}, news_comment(data), news.live)
+        done.append(pr["number"])
+    return done
+
+
+#endregion
+
+#region Staging branches
+
+
+def manual_commits(after, exclude):
+    """Commits of `after` that are not in any of `exclude` and were not made by
+    the stage workflow, oldest first"""
+    excluded = [f"^{ref}" for ref in exclude if ref and set(ref) != {"0"} and staging.commit_available(ref)]
+    log = git_out("rev-list", "--reverse", "--no-merges", "--format=%H%x1f%B%x1e", after, *excluded)
+    commits = []
+    for entry in log.split("\x1e"):
+        entry = entry.strip()
+        if not entry or "\x1f" not in entry:
+            continue
+        sha, message = entry.split("\n", 1)[-1].split("\x1f", 1)
+        if not STAGED_RE.search(message):
+            commits.append({"sha": sha, "title": message.strip().splitlines()[0] if message.strip() else sha[:7]})
+    return commits
+
+
+def commit_snippet(sha):
+    names = git_out("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=AM", "-r", "--root", sha).split()
+    return "\n\n".join(git_out("show", f"{sha}:{n}").strip() for n in sorted(names) if SNIPPET_RE.match(n))
+
+
+def commit_url(sha):
+    return f"{REPO_URL}/commit/{sha}"
+
+
+def announce_push(news, cfg, before, after, at=None):
+    """Announces the commits pushed by hand to a staging branch"""
+    at = at or now()
+    posted = []
+    for commit in manual_commits(after, [before, "origin/develop"]):
+        snippet = commit_snippet(commit["sha"])
+        head = (f"**{commit['title']}** ([`{commit['sha'][:7]}`](<{commit_url(commit['sha'])}>))\n"
+                f"Pushed to {cfg['branch']}: expected in {cfg['name']} on {stamp(next_cron(cfg['deploy_cron'], at))}")
+        news.post(fit(head, render_snippet(snippet) if snippet else "", "", commit_url(commit["sha"])))
+        posted.append(commit["sha"])
+    return posted
+
+
+def staged_in(sha):
+    """{pull request: head commit} of the commits that the stage workflow made
+    on top of develop. Unlike staging.staged_prs, commits pushed by hand on top
+    don't hide them"""
+    found = {}
+    for message in git_out("log", "--format=%B%x1e", sha, "^origin/develop").split("\x1e"):
+        match = STAGED_RE.search(message)
+        if match:
+            found.setdefault(int(match[1]), match[2])
+    return found
+
+
+def develop_base(sha):
+    """The develop commit that a staging or deployment commit was built on.
+    Develop is never force pushed, so it is the merge base with develop"""
+    return git_out("merge-base", sha, "origin/develop") or None
+
+
+def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
+    """Posts what changed for balance since the previous deployment"""
+    at = at or now()
+    have_previous = bool(previous) and staging.commit_available(previous)
+    included = staged_in(staging_sha)
+    before = staged_in(previous) if have_previous else {}
+
+    merged = {}
+    new_base = develop_base(staging_sha)
+    old_base = develop_base(previous) if have_previous else None
+    if new_base and old_base and new_base != old_base:
+        for line in git_out("log", "--first-parent", "--format=%H%x1f%s", f"{old_base}..{new_base}").splitlines():
+            sha, subject = line.split("\x1f", 1)
+            match = MERGED_SUBJECT_RE.search(subject)
+            if match:
+                merged[int(match[1])] = sha
+
+    rows = []
+    for number in sorted(set(included) | set(before) | set(merged)):
+        if number in included and before.get(number) == included[number]:
+            continue
+        if number in merged:
+            kind = "Merged"
+        elif number not in included:
+            kind = "Dropped"
+        elif number in before:
+            kind = "Updated"
+        else:
+            kind = "New"
+        pr = gh.api(f"repos/{REPO}/pulls/{number}")
+        if not any(label in labels_of(pr) for label in NEWS_LABELS):
+            continue
+        data = State(gh, number).load().data
+        link = f" · [announcement]({jump(data['channel'], data['message'])})" if data.get("message") else ""
+        rows.append(f"- {kind}: {pr['title']} ([#{number}](<{pr_url(number)}>)){link}")
+
+    exclude = [previous if have_previous else None, "origin/develop"]
+    for commit in manual_commits(staging_sha, exclude):
+        if commit_snippet(commit["sha"]):
+            rows.append(f"- Pushed by hand: {commit['title']} ([`{commit['sha'][:7]}`](<{commit_url(commit['sha'])}>))")
+
+    if not rows:
+        return []
+    name = cfg["deploy_workflow"].removeprefix("deploy-").removesuffix(".yaml")
+    head = f"**{cfg['name']} deployed** {stamp(at)}: balance changes since the last deployment"
+    tail = f"[Full changelog](<{CHANGELOG_URL}{name}>)"
+    messages, current = [], head
+    for row in rows:
+        if len(current) + len(row) + len(tail) + 2 > MAX_MESSAGE:
+            messages.append(current)
+            current = ""
+        current = f"{current}\n{row}" if current else row
+    messages.append(f"{current}\n{tail}")
+    for message in messages:
+        news.post(message)
+    return rows
+
+
+#endregion
+
+#region Issues
+
+
+def excerpt(text, limit):
+    text = (text or "").strip()
+    return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0].rstrip() + "\n…"
+
+
+def sync_issue(gh, forum, number):
+    issue = gh.api(f"repos/{REPO}/issues/{number}")
+    if "pull_request" in issue or IDEA_LABEL not in labels_of(issue):
+        return "not an idea"
+    state = State(gh, number).load()
+    data = state.data
+    url = issue["html_url"]
+    if not data.get("thread"):
+        if issue["state"] != "open":
+            return "closed"
+        head = f"**{issue['title']}**\n<{url}>"
+        tail = "-# Cross-posted from GitHub. Discussion here is welcome; decisions are linked on the issue."
+        body = excerpt(issue.get("body"), MAX_MESSAGE - len(head) - len(tail) - 4)
+        thread, _ = forum.post("\n".join(p for p in (head, body, tail) if p), thread_name=issue["title"])
+        new = {"thread": thread, "state": "open"}
+        state.save(new, forum_comment(new) if forum.live else "", forum.live)
+        return "posted"
+    if issue["state"] == data.get("state"):
+        return "unchanged"
+    if issue["state"] == "closed":
+        reason = {"completed": "completed", "not_planned": "not planned"}.get(issue.get("state_reason"), "closed")
+        line = f"Closed on GitHub ({reason}): <{url}>"
+    else:
+        line = f"Reopened on GitHub: <{url}>"
+    forum.post(line, thread=data["thread"])
+    state.save({"state": issue["state"]}, forum_comment(data), forum.live)
+    return issue["state"]
+
+
+#endregion
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("command", choices=["pr", "issue", "push", "flush", "deployment"])
+    parser.add_argument("target", nargs="?")
+    parser.add_argument("--before", default="")
+    parser.add_argument("--after", default="")
+    parser.add_argument("--staging", default="")
+    parser.add_argument("--previous", default="")
+    args = parser.parse_args(argv)
+
+    config = staging.load_config()
+    gh = staging.GitHub()
+    news = Discord(os.environ.get("DISCORD_BALANCE_NEWS_WEBHOOK", ""), "Balance news")
+    forum = Discord(os.environ.get("DISCORD_BALANCE_FORUM_WEBHOOK", ""), "Balance forum")
+
+    if args.command == "pr":
+        print(sync_pr(gh, news, config, int(args.target)))
+    elif args.command == "issue":
+        print(sync_issue(gh, forum, int(args.target)))
+    elif args.command == "flush":
+        print(flush(gh, news, config))
+    else:
+        cfg = next((c for c in config if c["branch"] == args.target), None)
+        if cfg is None:
+            parser.error(f"No label is configured for {args.target}")
+        if args.command == "push":
+            print(announce_push(news, cfg, args.before, args.after))
+        else:
+            print(deployment_news(gh, news, cfg, args.staging, args.previous))
+
+
+if __name__ == "__main__":
+    main()
