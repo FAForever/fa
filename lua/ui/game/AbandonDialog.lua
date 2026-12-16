@@ -21,6 +21,9 @@ local VisibleRows = 5
 
 local Leaving = false
 
+-- the dialog is open: closing the window twice doesn't open a second one
+local Open = false
+
 --- Whether leaving now abandons an army that allies could receive.
 ---@return boolean
 function ShouldChooseRecipient()
@@ -42,7 +45,7 @@ end
 ---@param leave fun()      # leaves the game
 ---@param confirm fun()    # the usual exit confirmation
 function ConfirmLeave(leave, confirm)
-    if Leaving then
+    if Leaving or Open then
         return
     end
     if not ShouldChooseRecipient() then
@@ -83,6 +86,11 @@ function ConfirmLeave(leave, confirm)
     end)
 
     local popup = Popup(GetFrame(0), dialog)
+    Open = true
+    popup.OnClosed = function(self)
+        Open = false
+        Popup.OnClosed(self)
+    end
 
     cancelButton.OnClick = function()
         popup:Close()
