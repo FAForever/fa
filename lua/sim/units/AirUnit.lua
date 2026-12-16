@@ -11,6 +11,10 @@ local DefaultExplosions = import("/lua/defaultexplosions.lua")
 local VisionMarkerOpti = import('/lua/sim/VizMarker.lua').VisionMarkerOpti
 
 ---@class AirUnit : MobileUnit
+---@field GroundImpacted? true
+---@field OverKillRatio number
+---@field deathWep? WeaponBlueprint # The `DeathImpact` weapon, set when the unit dies in the air
+---@field DeathCrashDamage? number # Crash damage still to deal, reduced by each shield the wreck hits
 ---@field vizEnt? VisionMarkerOpti # Used by [EnableVisionWhileFalling](lua://UnitBlueprintAir.EnableVisionWhileFalling)
 AirUnit = ClassUnit(MobileUnit) {
     -- Contrails
@@ -239,7 +243,7 @@ AirUnit = ClassUnit(MobileUnit) {
                 end
 
                 -- Create a projectile we'll use to interact with Shields
-                local proj = self:CreateProjectileAtBone('/projectiles/ShieldCollider/ShieldCollider_proj.bp', 0) --[[@as ShiledCollider]]
+                local proj = self:CreateProjectileAtBone('/projectiles/ShieldCollider/ShieldCollider_proj.bp', 0) --[[@as ShieldCollider]]
                 self.colliderProj = proj
                 proj:Start(self, 0)
                 self.Trash:Add(proj)
