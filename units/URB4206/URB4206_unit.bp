@@ -51,8 +51,8 @@ UnitBlueprint{
             ShieldSize = 34,
             ShieldVerticalOffset = -5,
             RegenPerBuildRate = 2.65,
-            AssistCostEnergyPerBuildRate = 8.11,
-            AssistCostMassPerBuildRate = 0.509,
+            AssistCostEnergyPerBuildRate = 7.49,
+            AssistCostMassPerBuildRate = 0.497,
         },
     },
     Display = {
