@@ -8,10 +8,27 @@
 local AAirUnit = import("/lua/aeonunits.lua").AAirUnit
 local DefaultProjectileWeapon = import("/lua/sim/defaultweapons.lua").DefaultProjectileWeapon
 
+---@class DAA0206SuicideWeapon : DefaultProjectileWeapon
+---@field CanFireOnOrder boolean # set by `DAA0206.DisableWeaponThread` from the Mercy's current order
+local SuicideWeapon = ClassWeapon(DefaultProjectileWeapon) {
+    CanFireOnOrder = false,
+
+    --- Keeps the weapon disabled while the Mercy's order doesn't allow it to fire, whichever
+    --- code tries to enable it, such as undocking from air staging or a unit transfer
+    ---@param self DAA0206SuicideWeapon
+    ---@param enable boolean
+    SetEnabled = function(self, enable)
+        if enable and not self.CanFireOnOrder then
+            return
+        end
+        DefaultProjectileWeapon.SetEnabled(self, enable)
+    end,
+}
+
 ---@class DAA0206 : AAirUnit
 DAA0206 = ClassUnit(AAirUnit) {
     Weapons = {
-        Suicide = ClassWeapon(DefaultProjectileWeapon) {}
+        Suicide = SuicideWeapon,
     },
 
     ---@param self DAA0206
@@ -26,14 +43,15 @@ DAA0206 = ClassUnit(AAirUnit) {
     StartDisableWeaponThread = function(self)
         local weapon = self:GetWeaponByLabel('Suicide')
         if weapon then
+            -- weapons start enabled, and the thread only calls `SetEnabled` when the order changes
+            weapon:SetEnabled(false)
             self.Trash:Add(ForkThread(self.DisableWeaponThread, self, weapon))
         end
     end,
 
     ---@param self DAA0206
-    ---@param weapon DefaultProjectileWeapon
+    ---@param weapon DAA0206SuicideWeapon
     DisableWeaponThread = function(self, weapon)
-        local enabled
         while not self.Dead do
             -- only let weapon fire when it makes sense
             local enable =
@@ -45,17 +63,11 @@ DAA0206 = ClassUnit(AAirUnit) {
                 or self:IsUnitState('BeingCaptured')
                 or self:IsUnitState('BeingReclaimed')
 
-            -- `SetEnabled(true)` wakes the fire task at once, so only call it when the order
-            -- changes. Keep disabling every tick: other code, such as undocking from air staging,
-            -- can enable the weapon again
-            if enable then
-                if not enabled then
-                    weapon:SetEnabled(true)
-                end
-            else
-                weapon:SetEnabled(false)
+            -- `SetEnabled(true)` wakes the fire task at once, so only call it when the order changes
+            if enable ~= weapon.CanFireOnOrder then
+                weapon.CanFireOnOrder = enable
+                weapon:SetEnabled(enable)
             end
-            enabled = enable
 
             -- check every tick: an attack order given close to the target must enable the
             -- weapon before the Mercy flies past it
