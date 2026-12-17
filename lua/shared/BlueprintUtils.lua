@@ -82,6 +82,9 @@ function GetProjectileFragmentMultiplier(projectileId, blueprints)
         multiplier = multiplier * (physics.Fragments or 1)
         projectileBp = FindProjectileBlueprint(blueprints, physics.FragmentId)
     end
+    if projectileBp and seen[projectileBp] then
+        WARN("Projectile " .. tostring(projectileBp.BlueprintId) .. " fragments into itself; fragments of " .. tostring(projectileId) .. " are counted once")
+    end
 
     return multiplier
 end
