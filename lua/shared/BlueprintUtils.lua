@@ -224,11 +224,11 @@ function GetWeaponFiringCycle(weaponBp)
     -- OnFire is called from FireReadyState at this point, so we need to track time
     -- to know how much the fire rate cooldown has progressed during our fire cycle
     local subCycleTime = 0
+    local countedProjectile = weaponBp.CountedProjectile
     local rackBones = weaponBp.RackBones
     -- teleport damage has no rack bones
     if rackBones then
         local rackFireTogether = weaponBp.RackFireTogether
-        local countedProjectile = weaponBp.CountedProjectile
         -- save the rack count so we can correctly calculate the final rack's fire cooldown
         local rackCount = TableGetsize(rackBones)
         for index, rack in rackBones do
@@ -265,9 +265,16 @@ function GetWeaponFiringCycle(weaponBp)
         end
     end
 
+    -- without a salvo reload, a counted projectile weapon that charges goes back to the idle state
+    -- after the last rack too, so it waits the same tick for `OnFire`. Checked in game: the UEF
+    -- strategic missile submarine fires its 2 missiles 4.2 seconds apart
+    local busyTime = subCycleTime + chargeTime + reloadTime
+    if countedProjectile and reloadTime == 0 and chargeTime > 0 then
+        busyTime = busyTime + 0.1
+    end
     local segment
-    if firingCooldown <= (subCycleTime + chargeTime + reloadTime) then
-        segment = subCycleTime + reloadTime + chargeTime + MathMax(0.1, firingCooldown - subCycleTime - chargeTime - reloadTime)
+    if firingCooldown <= busyTime then
+        segment = busyTime + MathMax(0.1, firingCooldown - busyTime)
     else
         segment = firingCooldown
     end
