@@ -20,6 +20,7 @@ This script only talks to the GitHub API. It never reads files from the pull req
 Usage:
     python balance_approvals.py --pr 1234
     python balance_approvals.py --head owner:branch
+    python balance_approvals.py --balance
     python balance_approvals.py --all
 """
 
@@ -32,7 +33,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional, Sequence, Set
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 BALANCE_LABEL = "balance: needs review"
 CHECK_NAME = "Balance Team approvals"
@@ -202,17 +203,52 @@ def team_logins(api: GitHub, org: str, team: str) -> List[str]:
     return [member["login"] for member in api.get_all(f"/orgs/{org}/teams/{team}/members")]
 
 
-def check_pull_request(api: GitHub, repo: str, number: int, members: List[str], leads: List[str]):
-    pr = api.get(f"/repos/{repo}/pulls/{number}")
-    reviews = [
-        Review(r["user"]["login"], r["state"], r.get("submitted_at"))
-        for r in api.get_all(f"/repos/{repo}/pulls/{number}/reviews")
-        if r.get("user")
-    ]
-    files = [f["filename"] for f in api.get_all(f"/repos/{repo}/pulls/{number}/files")]
+def changed_paths(files: Iterable[dict]) -> List[str]:
+    """Every path a PR touches. A rename lists the new path in `filename` and the old one in
+    `previous_filename`, and both count: renaming a check file away must still need the lead."""
+    paths: List[str] = []
+    for f in files:
+        paths.append(f["filename"])
+        if f.get("previous_filename"):
+            paths.append(f["previous_filename"])
+    return paths
+
+
+SEVERITY = {"success": 0, "failure": 1, "error": 2}
+
+
+def combine(results: List[Tuple[int, Result]]) -> Result:
+    """One result for a commit that is the head of several PRs: the most restrictive one wins.
+
+    A check run belongs to a commit, not to a PR, so without this an unlabelled PR with the same head
+    commit could post "Not a balance PR" over a balance PR's failing result.
+    """
+    number, worst = max(results, key=lambda item: SEVERITY[item[1].state])
+    if len(results) == 1:
+        return worst
+    summary: List[str] = []
+    for other, result in results:
+        summary += [f"### #{other}: {result.state}, {result.description}", ""] + result.summary
+    return Result(worst.state, _shorten(f"#{number}: {worst.description}"), summary)
+
+
+def pr_result(api: GitHub, repo: str, pr: dict, members: List[str], leads: List[str], roster_error: str) -> Result:
+    number = pr["number"]
+    try:
+        reviews = [
+            Review(r["user"]["login"], r["state"], r.get("submitted_at"))
+            for r in api.get_all(f"/repos/{repo}/pulls/{number}/reviews")
+            if r.get("user")
+        ]
+        files = changed_paths(api.get_all(f"/repos/{repo}/pulls/{number}/files"))
+    except (urllib.error.URLError, OSError) as error:
+        return Result("error", "Could not read the pull request", [f"Error: {error}"])
     labels = [label["name"] for label in pr["labels"]]
     result = evaluate(pr["user"]["login"], labels, reviews, members, leads, files)
-    return pr, result
+    if roster_error and result.description != "Not a balance PR":
+        # Without the roster a balance PR can't be judged: report an error instead of a count.
+        return Result("error", "Could not read the Balance Team members", result.summary)
+    return result
 
 
 def post_check(api: GitHub, repo: str, sha: str, result: Result, details_url: str):
@@ -245,6 +281,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     which = parser.add_mutually_exclusive_group(required=True)
     which.add_argument("--pr", type=int, help="pull request number")
     which.add_argument("--head", help="check the open pull requests from this `owner:branch` (after a review)")
+    which.add_argument("--balance", action="store_true", help="check every open balance pull request (hourly)")
     which.add_argument("--all", action="store_true", help="check every open pull request")
     args = parser.parse_args(argv)
 
@@ -257,16 +294,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if os.environ.get("GITHUB_RUN_ID"):
         run_url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
 
+    default_branch = os.environ.get("DEFAULT_BRANCH") or api.get(f"/repos/{repo}")["default_branch"]
+    # Only PRs into the default branch: the required check applies there, and other PRs are checked
+    # once they're retargeted.
+    open_prs = api.get_all(f"/repos/{repo}/pulls?state=open&base={urllib.parse.quote(default_branch, safe='')}")
+
+    def head_of(pr: dict) -> str:
+        owner = (pr["head"].get("repo") or {}).get("owner", {}).get("login", "")
+        return f"{owner}:{pr['head']['ref']}"
+
     if args.pr:
-        numbers = [args.pr]
+        targets = [pr for pr in open_prs if pr["number"] == args.pr]
+    elif args.head:
+        # Reviews on fork PRs don't say which PR they were on, but their run says which branch.
+        targets = [pr for pr in open_prs if head_of(pr).lower() == args.head.lower()]
+    elif args.balance:
+        targets = [pr for pr in open_prs if any(label["name"] == BALANCE_LABEL for label in pr["labels"])]
     else:
-        url = f"/repos/{repo}/pulls?state=open"
-        if args.head:
-            # Reviews on fork PRs don't say which PR they were on, but their run says which branch.
-            url += "&head=" + urllib.parse.quote(args.head, safe="")
-        numbers = [pr["number"] for pr in api.get_all(url)]
-        if args.head and not numbers:
-            write_summary([f"No open pull request from `{args.head}`."])
+        targets = open_prs
+    if not targets:
+        write_summary(["No matching open pull request into the default branch.", ""])
 
     roster_error = ""
     members: List[str] = []
@@ -289,16 +336,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         write_summary([f"Could not read the Balance Team: {roster_error}", ""])
 
     failed = False
-    for number in numbers:
-        pr, result = check_pull_request(api, repo, number, members, leads)
-        if pr["state"] != "open":
-            continue
-        if roster_error and result.description != "Not a balance PR":
-            # Without the roster a balance PR can't be judged: report an error instead of a count.
-            result = Result("error", "Could not read the Balance Team members", result.summary)
+    for sha in dict.fromkeys(pr["head"]["sha"] for pr in targets):
+        sharing = [pr for pr in open_prs if pr["head"]["sha"] == sha]
+        result = combine([(pr["number"], pr_result(api, repo, pr, members, leads, roster_error)) for pr in sharing])
+        failed = failed or result.state == "error"
+        try:
+            post_check(check_api, repo, sha, result, run_url)
+        except (urllib.error.URLError, OSError) as error:
+            write_summary([f"Could not post the check on {sha}: {error}", ""])
             failed = True
-        post_check(check_api, repo, pr["head"]["sha"], result, run_url)
-        write_summary([f"## #{number}: {result.state}, {result.description}", ""] + result.summary)
+        numbers = ", ".join(f"#{pr['number']}" for pr in sharing)
+        write_summary([f"## {numbers}: {result.state}, {result.description}", ""] + result.summary)
     return 1 if failed else 0
 
 

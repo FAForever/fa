@@ -33,6 +33,17 @@ on:
   # before this check existed have no result yet.
   workflow_dispatch:
 
+  # Re-checks open balance PRs every hour, in case a review's run didn't reach this workflow (for
+  # example a fork's run waiting for a maintainer's approval), so a stale pass doesn't last.
+  schedule:
+    - cron: "23 * * * *"
+
+# One run at a time per head commit, so an older run can't post its result after a newer one. A
+# pending run that gets replaced loses nothing: the newer run reads the same, current state.
+concurrency:
+  group: balance-approvals-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.event_name }}
+  cancel-in-progress: false
+
 permissions:
   checks: write # post the error result when the App token is missing
   pull-requests: read # read labels, reviews, and changed files
@@ -77,6 +88,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           EVENT: ${{ github.event_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
         run: |
@@ -84,5 +96,6 @@ jobs:
           case "$EVENT" in
             pull_request_target) python3 "$script" --pr "$PR_NUMBER" ;;
             workflow_run) python3 "$script" --head "$HEAD" ;;
+            schedule) python3 "$script" --balance ;;
             *) python3 "$script" --all ;;
           esac

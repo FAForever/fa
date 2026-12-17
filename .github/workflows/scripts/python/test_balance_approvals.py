@@ -7,7 +7,7 @@ Run from this directory:
 
 import unittest
 
-from balance_approvals import BALANCE_LABEL, MAX_DESCRIPTION_LENGTH, Review, evaluate
+from balance_approvals import BALANCE_LABEL, MAX_DESCRIPTION_LENGTH, Result, Review, changed_paths, combine, evaluate
 
 LEAD = "Lead"
 SENIORS = ["SeniorA", "SeniorB", "SeniorC"]
@@ -24,6 +24,11 @@ def review(login, state):
     global _clock
     _clock += 1
     return Review(login, state, f"2026-12-13T00:{_clock // 60:02d}:{_clock % 60:02d}Z")
+
+
+def dismissed(r):
+    """GitHub dismisses a review in place: the same review, state DISMISSED, original time."""
+    return Review(r.login, "DISMISSED", r.submitted_at)
 
 
 def run(author, reviews, labels=BALANCE, files=BALANCE_FILES, members=SENIORS, leads=(LEAD,)):
@@ -87,7 +92,7 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual((result.state, result.description), ("failure", "Changes requested by SeniorB"))
 
     def test_dismissed_approval_not_counted(self):
-        result = run(ASSOCIATE, [review("SeniorA", "APPROVED"), review("SeniorB", "APPROVED"), review("SeniorB", "DISMISSED")])
+        result = run(ASSOCIATE, [review("SeniorA", "APPROVED"), dismissed(review("SeniorB", "APPROVED"))])
         self.assertEqual((result.state, result.description), ("failure", "1/2: approved by SeniorA"))
 
     def test_same_member_approving_twice_counts_once(self):
@@ -109,18 +114,21 @@ class EvaluateTests(unittest.TestCase):
 
     def test_dismissed_changes_request_lifts_block_without_counting(self):
         reviews = [
-            review("SeniorC", "CHANGES_REQUESTED"),
+            dismissed(review("SeniorC", "CHANGES_REQUESTED")),
             review("SeniorA", "APPROVED"),
             review("SeniorB", "APPROVED"),
-            review("SeniorC", "DISMISSED"),
         ]
         result = run(ASSOCIATE, reviews)
         self.assertEqual((result.state, result.description), ("success", "2/2: approved by SeniorA, SeniorB"))
 
     def test_dismissed_changes_request_does_not_restore_earlier_approval(self):
-        reviews = [review("SeniorC", "APPROVED"), review("SeniorC", "CHANGES_REQUESTED"), review("SeniorC", "DISMISSED")]
+        reviews = [review("SeniorC", "APPROVED"), dismissed(review("SeniorC", "CHANGES_REQUESTED"))]
         result = run(ASSOCIATE, reviews)
         self.assertEqual((result.state, result.description), ("failure", "0/2"))
+
+    def test_approval_after_dismissed_changes_request_counts(self):
+        reviews = [dismissed(review("SeniorC", "CHANGES_REQUESTED")), review("SeniorC", "APPROVED")]
+        self.assertEqual(run(ASSOCIATE, reviews).description, "1/2: approved by SeniorC")
 
     def test_non_member_changes_request_does_not_block(self):
         reviews = [review("SeniorA", "APPROVED"), review("SeniorB", "APPROVED"), review(ASSOCIATE, "CHANGES_REQUESTED")]
@@ -155,6 +163,29 @@ class CheckFilesTests(unittest.TestCase):
         self.assertEqual((result.state, result.description), ("failure", "1/2: approved by Lead"))
         result = run(ASSOCIATE, [review("SeniorA", "APPROVED"), review("SeniorB", "APPROVED")], files=self.FILES)
         self.assertEqual(result.description, "Changes the approval check: needs Balance Team Lead approval")
+
+
+class ApiHelperTests(unittest.TestCase):
+    def test_rename_counts_old_and_new_path(self):
+        files = [{"filename": ".github/workflows/x.yaml", "previous_filename": ".github/workflows/balance-approvals-review.yaml"}]
+        paths = changed_paths(files)
+        self.assertIn(".github/workflows/balance-approvals-review.yaml", paths)
+        result = run(ASSOCIATE, [review("SeniorA", "APPROVED"), review("SeniorB", "APPROVED")], labels=[], files=paths)
+        self.assertEqual(result.description, "Changes the approval check: needs Balance Team Lead approval")
+
+    def test_shared_head_commit_takes_most_restrictive_result(self):
+        balance = (1, Result("failure", "0/2"))
+        unlabelled = (2, Result("success", "Not a balance PR"))
+        result = combine([unlabelled, balance])
+        self.assertEqual((result.state, result.description), ("failure", "#1: 0/2"))
+
+    def test_error_beats_failure(self):
+        result = combine([(1, Result("failure", "0/2")), (2, Result("error", "Could not read the pull request"))])
+        self.assertEqual(result.state, "error")
+
+    def test_single_result_unchanged(self):
+        only = Result("success", "Not a balance PR")
+        self.assertIs(combine([(1, only)]), only)
 
 
 class DescriptionTests(unittest.TestCase):
