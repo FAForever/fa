@@ -1,0 +1,8 @@
+# The Balance Team approval check and this file. The check itself also requires the Balance Team
+# Lead's approval on changes to these files, even when code owner reviews aren't required.
+/.github/CODEOWNERS                                         @FAForever/balance-team-lead
+/.github/workflows/balance-approvals.yaml                   @FAForever/balance-team-lead
+/.github/workflows/balance-approvals-review.yaml            @FAForever/balance-team-lead
+/.github/workflows/balance-approvals-tests.yaml             @FAForever/balance-team-lead
+/.github/workflows/scripts/python/balance_approvals.py      @FAForever/balance-team-lead
+/.github/workflows/scripts/python/test_balance_approvals.py @FAForever/balance-team-lead

@@ -1,0 +1,27 @@
+# Runs the unit tests for the Balance Team approval check's counting rules.
+
+name: "Balance Team approvals: tests"
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/scripts/python/balance_approvals.py
+      - .github/workflows/scripts/python/test_balance_approvals.py
+      - .github/workflows/balance-approvals-tests.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Run the tests
+        working-directory: .github/workflows/scripts/python
+        run: python3 -m unittest -v test_balance_approvals
