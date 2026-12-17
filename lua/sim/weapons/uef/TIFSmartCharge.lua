@@ -31,8 +31,8 @@ TIFSmartCharge = ClassWeapon(DefaultProjectileWeapon) {
     ---@return Projectile?
     CreateProjectileAtMuzzle = function(self, muzzle)
         local proj = DefaultProjectileWeaponCreateProjectileAtMuzzle(self, muzzle)
-        if not proj then
-            return nil
+        if not proj or proj:BeenDestroyed() then
+            return proj
         end
 
         local blueprint = self.Blueprint.DepthCharge
