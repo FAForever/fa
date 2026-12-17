@@ -5,6 +5,8 @@
 -- *              using their IDs, CATEGORIES, TECH labels, FACTION affinity, etc.
 -- ==========================================================================================
 
+local BlueprintUtils = import("/lua/shared/blueprintutils.lua")
+
 -- Holds info about a blueprint that is being loaded
 local bpInfo = { ID = nil , Source = nil, Note = ''}
 local bpIndex = 1
@@ -493,15 +495,9 @@ end
 -- Get specs for a weapon with projectiles
 function GetWeaponProjectile(bp, weapon)
 
-    -- note we cannot use global __blueprints variable here because it is created on SIM side 
-    -- when the game is being loaded so we using local blueprints variable created in this file
-    local split = 1
-    local projPhysics = blueprints[weapon.ProjectileId].Physics
-    while projPhysics do
-        split = split * (projPhysics.Fragments or 1)
-        projPhysics = blueprints[projPhysics.FragmentId].Physics
-    end
-    weapon.Multi = split
+    -- note we cannot use global __blueprints variable here because it is created on SIM side
+    -- when the game is being loaded so we use the projectiles cached in this file
+    weapon.Multi = BlueprintUtils.GetProjectileFragmentMultiplier(weapon.ProjectileId, projectiles.All)
 
     -- NOTE that weapon.ProjectilesPerOnFire is not used at all in FA game
     if weapon.MuzzleSalvoSize > 1 then
@@ -574,6 +570,10 @@ end
 
 -- Gets specs for a weapon
 function GetWeaponSpecs(bp, weapon)
+    -- same firing cycle as the unit view, see `BlueprintUtils.GetWeaponFiringCycle`. The unit view
+    -- shows no DPS for manual fire weapons, such as strategic missile launchers, so those are
+    -- limited by how fast the unit builds their missiles instead
+    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All, weapon.ManualFire and bp or nil)
     weapon = GetWeaponDefaults(bp, weapon)
 
     if weapon.DoTPulses then
@@ -586,10 +586,13 @@ function GetWeaponSpecs(bp, weapon)
         weapon = GetWeaponProjectile(bp, weapon)
     end
 
+    -- rounded like the unit view, halves to even
+    weapon.DPS = MATH_IRound(dps)
+
     return weapon
 end
 
--- Gets weapons stats in given blueprint, more accurate than in-game unitviewDetails.lua
+-- Gets weapons stats in given blueprint, with the same DPS as the in-game unit view
 function GetWeaponsStats(bp)
     local weapons = {}
 
