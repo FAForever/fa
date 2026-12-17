@@ -896,9 +896,11 @@ end
 --- Post-processes all units
 ---@param allBlueprints BlueprintsTable
 ---@param units UnitBlueprint[]
-function PostProcessUnits(allBlueprints, units)
+---@param projectiles? table<string, ProjectileBlueprint> # to count projectile fragments, defaults to `allBlueprints.Projectile`
+function PostProcessUnits(allBlueprints, units, projectiles)
+    projectiles = projectiles or allBlueprints.Projectile
     for _, unit in pairs(units) do
-        PostProcessUnit(unit, allBlueprints.Projectile)
+        PostProcessUnit(unit, projectiles)
     end
 
     for _, unit in pairs(units) do

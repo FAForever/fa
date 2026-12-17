@@ -77,6 +77,11 @@ local loadersPerBpId = {}
 local trackDependencies
 local reloadingBlueprint
 
+--- The projectiles of the last load, for the threat values and weapon stats of units that are
+--- reloaded without their projectiles
+---@type table<string, ProjectileBlueprint>
+local loadedProjectiles
+
 doscript("/lua/system/blueprints-ai.lua")
 doscript("/lua/system/blueprints-lod.lua")
 doscript("/lua/system/blueprints-projectiles.lua")
@@ -1165,9 +1170,20 @@ function PostModBlueprints(all_bps)
     FindCustomStrategicIcons(all_bps)
     BlueprintLoaderUpdateProgress()
 
+    -- a reload only has the reloaded blueprints, so also look up the projectiles loaded before
+    local projectiles = all_bps.Projectile
+    if loadedProjectiles then
+        for id, projectile in all_bps.Projectile do
+            loadedProjectiles[id] = projectile
+        end
+        projectiles = loadedProjectiles
+    else
+        loadedProjectiles = all_bps.Projectile
+    end
+
     -- dynamically compute the unit threat values that are used by the AI to make sense
     -- of a units capabilities
-    SetThreatValuesOfUnits(all_bps.Unit, all_bps.Projectile)
+    SetThreatValuesOfUnits(all_bps.Unit, projectiles)
     BlueprintLoaderUpdateProgress()
 
     ProcessWeapons(all_bps, all_bps.Unit)
@@ -1179,7 +1195,7 @@ function PostModBlueprints(all_bps)
 
     -- post process units and projectiles for easier access to information and sanitizing some fields
     PostProcessProjectiles(all_bps.Projectile)
-    PostProcessUnits(all_bps, all_bps.Unit)
+    PostProcessUnits(all_bps, all_bps.Unit, projectiles)
     PostProcessProps(all_bps.Prop)
 end
 
