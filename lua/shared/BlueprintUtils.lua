@@ -267,7 +267,8 @@ function GetWeaponFiringCycle(weaponBp)
 
     -- without a salvo reload, a counted projectile weapon that charges goes back to the idle state
     -- after the last rack too, so it waits the same tick for `OnFire`. Checked in game: the UEF
-    -- strategic missile submarine fires its 2 missiles 4.2 seconds apart
+    -- strategic missile submarine fires its 2 missiles 4.2 seconds apart. Other weapons also go
+    -- back to the idle state then, but they always wait for `OnFire`, which the cooldown covers
     local busyTime = subCycleTime + chargeTime + reloadTime
     if countedProjectile and reloadTime == 0 and chargeTime > 0 then
         busyTime = busyTime + 0.1
@@ -324,6 +325,10 @@ end
 function GetWeaponDPS(weaponBp, blueprints, unitBp)
     local damage = GetWeaponDamagePerFiring(weaponBp, blueprints)
     local cycleProjectiles, cycleTime = GetWeaponFiringCycle(weaponBp)
+    -- weapons without racks, such as most death weapons and teleport damage, deal their damage once
+    if cycleProjectiles == 0 then
+        cycleProjectiles = 1
+    end
     if unitBp then
         local siloBuildTime = GetWeaponSiloBuildTime(weaponBp, unitBp, blueprints)
         if siloBuildTime then
@@ -524,10 +529,11 @@ end
 --- `radius` turns at the returned rate.
 ---@param speed number # ogrids/second
 ---@param radius number # ogrids
----@return number # degrees/second, `math.huge` for a radius of 0
+---@return number # degrees/second, infinite for a radius of 0
 function GetTurnRateFromRadius(speed, radius)
     if radius <= 0 then
-        return math.huge
+        -- `math.huge` doesn't exist in this Lua version
+        return 1 / 0
     end
     return MathDeg(speed / radius)
 end
@@ -536,10 +542,11 @@ end
 --- `turnRate` follows a circle of the returned radius.
 ---@param speed number # ogrids/second
 ---@param turnRate number # degrees/second
----@return number # ogrids, `math.huge` for a turn rate of 0
+---@return number # ogrids, infinite for a turn rate of 0
 function GetTurnRadiusFromRate(speed, turnRate)
     if turnRate <= 0 then
-        return math.huge
+        -- `math.huge` doesn't exist in this Lua version
+        return 1 / 0
     end
     return speed / MathRad(turnRate)
 end

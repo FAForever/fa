@@ -570,9 +570,10 @@ end
 
 -- Gets specs for a weapon
 function GetWeaponSpecs(bp, weapon)
-    -- same firing cycle as the unit view, see `BlueprintUtils.GetWeaponFiringCycle`, so missile
-    -- launchers aren't limited by how fast they build missiles here either
-    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All)
+    -- same firing cycle as the unit view, see `BlueprintUtils.GetWeaponFiringCycle`. The unit view
+    -- shows no DPS for manual fire weapons, such as strategic missile launchers, so those are
+    -- limited by how fast the unit builds their missiles instead
+    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All, weapon.ManualFire and bp or nil)
     weapon = GetWeaponDefaults(bp, weapon)
 
     if weapon.DoTPulses then
