@@ -28,7 +28,7 @@
 --   blueprint loading state.
 --
 -- The blueprint loading state (`/lua/RuleInit.lua`) has no `import`. Files that run there
--- load this module with `doscript` into a table instead, see `/lua/system/blueprints-units.lua`.
+-- load this module with `doscript` into a table instead, see `/lua/system/blueprints-units.lua`
 
 -- upvalue for performance
 local MATH_IRound = MATH_IRound
@@ -100,7 +100,7 @@ end
 --   their animations longer. The animation length is not in the blueprint.
 -- - weapons that only fire at what comes at them (anti torpedo, anti missile) fire when it arrives.
 -- Fields that are missing during blueprint loading fall back to the engine defaults, so these
--- functions also work before the engine fills in the defaults.
+-- functions also work before the engine fills in the defaults
 
 --- Rounds a delay in seconds to whole ticks, with a minimum of one tick when the delay is
 --- positive. Zero and negative delays are returned unchanged.
@@ -222,7 +222,7 @@ function GetWeaponFiringCycle(weaponBp)
     local singleShot = true
 
     -- OnFire is called from FireReadyState at this point, so we need to track time
-    -- to know how much the fire rate cooldown has progressed during our fire cycle.
+    -- to know how much the fire rate cooldown has progressed during our fire cycle
     local subCycleTime = 0
     local rackBones = weaponBp.RackBones
     -- teleport damage has no rack bones
@@ -337,7 +337,7 @@ end
 --  * the heading error moves the shell sideways by `sigma * v * T` (flight time T)
 --  * the pitch error changes the range by `dRange/dAngle = 2 v^2 cos(2 theta) / g`
 -- so the landing points form a 2D gaussian, elongated along the firing direction for low arc
--- weapons. Measured in game for static and mobile artillery (2026-10-31).
+-- weapons. Measured in game for static and mobile artillery (2026-10-31)
 
 -- vertical acceleration of projectiles that use gravity, see `Projectile:SetBallisticAcceleration`
 ProjectileGravity = 4.9
@@ -543,7 +543,7 @@ end
 --#region Footprints and skirts
 
 -- From the faf-re decompilation: `REntityBlueprint::OnInitBlueprint`,
--- `RUnitBlueprintPhysics::ComputeDerivedQuantities` and `RUnitBlueprint::GetSkirtRect`.
+-- `RUnitBlueprintPhysics::ComputeDerivedQuantities` and `RUnitBlueprint::GetSkirtRect`
 
 --- Rounds to the nearest integer, halves to even, like `lrintf` in the engine.
 ---@param value number
@@ -643,7 +643,7 @@ end
 -- The engine measures these orders from the centers of the two units, minus the larger side of the
 -- builder's footprint and minus the larger side of the target's skirt or footprint. From the
 -- faf-re decompilation: `CUnitMobileBuildTask`, `CUnitRepairTask`, `CUnitReclaimTask` and
--- `CUnitCaptureTask`. A target blueprint of nil counts as a 1 x 1 target.
+-- `CUnitCaptureTask`. A target blueprint of nil counts as a 1 x 1 target
 
 -- engine default of `UnitBlueprintEconomy.MaxBuildDistance`
 DefaultMaxBuildDistance = 5
