@@ -1,6 +1,6 @@
 """
 Checks whether a balance pull request has the approvals the Balance Team statute requires, and posts
-the result as the `Balance Team approvals` commit status on the pull request's head commit.
+the result as the `Balance Team approvals` check run on the pull request's head commit.
 
 The rule: a PR labelled `balance: needs review` needs 2 approvals from Balance Team Senior Members.
 The author counts as one if they are a Balance Team Senior Member, and the Balance Team Lead counts as
@@ -9,11 +9,11 @@ dismissed or replaced by an approval. A PR that changes this check's own files n
 the Balance Team Lead, whatever its labels.
 
 Membership comes from two GitHub teams: `balance-team` (Balance Team Senior Members) and its child
-team `balance-team-lead` (the Balance Team Lead). Both the team reads and the commit status use the
+team `balance-team-lead` (the Balance Team Lead). Both the team reads and the check run use the
 Balance Team GitHub App's token (`APP_TOKEN`). Posting as the App lets the required check accept
-statuses from the App only, so nobody can fake the status with their own token or a workflow in their
+results from the App only, so nobody can fake the result with their own token or a workflow in their
 own branch. Pull requests are read with the workflow's own token (`GITHUB_TOKEN`), which also posts
-the error status when the App token is missing, so the problem shows on the PR.
+the error result when the App token is missing, so the problem shows on the PR.
 
 This script only talks to the GitHub API. It never reads files from the pull request.
 
@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set
 
 BALANCE_LABEL = "balance: needs review"
-STATUS_CONTEXT = "Balance Team approvals"
+CHECK_NAME = "Balance Team approvals"
 REQUIRED_APPROVALS = 2
 MEMBER_TEAM = "balance-team"
 LEAD_TEAM = "balance-team-lead"
@@ -101,7 +101,7 @@ def evaluate(
     leads: Iterable[str],
     changed_files: Iterable[str],
 ) -> Result:
-    """Decides the status for one pull request. Pure: no API calls."""
+    """Decides the result for one pull request. Pure: no API calls."""
     lead_set: Set[str] = {login.lower() for login in leads}
     member_set: Set[str] = {login.lower() for login in members} | lead_set
     author_key = author.lower()
@@ -215,11 +215,19 @@ def check_pull_request(api: GitHub, repo: str, number: int, members: List[str], 
     return pr, result
 
 
-def post_status(api: GitHub, repo: str, sha: str, state: str, description: str, target_url: str):
-    body = {"state": state, "context": STATUS_CONTEXT, "description": _shorten(description)}
-    if target_url:
-        body["target_url"] = target_url
-    api.post(f"/repos/{repo}/statuses/{sha}", body)
+def post_check(api: GitHub, repo: str, sha: str, result: Result, details_url: str):
+    """Posts the result as a completed check run. Its title is the one-line result shown in the PR's
+    checks box, and its summary, shown in the Checks tab, lists every reviewer's latest review."""
+    body = {
+        "name": CHECK_NAME,
+        "head_sha": sha,
+        "status": "completed",
+        "conclusion": "success" if result.state == "success" else "failure",
+        "output": {"title": _shorten(result.description), "summary": "\n".join(result.summary)},
+    }
+    if details_url:
+        body["details_url"] = details_url
+    api.post(f"/repos/{repo}/check-runs", body)
 
 
 def write_summary(lines: List[str]):
@@ -244,7 +252,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     org = repo.split("/")[0]
     api = GitHub(os.environ["GITHUB_TOKEN"])
     app_token = os.environ.get("APP_TOKEN", "")
-    status_api = GitHub(app_token) if app_token else api
+    check_api = GitHub(app_token) if app_token else api
     run_url = ""
     if os.environ.get("GITHUB_RUN_ID"):
         run_url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
@@ -289,7 +297,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             # Without the roster a balance PR can't be judged: report an error instead of a count.
             result = Result("error", "Could not read the Balance Team members", result.summary)
             failed = True
-        post_status(status_api, repo, pr["head"]["sha"], result.state, result.description, run_url)
+        post_check(check_api, repo, pr["head"]["sha"], result, run_url)
         write_summary([f"## #{number}: {result.state}, {result.description}", ""] + result.summary)
     return 1 if failed else 0
 

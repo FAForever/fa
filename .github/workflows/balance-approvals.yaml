@@ -1,25 +1,25 @@
-# Posts the `Balance Team approvals` commit status on pull requests: whether a PR labelled
+# Posts the `Balance Team approvals` check on pull requests: whether a PR labelled
 # `balance: needs review` has the 2 approvals from Balance Team Senior Members that the Balance Team
-# statute requires. Every other PR gets a passing status straight away.
+# statute requires. Every other PR passes straight away.
 #
 # This workflow always runs the default branch's copy of the script and never checks out pull
 # request code, so a pull request can't change the code that judges it. Reviews reach it through
 # `balance-approvals-review.yaml` (see there for why), and the PR is found from the branch GitHub
 # reports for that run, which a fork can't change.
 #
-# Statuses are posted as the Balance Team GitHub App, and the required check accepts them from that
+# The check run is posted as the Balance Team GitHub App, and the required check accepts it from that
 # App only. The App's key is a secret of the `balance-approvals` environment, which only the default
-# branch may use, so a workflow in another branch can't get the key and post a fake status.
+# branch may use, so a workflow in another branch can't get the key and post a fake result.
 #
 # Needs, from an organization owner: the `balance-team` team and its child team `balance-team-lead`,
-# and a GitHub App with organization Members: read and repository Commit statuses: write, whose
+# and a GitHub App with organization Members: read and repository Checks: write, whose
 # client ID is in the `BALANCE_APP_CLIENT_ID` variable and private key in the
 # `BALANCE_APP_PRIVATE_KEY` secret of the `balance-approvals` environment.
 
 name: Balance Team approvals
 
 on:
-  # Label changes decide whether a PR is a balance PR, and new commits move the head the status
+  # Label changes decide whether a PR is a balance PR, and new commits move the head the check
   # sits on.
   pull_request_target:
     types: [opened, reopened, edited, labeled, unlabeled, ready_for_review, synchronize]
@@ -30,11 +30,11 @@ on:
     types: [completed]
 
   # Re-checks every open PR: team membership changes fire no repository event, and PRs opened
-  # before this check existed have no status yet.
+  # before this check existed have no result yet.
   workflow_dispatch:
 
 permissions:
-  statuses: write # post the error status when the App token is missing
+  checks: write # post the error result when the App token is missing
   pull-requests: read # read labels, reviews, and changed files
   contents: read # check out the default branch
 
@@ -70,9 +70,9 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-members: read
-          permission-statuses: write
+          permission-checks: write
 
-      - name: Count approvals and post the status
+      - name: Count approvals and post the check
         env:
           GITHUB_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
