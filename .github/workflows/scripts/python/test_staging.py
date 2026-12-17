@@ -139,6 +139,18 @@ class StagedPrsTest(unittest.TestCase):
         self.assertTrue(run("log", "-1", "--format=%s", tip, cwd=self.repo).startswith("Merge #2:"))
         self.assertEqual(staging.staged_prs(tip), {1: a["head"], 2: b["head"]})
 
+    def test_merge_commit_brings_in_an_older_staging_branch(self):
+        # #2 and #3 were branched from a staging branch that had #1 in it, so
+        # the second parent of their merge commits holds the staged commit of
+        # #1, which is no longer labeled
+        a = self.pull_request(1, "a.txt")
+        old_tip = self.stage([a])
+        b = self.pull_request(2, "b.txt", base=old_tip)
+        c = self.pull_request(3, "c.txt", base=b["head"])
+        tip = self.stage([b, c])
+        self.assertTrue(run("log", "-1", "--format=%s", tip, cwd=self.repo).startswith("Merge #3:"))
+        self.assertEqual(staging.staged_prs(tip), {2: b["head"], 3: c["head"]})
+
     def test_develop_moved_on(self):
         a = self.pull_request(1, "a.txt")
         tip = self.stage([a])
