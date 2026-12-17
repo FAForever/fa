@@ -50,6 +50,7 @@ class FakeGitHub:
         self.commit_comments = {}
         self.next_comment = 1
         self.broken = set()
+        self.dispatched = []
 
     def add_pr(self, number, labels=(), state="open", merged=False, head="a" * 40, title=None):
         self.prs[number] = {"number": number, "title": title or f"Change {number}", "state": state,
@@ -58,6 +59,9 @@ class FakeGitHub:
         return self.prs[number]
 
     def _run(self, args):
+        if args[0] == "workflow":
+            self.dispatched.append(args[-1])
+            return None
         path = args[-1]
         if path.startswith(f"repos/{REPO}/pulls?state=open"):
             return [[p for p in self.prs.values() if p["state"] == "open"]]
@@ -229,7 +233,9 @@ class PullRequestTests(unittest.TestCase):
         pr["head"]["sha"] = "b" * 40
         self.sync(T0 + timedelta(hours=1))
         posts = len(self.news.posts)
-        self.assertEqual(bn.dispatch(self.gh, bn.due(self.gh, T0 + timedelta(days=2))), [1])
+        with mock.patch.object(staging, "LIVE", True):
+            self.assertEqual(bn.dispatch(self.gh, bn.due(self.gh, T0 + timedelta(days=2))), [1])
+        self.assertEqual(self.gh.dispatched, ["pr=1"])
         self.assertEqual(len(self.news.posts), posts)
 
     def test_one_failing_dispatch_does_not_block_the_others(self):
