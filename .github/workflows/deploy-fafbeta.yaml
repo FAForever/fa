@@ -185,3 +185,39 @@ jobs:
           # The staging commit may no longer be on any branch
           git fetch --quiet origin "$STAGING"
           python3 .github/workflows/scripts/python/staging.py deploy staging/fafbeta --result "$RESULT" --staging "$STAGING" --deployed "$DEPLOYED" --previous "$PREVIOUS" --manual-by "$MANUAL_BY"
+
+  # Posts the balance pull requests that this deployment added, updated, or dropped to the Discord
+  # balance news channel, see `balance-news.yaml`
+  news:
+    name: Post balance news
+    environment:
+      name: balance-news
+      deployment: false
+    needs: [refs, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Post deployment news
+        env:
+          STAGING: ${{ needs.refs.outputs.staging }}
+          PREVIOUS: ${{ needs.refs.outputs.previous }}
+        run: |
+          # The staging and previously deployed commits may no longer be on any branch
+          git fetch --quiet origin "$STAGING"
+          if [ -n "$PREVIOUS" ]; then git fetch --quiet origin "$PREVIOUS" || true; fi
+          python3 .github/workflows/scripts/python/balance_news.py deployment staging/fafbeta --staging "$STAGING" --previous "$PREVIOUS"
