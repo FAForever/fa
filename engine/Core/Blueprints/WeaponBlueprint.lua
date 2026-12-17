@@ -43,6 +43,8 @@
 ---@field AnimationChargeRate? number
 --- animation played by the weapon's Rack Salvo Reload Sequence
 ---@field AnimationReload? FileName
+--- Seconds the reload animation takes. Overrides `AnimationReloadRate`
+---@field AnimationReloadDuration? number
 --- How fast the reload animation runs
 ---@field AnimationReloadRate? number
 --- if an anti-artillery shield will block this projectile
@@ -373,10 +375,16 @@
 ---@field UseFiringSolutionInsteadOfAimBone? boolean
 --- the kind of weapon this is
 ---@field WeaponCategory WeaponCategory
+--- Seconds the pack animation takes. Overrides `WeaponUnpackAnimationDuration` and
+--- `WeaponUnpackAnimationRate` for packing
+---@field WeaponPackAnimationDuration? number
 --- amount of time after the unit has lost its target that it will wait before repacking the weapon
 ---@field WeaponRepackTimeout? number
 --- path of the unpack animation
 ---@field WeaponUnpackAnimation? FileName
+--- Seconds the unpack animation takes. Overrides `WeaponUnpackAnimationRate`, and the pack rate
+--- when `WeaponPackAnimationDuration` is absent
+---@field WeaponUnpackAnimationDuration? number
 --- how fast the unpack animation runs
 ---@field WeaponUnpackAnimationRate? number
 --- The animation precedence for the unpack manipulator. Treated as `0` if absent.
