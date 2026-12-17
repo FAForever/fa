@@ -1,0 +1,1 @@
+- Add the weapon blueprint fields `WeaponUnpackAnimationDuration`, `WeaponPackAnimationDuration`, and `AnimationReloadDuration`, which set how many seconds the unpack, pack, and reload animations take. They override `WeaponUnpackAnimationRate` and `AnimationReloadRate` (#7469).
