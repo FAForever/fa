@@ -74,11 +74,13 @@ function GetProjectileFragmentMultiplier(projectileId, blueprints)
 
     local multiplier = 1
     local projectileBp = FindProjectileBlueprint(blueprints, projectileId)
-    local physics = projectileBp.Physics
-    while physics do
+    -- a projectile that fragments into itself, directly or through others, would never end the chain
+    local seen = {}
+    while projectileBp and projectileBp.Physics and not seen[projectileBp] do
+        seen[projectileBp] = true
+        local physics = projectileBp.Physics
         multiplier = multiplier * (physics.Fragments or 1)
-        projectileBp = FindProjectileBlueprint(blueprints, physics.FragmentId or '')
-        physics = projectileBp.Physics
+        projectileBp = FindProjectileBlueprint(blueprints, physics.FragmentId)
     end
 
     return multiplier
@@ -127,6 +129,16 @@ local function GetBeamCollisionTicks(weaponBp)
     return MATH_IRound((weaponBp.BeamCollisionDelay or 0) * 10) + 1
 end
 
+--- Returns whether the weapon deals the damage of both nuke rings. Strategic missile launchers
+--- also need the ticks and total times of both rings (`Weapon.CreateProjectileForWeapon`), but
+--- the death nukes of experimentals (`DeathNukeWeapon`) leave the ticks out.
+---@param weaponBp WeaponBlueprint
+---@return boolean
+function IsNukeWeapon(weaponBp)
+    return (weaponBp.NukeInnerRingDamage and weaponBp.NukeInnerRingRadius
+        and weaponBp.NukeOuterRingDamage and weaponBp.NukeOuterRingRadius) ~= nil
+end
+
 --- Gets the damage of a weapon per single beam or projectile fired, including shield damage,
 --- beam collisions, damage over time pulses and projectile fragments. For a continuous beam this
 --- is the damage per collision, and for a nuke the damage at the center of the blast.
@@ -135,23 +147,19 @@ end
 ---@return number
 function GetWeaponDamagePerFiring(weaponBp, blueprints)
     -- the center of a nuke is inside both rings
-    local nukeInner = weaponBp.NukeInnerRingDamage
-    if nukeInner and nukeInner > 0 then
-        return nukeInner + (weaponBp.NukeOuterRingDamage or 0)
+    if IsNukeWeapon(weaponBp) then
+        return weaponBp.NukeInnerRingDamage + weaponBp.NukeOuterRingDamage
     end
 
     local damage = weaponBp.Damage or 0
-    if weaponBp.DamageToShields then
-        damage = damage + weaponBp.DamageToShields
-    end
-
     local beamLifetime = weaponBp.BeamLifetime or 0
     if beamLifetime > 0 then
         -- a beam deals damage once, then again every `BeamCollisionDelay` ticks (plus one) of its
         -- lifetime. Checked in game: 11 hits for a lifetime of 1 second without a delay
         damage = damage * (1 + MathFloor(MATH_IRound(beamLifetime * 10) / GetBeamCollisionTicks(weaponBp)))
     elseif not IsContinuousBeam(weaponBp) then
-        damage = damage * (weaponBp.DoTPulses or 1) + (weaponBp.InitialDamage or 0)
+        -- projectiles deal their shield damage once, on impact, and only the normal damage pulses
+        damage = damage * (weaponBp.DoTPulses or 1) + (weaponBp.InitialDamage or 0) + (weaponBp.DamageToShields or 0)
         damage = damage * GetProjectileFragmentMultiplier(weaponBp.ProjectileId, blueprints)
     end
 
@@ -194,7 +202,7 @@ end
 --- cycle and how long the cycle takes, with all delays rounded to ticks like the sim does.
 --- Assumes the army has enough energy for weapons that charge with energy.
 ---@param weaponBp WeaponBlueprint
----@return number cycleProjectiles # beams or projectiles fired per cycle
+---@return number cycleProjectiles # beams or projectiles fired per cycle, 0 for weapons without racks
 ---@return number cycleTime # in seconds
 ---@return boolean constantRate # true when every shot is fired on its own at the same interval, without a salvo reload
 function GetWeaponFiringCycle(weaponBp)
@@ -220,6 +228,7 @@ function GetWeaponFiringCycle(weaponBp)
 
     -- keep track of whether the firing cycle has a constant rate
     local singleShot = true
+    local firstSegment
 
     -- OnFire is called from FireReadyState at this point, so we need to track time
     -- to know how much the fire rate cooldown has progressed during our fire cycle
@@ -261,6 +270,10 @@ function GetWeaponFiringCycle(weaponBp)
                 end
                 cycleTime = cycleTime + segment
                 subCycleTime = 0
+                firstSegment = firstSegment or segment
+                if MATH_IRound(10 * segment) ~= MATH_IRound(10 * firstSegment) then
+                    singleShot = false
+                end
             end
         end
     end
@@ -283,8 +296,24 @@ function GetWeaponFiringCycle(weaponBp)
         segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
     end
     cycleTime = cycleTime + segment
+    if firstSegment and MATH_IRound(10 * segment) ~= MATH_IRound(10 * firstSegment) then
+        singleShot = false
+    end
 
     return cycleProjectiles, cycleTime, singleShot and reloadTime == 0
+end
+
+--- Gets the firing cycle of a weapon like `GetWeaponFiringCycle`, but counts weapons without racks,
+--- such as most death weapons and teleport damage, as dealing their damage once per cycle.
+---@param weaponBp WeaponBlueprint
+---@return number cycleProjectiles
+---@return number cycleTime # in seconds
+function GetWeaponDamageEvents(weaponBp)
+    local cycleProjectiles, cycleTime = GetWeaponFiringCycle(weaponBp)
+    if cycleProjectiles == 0 then
+        cycleProjectiles = 1
+    end
+    return cycleProjectiles, cycleTime
 end
 
 --- Gets the damage of one firing cycle of a weapon: a full salvo, or the payload of one bombing run.
@@ -292,7 +321,7 @@ end
 ---@param blueprints? table<string, ProjectileBlueprint> # defaults to `__blueprints`
 ---@return number
 function GetWeaponCycleDamage(weaponBp, blueprints)
-    local cycleProjectiles = GetWeaponFiringCycle(weaponBp)
+    local cycleProjectiles = GetWeaponDamageEvents(weaponBp)
     return GetWeaponDamagePerFiring(weaponBp, blueprints) * cycleProjectiles
 end
 
@@ -324,11 +353,7 @@ end
 ---@return number
 function GetWeaponDPS(weaponBp, blueprints, unitBp)
     local damage = GetWeaponDamagePerFiring(weaponBp, blueprints)
-    local cycleProjectiles, cycleTime = GetWeaponFiringCycle(weaponBp)
-    -- weapons without racks, such as most death weapons and teleport damage, deal their damage once
-    if cycleProjectiles == 0 then
-        cycleProjectiles = 1
-    end
+    local cycleProjectiles, cycleTime = GetWeaponDamageEvents(weaponBp)
     if unitBp then
         local siloBuildTime = GetWeaponSiloBuildTime(weaponBp, unitBp, blueprints)
         if siloBuildTime then
