@@ -141,7 +141,7 @@ ShieldCollider = ClassProjectile(Projectile) {
 
                     -- Play an impact effect, but only if not bouncing. Also stop Exps, because it just looks very silly.
                     if not self.Plane.Detector and not EntityCategoryContains(categories.EXPERIMENTAL, self.Plane) then
-                        self.Plane:CreateDestructionEffects(self, self.OverKillRatio)
+                        self.Plane:CreateDestructionEffects(self.Plane.OverKillRatio)
                     end
 
                     -- Update the unit's remaining crash damage
