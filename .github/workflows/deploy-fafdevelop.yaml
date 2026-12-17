@@ -190,6 +190,9 @@ jobs:
   # balance news channel, see `balance-news.yaml`
   news:
     name: Post balance news
+    environment:
+      name: balance-news
+      deployment: false
     needs: [refs, deploy]
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest

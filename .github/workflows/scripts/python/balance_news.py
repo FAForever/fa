@@ -18,7 +18,7 @@ and the commits pushed by hand to the staging branch that have a balance
 snippet, are listed with links to their announcements.
 
 Manual staging commits: commits pushed by hand to a staging branch are
-announced, quoting their balance snippet if they have one.
+announced within the hour, quoting their balance snippet if they have one.
 
 Balance ideas: an issue with the community interest label gets a post in the
 balance forum, and its closing and reopening are posted in that thread.
@@ -32,8 +32,8 @@ Usage (staging branches and schedules are read like staging.py does):
         Compare the pull request with its recorded state and post what changed.
     balance_news.py issue <number>
         Cross-post the issue to the forum, or post its closing or reopening.
-    balance_news.py push <staging branch> --before SHA --after SHA
-        Announce commits pushed by hand to a staging branch.
+    balance_news.py staging
+        Announce commits pushed by hand to the staging branches.
     balance_news.py flush
         Post the updates of pull requests that have been quiet for a day.
     balance_news.py deployment <staging branch> --staging SHA --previous SHA
@@ -334,52 +334,76 @@ def sync_pr(gh, news, config, number, at=None):
         state.save({**seen, "pending": [], "changed": iso(at)}, news_comment(data), news.live)
         return status
 
-    reasons = set(data.get("pending") or [])
+    # Compared with the recorded fields, not the pending reasons, so that each
+    # change restarts the quiet period, also one whose reason is already pending
+    changed = set()
     if pr["head"]["sha"] != data.get("head"):
-        reasons.add("commits")
+        changed.add("commits")
     if pr["title"] != data.get("title"):
-        reasons.add("title")
+        changed.add("title")
     if testing != data.get("testing"):
-        reasons.add("testing")
-    if reasons == set(data.get("pending") or []):
+        changed.add("testing")
+    reopened = data.get("status") != "open"
+    if not changed and not reopened:
         return "unchanged"
     if not testing:
         # Removing the testing labels stops the updates, the next deployment
         # news says that it was dropped
         state.save({**seen, "pending": []}, news_comment(data), news.live)
-        return "stopped"
+        return "reopened" if reopened and not changed else "stopped"
+    reasons = set(data.get("pending") or []) | changed
     state.save({**seen, "pending": sorted(reasons), "changed": iso(at)}, news_comment(data), news.live)
     return "pending"
 
 
 def flush(gh, news, config, at=None):
-    """Posts the updates of open pull requests that have been quiet long enough"""
+    """Posts the updates of open pull requests that have been quiet long enough.
+    A pull request that fails is reported at the end, after the others are done"""
     at = at or now()
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls?state=open&per_page=100"])
-    done = []
+    done, failed = [], []
     for pr in (p for page in pages for p in page):
         if not any(label in labels_of(pr) for label in NEWS_LABELS):
             continue
-        state = State(gh, pr["number"]).load()
-        data = state.data
-        if not data.get("message") or not data.get("pending"):
-            continue
-        if at - parse_time(data["changed"]) < QUIET:
-            continue
-        testing = sorted(c["label"] for c in config if c["label"] in labels_of(pr))
-        if not testing:
-            state.save({"pending": [], "testing": []}, news_comment(data), news.live)
-            continue
-        snippet = pr_snippet(gh, pr["number"], pr["head"]["sha"])
-        reasons = set(data["pending"])
-        if digest(snippet) != data.get("snippet"):
-            reasons.add("snippet")
-        news.edit(data["message"], announcement(pr, config, "open", testing, snippet, at, updated=at))
-        news.post(update_line(pr, data, config, "open", testing, reasons, at))
-        state.save({"pending": [], "snippet": digest(snippet), "testing": testing, "head": pr["head"]["sha"],
-                    "title": pr["title"]}, news_comment(data), news.live)
-        done.append(pr["number"])
+        try:
+            if flush_pr(gh, news, config, pr["number"], at):
+                done.append(pr["number"])
+        except Exception as error:  # noqa: BLE001  (one broken announcement must not block the others)
+            print(f"::error::Could not post the update of #{pr['number']}: {error}", file=sys.stderr)
+            failed.append(pr["number"])
+    if failed:
+        raise RuntimeError(f"Updates failed for {', '.join(f'#{n}' for n in failed)}")
     return done
+
+
+def flush_pr(gh, news, config, number, at):
+    data = State(gh, number).load().data
+    if not data.get("message") or not data.get("pending") or data.get("status") != "open":
+        return False
+    if at - parse_time(data["changed"]) < QUIET:
+        return False
+    # Read again right before posting: the pull request job may have merged,
+    # closed, or changed it since the list was read
+    pr = gh.api(f"repos/{REPO}/pulls/{number}")
+    state = State(gh, number).load()
+    if pr_status(pr) != "open" or state.data.get("changed") != data["changed"]:
+        return False
+    testing = sorted(c["label"] for c in config if c["label"] in labels_of(pr))
+    if not testing:
+        state.save({"pending": [], "testing": []}, news_comment(state.data), news.live)
+        return False
+    snippet = pr_snippet(gh, number, pr["head"]["sha"])
+    reasons = set(data["pending"])
+    if digest(snippet) != data.get("snippet"):
+        reasons.add("snippet")
+    # The deployment that the change makes it into follows from when it was made,
+    # not from when the quiet period ended
+    since = parse_time(data["changed"])
+    news.edit(data["message"], announcement(pr, config, "open", testing, snippet, since, updated=at))
+    news.post(update_line(pr, data, config, "open", testing, reasons, since))
+    state.save({"pending": [], "snippet": digest(snippet), "testing": testing, "head": pr["head"]["sha"],
+                "title": pr["title"]}, news_comment(state.data), news.live)
+    return True
 
 
 #endregion
@@ -391,7 +415,9 @@ def manual_commits(after, exclude):
     """Commits of `after` that are not in any of `exclude` and were not made by
     the stage workflow, oldest first"""
     excluded = [f"^{ref}" for ref in exclude if ref and set(ref) != {"0"} and staging.commit_available(ref)]
-    log = git_out("rev-list", "--reverse", "--no-merges", "--format=%H%x1f%B%x1e", after, *excluded)
+    # First parent only: a staging merge commit's other parent is the pull
+    # request's own history, which was not pushed by hand
+    log = git_out("rev-list", "--reverse", "--first-parent", "--no-merges", "--format=%H%x1f%B%x1e", after, *excluded)
     commits = []
     for entry in log.split("\x1e"):
         entry = entry.strip()
@@ -412,16 +438,29 @@ def commit_url(sha):
     return f"{REPO_URL}/commit/{sha}"
 
 
-def announce_push(news, cfg, before, after, at=None):
-    """Announces the commits pushed by hand to a staging branch"""
+def announce_staging(gh, news, cfg, at=None):
+    """Announces the commits pushed by hand to a staging branch that were not
+    announced yet. Runs on the schedule from develop rather than on the push,
+    whose workflow would come from the staging branch, which includes the
+    staged pull requests. A comment on the commit records the announcement"""
     at = at or now()
+    ref = f"origin/{cfg['branch']}"
+    if not staging.commit_available(ref):
+        return []
     posted = []
-    for commit in manual_commits(after, [before, "origin/develop"]):
-        snippet = commit_snippet(commit["sha"])
-        head = (f"**{commit['title']}** ([`{commit['sha'][:7]}`](<{commit_url(commit['sha'])}>))\n"
+    for commit in manual_commits(ref, ["origin/develop"]):
+        sha = commit["sha"]
+        comments = gh.api(f"repos/{REPO}/commits/{sha}/comments") or []
+        if any(c["user"]["login"] == staging.BOT and MARKER in c["body"] for c in comments):
+            continue
+        snippet = commit_snippet(sha)
+        head = (f"**{commit['title']}** ([`{sha[:7]}`](<{commit_url(sha)}>))\n"
                 f"Pushed to {cfg['branch']}: expected in {cfg['name']} on {stamp(next_cron(cfg['deploy_cron'], at))}")
-        news.post(fit(head, render_snippet(snippet) if snippet else "", "", commit_url(commit["sha"])))
-        posted.append(commit["sha"])
+        channel, message = news.post(fit(head, render_snippet(snippet) if snippet else "", "", commit_url(sha)))
+        if news.live:
+            gh.api(f"repos/{REPO}/commits/{sha}/comments", "POST",
+                   {"body": f"{MARKER}\n📣 Announced in the balance news channel on Discord: {jump(channel, message)}"})
+        posted.append(sha)
     return posted
 
 
@@ -430,7 +469,7 @@ def staged_in(sha):
     on top of develop. Unlike staging.staged_prs, commits pushed by hand on top
     don't hide them"""
     found = {}
-    for message in git_out("log", "--format=%B%x1e", sha, "^origin/develop").split("\x1e"):
+    for message in git_out("log", "--first-parent", "--format=%B%x1e", sha, "^origin/develop").split("\x1e"):
         match = STAGED_RE.search(message)
         if match:
             found.setdefault(int(match[1]), match[2])
@@ -446,7 +485,10 @@ def develop_base(sha):
 def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     """Posts what changed for balance since the previous deployment"""
     at = at or now()
-    have_previous = bool(previous) and staging.commit_available(previous)
+    if previous and not staging.commit_available(previous):
+        # Comparing with nothing would report every staged pull request as new
+        raise RuntimeError(f"The previous deployment {previous} is not available, no news is posted")
+    have_previous = bool(previous)
     included = staged_in(staging_sha)
     before = staged_in(previous) if have_previous else {}
 
@@ -545,10 +587,8 @@ def sync_issue(gh, forum, number):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=["pr", "issue", "push", "flush", "deployment"])
+    parser.add_argument("command", choices=["pr", "issue", "staging", "flush", "deployment"])
     parser.add_argument("target", nargs="?")
-    parser.add_argument("--before", default="")
-    parser.add_argument("--after", default="")
     parser.add_argument("--staging", default="")
     parser.add_argument("--previous", default="")
     args = parser.parse_args(argv)
@@ -564,14 +604,13 @@ def main(argv=None):
         print(sync_issue(gh, forum, int(args.target)))
     elif args.command == "flush":
         print(flush(gh, news, config))
+    elif args.command == "staging":
+        print({c["branch"]: announce_staging(gh, news, c) for c in config})
     else:
         cfg = next((c for c in config if c["branch"] == args.target), None)
         if cfg is None:
             parser.error(f"No label is configured for {args.target}")
-        if args.command == "push":
-            print(announce_push(news, cfg, args.before, args.after))
-        else:
-            print(deployment_news(gh, news, cfg, args.staging, args.previous))
+        print(deployment_news(gh, news, cfg, args.staging, args.previous))
 
 
 if __name__ == "__main__":

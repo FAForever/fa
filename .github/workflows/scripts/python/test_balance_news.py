@@ -46,7 +46,9 @@ class FakeDiscord(bn.Discord):
 class FakeGitHub:
     def __init__(self):
         self.prs, self.issues, self.comments_of, self.snippets = {}, {}, {}, {}
+        self.commit_comments = {}
         self.next_comment = 1
+        self.broken = set()
 
     def add_pr(self, number, labels=(), state="open", merged=False, head="a" * 40, title=None):
         self.prs[number] = {"number": number, "title": title or f"Change {number}", "state": state,
@@ -65,11 +67,19 @@ class FakeGitHub:
         return [files]
 
     def api(self, path, method="GET", body=None):
+        if "/commits/" in path:
+            sha = path.split("/commits/")[1].split("/")[0]
+            if method == "POST":
+                self.commit_comments.setdefault(sha, []).append({"body": body["body"], "user": {"login": staging.BOT}})
+            return self.commit_comments.get(sha, [])
         if "/contents/snippet" in path:
             number = int(path.rsplit("snippet", 1)[1])
             return {"content": base64.b64encode(self.snippets[number].encode()).decode()}
         if "/pulls/" in path:
-            return self.prs[int(path.rsplit("/", 1)[1])]
+            number = int(path.rsplit("/", 1)[1])
+            if number in self.broken:
+                raise RuntimeError("HTTP 500")
+            return self.prs[number]
         if "/issues/" in path:
             return self.issues[int(path.rsplit("/", 1)[1])]
         raise AssertionError(path)
@@ -161,6 +171,59 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(data_of(self.gh, 1)["pending"], [])
         self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=3)), [])
 
+    def test_each_change_restarts_the_quiet_period(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr["head"]["sha"] = "b" * 40
+        self.sync(T0 + timedelta(hours=1))
+        pr["head"]["sha"] = "c" * 40
+        self.assertEqual(self.sync(T0 + timedelta(hours=23)), "pending")
+        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=26)), [])
+        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=47, minutes=1)), [1])
+
+    def test_updates_estimate_from_the_change_not_the_flush(self):
+        develop = next(c for c in CONFIG if c["label"] == DEVELOP)
+        pr = self.gh.add_pr(1, ["balance: needs review", DEVELOP])
+        change = datetime(2026, 12, 17, 19, 0, tzinfo=timezone.utc)  # before Thursday's stage run
+        self.sync(change - timedelta(days=1))
+        pr["head"]["sha"] = "b" * 40
+        self.sync(change)
+        bn.flush(self.gh, self.news, CONFIG, change + timedelta(days=1))
+        thursday = bn.stamp(bn.next_deployment(develop, change))
+        self.assertIn(thursday, self.news.posts[-1]["content"])
+        self.assertIn(thursday, self.news.edits[-1][1])
+
+    def test_reopening_is_recorded_so_a_later_merge_is_posted(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr.update(state="closed", labels=[{"name": "balance: needs review"}])
+        self.assertEqual(self.sync(T0 + timedelta(hours=1)), "closed")
+        pr.update(state="open")
+        self.assertEqual(self.sync(T0 + timedelta(hours=2)), "reopened")
+        pr.update(state="closed", merged=True, merged_at="x")
+        self.assertEqual(self.sync(T0 + timedelta(hours=3)), "merged")
+
+    def test_flush_skips_a_pull_request_merged_meanwhile(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr["head"]["sha"] = "b" * 40
+        self.sync(T0 + timedelta(hours=1))
+        pr.update(state="closed", merged=True, merged_at="x")  # merged, the event not yet processed
+        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [])
+        self.assertEqual(self.sync(T0 + timedelta(days=2)), "merged")
+
+    def test_one_failing_pull_request_does_not_block_the_others(self):
+        for n in (1, 2):
+            self.gh.snippets[n] = SNIPPET
+            pr = self.gh.add_pr(n, ["balance: needs review", BETA])
+            bn.sync_pr(self.gh, self.news, CONFIG, n, T0)
+            pr["head"]["sha"] = "b" * 40
+            bn.sync_pr(self.gh, self.news, CONFIG, n, T0 + timedelta(hours=1))
+        self.gh.broken.add(1)
+        with self.assertRaisesRegex(RuntimeError, "#1"):
+            bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2))
+        self.assertEqual(data_of(self.gh, 2)["pending"], [])
+
     def test_removing_the_testing_label_stops_updates(self):
         pr = self.gh.add_pr(1, ["balance: needs review", DEVELOP])
         self.sync(T0)
@@ -234,9 +297,11 @@ class StagingTests(unittest.TestCase):
         self.commit("Merged other change (#13)", "other.txt")
         self.git("update-ref", "refs/remotes/origin/develop", "HEAD")
         self.staged(11)
+        self.staged_merge(14)
         self.manual_plain = self.commit("Manual tweak", "tweak.txt")
         self.manual_balance = self.commit("Manual balance fix", "changelog/snippets/balance.manual.md", "Faster T1 tanks")
         self.staging = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/remotes/origin/staging/fafbeta", self.staging)
 
     def tearDown(self):
         os.chdir(self.cwd)
@@ -260,19 +325,37 @@ class StagingTests(unittest.TestCase):
                  f"Staged from {staging.REPO_URL}/pull/{number} at {'d' * 40}")
         return self.git("rev-parse", "HEAD")
 
+    def staged_merge(self, number):
+        """A pull request staged with a merge commit, like staging.py does for
+        pull requests that share commits. Its own commits are not hand pushes"""
+        top = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "-b", f"pr{number}", "refs/remotes/origin/develop")
+        self.commit(f"PR {number} work", f"changelog/snippets/balance.{number}.md", "PR snippet")
+        head = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "--detach", top)
+        self.git("merge", "-q", "--no-ff", head, "-m", f"Merge #{number}: Change {number}", "-m",
+                 f"Staged from {staging.REPO_URL}/pull/{number} at {head}")
+
     def test_manual_commits_skip_staged_ones(self):
         commits = bn.manual_commits(self.staging, ["origin/develop"])
         self.assertEqual([c["sha"] for c in commits], [self.manual_plain, self.manual_balance])
         self.assertEqual(bn.commit_snippet(self.manual_plain), "")
         self.assertIn("Faster T1 tanks", bn.commit_snippet(self.manual_balance))
 
-    def test_push_announces_manual_commits(self):
-        news = FakeDiscord()
+    def test_schedule_announces_manual_commits_once(self):
+        gh, news = FakeGitHub(), FakeDiscord()
         cfg = CONFIG[0]
-        posted = bn.announce_push(news, cfg, self.manual_plain, self.staging, T0)
-        self.assertEqual(posted, [self.manual_balance])
-        self.assertIn("> Faster T1 tanks", news.posts[0]["content"])
+        posted = bn.announce_staging(gh, news, cfg, T0)
+        self.assertEqual(posted, [self.manual_plain, self.manual_balance])
+        self.assertIn("> Faster T1 tanks", news.posts[1]["content"])
         self.assertIn(f"Pushed to {cfg['branch']}", news.posts[0]["content"])
+        self.assertIn("discord.com/channels/", gh.commit_comments[self.manual_balance][0]["body"])
+        self.assertEqual(bn.announce_staging(gh, news, cfg, T0), [])
+        self.assertEqual(bn.announce_staging(gh, news, CONFIG[1], T0), [])  # no such branch here
+
+    def test_unavailable_previous_deployment_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "not available"):
+            bn.deployment_news(FakeGitHub(), FakeDiscord(), CONFIG[0], self.staging, "e" * 40, T0)
 
     def test_deployment_news_lists_balance_changes(self):
         gh, news = FakeGitHub(), FakeDiscord()
@@ -280,12 +363,14 @@ class StagingTests(unittest.TestCase):
         gh.add_pr(11, ["balance: community interest"])
         gh.add_pr(12, ["balance: needs review"], state="closed", merged=True)
         gh.add_pr(13, [], state="closed", merged=True)
+        gh.add_pr(14, ["balance: needs review"])
         gh.create_comment(11, f"{bn.MARKER}\n<!-- balance-news-data: {staging.encode({'channel': '900', 'message': '7'})} -->")
         rows = bn.deployment_news(gh, news, CONFIG[0], self.staging, self.previous, T0)
         self.assertEqual(rows, [
             f"- Dropped: Change 10 ([#10](<{bn.pr_url(10)}>))",
             f"- New: Change 11 ([#11](<{bn.pr_url(11)}>)) · [announcement](https://discord.com/channels/{bn.GUILD}/900/7)",
             f"- Merged: Change 12 ([#12](<{bn.pr_url(12)}>))",
+            f"- New: Change 14 ([#14](<{bn.pr_url(14)}>))",
             f"- Pushed by hand: Manual balance fix ([`{self.manual_balance[:7]}`](<{bn.commit_url(self.manual_balance)}>))",
         ])
         self.assertIn("[Full changelog](<https://faforever.github.io/fa/changelog/fafbeta>)", news.posts[0]["content"])
