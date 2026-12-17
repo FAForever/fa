@@ -223,8 +223,8 @@ function UnitWeapon:SetTargetingPriorities(priorities)
 end
 
 --- Sets the per-weapon engine fire lock.
---- While busy the weapon itself cannot fire.
----@param busy boolean
+--- While busy the weapon itself cannot fire. Nil and false clear it. The lock isn't saved in save games.
+---@param busy boolean?
 function UnitWeapon:SetWeaponBusy(busy)
 end
 
