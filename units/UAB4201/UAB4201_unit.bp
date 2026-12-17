@@ -172,7 +172,7 @@ UnitBlueprint{
             WeaponCategory = "Defense",
             WeaponRepackTimeout = 0,
             WeaponUnpackAnimation = "/units/uab4201/uab4201_Aopen.sca",
-            WeaponUnpackAnimationRate = 30,
+            WeaponUnpackAnimationDuration = 0.1,
             WeaponUnpacks = true,
         },
         {

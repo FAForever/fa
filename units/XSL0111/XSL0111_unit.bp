@@ -143,6 +143,7 @@ UnitBlueprint{
         {
             AboveWaterTargetsOnly = true,
             AnimationReload = "/units/xsl0111/xsl0111_areload.sca",
+            AnimationReloadDuration = 2.333,
             Audio = {
                 Fire = Sound { Bank = 'XSL_Weapon', Cue = 'XSL0111_LaanseMissile', LodCutoff = 'Weapon_LodCutoff' },
             },
