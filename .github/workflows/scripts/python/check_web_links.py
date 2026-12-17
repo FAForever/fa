@@ -1,16 +1,14 @@
-"""Check the web links in Markdown files over HTTP.
+"""Check the web links in Markdown files over HTTP with lychee.
 
-The links are extracted with urlchecker, like the urlchecker action does, but
-each URL is requested only once, however many files link to it. The requests
-to one host are made one after another and the hosts are checked in parallel,
-so that a site isn't sent a burst of requests that it may block.
+lychee extracts the links, requests each URL once, however many files link to
+it, and limits the requests per host, so that a site isn't sent a burst of
+requests that it may block. This script runs lychee and turns its JSON report
+into annotations.
 
 A link passes when the final response, after redirects, has a 2xx status. A link
 to a missing page (404, 410) or a host that can't be reached fails. Sites
 often block automated requests (401, 403, 429), and a server error (5xx) or a
-timeout can be temporary, so those are reported as warnings. The urlchecker
-action passed them too: it loaded them in a browser and accepted any page
-with a title, such as a bot challenge.
+timeout can be temporary, so those are reported as warnings.
 
 Usage:
     python3 check_web_links.py --exclude docs/README.md \
@@ -18,54 +16,85 @@ Usage:
 """
 
 import argparse
+import json
 import os
+import re
+import subprocess
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urldefrag, urlsplit
+import tempfile
+from urllib.parse import urlsplit, urlunsplit
 
-import requests
-from link_check_utils import annotate, line_of, markdown_files
-from urlchecker.core.fileproc import collect_links_from_file
-from urlchecker.core.urlproc import get_user_agent
+from link_check_utils import annotate, line_of, markdown_files, regex_escape
 
 
 # Statuses that mean the page doesn't exist. Other failing statuses may be a blocked or temporary failure.
 MISSING = {404, 410}
 
+DEFAULT_PORTS = {"http": 80, "https": 443}
 
-def check(url: str, retry_count: int, timeout: float) -> tuple[str, str] | None:
-    """None when the URL responds with a 2xx status, otherwise the severity ("error" or "warning") and the reason."""
-    result = None
-    pause = 2
-    for attempt in range(retry_count):
-        if attempt:
-            time.sleep(pause)
-            pause *= 2
-        try:
-            # Only the status is needed, so the body isn't downloaded.
-            with requests.get(url, timeout=timeout + attempt, headers=get_user_agent(), stream=True) as response:
-                status = response.status_code
-            if 200 <= status < 300:
-                return None
-            severity = "error" if status in MISSING else "warning"
-            result = (severity, f"HTTP {status}")
-            if severity == "error":
-                return result
-        except requests.Timeout as error:
-            result = ("warning", type(error).__name__)
-        except requests.ConnectionError as error:
-            # Includes hosts that don't resolve anymore.
-            result = ("error", type(error).__name__)
-        except requests.RequestException as error:
-            # Such as too many redirects: the page may still work in a browser.
-            result = ("warning", type(error).__name__)
-    return result
+# How lychee 0.24.2 describes a host that can't be reached: it doesn't resolve, refuses or drops the connection, or
+# fails the TLS handshake (lychee-lib/src/utils/reqwest.rs). Redirect errors and timeouts aren't included.
+CONNECTION_FAILURES = (
+    "Connection failed",
+    "Connection refused",
+    "Connection reset",
+    "Connection broken",
+    "Connection closed",
+    "Connection was closed",
+    "DNS resolution failed",
+    "DNS temporarily unavailable",
+    "No route to host",
+    "Network unreachable",
+    "Address not available",
+    "Permission denied",
+    "TLS",
+    "SSL certificate",
+)
+
+# lychee reports a link that isn't a valid URL with this text, and `error:` as its URL.
+# The link ends at the quote before ` (Attribute`, so a link with a quote in it is read whole.
+INVALID = re.compile(r'Error building URL for "(.*)" \(')
 
 
-def check_host(urls: list[str], retry_count: int, timeout: float) -> dict[str, tuple[str, str] | None]:
-    """Check the URLs of one host one after another."""
-    return {url: check(url, retry_count, timeout) for url in urls}
+def normalize(url: str) -> str:
+    """The URL as lychee writes it, which is what its exclude patterns are matched against."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return url
+    netloc = parts.netloc.rpartition("@")[2].lower()
+    if port is not None and port == DEFAULT_PORTS.get(parts.scheme.lower()):
+        netloc = netloc.rpartition(":")[0]
+    return urlunsplit((parts.scheme.lower(), netloc, parts.path or "/", parts.query, parts.fragment))
+
+
+def exact_pattern(url: str) -> str:
+    """A lychee pattern that matches exactly the URL."""
+    return "^" + regex_escape(normalize(url)) + "$"
+
+
+def link_of(entry: dict) -> str:
+    """The URL of a failed link in the lychee report, or the text of the link when it isn't a valid URL."""
+    match = INVALID.match(entry["status"].get("text", ""))
+    # lychee escapes the link like a Rust string.
+    return re.sub(r"\\(.)", r"\1", match[1]) if match else entry["url"]
+
+
+def classify(entry: dict) -> tuple[str, str]:
+    """The severity ("error" or "warning") and the reason of a failed link in the lychee report."""
+    status = entry["status"]
+    code = status.get("code")
+    if code is not None:
+        return ("error" if code in MISSING else "warning", f"HTTP {code}")
+    text = status.get("text", "")
+    if INVALID.match(text):
+        return "error", f"not a valid URL ({status.get('details') or text})"
+    details = status.get("details") or ""
+    if details.startswith(CONNECTION_FAILURES):
+        return "error", details
+    # Such as too many redirects: the page may still work in a browser.
+    return "warning", text
 
 
 def main() -> int:
@@ -73,58 +102,89 @@ def main() -> int:
     parser.add_argument("folder", help="folder with the Markdown files to check")
     parser.add_argument("--exclude", action="append", default=[], help="Markdown file to skip")
     parser.add_argument("--exclude-urls", action="append", default=[], help="comma-separated URLs to skip")
+    parser.add_argument("--exclude-pattern", action="append", default=[], help="lychee pattern of URLs to skip")
     parser.add_argument("--retry-count", type=int, default=1, help="attempts per URL (default: 1)")
-    parser.add_argument("--timeout", type=float, default=5, help="seconds per request (default: 5)")
-    parser.add_argument("--workers", type=int, default=8, help="hosts checked in parallel (default: 8)")
+    parser.add_argument("--timeout", type=int, default=10, help="seconds per request (default: 10)")
+    # GitHub answers faster requests with 503 after a few dozen pages.
+    parser.add_argument("--request-interval", default="1s", help="pause between requests to one host (default: 1s)")
+    parser.add_argument("--lychee", default="lychee", help="path of the lychee executable (default: lychee)")
     args = parser.parse_args()
     if args.retry_count < 1:
         parser.error("--retry-count must be at least 1")
 
     excluded_files = {os.path.normpath(file) for file in args.exclude}
-    excluded_urls = {url for value in args.exclude_urls for url in value.split(",") if url}
+    excluded_urls = sorted({url for value in args.exclude_urls for url in value.split(",") if url})
+    files = list(markdown_files(args.folder, excluded_files))
+    if not files:
+        # lychee requires at least one input.
+        print(f"No Markdown files to check in {args.folder}.")
+        return 0
 
-    # Each URL with the files that link to it.
-    sources: dict[str, list[str]] = {}
-    for file in markdown_files(args.folder, excluded_files):
-        for url in collect_links_from_file(file):
-            if url not in excluded_urls and url.startswith(("http://", "https://")):
-                sources.setdefault(url, []).append(file)
-
-    # The fragment isn't sent to the server, so links that differ only in it share one request.
-    page_of: dict[str, str] = {}
-    invalid: dict[str, tuple[str, str]] = {}
-    for url in sources:
+    with tempfile.TemporaryDirectory() as folder:
+        report_file = os.path.join(folder, "report.json")
+        command = [
+            args.lychee,
+            "--no-progress",
+            # Adds the links that pass and the excluded links to the report, which are listed in the log.
+            "--verbose",
+            "--format", "json",
+            "--output", report_file,
+            "--scheme", "http",
+            "--scheme", "https",
+            "--max-retries", str(args.retry_count - 1),
+            "--retry-wait-time", "2",
+            "--timeout", str(args.timeout),
+            "--host-concurrency", "1",
+            "--host-request-interval", args.request_interval,
+        ]
+        # An empty pattern would match every URL, such as when a step that outputs one didn't run.
+        for pattern in [exact_pattern(url) for url in excluded_urls] + [p for p in args.exclude_pattern if p]:
+            command += ["--exclude", pattern]
+        # lychee exits with 2 when links fail; any other failure means it didn't finish the check. Its own output
+        # repeats the report, so it's only shown then.
         try:
-            page_of[url] = urldefrag(url).url
-        except ValueError as error:
-            # Such as an unclosed `[` in the host, which Python reads as an IPv6 address.
-            invalid[url] = ("error", f"not a valid URL ({error})")
-    pages = sorted(set(page_of.values()))
-    hosts: dict[str, list[str]] = {}
-    for page in pages:
-        hosts.setdefault(urlsplit(page).netloc.lower(), []).append(page)
+            completed = subprocess.run(command + ["--", *files], capture_output=True, text=True, errors="replace")
+        except OSError as error:
+            print(f"lychee could not be started: {error}", file=sys.stderr)
+            return 1
+        if completed.returncode not in (0, 2) or not os.path.exists(report_file):
+            print(completed.stdout + completed.stderr, file=sys.stderr)
+            print(f"lychee exited with {completed.returncode} without a report", file=sys.stderr)
+            return 1
+        with open(report_file, encoding="utf-8") as handle:
+            report = json.load(handle)
 
-    page_results: dict[str, tuple[str, str] | None] = {}
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        for result in pool.map(lambda urls: check_host(urls, args.retry_count, args.timeout), hosts.values()):
-            page_results.update(result)
-    results = {url: page_results[page] for url, page in page_of.items()} | invalid
+    # Failed links per file and line; timeouts may be temporary.
+    failures = []
+    for kind in ("error_map", "timeout_map"):
+        for file, entries in report.get(kind, {}).items():
+            file = file.replace(os.sep, "/")
+            for entry in entries:
+                url = link_of(entry)
+                # lychee has a position for each link it finds in Markdown, but its report allows a link without one.
+                line = (entry.get("span") or {}).get("line") or line_of(file, url)
+                severity, reason = ("warning", "timeout") if kind == "timeout_map" else classify(entry)
+                failures.append((file, line, url, severity, reason))
+    counts = {severity: len({f[2] for f in failures if f[3] == severity}) for severity in ("error", "warning")}
 
-    labels = {None: "ok", "warning": "warning", "error": "failed"}
-    for url in sorted(results):
-        print(f"  {labels[results[url] and results[url][0]]:7}  {url}")
-    counts = {severity: sum(1 for r in results.values() if r and r[0] == severity) for severity in ("error", "warning")}
+    # The result of each URL, the worst when it fails in one file and passes in another.
+    labels = {}
+    for kind, label in (("excluded_map", "excluded"), ("success_map", "ok")):
+        for entries in report.get(kind, {}).values():
+            # Local links are excluded by their scheme; the site link check covers them.
+            labels.update((entry["url"], label) for entry in entries if entry["url"].startswith(("http://", "https://")))
+    for _, _, url, severity, _ in failures:
+        if labels.get(url) != "failed":
+            labels[url] = "failed" if severity == "error" else "warning"
+    for url in sorted(labels):
+        print(f"  {labels[url]:8}  {url}")
     print(
-        f"Checked {len(pages)} pages on {len(hosts)} hosts for {len(results)} URLs, linked {sum(map(len, sources.values()))} times; "
-        f"{counts['error']} failed, {counts['warning']} possibly blocked."
+        f"Checked {report['unique']} URLs, linked {report['total']} times; "
+        f"{report['excludes']} excluded, {counts['error']} failed, {counts['warning']} possibly blocked."
     )
-    for url, result in sorted(results.items()):
-        if not result:
-            continue
-        severity, reason = result
+    for file, line, url, severity, reason in sorted(failures):
         message = f"{url} failed: {reason}" if severity == "error" else f"{url} could not be confirmed: {reason}, possibly blocked or temporary"
-        for file in sources[url]:
-            annotate(severity, file, line_of(file, url), message)
+        annotate(severity, file, line, message)
     return 1 if counts["error"] else 0
 
 
