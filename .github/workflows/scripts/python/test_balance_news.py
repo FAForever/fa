@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -100,6 +101,11 @@ class FakeGitHub:
                     c["body"] = body
 
 
+def flush(gh, news, config, at):
+    """What the hourly job and the pull request jobs it starts do together"""
+    return [n for n in bn.due(gh, at) if bn.run_pr(gh, news, config, n, at) == "updated"]
+
+
 def data_of(gh, number):
     return bn.State(gh, number).load().data
 
@@ -162,14 +168,14 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(self.sync(T0 + timedelta(hours=1)), "pending")
         self.assertEqual(self.sync(T0 + timedelta(hours=2)), "unchanged")
 
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=24)), [])
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=25, minutes=1)), [1])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=24)), [])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=25, minutes=1)), [1])
         update = self.news.posts[-1]["content"]
         self.assertIn("new commits, changelog snippet changed", update)
         self.assertIn("[announcement](https://discord.com/channels/", update)
         self.assertIn("1 -> 3", self.news.edits[-1][1])
         self.assertEqual(data_of(self.gh, 1)["pending"], [])
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=3)), [])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=3)), [])
 
     def test_each_change_restarts_the_quiet_period(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -178,8 +184,8 @@ class PullRequestTests(unittest.TestCase):
         self.sync(T0 + timedelta(hours=1))
         pr["head"]["sha"] = "c" * 40
         self.assertEqual(self.sync(T0 + timedelta(hours=23)), "pending")
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=26)), [])
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=47, minutes=1)), [1])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=26)), [])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=47, minutes=1)), [1])
 
     def test_updates_estimate_from_the_change_not_the_flush(self):
         develop = next(c for c in CONFIG if c["label"] == DEVELOP)
@@ -188,7 +194,7 @@ class PullRequestTests(unittest.TestCase):
         self.sync(change - timedelta(days=1))
         pr["head"]["sha"] = "b" * 40
         self.sync(change)
-        bn.flush(self.gh, self.news, CONFIG, change + timedelta(days=1))
+        flush(self.gh, self.news, CONFIG, change + timedelta(days=1))
         thursday = bn.stamp(bn.next_deployment(develop, change))
         self.assertIn(thursday, self.news.posts[-1]["content"])
         self.assertIn(thursday, self.news.edits[-1][1])
@@ -203,26 +209,41 @@ class PullRequestTests(unittest.TestCase):
         pr.update(state="closed", merged=True, merged_at="x")
         self.assertEqual(self.sync(T0 + timedelta(hours=3)), "merged")
 
-    def test_flush_skips_a_pull_request_merged_meanwhile(self):
+    def test_merge_waiting_for_the_update_is_posted_as_the_merge(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
         self.sync(T0)
         pr["head"]["sha"] = "b" * 40
         self.sync(T0 + timedelta(hours=1))
-        pr.update(state="closed", merged=True, merged_at="x")  # merged, the event not yet processed
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [])
-        self.assertEqual(self.sync(T0 + timedelta(days=2)), "merged")
+        at = T0 + timedelta(days=2)
+        self.assertEqual(bn.due(self.gh, at), [1])
+        # Merged before the started job runs: the job posts the merge, not the update
+        pr.update(state="closed", merged=True, merged_at="x")
+        self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "merged")
+        self.assertIn("Merged: in", self.news.posts[-1]["content"])
+        self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "already final")
+        self.assertEqual(data_of(self.gh, 1)["status"], "merged")
 
-    def test_one_failing_pull_request_does_not_block_the_others(self):
-        for n in (1, 2):
-            self.gh.snippets[n] = SNIPPET
-            pr = self.gh.add_pr(n, ["balance: needs review", BETA])
-            bn.sync_pr(self.gh, self.news, CONFIG, n, T0)
-            pr["head"]["sha"] = "b" * 40
-            bn.sync_pr(self.gh, self.news, CONFIG, n, T0 + timedelta(hours=1))
-        self.gh.broken.add(1)
-        with self.assertRaisesRegex(RuntimeError, "#1"):
-            bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2))
-        self.assertEqual(data_of(self.gh, 2)["pending"], [])
+    def test_the_hourly_job_only_starts_pull_request_jobs(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr["head"]["sha"] = "b" * 40
+        self.sync(T0 + timedelta(hours=1))
+        posts = len(self.news.posts)
+        self.assertEqual(bn.dispatch(self.gh, bn.due(self.gh, T0 + timedelta(days=2))), [1])
+        self.assertEqual(len(self.news.posts), posts)
+
+    def test_one_failing_dispatch_does_not_block_the_others(self):
+        started = []
+
+        def run(args):
+            if "pr=1" in args:
+                raise RuntimeError("HTTP 500")
+            started.append(args[-1])
+
+        self.gh._run = run
+        with mock.patch.object(staging, "LIVE", True), self.assertRaisesRegex(RuntimeError, "#1"):
+            bn.dispatch(self.gh, [1, 2])
+        self.assertEqual(started, ["pr=2"])
 
     def test_removing_the_testing_label_stops_updates(self):
         pr = self.gh.add_pr(1, ["balance: needs review", DEVELOP])
@@ -231,7 +252,7 @@ class PullRequestTests(unittest.TestCase):
         self.sync(T0 + timedelta(hours=1))
         pr["labels"] = [{"name": "balance: needs review"}]
         self.assertEqual(self.sync(T0 + timedelta(hours=2)), "stopped")
-        self.assertEqual(bn.flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [])
         self.assertEqual(len(self.news.posts), 1)
 
     def test_merge_is_posted_right_away_once(self):

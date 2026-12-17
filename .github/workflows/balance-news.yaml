@@ -24,11 +24,17 @@ on:
     branches: [develop]
   issues:
     types: [opened, labeled, closed, reopened]
-  # Posts the updates of pull requests that have been quiet for a day, and commits pushed by hand
-  # to the staging branches
+  # Starts the pull request job of pull requests that have been quiet for a day, and posts commits
+  # pushed by hand to the staging branches
   schedule:
     - cron: "17 * * * *"
+  # With `pr`, runs the pull request job of that pull request; the hourly job starts it this way
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number, to run its news job; empty runs the hourly job
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -40,14 +46,16 @@ jobs:
       name: balance-news
       deployment: false
     if: >-
-      github.event_name == 'pull_request_target' && (
-        contains(github.event.pull_request.labels.*.name, 'balance: needs review') ||
-        contains(github.event.pull_request.labels.*.name, 'balance: community interest'))
+      (github.event_name == 'workflow_dispatch' && inputs.pr != '') || (
+        github.event_name == 'pull_request_target' && (
+          contains(github.event.pull_request.labels.*.name, 'balance: needs review') ||
+          contains(github.event.pull_request.labels.*.name, 'balance: community interest')))
     runs-on: ubuntu-latest
-    # Events of one pull request run one after another. A queued run that is replaced loses
+    # Events of one pull request, and its quiet-period update started by the hourly job, run one
+    # after another. A queued run that is replaced is always one of the same pull request and loses
     # nothing, because each run compares the pull request as it is now with the recorded state
     concurrency:
-      group: balance-news-${{ github.event.pull_request.number }}
+      group: balance-news-${{ github.event.pull_request.number || inputs.pr }}
     permissions:
       contents: read
       pull-requests: write
@@ -66,7 +74,9 @@ jobs:
           sparse-checkout: .github/workflows
 
       - name: Post news
-        run: python3 .github/workflows/scripts/python/balance_news.py pr "${{ github.event.pull_request.number }}"
+        env:
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: python3 .github/workflows/scripts/python/balance_news.py pr "$PR"
 
   issue:
     name: Balance idea cross-post
@@ -99,18 +109,19 @@ jobs:
         run: python3 .github/workflows/scripts/python/balance_news.py issue "${{ github.event.issue.number }}"
 
   flush:
-    name: Quiet pull request updates and staging commits
+    name: Due pull request updates and staging commits
     environment:
       name: balance-news
       deployment: false
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')
     runs-on: ubuntu-latest
     concurrency:
       group: balance-news-flush
     permissions:
       contents: write # comment on the commits pushed by hand
-      pull-requests: write
-      issues: write
+      actions: write # start the pull request jobs
+      pull-requests: read
+      issues: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
@@ -124,7 +135,7 @@ jobs:
           # The staging branches are compared with develop
           fetch-depth: 0
 
-      - name: Post updates
+      - name: Start the jobs of pull requests whose update is due
         run: python3 .github/workflows/scripts/python/balance_news.py flush
 
       - name: Post commits pushed by hand to staging

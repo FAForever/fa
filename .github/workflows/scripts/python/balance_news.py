@@ -29,13 +29,14 @@ by this workflow, which also links the Discord message.
 Usage (staging branches and schedules are read like staging.py does):
 
     balance_news.py pr <number>
-        Compare the pull request with its recorded state and post what changed.
+        Compare the pull request with its recorded state and post what changed,
+        including its update once it has been quiet for a day.
     balance_news.py issue <number>
         Cross-post the issue to the forum, or post its closing or reopening.
     balance_news.py staging
         Announce commits pushed by hand to the staging branches.
     balance_news.py flush
-        Post the updates of pull requests that have been quiet for a day.
+        Start the pull request job of each pull request whose update is due.
     balance_news.py deployment <staging branch> --staging SHA --previous SHA
         Post the deployment news.
 
@@ -356,24 +357,49 @@ def sync_pr(gh, news, config, number, at=None):
     return "pending"
 
 
-def flush(gh, news, config, at=None):
-    """Posts the updates of open pull requests that have been quiet long enough.
-    A pull request that fails is reported at the end, after the others are done"""
+def due(gh, at=None):
+    """The open pull requests whose update is due: announced, with a pending
+    change, and quiet for long enough"""
     at = at or now()
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls?state=open&per_page=100"])
-    done, failed = [], []
+    numbers = []
     for pr in (p for page in pages for p in page):
         if not any(label in labels_of(pr) for label in NEWS_LABELS):
             continue
+        data = State(gh, pr["number"]).load().data
+        if (data.get("message") and data.get("pending") and data.get("status") == "open"
+                and at - parse_time(data["changed"]) >= QUIET):
+            numbers.append(pr["number"])
+    return numbers
+
+
+def dispatch(gh, numbers):
+    """Starts the pull request job of each pull request, which posts its update.
+    The update is posted there rather than here so that it runs in the same
+    concurrency group as the events of that pull request, one after another"""
+    failed = []
+    for number in numbers:
+        if not staging.LIVE:
+            print(f"Would start the news job of #{number}", file=sys.stderr)
+            continue
         try:
-            if flush_pr(gh, news, config, pr["number"], at):
-                done.append(pr["number"])
-        except Exception as error:  # noqa: BLE001  (one broken announcement must not block the others)
-            print(f"::error::Could not post the update of #{pr['number']}: {error}", file=sys.stderr)
-            failed.append(pr["number"])
+            gh._run(["workflow", "run", "balance-news.yaml", "--repo", REPO, "--ref", "develop", "-f", f"pr={number}"])
+        except RuntimeError as error:
+            print(f"::error::Could not start the news job of #{number}: {error}", file=sys.stderr)
+            failed.append(number)
     if failed:
-        raise RuntimeError(f"Updates failed for {', '.join(f'#{n}' for n in failed)}")
-    return done
+        raise RuntimeError(f"Could not start the news jobs of {', '.join(f'#{n}' for n in failed)}")
+    return numbers
+
+
+def run_pr(gh, news, config, number, at=None):
+    """The pull request job: records what changed, then posts the update if it
+    is due"""
+    at = at or now()
+    result = sync_pr(gh, news, config, number, at)
+    if result in ("not news", "not announced", "already final", "merged", "closed"):
+        return result
+    return "updated" if flush_pr(gh, news, config, number, at) else result
 
 
 def flush_pr(gh, news, config, number, at):
@@ -382,11 +408,9 @@ def flush_pr(gh, news, config, number, at):
         return False
     if at - parse_time(data["changed"]) < QUIET:
         return False
-    # Read again right before posting: the pull request job may have merged,
-    # closed, or changed it since the list was read
     pr = gh.api(f"repos/{REPO}/pulls/{number}")
     state = State(gh, number).load()
-    if pr_status(pr) != "open" or state.data.get("changed") != data["changed"]:
+    if pr_status(pr) != "open":
         return False
     testing = sorted(c["label"] for c in config if c["label"] in labels_of(pr))
     if not testing:
@@ -599,11 +623,11 @@ def main(argv=None):
     forum = Discord(os.environ.get("DISCORD_BALANCE_FORUM_WEBHOOK", ""), "Balance forum")
 
     if args.command == "pr":
-        print(sync_pr(gh, news, config, int(args.target)))
+        print(run_pr(gh, news, config, int(args.target)))
     elif args.command == "issue":
         print(sync_issue(gh, forum, int(args.target)))
     elif args.command == "flush":
-        print(flush(gh, news, config))
+        print(dispatch(gh, due(gh)))
     elif args.command == "staging":
         print({c["branch"]: announce_staging(gh, news, c) for c in config})
     else:
