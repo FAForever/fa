@@ -26,6 +26,49 @@ local DeathWeaponKamikaze = ClassWeapon(Weapon) {
     end,
 }
 
+local SetTargetingPriorities = moho.weapon_methods.SetTargetingPriorities
+
+---@class XRL0302_Suicide : Weapon
+---@field OrderedTargetOnly boolean
+---@field StoredPriorities EntityCategory[] # applied again when `OrderedTargetOnly` is cleared
+local SuicideWeapon = ClassWeapon(DeathWeaponKamikaze) {
+    OrderedTargetOnly = false,
+
+    --- Stores the priorities, and applies them unless `OrderedTargetOnly` is set
+    ---@param self XRL0302_Suicide
+    ---@param priorities EntityCategory[]
+    SetTargetingPriorities = function(self, priorities)
+        -- `Weapon.SetWeaponPriorities` clears its table after the call
+        self.StoredPriorities = table.copy(priorities)
+        if not self.OrderedTargetOnly then
+            SetTargetingPriorities(self, priorities)
+        end
+    end,
+
+    --- Empties the targeting priorities, so the weapon only fires at the target of an attack order
+    ---@param self XRL0302_Suicide
+    ---@param orderedTargetOnly boolean
+    SetOrderedTargetOnly = function(self, orderedTargetOnly)
+        if orderedTargetOnly == self.OrderedTargetOnly then
+            return
+        end
+        self.OrderedTargetOnly = orderedTargetOnly
+        SetTargetingPriorities(self, orderedTargetOnly and EmptyTable or self.StoredPriorities)
+        -- the engine keeps a target from before the switch while it is in range
+        self:ResetTarget()
+    end,
+
+    ---@param self XRL0302_Suicide
+    OnFire = function(self)
+        -- the tracking thread polls every 6 ticks, so it can lag behind a new attack order
+        if not self.OrderedTargetOnly and self.unit:GetCommandQueue()[1].commandType == 10 then
+            self:SetOrderedTargetOnly(true)
+            return
+        end
+        DeathWeaponKamikaze.OnFire(self)
+    end,
+}
+
 ---@class DeathWeaponEMP : Weapon
 local DeathWeaponEMP = ClassWeapon(Weapon) {
     FxDeath = EffectTemplate.CMobileBeetleExplosion,
@@ -100,7 +143,7 @@ local DeathWeaponEMP = ClassWeapon(Weapon) {
 ---@class XRL0302 : CWalkingLandUnit
 XRL0302 = ClassUnit(CWalkingLandUnit) {
     Weapons = {
-        Suicide = ClassWeapon(DeathWeaponKamikaze) {},
+        Suicide = ClassWeapon(SuicideWeapon) {},
         DeathWeapon = ClassWeapon(DeathWeaponEMP) {},
     },
 
@@ -114,8 +157,8 @@ XRL0302 = ClassUnit(CWalkingLandUnit) {
     end,
 
     --- Starts thread that makes detonation only trigger when trying to attack
-    --- or being captured/reclaimed, and makes the navigator better track
-    --- moving targets, when we have one.
+    --- or being captured/reclaimed, and only on the ordered target of an attack
+    --- order, and makes the navigator better track moving targets, when we have one.
     ---@param self XRL0302
     ---@return thread?
     StartTrackTargetThread = function(self)
@@ -135,6 +178,9 @@ XRL0302 = ClassUnit(CWalkingLandUnit) {
     TrackTargetThread = function(self, navigator, weapon)
         local lastTarget
         while not IsDestroyed(self) and not IsDestroyed(weapon) do
+            local command = self:GetCommandQueue()[1]
+            local isAttackOrder = command.commandType == 10
+            weapon:SetOrderedTargetOnly(isAttackOrder)
 
             -- only let weapon fire when it makes sense
             if -- we're trying to attack
@@ -150,9 +196,8 @@ XRL0302 = ClassUnit(CWalkingLandUnit) {
             end
 
             -- adjust behavior of tracking a target so that we speed through the target instead of bump into it
-            local command = self:GetCommandQueue()[1]
             local target
-            if command and command.commandType == 10 then
+            if isAttackOrder then
                 target = command.target
             end
             if not target then
