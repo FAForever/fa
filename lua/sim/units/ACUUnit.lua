@@ -215,7 +215,7 @@ ACUUnit = ClassUnit(CommandUnit) {
     end,
 
     --- The engine runs this whenever a build or repair that started ends, whether it finished, was
-    --- cancelled, or lost its target
+    --- cancelled, or lost its target, unless the unit died
     ---@param self ACUUnit
     ---@param unitBeingBuilt Unit
     ---@param order string
