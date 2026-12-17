@@ -43,9 +43,9 @@ Usage (the configuration is read from ../staging-labels.json):
         Print the configuration of the staging branches that the triggering
         event concerns, as JSON for a workflow matrix.
 
-Requires git 2.38 or later, a full clone and `gh` authenticated through
-GH_TOKEN. Comments are only written when running in GitHub Actions, locally
-they are printed instead.
+Requires git 2.38 or later, a full clone that has `origin/develop` and `gh`
+authenticated through GH_TOKEN. Comments are only written when running in
+GitHub Actions, locally they are printed instead.
 """
 
 import argparse
@@ -626,20 +626,18 @@ def snippet_errors(tree, before):
     return lines or [f"{SNIPPET_VERIFY.name} failed"]
 
 
-def staged_prs(sha, skip_top=False):
-    """{pull request: commit} of the staging commits at the tip of the first
-    parent history of a commit. `skip_top` skips the commits that a deployment
-    adds on top of the staging branch"""
-    found, skipped = {}, 0
-    log = git_out("log", "--first-parent", "-n", "300", "--format=%B%x1e", sha)
+def staged_prs(sha):
+    """{pull request: commit} of the staging commits in the first parent history
+    of a commit, down to `develop`. Staging commits never reach `develop`, so
+    commits that are pushed by hand on top of a staging branch or that a
+    deployment adds on top of it do not hide them. The first parent history
+    leaves out the commits that a merge commit brings in from a pull request"""
+    found = {}
+    log = git_out("log", "--first-parent", "--format=%B%x1e", sha, "^origin/develop")
     for message in log.split("\x1e"):
         match = STAGED_RE.search(message)
         if match:
             found.setdefault(int(match[1]), match[2])
-        elif found or not skip_top or skipped >= 5:
-            break
-        else:
-            skipped += 1
     return found
 
 
@@ -908,7 +906,7 @@ def deploy(gh, cfg, result, staging, deployed_sha, previous, manual_by):
     branch, label, t = cfg["branch"], cfg["label"], iso(now())
     staging = staging or git_out("rev-parse", f"origin/{branch}")
     included = staged_prs(staging)
-    before = staged_prs(previous, skip_top=True) if previous and commit_available(previous) else {}
+    before = staged_prs(previous) if previous and commit_available(previous) else {}
     labeled = {p["number"]: p for p in gh.list_prs(label)}
 
     for n in sorted(set(included) | set(before) | set(labeled)):
