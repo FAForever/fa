@@ -429,6 +429,14 @@ Tooltips = {
         title = "<LOC tooltipui0690>Drone Auto-Rebuild",
         description = "<LOC tooltipui0691>Toggle if this drone rebuilds upon death",
     },
+    drone_rebuilding = {
+        title = "<LOC tooltipui0804>Rebuilding Drone",
+        description = "<LOC tooltipui0805>This drone is being rebuilt",
+    },
+    drone_rebuild_paused = {
+        title = "<LOC tooltipui0802>Rebuild Drone",
+        description = "<LOC tooltipui0803>Rebuild this drone, whose auto-rebuild is off",
+    },
 
     -- **********************
     -- ** AI Strings

@@ -1,0 +1,1 @@
+- Fix UEF ACU and SACU drones removing their enhancement when they die with auto-rebuild off. The dead drone now waits instead: its button in the unit's orders panel becomes a rebuild button that starts its rebuild (#7440).

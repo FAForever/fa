@@ -5,7 +5,6 @@ local oldGetGuards = TConstructionUnit.GetGuards
 ---@field Pod string
 ---@field Parent? ConstructionPodUnit # Set by the `ConstructionPodComponent` of the unit that carries the drone
 ---@field guardCache table
----@field rebuildDrone boolean # If true, the parent should rebuild the pod. Caches script bit 1.
 TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     Parent = nil,
 
@@ -18,8 +17,9 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     ---@param bit number
     OnScriptBitSet = function(self, bit)
         TConstructionUnit.OnScriptBitSet(self, bit)
-        if bit == 1 then
-            self.rebuildDrone = true
+        local parent = self.Parent
+        if bit == 1 and parent then
+            parent:SetPodAutoRebuild(self.Pod, true)
         end
     end,
 
@@ -27,8 +27,9 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     ---@param bit number
     OnScriptBitClear = function(self, bit)
         TConstructionUnit.OnScriptBitClear(self, bit)
-        if bit == 1 then
-            self.rebuildDrone = false
+        local parent = self.Parent
+        if bit == 1 and parent then
+            parent:SetPodAutoRebuild(self.Pod, false)
         end
     end,
 
@@ -47,7 +48,6 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     SetParent = function(self, parent, podName)
         self.Parent = parent
         self.Pod = podName
-        self:SetScriptBit('RULEUTC_WeaponToggle', true)
     end,
 
     ---@param self TConstructionPodUnit
@@ -172,7 +172,7 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     OnKilled = function(self, instigator, type, overkillRatio)
         local parent = self.Parent
         if parent then
-            parent:NotifyOfPodDeath(self.Pod, self.rebuildDrone)
+            parent:NotifyOfPodDeath(self.Pod)
             self.Parent = nil
         end
         TConstructionUnit.OnKilled(self, instigator, type, overkillRatio)

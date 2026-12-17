@@ -6,6 +6,9 @@ local ResumeThread = ResumeThread
 local SuspendCurrentThread = SuspendCurrentThread
 local WaitFor = WaitFor
 
+-- The drone's rebuild toggle
+local RebuildToggle = 'RULEUTC_WeaponToggle'
+
 --- Removes the drone from the rebuild queue. If it was first, resumes the rebuild of the next drone
 ---@param unit ConstructionPodUnit
 ---@param name string
@@ -27,7 +30,7 @@ end
 
 --- `Before` of the transfer callback that `AddPod` adds
 ---@param unit ConstructionPodUnit
----@return table<string, number | false>?
+---@return table<string, ConstructionPodTransferData>?
 local function SavePodsBeforeTransfer(unit)
     return unit:SavePodsForTransfer()
 end
@@ -35,7 +38,7 @@ end
 --- `After` of the transfer callback that `AddPod` adds
 ---@param unit ConstructionPodUnit
 ---@param transferFailed boolean
----@param data? table<string, number | false>
+---@param data? table<string, ConstructionPodTransferData>
 local function RestorePodsAfterTransfer(unit, transferFailed, data)
     unit:RestorePodsAfterTransfer(data)
 end
@@ -53,8 +56,20 @@ end
 
 ---@class ConstructionPodSlot
 ---@field Enabled boolean # Set by `AddPod` and cleared by `RemovePod`. Only an enabled drone is rebuilt
+---@field AutoRebuild boolean # Mirrors the drone's rebuild toggle. Without it, a dead drone waits for `RebuildPod` with `force`
 ---@field RebuildThread? thread
 ---@field RebuildEvent? EconomyEvent
+
+---@class ConstructionPodTransferData
+---@field Health number | false # `false` if the drone is dead
+---@field AutoRebuild boolean
+
+--- A drone's state in the unit's `Sync.ConstructionPods`, which the orders panel reads. The UI merges each sync into
+--- its copy, so no field is ever `nil`
+---@class ConstructionPodSyncData
+---@field Enabled boolean
+---@field Pod EntityId | false # The drone, if it is alive
+---@field Rebuilding boolean
 
 --- Gives a unit drones (`TConstructionPodUnit`) that assist it, are rebuilt when they die, and are removed with their
 --- enhancement. The unit defines [PodDefinitions](lua://ConstructionPodComponent.PodDefinitions) and calls the
@@ -78,7 +93,7 @@ ConstructionPodComponent = ClassSimple {
         end
         local slot = slots[name]
         if not slot then
-            slot = { Enabled = false }
+            slot = { Enabled = false, AutoRebuild = true }
             slots[name] = slot
         end
         return slot
@@ -129,23 +144,28 @@ ConstructionPodComponent = ClassSimple {
         pod:SetCreator(self)
         self.Trash:Add(pod)
         self[name] = pod
+        pod:SetScriptBit(RebuildToggle, self:GetPodSlot(name).AutoRebuild)
         return pod
     end,
 
-    --- Enables the drone and creates it, unless it is alive or being rebuilt. Call it from the drone's enhancement
+    --- Enables the drone and creates it, unless it is already enabled. Call it from the drone's enhancement
     ---@see ConstructionPodComponent.RemovePod
     ---@param self ConstructionPodUnit
     ---@param name string
     AddPod = function(self, name)
         local slot = self:GetPodSlot(name)
-        slot.Enabled = true
         if not self.TransferCallbacks.ConstructionPods then
             self:AddTransferCallback('ConstructionPods', true, SavePodsBeforeTransfer, RestorePodsAfterTransfer)
         end
-        -- the enhancement is applied again a tick after a transfer that already restored the drone
-        if not self:GetPod(name) and not slot.RebuildThread then
-            self:CreatePod(name)
+        -- the enhancement is applied again a tick after a transfer that already restored the drone, and `RightPod`
+        -- adds `LeftPod` again. A dead drone that waits for its rebuild must stay dead
+        if not slot.Enabled then
+            slot.Enabled = true
+            if not self:GetPod(name) and not slot.RebuildThread then
+                self:CreatePod(name)
+            end
         end
+        self:SyncPods()
     end,
 
     --- Disables the drone, kills it, and cancels its rebuild. Call it from the enhancement that removes the drone
@@ -174,14 +194,16 @@ ConstructionPodComponent = ClassSimple {
             pod:Kill()
         end
         self[name] = nil
+        self:SyncPods()
     end,
 
-    --- Starts rebuilding the drone if it is enabled, dead, and not already being rebuilt
+    --- Starts rebuilding the drone if it is enabled, dead, not already being rebuilt, and rebuilds itself
     ---@param self ConstructionPodUnit
     ---@param name string
-    RebuildPod = function(self, name)
+    ---@param force? boolean # Rebuild it even if its auto-rebuild is off
+    RebuildPod = function(self, name, force)
         local slot = self:GetPodSlot(name)
-        if slot.Enabled and not slot.RebuildThread and not self:GetPod(name) then
+        if slot.Enabled and (force or slot.AutoRebuild) and not slot.RebuildThread and not self:GetPod(name) then
             if self.PodDefinitions[name].QueueRebuild then
                 local queue = self.PodRebuildQueue
                 if not queue then
@@ -191,6 +213,8 @@ ConstructionPodComponent = ClassSimple {
                 table.insert(queue, name)
             end
             slot.RebuildThread = self:ForkThread(self.RebuildPodThread, name)
+            self:SyncPods()
+            self:RequestRefreshUI()
         end
     end,
 
@@ -221,18 +245,52 @@ ConstructionPodComponent = ClassSimple {
         LeavePodRebuildQueue(self, name)
 
         self:CreatePod(name)
+        self:SyncPods()
         self:RequestRefreshUI()
     end,
 
-    --- Called by the drone when it is killed. Rebuilds the drone if `rebuildDrone` is set
+    --- Called by the drone when it is killed. Rebuilds the drone if its auto-rebuild is on
     ---@see TConstructionPodUnit.OnKilled
     ---@param self ConstructionPodUnit
     ---@param name string
-    ---@param rebuildDrone? boolean
-    NotifyOfPodDeath = function(self, name, rebuildDrone)
+    NotifyOfPodDeath = function(self, name)
         self[name] = nil
-        if rebuildDrone and not self.Dead then
+        if not self.Dead then
             self:RebuildPod(name)
+            self:SyncPods()
+            self:RequestRefreshUI()
+        end
+    end,
+
+    --- Called by the drone when its rebuild toggle changes
+    ---@see TConstructionPodUnit.OnScriptBitSet
+    ---@param self ConstructionPodUnit
+    ---@param name string
+    ---@param autoRebuild boolean
+    SetPodAutoRebuild = function(self, name, autoRebuild)
+        self:GetPodSlot(name).AutoRebuild = autoRebuild
+    end,
+
+    --- Sends the drones' state to the orders panel, which shows a dead drone's rebuild button in place of its button
+    ---@param self ConstructionPodUnit
+    SyncPods = function(self)
+        if self.Dead then
+            return
+        end
+
+        local data = {}
+        for name, slot in self.PodSlots or {} do
+            local pod = self:GetPod(name)
+            data[name] = {
+                Enabled = slot.Enabled,
+                Pod = pod and pod.EntityId or false,
+                Rebuilding = slot.RebuildThread ~= nil,
+            }
+        end
+
+        local sync = self.Sync
+        if sync then
+            sync.ConstructionPods = data
         end
     end,
 
@@ -248,11 +306,11 @@ ConstructionPodComponent = ClassSimple {
         end
     end,
 
-    --- Destroys the drones and returns their health. Called before a transfer by the transfer callback that `AddPod`
+    --- Destroys the drones and returns their state. Called before a transfer by the transfer callback that `AddPod`
     --- adds
     ---@see ConstructionPodComponent.RestorePodsAfterTransfer
     ---@param self ConstructionPodUnit
-    ---@return table<string, number | false>? # Health of each enabled drone, `false` if it is dead, or `nil` if no drone is enabled
+    ---@return table<string, ConstructionPodTransferData>? # State of each enabled drone, or `nil` if no drone is enabled
     SavePodsForTransfer = function(self)
         -- a drone docked on its parent is cargo, which the engine transfers as an extra drone without a parent
         local slots = self.PodSlots
@@ -265,31 +323,33 @@ ConstructionPodComponent = ClassSimple {
             if slot.Enabled then
                 data = data or {}
                 local pod = self:GetPod(name)
+                local health = false
                 if pod then
-                    data[name] = pod:GetHealth()
+                    health = pod:GetHealth()
                     pod:Destroy()
                     self[name] = nil
-                else
-                    data[name] = false
                 end
+                data[name] = { Health = health, AutoRebuild = slot.AutoRebuild }
             end
         end
         return data
     end,
 
-    --- Recreates the drones with their health, and rebuilds the dead ones. Called after a transfer by the transfer
-    --- callback that `AddPod` adds
+    --- Recreates the drones with their health, and rebuilds the dead ones that rebuild themselves. Called after a
+    --- transfer by the transfer callback that `AddPod` adds
     ---@see ConstructionPodComponent.SavePodsForTransfer
     ---@param self ConstructionPodUnit
-    ---@param data? table<string, number | false> # The value returned by `SavePodsForTransfer`
+    ---@param data? table<string, ConstructionPodTransferData> # The value returned by `SavePodsForTransfer`
     RestorePodsAfterTransfer = function(self, data)
         if not data then
             return
         end
 
-        for name, health in data do
+        for name, state in data do
             local slot = self:GetPodSlot(name)
             slot.Enabled = true
+            slot.AutoRebuild = state.AutoRebuild
+            local health = state.Health
             if health then
                 if not self:GetPod(name) then
                     self:CreatePod(name):SetHealth(self, health)
@@ -299,5 +359,6 @@ ConstructionPodComponent = ClassSimple {
                 self:RebuildPod(name)
             end
         end
+        self:SyncPods()
     end,
 }
