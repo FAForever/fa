@@ -200,7 +200,7 @@ UnitBlueprint{
             RackRecoilDistance = 0,
             RackReloadTimeout = 10,
             RackSalvoChargeTime = 0,
-            RackSalvoReloadTime = 10,
+            RackSalvoReloadTime = 0,
             RackSalvoSize = 1,
             RackSlavedToTurret = false,
             RateOfFire = 10/1, --10/integer interval in ticks
@@ -220,7 +220,7 @@ UnitBlueprint{
             TurretBoneYaw = "DAA0206",
             TurretDualManipulators = false,
             TurretPitch = 0,
-            TurretPitchRange = 40,
+            TurretPitchRange = 90,
             TurretPitchSpeed = 720,
             TurretYaw = 0,
             TurretYawRange = 40,
