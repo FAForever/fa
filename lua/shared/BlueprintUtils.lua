@@ -64,6 +64,10 @@ local function FindProjectileBlueprint(blueprints, id)
     return blueprints[id] or blueprints[StringLower(id)]
 end
 
+--- Projectile ids whose fragment loop has been reported, so that it's reported once
+---@type table<string, boolean>
+local WarnedFragmentLoops = {}
+
 --- Gets how many projectiles a single projectile turns into once all of its fragments
 --- have split, following the `Physics.FragmentId` chain.
 ---@param projectileId? string
@@ -82,8 +86,9 @@ function GetProjectileFragmentMultiplier(projectileId, blueprints)
         multiplier = multiplier * (physics.Fragments or 1)
         projectileBp = FindProjectileBlueprint(blueprints, physics.FragmentId)
     end
-    if projectileBp and seen[projectileBp] then
-        WARN("Projectile " .. tostring(projectileBp.BlueprintId) .. " fragments into itself; fragments of " .. tostring(projectileId) .. " are counted once")
+    if projectileBp and seen[projectileBp] and not WarnedFragmentLoops[projectileId] then
+        WarnedFragmentLoops[projectileId] = true
+        WARN("The fragments of projectile " .. tostring(projectileId) .. " loop back to " .. tostring(projectileBp.BlueprintId) .. "; each projectile in the loop is counted once")
     end
 
     return multiplier
@@ -138,8 +143,8 @@ end
 ---@param weaponBp WeaponBlueprint
 ---@return boolean
 function IsNukeWeapon(weaponBp)
-    return (weaponBp.NukeInnerRingDamage and weaponBp.NukeInnerRingRadius
-        and weaponBp.NukeOuterRingDamage and weaponBp.NukeOuterRingRadius) ~= nil
+    return type(weaponBp.NukeInnerRingDamage) == 'number' and type(weaponBp.NukeInnerRingRadius) == 'number'
+        and type(weaponBp.NukeOuterRingDamage) == 'number' and type(weaponBp.NukeOuterRingRadius) == 'number'
 end
 
 --- Gets the damage of a weapon per single beam or projectile fired, including shield damage,
