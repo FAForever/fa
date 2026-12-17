@@ -1,0 +1,1 @@
+- Fix options such as the hotbuild cycle preview acting as unset instead of using their default, on a new profile created from the lobby until the game was restarted, and when watching a replay on an install with no profile (#XXXX).
