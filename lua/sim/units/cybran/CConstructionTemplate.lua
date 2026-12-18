@@ -139,7 +139,10 @@ CConstructionTemplate = ClassSimple {
             local builderArmy = self.Army
             local unitBeingBuiltArmy = unitBeingBuilt.Army
             if builderArmy == unitBeingBuiltArmy or ArmyBrains[builderArmy].BrainType == "Human" then
-                SpawnBuildBotsOpti(self, self.BotBlueprintId, self.BotBone)
+                if SpawnBuildBotsOpti(self, self.BotBlueprintId, self.BotBone) == false then
+                    return
+                end
+
                 if stationary then
                     CreateCybranEngineerBuildEffectsOpti(self, self.BuildEffectBones, self.BuildBots, self.BuildBotTotal
                         , self.BuildEffectsBag)

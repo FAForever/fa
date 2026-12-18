@@ -55,6 +55,9 @@ local CybranBuildBotBeams = {
 --- Creates the build drones for the (cybran) builder in question. Expects
 --- the builder.BuildBotTotal value to be set.
 ---@param builder Unit A Cybran builder such as an engineer, hive or commander
+---@param botBlueprintId? string
+---@param botBone? Bone
+---@return boolean # False if the army is over cap and cannot spawn a missing build bot.
 function SpawnBuildBots(builder, botBlueprintId, botBone)
 
     -- kill potential return thread
@@ -100,7 +103,18 @@ function SpawnBuildBots(builder, botBlueprintId, botBone)
 
             -- make the bot
             local botBlueprint = botBlueprintId or CybranBuildBotBlueprints[k] or 'ura0001o'
-            bot = CreateUnit(botBlueprint, builderArmy, x + xVec * vecMul, y, z + zVec * vecMul, qx, qy, qz, qw, 'Air')
+            local ok, result = pcall(CreateUnit, botBlueprint, builderArmy,
+                x + xVec * vecMul, y, z + zVec * vecMul, qx, qy, qz, qw, 'Air')
+            if not ok then
+                -- Even a zero-cost bot can be refused when the army is already over cap.
+                -- Let the engine try first, as some armies ignore the cap.
+                if not botBlueprintId and GetArmyUnitCostTotal(builderArmy) > GetArmyUnitCap(builderArmy) then
+                    return false
+                end
+
+                error(result)
+            end
+            bot = result
 
             -- make build bots unkillable
             bot.SpawnedBy = builder
@@ -125,6 +139,8 @@ function SpawnBuildBots(builder, botBlueprintId, botBone)
         IssueClearCommands(bots)
         IssueGuard(bots, focus)
     end
+
+    return true
 end
 
 --- Creates the beams and welding points of the builder and its bots. The
