@@ -218,7 +218,7 @@ FilePicker = ClassUI(Group) {
                         self._filelistObjects[index].baseColor = 'ff000000'
                     end
                     self._filelistObjects[index]:SetSolidColor(self._filelistObjects[index].baseColor)
-                    self._filelistObjects[index].Height:Set(20)
+                    LayoutHelpers.SetHeight(self._filelistObjects[index], 20)
                     self._filelistObjects[index].Width:Set(function() return self._filelist.Width() - 5 end)
                     self._filelistObjects[index].Depth:Set(function() return self._filelist.Depth() + 10 end)
                     self._filelistObjects[index].selected = false
