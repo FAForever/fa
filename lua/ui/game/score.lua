@@ -735,15 +735,20 @@ function _OnBeat()
             observerLine.name:SetColor('ffffffff')
             observerLine.name:SetFont(UIUtil.bodyFont, 12)
         end
-        if observerLine:IsHidden() and ((curFA < 1) or (sessionInfo.Options.CheatsEnabled == 'true')) then
+        -- the row joins the list once: hidden with a collapsed panel, it would otherwise be added again
+        if not observerLine.listed and ((curFA < 1) or (sessionInfo.Options.CheatsEnabled == 'true')) then
+            observerLine.listed = true
             table.insert(controls.armyLines, table.getsize(controls.armyLines), observerLine)
             scoreMini.LayoutArmyLines()
             controls.armyGroup.Height:Set(armyGroupHeight())
             observerLine.OnHide = nil
-            observerLine:Show()
-            if observerLine.speedText then
-                observerLine.speedText:Show()
-                observerLine.speedSlider:Show()
+            -- a hidden panel shows the row with itself later; shown now, the row would draw alone
+            if not controls.bg:IsHidden() then
+                observerLine:Show()
+                if observerLine.speedText then
+                    observerLine.speedText:Show()
+                    observerLine.speedSlider:Show()
+                end
             end
         end
         prevArmy = curFA
