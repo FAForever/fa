@@ -69,6 +69,8 @@ Scrubber = ClassUI(Group) {
         self.mPlayhead = Line(kPlayhead, 6)
         self.mPlayhead.Width:Set(function() return LayoutHelpers.ScaleNumber(3) end)
         self.mPlayhead.Height:Set(function() return LayoutHelpers.ScaleNumber(kPlayheadHeight) end)
+        -- at the start until the first update places it: the bar's knob follows it from its first frame
+        self.mPlayhead.Left:Set(self.Left)
 
         self.mKeyframeLines = {}
         self.mKeyframeTicks = {}
