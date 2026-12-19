@@ -1,0 +1,1 @@
+- Fix build mode doing nothing for the UEF commander's and support commander's engineering drones, and for the upgrades of the Aeon T2 shield, the UEF and Cybran engineering stations and the Seraphim T2 shield (#7473).
