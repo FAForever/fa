@@ -64,6 +64,34 @@ local dragLock = false -- To disable quick successive drags, which doubles the u
 
 -- locals for Keybind labels in build queue
 local hotkeyLabel_addLabel = import("/lua/keymap/hotkeylabelsui.lua").addLabel
+
+--- Puts the hotkey label `key` on a build button, keeping the label it already has when that shows the same key.
+---@param control Control
+---@param key table # { key, textsize, colour }
+local function AddHotkeyLabel(control, key)
+    local look = tostring(key.key) .. '|' .. tostring(key.textsize) .. '|' .. tostring(key.colour) .. '|' ..
+        tostring(LayoutHelpers.GetPixelScaleFactor())
+    if control.hotbuildKeyBg and control._hotkeyLabelLook == look and not IsDestroyed(control.hotbuildKeyBg) then
+        if control._hotkeyLabelParked then
+            control.hotbuildKeyBg:SetAlpha(1, true)
+            control._hotkeyLabelParked = false
+        end
+        control._hotkeyLabelClaimed = true
+        return
+    end
+    if control.hotbuildKeyBg then
+        control.hotbuildKeyBg:Destroy()
+        control.hotbuildKeyText:Destroy()
+        control.hotbuildKeyBg = nil
+        control.hotbuildKeyText = nil
+    end
+    control._hotkeyLabelParked = false
+    hotkeyLabel_addLabel(control, control.Icon, key)
+    if control.hotbuildKeyBg then
+        control._hotkeyLabelLook = look
+        control._hotkeyLabelClaimed = true
+    end
+end
 local idRelations = {}
 local upgradeKey = false
 local upgradesTo = false
@@ -207,8 +235,12 @@ function ResetOrderQueues(units)
     end
 end
 
+local nextTabSerial = 1
+
 function CreateTab(parent, id, onCheckFunc)
     local btn = Checkbox(parent)
+    btn._tabSerial = nextTabSerial
+    nextTabSerial = nextTabSerial + 1
     btn.Depth:Set(function() return parent.Depth() + 10 end)
 
     btn.disabledGroup = Group(parent)
@@ -339,15 +371,22 @@ function CreateUI()
     Tooltip.AddCheckboxTooltip(controls.enhancementTab, 'construction_tab_enhancement')
 
     -- We need this section so that Hotkey labels are kept properly in line with the elements they are attached to, which are reused rather than recreated
+    -- A button keeps its label when it gets the same key again (AddHotkeyLabel); a label no button claimed while
+    -- the grid was filled is made invisible (alpha 0, so that showing the button doesn't show it) and kept for the
+    -- next time its button gets that key: a selection that empties the panel and the next one that fills it again
+    -- would otherwise make every label anew.
     oldChoicesCalcVisible = controls.choices.CalcVisible
     controls.choices.CalcVisible = function(self)
         for i, item in self.Items do
-            if item.hotbuildKeyBg then
-                item.hotbuildKeyBg:Destroy()
-                item.hotbuildKeyText:Destroy()
-            end
+            item._hotkeyLabelClaimed = false
         end
         oldChoicesCalcVisible(self)
+        for i, item in self.Items do
+            if item.hotbuildKeyBg and not item._hotkeyLabelClaimed and not item._hotkeyLabelParked then
+                item.hotbuildKeyBg:SetAlpha(0, true)
+                item._hotkeyLabelParked = true
+            end
+        end
     end
 end
 
@@ -476,7 +515,17 @@ function CreateTabs(type)
         controls.tabs[table.getsize(controls.tabs)] = nil
     end
 
-    import(UIUtil.GetLayoutFilename('construction')).LayoutTabs(controls)
+    -- Lay the tabs out only when they, the skin, the layout or the pixel scale changed since the last time: laying them
+    -- out sets every tab's six textures, its handlers and sizes, and the panel's bitmaps, to the values they already have
+    local look = tostring(UIUtil.GetCurrentSkinName()) .. '|' .. tostring(UIUtil.currentLayout) .. '|' ..
+        tostring(LayoutHelpers.GetPixelScaleFactor())
+    for _, tab in controls.tabs do
+        look = look .. '|' .. tostring(tab._tabSerial) .. '=' .. tostring(tab.ID)
+    end
+    if look ~= controls._tabsLook then
+        import(UIUtil.GetLayoutFilename('construction')).LayoutTabs(controls)
+        controls._tabsLook = look
+    end
     local defaultTab = false
     local numActive = 0
     for _, tab in controls.tabs do
@@ -784,6 +833,7 @@ function CommonLogic()
         end
 
         if type == 'arrow' then
+            control._itemLook = nil
             control.Count:SetText('')
             control:Disable()
             control:SetSolidColor('00000000')
@@ -809,6 +859,7 @@ function CommonLogic()
             control.LowFuel:SetNeedsFrameUpdate(false)
             control.BuildKey = nil
         elseif type == 'spacer' then
+            control._itemLook = nil
             if controls.choices._vertical then
                 control.Icon:SetTexture(UIUtil.UIFile('/game/c-q-e-panel/divider_horizontal_bmp.dds'))
                 LayoutHelpers.SetDimensions(control, 48, 20)
@@ -832,6 +883,7 @@ function CommonLogic()
             control.BuildKey = nil
         elseif type == 'enhancement' then
             control.Icon:SetSolidColor('00000000')
+            control._itemLook = nil
             local up, down, over, _, selected = GetEnhancementTextures(control.Data.unitID, control.Data.icon)
             control:SetNewTextures(up, down, over, up)
             control:SetOverrideTexture(selected)
@@ -861,6 +913,7 @@ function CommonLogic()
             end
         elseif type == 'templates' then
             control:DisableOverride()
+            control._itemLook = nil
             SetIconTextures(control, control.Data.template.icon)
             control:SetNewTextures(GetBackgroundTextures(control.Data.template.icon))
             LayoutHelpers.SetDimensions(control, 48, 48)
@@ -890,19 +943,25 @@ function CommonLogic()
             control.LowFuel:SetNeedsFrameUpdate(false)
         elseif type == 'item' then
             local id = control.Data.id
-            SetIconTextures(control)
-            control:SetNewTextures(GetBackgroundTextures(id))
-            local _, down = GetBackgroundTextures(id)
-            control.tooltipID = LOC(__blueprints[id].Description) or 'no description'
-            control:SetOverrideTexture(down)
+            -- What only the unit, the skin, the layout and the UI scale decide (icons, background textures,
+            -- tooltip, sizes, the icon's depth) is set again only when the button last showed something else: a
+            -- selection change fills the reused buttons with mostly the same units, and each of these sets looks
+            -- files up or lays the button out again. The sizes are set as plain values for the scale in use, so a
+            -- UI scale change has to set them again.
+            local look = id .. '|' .. tostring(UIUtil.GetCurrentSkinName()) .. '|' .. tostring(UIUtil.currentLayout) ..
+                '|' .. tostring(LayoutHelpers.GetPixelScaleFactor())
+            if control._itemLook ~= look then
+                SetIconTextures(control)
+                local up, down, over, dis = GetBackgroundTextures(id)
+                control:SetNewTextures(up, down, over, dis)
+                control.tooltipID = LOC(__blueprints[id].Description) or 'no description'
+                control:SetOverrideTexture(down)
+                LayoutHelpers.SetDimensions(control, 48, 48)
+                LayoutHelpers.SetDimensions(control.Icon, 48, 48)
+                control.Icon.Depth:Set(function() return control.Depth() + 1 end)
+                control._itemLook = look
+            end
             control:DisableOverride()
-            LayoutHelpers.SetDimensions(control, 48, 48)
-            --control.Height:Set(48)
-            --control.Width:Set(48)
-            LayoutHelpers.SetDimensions(control.Icon, 48, 48)
-            --control.Icon.Height:Set(48)
-            --control.Icon.Width:Set(48)
-            control.Icon.Depth:Set(function() return control.Depth() + 1 end)
             -- buttons are reused, and an arrow hides the strategic icon
             if control.StratIcon:IsHidden() then
                 control.StratIcon:Show()
@@ -921,15 +980,16 @@ function CommonLogic()
             control.LowFuel:SetNeedsFrameUpdate(false)
 
             if id == upgradesTo and upgradeKey then
-                hotkeyLabel_addLabel(control, control.Icon, upgradeKey)
+                AddHotkeyLabel(control, upgradeKey)
             elseif allowOthers or upgradesTo == nil then
                 local key = idRelations[id]
                 if key then
-                    hotkeyLabel_addLabel(control, control.Icon, key)
+                    AddHotkeyLabel(control, key)
                 end
             end
         elseif type == 'unitstack' then
             SetIconTextures(control)
+            control._itemLook = nil
             control:SetNewTextures(GetBackgroundTextures(control.Data.id))
             control.tooltipID = LOC(__blueprints[control.Data.id].Description) or 'no description'
             control:DisableOverride()
@@ -2871,6 +2931,7 @@ function SetLayout(layout)
             end
         end
     end
+    controls._tabsLook = nil
     import(UIUtil.GetLayoutFilename('construction')).SetLayout()
     CommonLogic()
 end
