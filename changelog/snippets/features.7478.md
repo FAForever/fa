@@ -1,0 +1,1 @@
+- On the faf-re engine, the replay timeline shows the replay's key moments and an events view with a lane per player and the armies' value over time. This has no effect until the switch to the faf-re engine (#7478).
