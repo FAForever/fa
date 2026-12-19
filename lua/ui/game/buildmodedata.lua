@@ -752,6 +752,10 @@ buildModeKeys = {
     ['uab3202'] = {
         ['U'] = 'uas0305',
     },
+    -- T2 Shield Generator
+    ['uab4202'] = {
+        ['U'] = 'uab4301',
+    },
     -- Aircraft Carrier
     ['uas0303'] = {
         [1] = AeonT1Air,
@@ -783,6 +787,20 @@ buildModeKeys = {
     },
     -- subcommander
     ['uel0301'] = {
+        [1] = UEFT1Eng,
+        [2] = UEFT2Eng,
+        [3] = UEFT3Eng,
+        [4] = UEFT4Eng,
+    },
+    -- commander's engineering drone: builds what the commander builds
+    ['uea0001'] = {
+        [1] = UEFT1Eng,
+        [2] = UEFT2Eng,
+        [3] = UEFT3Eng,
+        [4] = UEFT4Eng,
+    },
+    -- subcommander's engineering drone: builds what a T3 engineer builds
+    ['uea0003'] = {
         [1] = UEFT1Eng,
         [2] = UEFT2Eng,
         [3] = UEFT3Eng,
@@ -978,6 +996,10 @@ buildModeKeys = {
     -- T2 Shield
     ['ueb4202'] = {
         ['U'] = 'ueb4301',
+    },
+    -- T1 Engineering Station
+    ['xeb0104'] = {
+        ['U'] = 'xeb0204',
     },
     -- Submersible Aircraft Carrier
     ['ues0401'] = {
@@ -1201,6 +1223,13 @@ buildModeKeys = {
     ['urb4202'] = {
         ['U'] = 'urb4204',
     },
+    -- T1 and T2 Engineering Stations
+    ['xrb0104'] = {
+        ['U'] = 'xrb0204',
+    },
+    ['xrb0204'] = {
+        ['U'] = 'xrb0304',
+    },
     ['urb4204'] = {
         ['U'] = 'urb4205',
     },
@@ -1421,7 +1450,7 @@ buildModeKeys = {
 --    },
     -- Shield Generators
     ['xsb4202'] = {
-        ['U'] = 'xsb4204',
+        ['U'] = 'xsb4301',
     },
     ['xsb4204'] = {
         ['U'] = 'xsb4205',
