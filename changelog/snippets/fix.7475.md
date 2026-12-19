@@ -1,0 +1,1 @@
+- Fix the names in the save, load and replay lists overlapping from UI scale 150 % (#7475).
