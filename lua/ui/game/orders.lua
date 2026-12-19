@@ -1392,6 +1392,27 @@ local function TakeKeptCommonOrders()
     return taken
 end
 
+--- Removes the tooltip and hover glow of a kept button the new selection disabled. A disabled control isn't hit
+--- tested, so no MouseExit would remove them, and a new button in its place would have neither. A kept button that
+--- stays enabled keeps them: the cursor is still over it.
+---@param checkbox Checkbox
+local function DropHoverOfDisabled(checkbox)
+    if not checkbox:IsDisabled() then
+        return
+    end
+    if checkbox._tooltipShown then
+        Tooltip.DestroyMouseoverDisplay()
+        checkbox._tooltipShown = false
+    end
+    if controls.orderGlow and not IsDestroyed(controls.orderGlow) and controls.orderGlow:GetParent() == checkbox then
+        controls.orderGlow:Destroy()
+        controls.orderGlow = false
+        if glowThread then
+            KillThread(glowThread)
+        end
+    end
+end
+
 --- Puts a kept button back in the state `AddOrder` leaves a new one in.
 ---@param checkbox Checkbox
 ---@param orderInfo table
@@ -1409,19 +1430,6 @@ local function ResetKeptOrder(checkbox, orderInfo)
     end
     if checkbox.mixedModeIcon then
         checkbox.mixedModeIcon:SetAlpha(0)
-    end
-    -- a new button has no tooltip or hover glow until the cursor enters it. A button the new selection disables
-    -- gets no MouseExit, which would remove them, because a disabled control isn't hit tested.
-    if checkbox._tooltipShown then
-        Tooltip.DestroyMouseoverDisplay()
-        checkbox._tooltipShown = false
-    end
-    if controls.orderGlow and not IsDestroyed(controls.orderGlow) and controls.orderGlow:GetParent() == checkbox then
-        controls.orderGlow:Destroy()
-        controls.orderGlow = false
-        if glowThread then
-            KillThread(glowThread)
-        end
     end
     local col, row = SlotPosition(orderInfo.preferredSlot)
     controls.orderButtonGrid:SetItem(checkbox, col, row, true)
@@ -1465,6 +1473,9 @@ local function CreateCommonOrders(availableOrders, init, kept)
             local ck = orderCheckboxMap[availOrder]
             ck:Enable()
         end
+    end
+    for _, checkbox in kept or {} do
+        DropHoverOfDisabled(checkbox)
     end
 
     local units = {}
