@@ -29,9 +29,17 @@ local function EngineModule(path)
     return ok and module or nil
 end
 
-local Frame = EngineModule('/scfa/modules/lua/ui/remaster/frame.lua') or {
-    Has = function() return false end,
-    Attach = function() return nil end,
+-- the engine's glass frames; any error there leaves the plain look
+local EngineFrame = EngineModule('/scfa/modules/lua/ui/remaster/frame.lua')
+local Frame = {
+    Has = function(name, skin)
+        local ok, has = pcall(function() return EngineFrame and EngineFrame.Has(name, skin) end)
+        return ok and has or false
+    end,
+    Attach = function(control, name, skin, depth)
+        local ok, frame = pcall(function() return EngineFrame and EngineFrame.Attach(control, name, skin, depth) end)
+        return ok and frame or nil
+    end,
 }
 local Remaster = EngineModule('/scfa/modules/lua/ui/remaster/remaster.lua')
 
@@ -59,7 +67,13 @@ K.GrowSeconds = 0.18
 K.EarlyTicks = 50      -- a click on a moment goes this much before it
 K.FadeSeconds = 0.12
 K.KeyframeRefreshSeconds = 1
-K.BoldFont = Remaster and Remaster.BoldFont() or 'Arial Bold' -- labels, names and times
+K.BoldFont = 'Arial Bold' -- labels, names and times
+if Remaster then
+    local ok, font = pcall(Remaster.BoldFont)
+    if ok and font then
+        K.BoldFont = font
+    end
+end
 K.ToggleKey = 'Ctrl-T'
 
 -- The light of each faction.
@@ -702,7 +716,8 @@ function Create(keepMoments)
         lane.swatch.Top:Set(function() return LaneY(i) - Scale(6) end)
         -- the faction's shape itself in the army's colour, with no square behind it, as the design draws it
         local glass = p.faction and EngineModule('/scfa/modules/lua/ui/remaster/glass.lua')
-        local shape = glass and glass.Sign(p.faction + 1, ArmyColor(p.color), Scale(12))
+        local made, shape = pcall(function() return glass and glass.Sign(p.faction + 1, ArmyColor(p.color), Scale(12)) end)
+        shape = made and shape or nil
         if shape then
             local mark = ViewPart(Bitmap(view))
             mark:SetTexture(shape)
