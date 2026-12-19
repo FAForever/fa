@@ -1,0 +1,1 @@
+- The build menu sets a button's textures, tooltip and sizes, and makes its hotkey label, only when the button shows another unit, which lowers the interface time a selection change takes (#7482).
