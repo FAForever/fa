@@ -1,0 +1,1 @@
+- Fix a simulation error when a sinking unit is removed before it reaches the seabed (#7480).
