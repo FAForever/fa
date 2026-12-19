@@ -1316,12 +1316,106 @@ local function AddOrder(orderInfo, slot, batchMode)
     return checkbox
 end
 
+--- Common order buttons kept from one selection change to the next: `key -> { checkbox, info }`, where `info` is a
+--- copy of the order's entry the button was made from. A selection change used to destroy and create every button;
+--- a kept button is used again while the new entry equals `info` field for field, so it is the button `AddOrder`
+--- would make. Only orders whose button holds no state of its own beyond what `ResetKeptOrder` resets are kept.
+local keptCommonOrders = {}
+
+--- Whether a button made for `orderInfo` can be kept for the next selection change.
+---@param orderInfo table
+---@return boolean
+local function IsKeepableOrder(orderInfo)
+    return not orderInfo.onframe and not orderInfo.ButtonTextFunc
+        and (orderInfo.initialStateFunc == nil or orderInfo.initialStateFunc == AttackOrderInit)
+end
+
+--- Whether two order entries have the same fields with the same values.
+---@param a table
+---@param b table
+---@return boolean
+local function SameOrderInfo(a, b)
+    for k, v in a do
+        if b[k] ~= v then return false end
+    end
+    for k, v in b do
+        if a[k] ~= v then return false end
+    end
+    return true
+end
+
+--- The grid's column and row of an order slot, as `AddOrder` computes them.
+---@param slot number
+---@return number col
+---@return number row
+local function SlotPosition(slot)
+    local cols = controls.orderButtonGrid:GetDimensions()
+    return math.mod(slot - 1, cols) + 1, math.ceil(slot / cols)
+end
+
+--- Takes the kept common order buttons that the new orders table can use out of the grid, so that clearing the grid
+--- leaves them, and forgets the others. Returns `key -> checkbox` for the ones taken.
+---@return table<string, Checkbox>
+local function TakeKeptCommonOrders()
+    local taken = {}
+    for key, kept in keptCommonOrders do
+        local orderInfo = standardOrdersTable[key]
+        local checkbox = kept.checkbox
+        if orderInfo and commonOrders[key] and not IsDestroyed(checkbox) and SameOrderInfo(kept.info, orderInfo) then
+            local col, row = SlotPosition(orderInfo.preferredSlot)
+            if controls.orderButtonGrid:GetItem(col, row) == checkbox then
+                controls.orderButtonGrid:RemoveItem(col, row, true)
+                taken[key] = checkbox
+            end
+        end
+        if not taken[key] then
+            keptCommonOrders[key] = nil
+        end
+    end
+    return taken
+end
+
+--- Puts a kept button back in the state `AddOrder` leaves a new one in.
+---@param checkbox Checkbox
+---@param orderInfo table
+local function ResetKeptOrder(checkbox, orderInfo)
+    checkbox._data = orderInfo
+    checkbox._curHelpText = orderInfo.helpText
+    checkbox.OnClick = orderInfo.behavior
+    checkbox._toggleMode = nil
+    if checkbox._checkState ~= "unchecked" then
+        checkbox:SetCheck(false, true)
+    end
+    -- the attack order's snipe icons, which `AttackOrderInit` sets again when units are selected
+    if checkbox.toggleModeIcon then
+        checkbox.toggleModeIcon:SetAlpha(0)
+    end
+    if checkbox.mixedModeIcon then
+        checkbox.mixedModeIcon:SetAlpha(0)
+    end
+    local col, row = SlotPosition(orderInfo.preferredSlot)
+    controls.orderButtonGrid:SetItem(checkbox, col, row, true)
+end
+
 -- Creates the buttons for the common orders, and then disables them if they aren't in the order set
-local function CreateCommonOrders(availableOrders, init)
+---@param availableOrders string[]
+---@param init? boolean
+---@param kept? table<string, Checkbox> buttons from `TakeKeptCommonOrders` to use instead of new ones
+local function CreateCommonOrders(availableOrders, init, kept)
     for key in commonOrders do
         local orderInfo = standardOrdersTable[key]
 
-        local orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
+        local orderCheckbox = kept and kept[key]
+        if orderCheckbox then
+            ResetKeptOrder(orderCheckbox, orderInfo)
+        else
+            orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
+            if IsKeepableOrder(orderInfo) then
+                keptCommonOrders[key] = { checkbox = orderCheckbox, info = table.copy(orderInfo) }
+            else
+                keptCommonOrders[key] = nil
+            end
+        end
         orderCheckbox._order = key
         orderCheckbox._toggleState = 0
 
@@ -1649,21 +1743,51 @@ function ApplyOverrides(standardOrdersTable, newSelection)
     end
 end
 
+--- Returns a copy of an orders table, the same as `table.deepcopy` gives, made faster for the usual case: entries
+--- that are plain tables of strings, numbers and functions are copied field by field here, and anything else (an
+--- entry or field that is itself a table, which a mod may add) goes through `table.deepcopy` with the same back
+--- references, so a table reached twice is still copied once. Called on every selection change.
+---@param orders table
+---@return table
+local function CopyOrdersTable(orders)
+    local backrefs = {}
+    local copy = {}
+    for key, entry in orders do
+        if type(entry) ~= 'table' or getmetatable(entry) or backrefs[entry] then
+            copy[key] = table.deepcopy(entry, backrefs)
+        else
+            local entryCopy = {}
+            backrefs[entry] = entryCopy
+            for field, value in entry do
+                if type(value) == 'table' then
+                    entryCopy[field] = table.deepcopy(value, backrefs)
+                else
+                    entryCopy[field] = value
+                end
+            end
+            copy[key] = entryCopy
+        end
+    end
+    return copy
+end
+
 -- Called by gamemain when new orders are available,
 function SetAvailableOrders(availableOrders, availableToggles, newSelection)
     -- Save new selection
     currentSelection = newSelection
-    -- Clear existing orders
     orderCheckboxMap = {}
-    controls.orderButtonGrid:DestroyAllItems(true)
 
     -- Create our copy of orders table
-    standardOrdersTable = table.deepcopy(defaultOrdersTable)
+    standardOrdersTable = CopyOrdersTable(defaultOrdersTable)
 
     -- Apply any overrides
     ApplyOverrides(standardOrdersTable, newSelection)
 
-    CreateCommonOrders(availableOrders)
+    -- Clear existing orders, except the common order buttons the new orders can use as they are
+    local kept = TakeKeptCommonOrders()
+    controls.orderButtonGrid:DestroyAllItems(true)
+
+    CreateCommonOrders(availableOrders, nil, kept)
 
     local numValidOrders = 0
     for i, v in availableOrders do
@@ -1725,6 +1849,7 @@ function SetLayout(layout)
 
     -- Clear existing orders
     orderCheckboxMap = {}
+    keptCommonOrders = {}
     if controls and controls.orderButtonGrid then
         controls.orderButtonGrid:DeleteAndDestroyAll(true)
     end
