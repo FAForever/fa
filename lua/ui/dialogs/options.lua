@@ -289,6 +289,22 @@ function CreateDialog(over, exitBehavior)
     dialog = Bitmap(parent, UIUtil.UIFile('/scx_menu/options/panel_bmp.dds'))
     LayoutHelpers.AtCenterIn(dialog, parent)
 
+    -- reset the state kept between openings however the dialog goes, also when its parent is destroyed without one of
+    -- its buttons: the next opening would otherwise use the tab button and callbacks of a destroyed dialog
+    local thisDialog = dialog
+    dialog.OnDestroy = function(self)
+        if dialog == thisDialog then
+            currentTabButton = false
+            currentTabBitmap = false
+            optionKeyToControlMap = nil
+            OptionsLogic.SetCustomDataChangedCallback(nil)
+            OptionsLogic.SetSummonRestartDialogCallback(nil)
+            OptionsLogic.SetSummonVerifyDialogCallback(nil)
+            dialog = nil
+        end
+        Bitmap.OnDestroy(self)
+    end
+
     dialog.brackets = UIUtil.CreateDialogBrackets(dialog, 41, 24, 41, 24)
 
     local title = UIUtil.CreateText(dialog, "<LOC _Options>", 24, UIUtil.titleFont)
