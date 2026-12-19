@@ -65,12 +65,14 @@ local dragLock = false -- To disable quick successive drags, which doubles the u
 -- locals for Keybind labels in build queue
 local hotkeyLabel_addLabel = import("/lua/keymap/hotkeylabelsui.lua").addLabel
 
---- Puts the hotkey label `key` on a build button, keeping the label it already has when that shows the same key.
+--- Puts the hotkey label `key` on a build button, keeping the label it already has when that shows the same key. The
+--- show_hotkeylabels option is part of the look, so turning it off removes the label as `addLabel` would not make it.
 ---@param control Control
 ---@param key table # { key, textsize, colour }
 local function AddHotkeyLabel(control, key)
     local look = tostring(key.key) .. '|' .. tostring(key.textsize) .. '|' .. tostring(key.colour) .. '|' ..
-        tostring(LayoutHelpers.GetPixelScaleFactor())
+        tostring(LayoutHelpers.GetPixelScaleFactor()) .. '|' ..
+        tostring(Prefs.GetFromCurrentProfile('options').show_hotkeylabels)
     if control.hotbuildKeyBg and control._hotkeyLabelLook == look and not IsDestroyed(control.hotbuildKeyBg) then
         if control._hotkeyLabelParked then
             control.hotbuildKeyBg:SetAlpha(1, true)
