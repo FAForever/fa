@@ -1,0 +1,1 @@
+- Fix the options dialog failing to open after it was closed by its screen going away, for example at the end of a match (#7476).
