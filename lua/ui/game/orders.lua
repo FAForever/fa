@@ -1344,6 +1344,20 @@ local function SameOrderInfo(a, b)
     return true
 end
 
+--- What decides the hotkey label `AddOrder` puts on the button of `orderInfo`: the show_hotkeylabels option, the order's
+--- key (the keybindings dialog sets new keys through `setOrderKeys`) and the UI scale. A kept button whose label would
+--- differ is made new.
+---@param orderInfo table
+---@return string
+local function OrderLabelLook(orderInfo)
+    local key = orderKeys[orderInfo.helpText]
+    if not key or not Prefs.GetFromCurrentProfile('options').show_hotkeylabels then
+        return 'none'
+    end
+    return tostring(key.key) .. '|' .. tostring(key.textsize) .. '|' .. tostring(key.colour) .. '|' ..
+        tostring(LayoutHelpers.GetPixelScaleFactor())
+end
+
 --- The grid's column and row of an order slot, as `AddOrder` computes them.
 ---@param slot number
 ---@return number col
@@ -1361,7 +1375,8 @@ local function TakeKeptCommonOrders()
     for key, kept in keptCommonOrders do
         local orderInfo = standardOrdersTable[key]
         local checkbox = kept.checkbox
-        if orderInfo and commonOrders[key] and not IsDestroyed(checkbox) and SameOrderInfo(kept.info, orderInfo) then
+        if orderInfo and commonOrders[key] and not IsDestroyed(checkbox) and SameOrderInfo(kept.info, orderInfo)
+            and kept.label == OrderLabelLook(orderInfo) then
             local col, row = SlotPosition(orderInfo.preferredSlot)
             if controls.orderButtonGrid:GetItem(col, row) == checkbox then
                 controls.orderButtonGrid:RemoveItem(col, row, true)
@@ -1393,6 +1408,14 @@ local function ResetKeptOrder(checkbox, orderInfo)
     if checkbox.mixedModeIcon then
         checkbox.mixedModeIcon:SetAlpha(0)
     end
+    -- a new button has no hover glow until the cursor enters it, also when the new selection disables it
+    if controls.orderGlow and not IsDestroyed(controls.orderGlow) and controls.orderGlow:GetParent() == checkbox then
+        controls.orderGlow:Destroy()
+        controls.orderGlow = false
+        if glowThread then
+            KillThread(glowThread)
+        end
+    end
     local col, row = SlotPosition(orderInfo.preferredSlot)
     controls.orderButtonGrid:SetItem(checkbox, col, row, true)
 end
@@ -1411,7 +1434,8 @@ local function CreateCommonOrders(availableOrders, init, kept)
         else
             orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
             if IsKeepableOrder(orderInfo) then
-                keptCommonOrders[key] = { checkbox = orderCheckbox, info = table.copy(orderInfo) }
+                keptCommonOrders[key] = { checkbox = orderCheckbox, info = table.copy(orderInfo),
+                    label = OrderLabelLook(orderInfo) }
             else
                 keptCommonOrders[key] = nil
             end
