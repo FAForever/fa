@@ -1282,6 +1282,7 @@ local function AddOrder(orderInfo, slot, batchMode)
     checkbox.HandleEvent = function(self, event)
         if event.Type == 'MouseEnter' then
             Tooltip.CreateMouseoverDisplay(self, self._curHelpText, nil, true)
+            self._tooltipShown = true
 
             if not self:IsDisabled() then
                 if controls.orderGlow then
@@ -1292,6 +1293,7 @@ local function AddOrder(orderInfo, slot, batchMode)
             end
         elseif event.Type == 'MouseExit' then
             Tooltip.DestroyMouseoverDisplay()
+            self._tooltipShown = false
             if controls.orderGlow then
                 controls.orderGlow:Destroy()
                 controls.orderGlow = false
@@ -1408,7 +1410,12 @@ local function ResetKeptOrder(checkbox, orderInfo)
     if checkbox.mixedModeIcon then
         checkbox.mixedModeIcon:SetAlpha(0)
     end
-    -- a new button has no hover glow until the cursor enters it, also when the new selection disables it
+    -- a new button has no tooltip or hover glow until the cursor enters it. A button the new selection disables
+    -- gets no MouseExit, which would remove them, because a disabled control isn't hit tested.
+    if checkbox._tooltipShown then
+        Tooltip.DestroyMouseoverDisplay()
+        checkbox._tooltipShown = false
+    end
     if controls.orderGlow and not IsDestroyed(controls.orderGlow) and controls.orderGlow:GetParent() == checkbox then
         controls.orderGlow:Destroy()
         controls.orderGlow = false
@@ -1805,7 +1812,14 @@ function SetAvailableOrders(availableOrders, availableToggles, newSelection)
     standardOrdersTable = CopyOrdersTable(defaultOrdersTable)
 
     -- Apply any overrides
-    ApplyOverrides(standardOrdersTable, newSelection)
+    -- A blueprint override of an order the table lacks raises an error here. The previous selection's buttons
+    -- mustn't stay clickable then, so the grid is cleared before the error goes on.
+    local ok, err = pcall(ApplyOverrides, standardOrdersTable, newSelection)
+    if not ok then
+        keptCommonOrders = {}
+        controls.orderButtonGrid:DestroyAllItems(true)
+        error(err, 0)
+    end
 
     -- Clear existing orders, except the common order buttons the new orders can use as they are
     local kept = TakeKeptCommonOrders()
