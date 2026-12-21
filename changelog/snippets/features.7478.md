@@ -1,1 +1,1 @@
-- On the faf-re engine, the replay timeline shows the replay's key moments and an events view with a lane per player and the armies' value over time. This has no effect until the switch to the faf-re engine (#7478).
+- On the faf-re engine, the replay timeline shows the replay's key moments (commanders lost, experimentals, game enders, nuke launches and each player's first Tech 2 and Tech 3 factory) over a wave of how much was destroyed, and an events view with a lane per player and the armies' value over time. This has no effect until the switch to the faf-re engine (#7478).

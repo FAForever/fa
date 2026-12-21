@@ -1,8 +1,11 @@
 -- The replay viewer's timeline. A slim bar at the bottom of the screen: the previous and next key moment, play and
--- pause, the time, the groove with the replay's key moments as small marks, its length, the eye (show or hide what is
--- still to come) and Events. Resting the mouse on the bar for 0.7 s opens the events view, which grows upward from it:
+-- pause, the time, the groove with the replay's key moments as small marks over a wave of how much was destroyed when,
+-- its length, the eye (show or hide what is still to come), the pin and Events. Resting the mouse on the bar for 0.7 s opens the events view, which grows upward from it:
 -- a lane for each player with the moments on it, filters, and the armies' value over time; leaving the bar closes it
--- again, and Events keeps it open. A click on a moment goes there five seconds early. A status strip shows above the
+-- again, and Events keeps it open. The bar shows for the replay's first seconds and then fades out of sight
+-- (its end time would tell how long the match lasts), back while the mouse is near the screen's bottom; the pin keeps it.
+-- How long it shows first is an option (Replay bar shows for, 5 s by default); it fades out over a second.
+-- The replay's length and the moments still to come show only with the eye open, which is remembered. A click on a moment goes there five seconds early. A status strip shows above the
 -- bar while the replay moves to a chosen time; the engine does the moving (ReplaySeek) behind this session, so the
 -- view, this UI and this file all stay. Ctrl-T hides the bar or shows it again.
 --
@@ -51,8 +54,8 @@ K.BarWidth = 986
 K.SlimHeight = 38
 K.BarBottom = 8
 K.BarDepth = 9500
-K.GrooveLeft = 134     -- from the bar's left
-K.GrooveRight = 135    -- from the bar's right
+K.GrooveLeft = 142     -- from the bar's left: clear of the time with the knob at the start
+K.GrooveRight = 162    -- from the bar's right
 K.Lane = 22
 K.TeamGap = 6         -- between one team's lanes and the next's
 K.ViewTop = 37         -- the filters' row, above the first lane
@@ -75,6 +78,13 @@ if Remaster then
     end
 end
 K.ToggleKey = 'Ctrl-T'
+K.ShowPref = 'scfa_replay_bar_seconds' -- how long the bar shows when a replay starts (Options; -1: never hides)
+K.ShowSeconds = 5      -- that option's default; seconds of the replay's game time, not of the clock
+K.Reveal = 34          -- the mouse this close above the bar's place (units) brings it back
+K.FadeOutSeconds = 1
+K.FadeInSeconds = 0.15
+K.PinPref = 'scfa_replay_bar_pinned'
+K.AheadPref = 'scfa_replay_show_ahead' -- the eye: the replay's length and the moments still to come, hidden at first
 
 -- The light of each faction.
 K.Palettes = {
@@ -92,6 +102,7 @@ K.Icons = {
     next = '<path d="M8 9V39L28 24Z" fill="currentColor"/><path d="M37 9L43 16V32L37 39L31 32V16Z" fill="currentColor"/>',
     play = '<path d="M14 8V40L39 24Z" fill="currentColor"/>',
     pause = '<rect x="13" y="11" width="8" height="26" fill="currentColor"/><rect x="27" y="11" width="8" height="26" fill="currentColor"/>',
+    pin = '<path d="M16 5H32L29 19L36 27H12L19 19Z" fill="currentColor"/><path d="M24 27V44" fill="none" stroke="currentColor" stroke-width="4"/>',
     eye = '<path d="M3 24C12 10 36 10 45 24C36 38 12 38 3 24Z" fill="none" stroke="currentColor" stroke-width="3.4"/><circle cx="24" cy="24" r="6.5" fill="currentColor"/>',
     eyeOff = '<path d="M3 24C12 10 36 10 45 24C36 38 12 38 3 24Z" fill="none" stroke="currentColor" stroke-width="3.4"/><circle cx="24" cy="24" r="6.5" fill="currentColor"/><path d="M8 41L40 7" fill="none" stroke="currentColor" stroke-width="4"/>',
     up = '<path d="M9 32L24 17L39 32" fill="none" stroke="currentColor" stroke-width="5.5"/>',
@@ -102,12 +113,26 @@ K.Icons = {
     graph = '<path d="M5 40H44M7 33L18 20L27 27L42 9" fill="none" stroke="currentColor" stroke-width="4"/>',
     diamond = '<path d="M24 3L45 24L24 45L3 24Z" fill="currentColor" stroke="#05090b" stroke-width="4"/>',
     shapes = '<path d="M6 40L16 12H32L42 40Z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M18 30H30" stroke="currentColor" stroke-width="4"/>',
+    tech = '<circle cx="24" cy="25" r="17" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M20 8L24 2.5L28 8Z" fill="currentColor"/><rect x="14" y="17" width="4" height="16" fill="currentColor"/><rect x="22" y="17" width="4" height="16" fill="currentColor"/><rect x="30" y="17" width="4" height="16" fill="currentColor"/>',
+    tech2 = '<circle cx="24" cy="25" r="17" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M20 8L24 2.5L28 8Z" fill="currentColor"/><rect x="18" y="17" width="4" height="16" fill="currentColor"/><rect x="26" y="17" width="4" height="16" fill="currentColor"/>',
+    nuke = '<path d="M24 3L29.5 12V30L37 37V44H30L27 40H21L18 44H11V37L18.5 30V12Z" fill="currentColor"/><path d="M18.5 17H29.5M18.5 21H29.5" stroke="#0a0d0f" stroke-width="2"/>',
+    star = '<path d="M24 4L30 18L45 19L33.5 28.5L37.5 43L24 35L10.5 43L14.5 28.5L3 19L18 18Z" fill="currentColor"/>',
+    starMark = '<path d="M24 3L30 17.5L45.5 18.5L33.5 28.5L37.5 44L24 35.5L10.5 44L14.5 28.5L2.5 18.5L18 17.5Z" fill="currentColor" stroke="#05090b" stroke-width="3"/>',
+    triangle = '<path d="M24 5L45 43H3Z" fill="currentColor" stroke="#05090b" stroke-width="3.5"/>',
+    dot = '<circle cx="24" cy="24" r="19" fill="currentColor"/>',
 }
 K.Kinds = {
     { key = 'x', title = "Experimentals", glyph = 'exp' },
     { key = 'c', title = "Commanders lost", glyph = 'acu' },
+    { key = 'g', title = "Game enders", glyph = 'star' },
+    { key = 'n', title = "Nukes", glyph = 'nuke' },
+    { key = 't', title = "Tech levels", glyph = 'tech' },
 }
-K.Rank = { c = 3, x = 2, k = 1 }
+K.Rank = { c = 5, g = 4, n = 3, x = 2, k = 1, t = 0 }
+K.Gold = 'ffd76a'     -- game enders
+K.Nuke = 'ffd23e'     -- nuclear launches
+K.WaveHeight = 13     -- the wave's reach above and below the groove at its highest (units)
+K.WaveColumn = 4      -- the wave's columns (units)
 
 local bar = false
 local status = false
@@ -289,7 +314,8 @@ local function Button(parent, width, icon, label, tip, chip)
         elseif event.Type == 'MouseExit' then
             self.mOver = false
             self:Restyle()
-        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+        -- a quick second click comes as a double click: it is a click too (pause and play, the eye, the pin)
+        elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
             if self.OnClick then
                 self:OnClick()
             end
@@ -481,6 +507,33 @@ local function Players()
     return players, table.getn(teams)
 end
 
+-- A unit's name as the game shows it, from its blueprint id; nil when not known.
+local function UnitName(id)
+    local bp = id and __blueprints[id]
+    if not bp then
+        return nil
+    end
+    local name = bp.General and bp.General.UnitName
+    if name then
+        return LOC(name)
+    end
+    return bp.Description and LOC(bp.Description) or nil
+end
+
+-- A unit's icon file, as the build menu shows it, or nil.
+local function UnitIcon(id)
+    local bp = id and __blueprints[id]
+    local name = bp and bp.Display and bp.Display.IconName or id
+    if not name then
+        return nil
+    end
+    local path = UIUtil.UIFile('/icons/units/' .. name .. '_icon.dds', true)
+    if path and DiskGetFileInfo(path) then
+        return path
+    end
+    return nil
+end
+
 local function ArmyColor(color)
     if type(color) ~= 'string' then
         return 'ffffffff'
@@ -511,7 +564,8 @@ function Create(keepMoments)
 
     -- open: 0 slim .. 1 the events view at full height
     local state = { open = 0, want = false, pinned = false, graph = false, ahead = true, off = {},
-        restX = false, restY = false, restAt = false, outAt = false, shownVersion = -1, hover = false }
+        restX = false, restY = false, restAt = false, outAt = false, shownVersion = -1, hover = false, watched = 0,
+        drawnAt = 0 }
 
     local function ExtraHeight()
         return K.ViewTop + K.Lane * table.getn(players) + K.TeamGap * math.max(0, teamCount - 1) + K.ViewBottom +
@@ -569,21 +623,54 @@ function Create(keepMoments)
     current.Left:Set(function() return nextB.Right() + Scale(6) end)
     LayoutHelpers.AtVerticalCenterIn(current, row)
 
-    local total = Text(row, totalTicks > 0 and FormatTicks(totalTicks) or "--:--", 12, pal.soft)
+    -- the replay's length only with the eye open: it tells how long the match lasts
+    local Prefs = import('/lua/user/prefs.lua')
+    state.ahead = Prefs.GetFromCurrentProfile(K.AheadPref) == true
+    local function TotalText()
+        return (state.ahead and totalTicks > 0) and FormatTicks(totalTicks) or "--:--"
+    end
+    local total = Text(row, TotalText(), 12, pal.soft)
     total.Left:Set(function() return row.Right() - Scale(K.GrooveRight) + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(total, row)
 
-    local eye = Button(row, 27, 'eye', nil, "Show or hide what is still to come")
-    eye.Left:Set(function() return row.Right() - Scale(92) end)
-    LayoutHelpers.AtVerticalCenterIn(eye, row)
-    eye:SetOn(true)
-
+    -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
+    -- before it
     local open = Button(row, 51, nil, "Events", "Keep the events view open, or close it")
-    open.Left:Set(function() return row.Right() - Scale(61) end)
+    open.Width:Set(function() return open.mLabel.Width() + Scale(25) end)
+    open.Left:Set(function() return row.Right() - Scale(8) - open.Width() end)
     LayoutHelpers.AtVerticalCenterIn(open, row)
 
+    local eye = Button(row, 24, 'eye', nil, "Show or hide what is still to come: the replay's length and the moments ahead")
+    eye.Left:Set(function() return open.Left() - Scale(3) - eye.Width() end)
+    LayoutHelpers.AtVerticalCenterIn(eye, row)
+    eye:SetOn(state.ahead)
+    eye.mIcon:SetIcon(state.ahead and 'eye' or 'eyeOff', Palette().arrow)
+
+    -- the pin: the bar stays shown; without it the bar hides after the first seconds (saved with the profile)
+    state.keep = Prefs.GetFromCurrentProfile(K.PinPref) == true
+    state.bornAt = GetSystemTimeSeconds()
+    -- game seconds played since the bar came: the first seconds count while the replay plays, not while it loads
+    -- or is paused, and run faster at a higher replay speed; a jump forward ends them, one back does not restart them
+    state.played = 0
+    state.playedTick = GameTick()
+    state.away = false
+    local pin = Button(row, 24, 'pin', nil, "Keep the bar shown (else it hides after the first seconds until the mouse comes to the bottom)")
+    pin.Left:Set(function() return eye.Left() - Scale(3) - pin.Width() end)
+    LayoutHelpers.AtVerticalCenterIn(pin, row)
+    pin:SetOn(state.keep)
+    pin.OnClick = function(self)
+        state.keep = not state.keep
+        self:SetOn(state.keep)
+        Prefs.SetToCurrentProfile(K.PinPref, state.keep)
+        Prefs.SavePreferences()
+    end
+    bar.mPin = pin
+    bar.mTotal = total
+
     local scrubber = Scrubber(row, totalTicks, FormatTicks)
-    scrubber.Left:Set(function() return row.Left() + Scale(K.GrooveLeft) end)
+    bar.mScrubber = scrubber -- for tests (ViewState)
+    bar.mEye = eye
+    scrubber.Left:Set(function() return math.max(row.Left() + Scale(K.GrooveLeft), current.Right() + Scale(8)) end)
     scrubber.Right:Set(function() return row.Right() - Scale(K.GrooveRight) end)
     scrubber.Width:Set(function() return scrubber.Right() - scrubber.Left() end)
     scrubber.Top:Set(row.Top)
@@ -622,6 +709,7 @@ function Create(keepMoments)
     knob.Top:Set(function() return math.floor(scrubber.Top() + (scrubber.Height() - knob.Height()) / 2) end)
     knob.Depth:Set(function() return scrubber.Depth() + 7 end)
     knob:DisableHitTest()
+    state.knob = knob -- hidden with the eye closed (the frame's update reads it here)
     if Frame.Attach(knob, 'knob', Skin(), 0) then
         scrubber.mPlayhead:SetSolidColor('00000000')
     end
@@ -923,8 +1011,35 @@ function Create(keepMoments)
         if m.k == 'c' then
             local by = m.by and players[laneOf[m.by]]
             return "Commander lost", by and LOCF("Destroyed by %s", by.name) or "Destroyed"
-        elseif m.k == 'x' then
+        elseif m.k == 'x' or m.k == 'g' then
+            local name = UnitName(m.u)
+            if name then
+                return LOCF("%s finished", name), p.name or ''
+            elseif m.k == 'g' then
+                return "Game ender finished", p.name or ''
+            end
             return m.n > 1 and LOCF("%d experimentals finished", m.n) or "Experimental finished", p.name or ''
+        elseif m.k == 'n' then
+            return "Nuclear launch", p.name or ''
+        elseif m.k == 't' then
+            -- the first of the match, or of the player's team, says so
+            local first, teamFirst = true, true
+            for _, o in Events.Moments() do
+                if o.k == 't' and o.lv == m.lv and o.t < m.t then
+                    first = false
+                    local q = players[laneOf[o.p]]
+                    if q and q.team == p.team then
+                        teamFirst = false
+                    end
+                end
+            end
+            local title = LOCF("First Tech %d factory", m.lv or 2)
+            if first then
+                title = LOCF("%s of the match", title)
+            elseif teamFirst and teamCount > 1 then
+                title = LOCF("%s of team %d", title, p.team or 1)
+            end
+            return title, p.name or ''
         end
         return m.n > 1 and LOCF("%d experimentals lost", m.n) or "Experimental lost", p.name or ''
     end
@@ -978,7 +1093,7 @@ function Create(keepMoments)
             p:Destroy()
         end
         pips = {}
-        local counts = { x = 0, c = 0 }
+        local counts = {}
         local perLane = {}
         -- marks on the groove: team 1 above the line, the others below
         local grooveY = scrubber.Top() + scrubber.Height() / 2
@@ -992,9 +1107,11 @@ function Create(keepMoments)
             local above = p.team == 1
             local y = grooveY + (above and -1 or 1) * Scale(10)
             local pip
-            if m.k == 'c' then
-                pip = MarkFor(m, XOf(m.t), y, 10, row, 9)
-                local i = Glyph(pip, 'diamond', 10, 'ff4a3c', 1)
+            local shape = ({ c = { 'diamond', 10, 'ff4a3c' }, g = { 'starMark', 12, K.Gold },
+                n = { 'triangle', 10, K.Nuke }, t = { 'dot', 6, Palette().soft } })[m.k]
+            if shape then
+                pip = MarkFor(m, XOf(m.t), y, shape[2], row, 9)
+                local i = Glyph(pip, shape[1], shape[2], shape[3], 1)
                 LayoutHelpers.AtCenterIn(i, pip)
             else
                 pip = MarkFor(m, XOf(m.t), y, 8, row, 9)
@@ -1065,7 +1182,7 @@ function Create(keepMoments)
                 end
                 local p = players[index]
                 local tile = MarkFor(top, g.x, LaneY(index), K.Marker, view, 8)
-                local rim = top.k == 'c' and K.Bad or ArmyColor(p.color)
+                local rim = top.k == 'c' and K.Bad or top.k == 'g' and 'ff' .. K.Gold or ArmyColor(p.color)
                 local face = Rect(tile, 'ff070c0e', 1)
                 LayoutHelpers.FillParent(face, tile)
                 for _, side in { 'top', 'bottom', 'left', 'right' } do
@@ -1082,10 +1199,24 @@ function Create(keepMoments)
                         if side == 'left' then r.Left:Set(tile.Left) else r.Left:Set(function() return tile.Right() - 1 end) end
                     end
                 end
-                local mark = Glyph(tile, top.k == 'c' and 'acu' or 'exp', K.Marker - 5,
-                    top.k == 'c' and 'f1f6f7' or string.sub(ArmyColor(p.color), 3), 3)
-                LayoutHelpers.AtCenterIn(mark, tile)
-                if top.k ~= 'x' then
+                -- the unit's own icon for experimentals and game enders, else the kind's picture
+                local icon = (top.k == 'x' or top.k == 'k' or top.k == 'g') and UnitIcon(top.u)
+                if icon then
+                    local picture = Bitmap(tile, icon)
+                    picture:DisableHitTest()
+                    LayoutHelpers.FillParentFixedBorder(picture, tile, 1)
+                    picture.Depth:Set(function() return tile.Depth() + 3 end)
+                    if top.k == 'k' then
+                        picture:SetAlpha(0.5)
+                    end
+                else
+                    local look = ({ c = { 'acu', 'f1f6f7' }, n = { 'nuke', K.Nuke },
+                        t = { top.lv == 3 and 'tech' or 'tech2', Palette().glow } })[top.k] or
+                        { 'exp', string.sub(ArmyColor(p.color), 3) }
+                    local mark = Glyph(tile, look[1], K.Marker - 5, look[2], 3)
+                    LayoutHelpers.AtCenterIn(mark, tile)
+                end
+                if top.k == 'k' or top.k == 'c' then
                     local x = Glyph(tile, 'cross', 9, 'ff4a3c', 4)
                     LayoutHelpers.AtRightIn(x, tile, 0)
                     LayoutHelpers.AtBottomIn(x, tile, 0)
@@ -1102,15 +1233,75 @@ function Create(keepMoments)
             end
         end
     end
+    -- the wave on the groove: the mass every army lost, per column of a few pixels, smoothed, reaching up and down
+    -- from the groove. Full height is the 90th percentile of the columns, not the largest: a game's end (a defeated
+    -- army loses every unit at once) loses tens of times more than any fight, and would flatten the rest; the square
+    -- root lets the smaller fights show beside the large ones.
+    local waves = {}
+    local function DrawWave(playhead)
+        for _, w in waves do
+            w:Destroy()
+        end
+        waves = {}
+        local list, every = Events.Heat()
+        local limit = state.ahead and Events.Furthest() or math.min(playhead, Events.Furthest())
+        local column = math.max(2, Scale(K.WaveColumn))
+        local left = scrubber.Left()
+        local sums = {}
+        for _, stretch in list do
+            if stretch.t <= limit then
+                local first = math.floor((XOf(stretch.t) - left) / column)
+                local last = math.max(first, math.floor((XOf(math.min(stretch.t + every, limit)) - left) / column))
+                for c = first, last do
+                    sums[c] = (sums[c] or 0) + stretch.v / (last - first + 1)
+                end
+            end
+        end
+        local smooth = {}
+        for c, v in sums do
+            for d = -1, 1 do
+                smooth[c + d] = (smooth[c + d] or 0) + v * (d == 0 and 0.5 or 0.25)
+            end
+        end
+        local sorted = {}
+        for _, v in smooth do
+            if v > 0 then
+                table.insert(sorted, v)
+            end
+        end
+        local count = table.getn(sorted)
+        if count == 0 then
+            return
+        end
+        table.sort(sorted)
+        local top = sorted[math.max(1, math.ceil(count * 0.9))]
+        local grooveY = scrubber.Top() + scrubber.Height() / 2
+        local reach = Scale(K.WaveHeight)
+        local color = Alpha(Palette().glow, 0x58)
+        for c, v in smooth do
+            local h = math.floor(reach * math.sqrt(math.min(1, v / top)))
+            local x = left + c * column
+            if h >= 1 and x >= left and x < scrubber.Right() then
+                local w = Rect(row, color, 3)
+                w.Left:Set(x)
+                w.Width:Set(column)
+                w.Top:Set(math.floor(grooveY - h))
+                w.Height:Set(2 * h)
+                table.insert(waves, w)
+            end
+        end
+    end
     local function DrawMoments(playhead)
         local shown = Shown(playhead)
+        DrawWave(playhead)
         DrawPips(shown, playhead)
         DrawTiles(shown, playhead)
     end
 
+    -- with the eye closed only what was watched: the moments still to come are known, and would give the game away
     local function NextMoment(direction, playhead)
         local best = nil
-        for _, m in Shown(1e12) do
+        for _, m in Shown(state.ahead and 1e12 or state.watched) do
             local target = m.t - K.EarlyTicks
             if direction > 0 and target > playhead + 10 and (not best or target < best) then
                 best = target
@@ -1145,6 +1336,9 @@ function Create(keepMoments)
         state.ahead = not state.ahead
         self:SetOn(state.ahead)
         self.mIcon:SetIcon(state.ahead and 'eye' or 'eyeOff', Palette().arrow)
+        total:SetText(TotalText())
+        Prefs.SetToCurrentProfile(K.AheadPref, state.ahead)
+        Prefs.SavePreferences()
         state.shownVersion = -1
     end
     open.OnClick = function()
@@ -1184,9 +1378,15 @@ function Create(keepMoments)
     local shownHidden = nil
     local shownSkin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName()
     watcher.OnFrame = function(self, delta)
+        Events.Poll()
         local progress = ReplaySeekProgress()
         local tick = GameTick()
         local playhead = progress and progress.targetTick or tick
+        if tick > state.playedTick then
+            state.played = state.played + (tick - state.playedTick) / 10 -- the sim runs 10 ticks a game second
+        end
+        state.playedTick = tick
+        state.watched = math.max(state.watched, tick)
 
         -- the mouse: resting on the bar opens the view, leaving it closes it unless Events keeps it open
         local mouse = GetMouseScreenPos()
@@ -1245,10 +1445,33 @@ function Create(keepMoments)
             state.shownVersion = -1
         end
 
-        -- SetHidden shows every child again, so it runs only on a change, and the view's parts follow it
-        local hide = hidden and not progress and not scrubber:IsDragging() and true or false
+        -- shown while pinned, in the replay's first seconds (Options: Replay bar shows for), with the mouse near the
+        -- bottom or on the bar, with the events view open, or while the replay moves; else it fades out
+        local restTop = parent.Bottom() - Scale(K.BarBottom + K.SlimHeight + K.Reveal)
+        -- right after a click the position can read as not a number for a moment: the last answer holds then
+        local near = state.near
+        if mx == mx and my == my then
+            near = my >= restTop and mx >= bar.Left() - Scale(K.Reveal) and mx <= bar.Right() + Scale(K.Reveal)
+            state.near = near
+        end
+        local intro = import('/lua/user/prefs.lua').GetOption(K.ShowPref)
+        if type(intro) ~= 'number' then
+            intro = K.ShowSeconds
+        end
+        state.away = not (state.keep or intro < 0 or state.played < intro or near or inside or state.want or
+            progress ~= nil or scrubber:IsDragging())
+
+        -- SetHidden shows every child again, so it runs only on a change, and the view's parts follow it; the engine
+        -- fades the whole bar (its children keep their own alphas), at once with Reduce motion
+        local hide = (hidden or state.away) and not progress and not scrubber:IsDragging() and true or false
         if hide ~= shownHidden then
+            -- the first answer (the bar just made) and Reduce motion take effect at once
+            local still = shownHidden == nil or import('/lua/user/prefs.lua').GetOption('scfa_reduce_motion')
             shownHidden = hide
+            if bar.SetHideTransition then
+                bar:SetHideTransition(not still and { alpha = { 1, 0 }, seconds = K.FadeOutSeconds, ease = 'linear' } or nil)
+                bar:SetShowTransition(not still and { alpha = { 0, 1 }, seconds = K.FadeInSeconds, ease = 'linear' } or nil)
+            end
             bar:SetHidden(hide)
             if not hide then
                 local full = state.open >= 0.99
@@ -1258,6 +1481,19 @@ function Create(keepMoments)
             end
         end
         if not bar:IsHidden() then
+            -- the eye closed: the groove spans the replay so far and a light sweeps along it, so neither the played
+            -- part nor the knob tells how far into the replay this is
+            if scrubber.mConcealed == state.ahead then
+                scrubber:SetConcealed(not state.ahead)
+                if scrubber.mSweep then
+                    scrubber.mSweep:SetSolidColor('ff' .. Palette().core)
+                end
+                state.shownVersion = -1
+            end
+            -- every frame: the bar shown again shows all its children
+            if state.knob:IsHidden() == state.ahead then
+                state.knob:SetHidden(not state.ahead)
+            end
             -- During a move the playhead stands at the target, and the scrubber marks where the replay really is.
             scrubber:Update(playhead, progress and progress.currentTick or tick)
             untilKeyframeRefresh = untilKeyframeRefresh - delta
@@ -1269,7 +1505,7 @@ function Create(keepMoments)
                 for _, t in keyframes or {} do
                     furthest = math.max(furthest, t)
                 end
-                scrubber.mReadAhead:SetText(furthest > playhead and ('Reading ahead ' .. FormatTicks(furthest)) or '')
+                scrubber.mReadAhead:SetText((furthest > playhead and state.ahead) and ('Reading ahead ' .. FormatTicks(furthest)) or '')
             end
             if not scrubber:IsDragging() then
                 current:SetText(FormatTicks(playhead))
@@ -1295,9 +1531,13 @@ function Create(keepMoments)
                 state.playheadGlow.Left:Set(x - math.floor(state.playheadGlow.Width() / 2))
                 state.playheadLine.Left:Set(x - math.floor(state.playheadLine.Width() / 2))
             end
-            -- redraw the moments when there are new ones, or the playhead crossed a second
+            -- redraw the moments when there are new ones or the playhead crossed a second, at most once a second (the
+            -- hidden process adds some every half second, and a fast replay crosses many seconds); a change of the view
+            -- itself (shownVersion -1) at once
             local version = Events.Version()
-            if version ~= state.shownVersion or math.floor(playhead / 10) ~= math.floor(shownPlayhead / 10) then
+            local changed = version ~= state.shownVersion or math.floor(playhead / 10) ~= math.floor(shownPlayhead / 10)
+            if changed and (state.shownVersion == -1 or now - state.drawnAt >= 1) then
+                state.drawnAt = now
                 state.shownVersion = version
                 shownPlayhead = playhead
                 DrawMoments(playhead)
@@ -1383,7 +1623,31 @@ function ViewState()
     end
     return { open = bar.mState.open, pinned = bar.mState.pinned, want = bar.mState.want,
         moments = table.getn(Events.Moments()), frame = table.concat(pieces, ' '),
-        rect = { bar.Left(), bar.Top(), bar.Right(), bar.Bottom() }, test = bar.mTest }
+        rect = { bar.Left(), bar.Top(), bar.Right(), bar.Bottom() }, test = bar.mTest,
+        slide = bar.mState.away and 1 or 0, keep = bar.mState.keep, born = bar.mState.bornAt, played = bar.mState.played, ahead = bar.mState.ahead,
+        fading = bar.IsTransitioning and bar:IsTransitioning() or false,
+        total = bar.mTotal and bar.mTotal:GetText(), shown = not bar:IsHidden(),
+        pin = bar.mPin and { bar.mPin.Left(), bar.mPin.Top(), bar.mPin.Right(), bar.mPin.Bottom() },
+        concealed = ScrubberState(), near = bar.mState.near }
+end
+
+--- For tests: the eye, as a click on it.
+function TestClickEye()
+    if bar and bar.mEye then
+        bar.mEye:OnClick()
+    end
+end
+
+--- For tests: the groove's concealed state, the sweep's left edge, whether the knob and the played part show, where
+--- the playhead maps to, and the groove's ends.
+function ScrubberState()
+    local s = bar and bar.mScrubber
+    if not s then
+        return nil
+    end
+    return { on = s.mConcealed, sweep = s.mSweep and not s.mSweep:IsHidden() and s.mSweep.Left() or false,
+        knob = bar.mState.knob and not bar.mState.knob:IsHidden(), played = not s.mPlayed:IsHidden(),
+        playheadX = s:XOf(s.mNow), left = s.Left(), right = s.Right(), readAhead = s.mReadAhead and s.mReadAhead:GetText() }
 end
 
 --- A reload of this file (the module manager in /lua/system/import.lua, when the file changes on disk): the old

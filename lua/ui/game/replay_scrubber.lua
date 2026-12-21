@@ -38,6 +38,10 @@ Scrubber = ClassUI(Group) {
         self.mMouseX = 0
         self.mDragTick = false
         self.mShownLook = false
+        -- Concealed (the replay's length hidden): the groove spans the replay so far, not to its end, a light sweeps
+        -- along it in place of the played part and the playhead, and a click goes back within what was played.
+        self.mConcealed = false
+        self.mNow = 0
 
         -- Takes the events, and is the only part here that does.
         local catcher = Bitmap(self)
@@ -89,20 +93,48 @@ Scrubber = ClassUI(Group) {
         self.mBubble.Left:Set(self.Left)
     end,
 
+    --- The ticks the groove spans: the replay's length, or while concealed the part played so far.
+    Span = function(self)
+        return self.mConcealed and math.max(self.mNow, 1) or self.mTotal
+    end,
+
     XOf = function(self, tick)
-        local share = math.min(math.max(tick / self.mTotal, 0), 1)
+        local share = math.min(math.max(tick / self:Span(), 0), 1)
         return math.floor(self.Left() + share * self.Width())
     end,
 
     TickAt = function(self, x)
         local share = math.min(math.max((x - self.Left()) / math.max(self.Width(), 1), 0), 1)
-        return math.floor(share * self.mTotal)
+        return math.floor(share * self:Span())
+    end,
+
+    --- Hides (or shows again) where the playhead stands on the replay's length: see mConcealed.
+    SetConcealed = function(self, concealed)
+        concealed = concealed and true or false
+        if concealed == self.mConcealed then
+            return
+        end
+        self.mConcealed = concealed
+        if concealed and not self.mSweep then
+            self.mSweep = FlatPanel.Rectangle(self, kPlayhead, 3)
+            self.mSweep.Left:Set(self.Left) -- placed from the start, the frame's update moves it
+            self.mSweep.Width:Set(0)
+            self.mSweep.Height:Set(1)
+            self.mSweep.Top:Set(function() return math.floor(self.Top() + (self.Height() - self.mSweep.Height()) / 2) end)
+        end
+        if self.mSweep then
+            FlatPanel.SetVisible(self.mSweep, concealed)
+        end
+        self:SetKeyframes(self.mKeyframeTicks or {})
     end,
 
     --- The tick a click here would go to: a keyframe line this close, as nothing is quicker to reach.
     TargetAt = function(self, x)
         local reach = LayoutHelpers.ScaleNumber(kKeyframeSnap)
         local target = self:TickAt(x)
+        if self.mConcealed then
+            return target -- within what was played; a saved position further on would jump ahead
+        end
         for _, tick in self.mKeyframeTicks do
             local distance = math.abs(self:XOf(tick) - x)
             if distance <= reach then
@@ -167,7 +199,8 @@ Scrubber = ClassUI(Group) {
         end
         for index, line in self.mKeyframeLines do
             local tick = ticks[index]
-            FlatPanel.SetVisible(line, tick != nil)
+            -- concealed, they would say how far the replay was read
+            FlatPanel.SetVisible(line, tick != nil and not self.mConcealed)
             if tick then
                 line.Left:Set(self:XOf(tick))
             end
@@ -176,6 +209,7 @@ Scrubber = ClassUI(Group) {
 
     --- The tick the playhead stands at; `actual` is where the replay is. Each frame.
     Update = function(self, playhead, actual)
+        self.mNow = math.max(self.mNow, actual or 0)
         if self.mDragTick != false then
             playhead = self.mDragTick
         end
@@ -193,6 +227,24 @@ Scrubber = ClassUI(Group) {
         self.mPlayed.Left:Set(left)
         self.mPlayed.Width:Set(playedEnd - left)
 
+        FlatPanel.SetVisible(self.mPlayed, not self.mConcealed)
+        FlatPanel.SetVisible(self.mPlayhead, not self.mConcealed)
+        if self.mSweep then
+            FlatPanel.SetVisible(self.mSweep, self.mConcealed)
+        end
+        if self.mConcealed then
+            -- a light a fifth of the groove long, going left to right every 2.4 s, cut at the groove's ends
+            moving = false
+            local width = self.Width()
+            local length = math.max(1, math.floor(width / 5))
+            local phase = math.mod(GetSystemTimeSeconds(), 2.4) / 2.4
+            local from = left - length + phase * (width + length)
+            local x0 = math.max(left, math.floor(from))
+            local x1 = math.min(left + width, math.floor(from + length))
+            self.mSweep.Height:Set(thick)
+            self.mSweep.Left:Set(x0)
+            self.mSweep.Width:Set(math.max(0, x1 - x0))
+        end
         FlatPanel.SetVisible(self.mPending, moving)
         FlatPanel.SetVisible(self.mActual, moving)
         if moving then
