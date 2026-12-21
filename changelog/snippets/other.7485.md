@@ -1,0 +1,1 @@
+- Add Russian for the 86 option titles and 63 option tooltips that still showed in English with the game set to Russian (#7485).
