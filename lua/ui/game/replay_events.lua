@@ -321,19 +321,22 @@ function Poll()
     elseif not stoppedAt then
         stoppedAt = now
     end
-    if count == 0 then
-        return
+    if count > 0 then
+        if not prepared then
+            -- what the score showed so far gives way to the whole replay's
+            Clear()
+            prepared = true
+        end
+        nextLine = nextLine + count
+        for _, line in lines do
+            TakeLine(line)
+        end
     end
-    if not prepared then
-        -- what the score showed so far gives way to the whole replay's
-        Clear()
-        prepared = true
+    -- one tick's score lines can come in two polls (the file is written out whenever its buffer fills): they are all
+    -- in once a later line came (TakeLine applies them then) or the hidden process stopped
+    if not more then
+        FlushPending()
     end
-    nextLine = nextLine + count
-    for _, line in lines do
-        TakeLine(line)
-    end
-    FlushPending()
 end
 
 --- Whether the moments come from the hidden process, which knows those still to come.
