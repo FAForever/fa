@@ -17,21 +17,12 @@ local CreateDecal = CreateDecal
 local CreateLightParticle = CreateLightParticle
 local IsDestroyed = IsDestroyed
 
-local DeathWeaponKamikaze = ClassWeapon(Weapon) {
-    OnFire = function(self)
-        local unit = self.unit
-        if not unit.Dead then
-            unit:Kill()
-        end
-    end,
-}
-
 local SetTargetingPriorities = moho.weapon_methods.SetTargetingPriorities
 
 ---@class XRL0302_Suicide : Weapon
 ---@field OrderedTargetOnly boolean
 ---@field StoredPriorities EntityCategory[] # applied again when `OrderedTargetOnly` is cleared
-local SuicideWeapon = ClassWeapon(DeathWeaponKamikaze) {
+local DeathWeaponKamikaze = ClassWeapon(Weapon) {
     OrderedTargetOnly = false,
 
     --- Stores the priorities, and applies them unless `OrderedTargetOnly` is set
@@ -65,7 +56,10 @@ local SuicideWeapon = ClassWeapon(DeathWeaponKamikaze) {
             self:SetOrderedTargetOnly(true)
             return
         end
-        DeathWeaponKamikaze.OnFire(self)
+        local unit = self.unit
+        if not unit.Dead then
+            unit:Kill()
+        end
     end,
 }
 
@@ -143,7 +137,7 @@ local DeathWeaponEMP = ClassWeapon(Weapon) {
 ---@class XRL0302 : CWalkingLandUnit
 XRL0302 = ClassUnit(CWalkingLandUnit) {
     Weapons = {
-        Suicide = ClassWeapon(SuicideWeapon) {},
+        Suicide = ClassWeapon(DeathWeaponKamikaze) {},
         DeathWeapon = ClassWeapon(DeathWeaponEMP) {},
     },
 
