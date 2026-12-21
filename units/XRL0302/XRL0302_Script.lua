@@ -56,6 +56,11 @@ local DeathWeaponKamikaze = ClassWeapon(Weapon) {
             self:SetOrderedTargetOnly(true)
             return
         end
+        self:Detonate()
+    end,
+
+    ---@param self XRL0302_Suicide
+    Detonate = function(self)
         local unit = self.unit
         if not unit.Dead then
             unit:Kill()
@@ -215,7 +220,8 @@ XRL0302 = ClassUnit(CWalkingLandUnit) {
 
     ---@param self XRL0302
     OnProductionPaused = function(self)
-        self:GetWeaponByLabel('Suicide'):FireWeapon()
+        -- `OnFire` can skip a shot on an attack order, which the Detonate toggle must not
+        self:GetWeaponByLabel('Suicide'):Detonate()
     end,
 
     ---@param self XRL0302
