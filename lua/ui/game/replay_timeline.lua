@@ -843,23 +843,27 @@ function Create(keepMoments)
         lanes[i] = lane
     end
 
-    -- the time grid: a line and a label every five minutes
+    -- the time grid: a line and a label every five minutes; with the eye closed only those already played (the frame
+    -- shows and hides them), so neither their place nor their number tells the replay's length
     local grid = {}
     if totalTicks > 0 then
         for minute = 5, math.floor(totalTicks / 600), 5 do
             local tick = minute * 600
-            local line = ViewPart(Rect(view, Alpha(pal.dim, 0x29), 1))
+            local line = Rect(view, Alpha(pal.dim, 0x29), 1)
             line.Left:Set(function() return XOf(tick) end)
             line.Width:Set(1)
             line.Top:Set(function() return view.Top() + Scale(K.ViewTop) end)
             line.Bottom:Set(function() return view.Bottom() - Scale(K.ViewBottom) end)
             line.Height:Set(function() return line.Bottom() - line.Top() end)
-            local label = ViewPart(Text(view, FormatTicks(tick), 9, pal.soft))
+            line:Hide()
+            local label = Text(view, FormatTicks(tick), 9, pal.soft)
             label.Left:Set(function() return XOf(tick) - label.Width() / 2 end)
             label.Bottom:Set(function() return view.Bottom() - Scale(1) end)
-            table.insert(grid, line)
+            label:Hide()
+            table.insert(grid, { tick = tick, line = line, label = label })
         end
     end
+    bar.mGrid = grid
 
     -- the playhead's line down through the lanes to the groove
     state.playheadGlow = ViewPart(Rect(view, Alpha(pal.glow, 0x59), 8))
@@ -1243,8 +1247,8 @@ function Create(keepMoments)
             w:Destroy()
         end
         waves = {}
-        local list, every = Events.Heat()
         local limit = state.ahead and Events.Furthest() or math.min(playhead, Events.Furthest())
+        local list, every = Events.Heat(not state.ahead and limit or nil)
         local column = math.max(2, Scale(K.WaveColumn))
         local left = scrubber.Left()
         local sums = {}
@@ -1516,6 +1520,14 @@ function Create(keepMoments)
                 play.mIcon:SetIcon(paused and 'play' or 'pause', Palette().arrow)
                 play:SetOn(not paused)
             end
+            -- the grid: in the open view, the lines the eye allows (the bar shown again showed them all)
+            for _, g in grid do
+                local show = state.open >= 0.99 and (state.ahead or g.tick <= playhead)
+                if g.line:IsHidden() == show then
+                    g.line:SetHidden(not show)
+                    g.label:SetHidden(not show)
+                end
+            end
             -- the lanes' lines run to the playhead, or to the commander's loss
             if state.open >= 0.99 then
                 for i, lane in lanes do
@@ -1621,6 +1633,11 @@ function ViewState()
         table.insert(pieces, string.format('%d%d:%d,%d,%dx%d%s', cell.row, cell.column, b.Left(), b.Top(), b.Width(),
             b.Height(), b:IsHidden() and 'h' or ''))
     end
+    -- the time grid: each line's tick and x, 'h' when hidden
+    local grid = {}
+    for _, g in (bar.mGrid or {}) do
+        table.insert(grid, string.format('%d@%d%s', g.tick, g.line.Left(), g.line:IsHidden() and 'h' or ''))
+    end
     return { open = bar.mState.open, pinned = bar.mState.pinned, want = bar.mState.want,
         moments = table.getn(Events.Moments()), frame = table.concat(pieces, ' '),
         rect = { bar.Left(), bar.Top(), bar.Right(), bar.Bottom() }, test = bar.mTest,
@@ -1628,7 +1645,7 @@ function ViewState()
         fading = bar.IsTransitioning and bar:IsTransitioning() or false,
         total = bar.mTotal and bar.mTotal:GetText(), shown = not bar:IsHidden(),
         pin = bar.mPin and { bar.mPin.Left(), bar.mPin.Top(), bar.mPin.Right(), bar.mPin.Bottom() },
-        concealed = ScrubberState(), near = bar.mState.near }
+        concealed = ScrubberState(), near = bar.mState.near, grid = table.concat(grid, ' ') }
 end
 
 --- For tests: the eye, as a click on it.

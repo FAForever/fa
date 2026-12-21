@@ -23,18 +23,18 @@
 --
 -- A jump of the replay (a keyframe loaded, back or forward) leaves a gap the counts can't place in time, so the
 -- counts after a gap are only taken as the new start. What was seen stays when the replay goes back, and showing the
--- same stretch again adds no second copy.
+-- same stretch again adds no second copy: a moment from the score remembers which of its army's counts it took.
 
 local kGapTicks = 60          -- scores further apart than this (game ticks, 10 a second) don't make moments
-local kSameTicks = 40         -- a moment of the same kind and army this close to one already kept is that one
 local kValueEvery = 50        -- ticks between army value samples
 local kKillerTicks = 60       -- a commander kill this close to a commander loss is taken as the one that caused it
 local kHeatEvery = 100        -- ticks in one stretch of the wave
 local kPollSeconds = 0.5      -- how often the hidden process's new lines are taken
 
-local moments = {}            -- { t = tick, p = army, k = kind, by = army or nil, n = count, u = unit, lv = level }
-local values = {}             -- values[army][bucket] = mass value
-local heat = {}               -- heat[stretch] = mass lost by every army in it
+local moments = {}            -- { t = tick, p = army, k = kind, by = army or nil, n = count, u = unit, lv = level,
+                              --   took = { [count] = true } for the score's }
+local values = {}             -- values[army][bucket] = { t = tick seen, v = mass value }, the bucket's latest
+local heat = {}               -- heat[stretch][tick] = mass lost by every army from the counts before to that tick
 local last = false            -- { t = tick, counts = { [army] = {...} } }
 local furthest = 0            -- the furthest tick known
 local version = 0             -- bumped on every change, for the timeline to redraw
@@ -68,17 +68,33 @@ local function Counts(score)
     }
 end
 
--- `once`: a moment that can't come twice (the hidden process's), so one close to it of the same kind is another.
-local function Keep(moment, once)
-    for _, m in once and {} or moments do
-        if m.k == moment.k and m.p == moment.p and math.abs(m.t - moment.t) <= kSameTicks then
-            return m
-        end
-    end
+local function Keep(moment)
     table.insert(moments, moment)
     table.sort(moments, function(a, b) return a.t < b.t end)
     version = version + 1
-    return moment
+end
+
+-- A count of an army's score that rose from `was` to `now`: a moment for the counts no moment of that kind took yet.
+-- The same counts seen again (the replay went back) add nothing; two experimentals finished close together are two.
+local function KeepCounted(kind, army, tick, was, now)
+    local taken = {}
+    for _, m in moments do
+        if m.k == kind and m.p == army and m.took then
+            for count in m.took do
+                taken[count] = true
+            end
+        end
+    end
+    local took, n = {}, 0
+    for count = was + 1, now do
+        if not taken[count] then
+            took[count] = true
+            n = n + 1
+        end
+    end
+    if n > 0 then
+        Keep({ t = tick, p = army, k = kind, n = n, took = took })
+    end
 end
 
 -- Gives commander losses without a killer the nearest commander kill of another army, close enough in time.
@@ -107,9 +123,12 @@ local function Apply(counts, tick, experimentals)
     for army, c in counts do
         values[army] = values[army] or {}
         local bucket = math.floor(tick / kValueEvery)
-        if values[army][bucket] ~= c.value then
-            values[army][bucket] = c.value
-            version = version + 1
+        local had = values[army][bucket]
+        if not had or tick >= had.t then
+            if not had or had.v ~= c.value then
+                version = version + 1
+            end
+            values[army][bucket] = { t = tick, v = c.value }
         end
     end
     furthest = math.max(furthest, tick)
@@ -152,13 +171,13 @@ local function Apply(counts, tick, experimentals)
         local was = before.counts[army]
         if was then
             if c.cdrLost > was.cdrLost then
-                Keep({ t = tick, p = army, k = 'c', n = 1 })
+                KeepCounted('c', army, tick, was.cdrLost, c.cdrLost)
             end
             if experimentals and c.expBuilt > was.expBuilt then
-                Keep({ t = tick, p = army, k = 'x', n = c.expBuilt - was.expBuilt })
+                KeepCounted('x', army, tick, was.expBuilt, c.expBuilt)
             end
             if c.expLost > was.expLost then
-                Keep({ t = tick, p = army, k = 'k', n = c.expLost - was.expLost })
+                KeepCounted('k', army, tick, was.expLost, c.expLost)
             end
         end
     end
@@ -244,12 +263,12 @@ local function TakeLine(line)
         local what = w[4]
         local unit = w[5] ~= '-' and w[5] or nil
         if what == 't2' or what == 't3' then
-            Keep({ t = tick, p = army, k = 't', n = 1, lv = what == 't3' and 3 or 2, u = unit }, true)
+            Keep({ t = tick, p = army, k = 't', n = 1, lv = what == 't3' and 3 or 2, u = unit })
         elseif what == 'g' or what == 'x' then
-            Keep({ t = tick, p = army, k = what, n = 1, u = unit }, true)
+            Keep({ t = tick, p = army, k = what, n = 1, u = unit })
         end
     elseif kind == 'N' and army then
-        Keep({ t = tick, p = army, k = 'n', n = 1, x = tonumber(w[4]), z = tonumber(w[5]) }, true)
+        Keep({ t = tick, p = army, k = 'n', n = 1, x = tonumber(w[4]), z = tonumber(w[5]) })
     end
     if tick > furthest then
         furthest = tick
@@ -300,13 +319,13 @@ function Moments()
     return moments
 end
 
---- Each army's value samples: { [army] = { {t = tick, v = value}, ... } } in time order.
+--- Each army's value samples: { [army] = { {t = tick seen, v = value}, ... } } in time order.
 function Values()
     local out = {}
     for army, buckets in values do
         local list = {}
-        for bucket, v in buckets do
-            table.insert(list, { t = bucket * kValueEvery, v = v })
+        for _, sample in buckets do
+            table.insert(list, { t = sample.t, v = sample.v })
         end
         table.sort(list, function(a, b) return a.t < b.t end)
         out[army] = list
@@ -315,15 +334,19 @@ function Values()
 end
 
 --- The mass lost by every army in each stretch of game time: { {t = first tick, v = mass}, ... } in time order, and
---- the stretch's length in ticks.
-function Heat()
+--- the stretch's length in ticks. `upTo`: only the mass lost up to that tick (the eye closed: not what is still to come).
+function Heat(upTo)
     local list = {}
     for stretch, byTick in heat do
         local sum = 0
-        for _, v in byTick do
-            sum = sum + v
+        for tick, v in byTick do
+            if not upTo or tick <= upTo then
+                sum = sum + v
+            end
         end
-        table.insert(list, { t = stretch * kHeatEvery, v = sum })
+        if sum > 0 then
+            table.insert(list, { t = stretch * kHeatEvery, v = sum })
+        end
     end
     table.sort(list, function(a, b) return a.t < b.t end)
     return list, kHeatEvery
