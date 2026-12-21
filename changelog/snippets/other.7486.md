@@ -1,1 +1,0 @@
-- Temporary snippet to test that PR preparation keeps it (#7486).
