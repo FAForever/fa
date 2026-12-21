@@ -898,8 +898,8 @@ function Create(keepMoments)
         if not state.graph or state.open < 0.99 then
             return
         end
-        local values = Events.Values()
         local limit = state.ahead and Events.Furthest() or math.min(playhead, Events.Furthest())
+        local values = Events.Values(not state.ahead and limit or nil)
         -- each team's value per column of a few pixels, in time order
         local step = math.max(2, Scale(3))
         local columns = {}

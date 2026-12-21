@@ -33,12 +33,13 @@ local kPollSeconds = 0.5      -- how often the hidden process's new lines are ta
 
 local moments = {}            -- { t = tick, p = army, k = kind, by = army or nil, n = count, u = unit, lv = level,
                               --   took = { [count] = true } for the score's }
-local values = {}             -- values[army][bucket] = { t = tick seen, v = mass value }, the bucket's latest
+local values = {}             -- values[army][bucket] = { { t = tick seen, v = mass value }, ... } in time order
 local heat = {}               -- heat[stretch][tick] = mass lost by every army from the counts before to that tick
 local last = false            -- { t = tick, counts = { [army] = {...} } }
 local furthest = 0            -- the furthest tick known
 local version = 0             -- bumped on every change, for the timeline to redraw
 local kills = {}              -- recent commander kills not yet given to a loss: { t = tick, army = army }
+local expCredit = {}          -- [army] = experimentals the hidden process gave that the score has not counted yet
 local prepared = false        -- the hidden process's lines are the source
 local nextLine = 1            -- the first of its lines not taken yet
 local pending = false         -- its score lines of one tick, gathered: { t = tick, score = { [army] = counts } }
@@ -123,18 +124,26 @@ local function Apply(counts, tick, experimentals)
     for army, c in counts do
         values[army] = values[army] or {}
         local bucket = math.floor(tick / kValueEvery)
-        local had = values[army][bucket]
-        if not had or tick >= had.t then
-            if not had or had.v ~= c.value then
-                version = version + 1
+        local samples = values[army][bucket] or {}
+        values[army][bucket] = samples
+        local seen = false
+        for _, s in samples do
+            if s.t == tick then
+                seen = true
             end
-            values[army][bucket] = { t = tick, v = c.value }
+        end
+        if not seen then
+            table.insert(samples, { t = tick, v = c.value })
+            table.sort(samples, function(a, b) return a.t < b.t end)
+            version = version + 1
         end
     end
     furthest = math.max(furthest, tick)
     local before = last
     last = { t = tick, counts = counts }
     if not before or tick < before.t or tick - before.t > kGapTicks then
+        -- a new start: its counts already hold what the hidden process gave
+        expCredit = {}
         return
     end
     -- the mass lost since the last counts, into the stretch it was lost in (seen again after a jump back: not twice)
@@ -174,7 +183,10 @@ local function Apply(counts, tick, experimentals)
                 KeepCounted('c', army, tick, was.cdrLost, c.cdrLost)
             end
             if experimentals and c.expBuilt > was.expBuilt then
-                KeepCounted('x', army, tick, was.expBuilt, c.expBuilt)
+                -- those the hidden process gave after its last score are in these counts too: not twice
+                local given = math.min(c.expBuilt - was.expBuilt, expCredit[army] or 0)
+                expCredit[army] = (expCredit[army] or 0) - given
+                KeepCounted('x', army, tick, was.expBuilt + given, c.expBuilt)
             end
             if c.expLost > was.expLost then
                 KeepCounted('k', army, tick, was.expLost, c.expLost)
@@ -190,6 +202,7 @@ local function Clear()
     heat = {}
     last = false
     kills = {}
+    expCredit = {}
     furthest = 0
     pending = false
     version = version + 1
@@ -204,7 +217,21 @@ function OnScore(score, tick)
         if not stoppedAt or GetSystemTimeSeconds() - stoppedAt < kStoppedSeconds or ended or tick <= furthest then
             return
         end
-        liveFrom = liveFrom or tick
+        if not liveFrom then
+            liveFrom = tick
+            -- the experimentals and game enders it gave that its last score didn't count yet (the score copies its
+            -- counts only every few seconds): the score counts them as built
+            local given = {}
+            for _, m in moments do
+                if m.k == 'x' or m.k == 'g' then
+                    given[m.p] = (given[m.p] or 0) + 1
+                end
+            end
+            for army, n in given do
+                local counted = last and last.counts[army] and last.counts[army].expBuilt or 0
+                expCredit[army] = math.max(0, n - counted)
+            end
+        end
     end
     local counts = {}
     for army, s in score do
@@ -319,13 +346,22 @@ function Moments()
     return moments
 end
 
---- Each army's value samples: { [army] = { {t = tick seen, v = value}, ... } } in time order.
-function Values()
+--- Each army's value samples, the latest of each few seconds: { [army] = { {t = tick seen, v = value}, ... } } in time
+--- order. `upTo`: the latest at or before that tick (the eye closed: not what is still to come).
+function Values(upTo)
     local out = {}
     for army, buckets in values do
         local list = {}
-        for _, sample in buckets do
-            table.insert(list, { t = sample.t, v = sample.v })
+        for _, samples in buckets do
+            local pick = false
+            for _, s in samples do
+                if not upTo or s.t <= upTo then
+                    pick = s
+                end
+            end
+            if pick then
+                table.insert(list, { t = pick.t, v = pick.v })
+            end
         end
         table.sort(list, function(a, b) return a.t < b.t end)
         out[army] = list
