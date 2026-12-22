@@ -39,7 +39,7 @@ Scrubber = ClassUI(Group) {
         self.mDragTick = false
         self.mShownLook = false
         -- Concealed (the replay's length hidden): the groove spans the replay so far, not to its end, a light sweeps
-        -- along it in place of the played part and the playhead, and a click goes back within what was played.
+        -- along it in place of the played part and the playhead, and a click goes back within what was played
         self.mConcealed = false
         self.mNow = 0
 

@@ -23,7 +23,7 @@
 --
 -- A jump of the replay (a keyframe loaded, back or forward) leaves a gap the counts can't place in time, so the
 -- counts after a gap are only taken as the new start. What was seen stays when the replay goes back, and showing the
--- same stretch again adds no second copy: a moment from the score remembers which of its army's counts it took.
+-- same stretch again adds no second copy: a moment from the score remembers which of its army's counts it took
 
 local kGapTicks = 60          -- scores further apart than this (game ticks, 10 a second) don't make moments
 local kValueEvery = 50        -- ticks between army value samples
@@ -76,7 +76,7 @@ local function Keep(moment)
 end
 
 -- A count of an army's score that rose from `was` to `now`: a moment for the counts no moment of that kind took yet.
--- The same counts seen again (the replay went back) add nothing; two experimentals finished close together are two.
+-- The same counts seen again (the replay went back) add nothing; two experimentals finished close together are two
 local function KeepCounted(kind, army, tick, was, now)
     local taken = {}
     for _, m in moments do
@@ -98,7 +98,7 @@ local function KeepCounted(kind, army, tick, was, now)
     end
 end
 
--- Gives commander losses without a killer the nearest commander kill of another army, close enough in time.
+-- Gives commander losses without a killer the nearest commander kill of another army, close enough in time
 local function MatchKillers()
     for _, m in moments do
         if m.k == 'c' and not m.by then
@@ -119,7 +119,7 @@ local function MatchKillers()
 end
 
 -- Every army's counts at one tick: values, the wave, and the moments their changes since the last counts make.
--- `experimentals` false: the experimentals finished come from elsewhere.
+-- `experimentals` false: the experimentals finished come from elsewhere
 local function Apply(counts, tick, experimentals)
     for army, c in counts do
         values[army] = values[army] or {}
@@ -258,7 +258,7 @@ local function FlushPending()
 end
 
 -- One line of the hidden process's file: S (an army's score), U (a unit finished), N (a nuclear launch), P (played
--- this far), E (the replay's end), each with its game tick first.
+-- this far), E (the replay's end), each with its game tick first
 local function TakeLine(line)
     local w = Words(line)
     local kind, tick = w[1], tonumber(w[2])

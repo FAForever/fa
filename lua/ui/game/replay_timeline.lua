@@ -11,7 +11,7 @@
 --
 -- The moments come from replay_events.lua. Sizes are in interface units (scaled with UI Scale), with the faction's
 -- light. The glass frame, buttons, chips, groove and knob are drawn by the faf-re engine's own interface files (/scfa/)
--- when the engine has them; without them the bar draws them as plain rectangles.
+-- when the engine has them; without them the bar draws them as plain rectangles
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -86,7 +86,7 @@ K.FadeInSeconds = 0.15
 K.PinPref = 'scfa_replay_bar_pinned'
 K.AheadPref = 'scfa_replay_show_ahead' -- the eye: the replay's length and the moments still to come, hidden at first
 
--- The light of each faction.
+-- The light of each faction
 K.Palettes = {
     uef = { core = 'f2fdff', glow = '8ed3de', dim = '6a98a2', tint = '0a161b', text = 'cfe6ea', soft = '8fb4bc', arrow = 'c9f6ff' },
     cybran = { core = 'ffb9ac', glow = 'ff2a1c', dim = 'a8382e', tint = '180909', text = 'f0d6d2', soft = 'c08c86', arrow = 'ffb238' },
@@ -96,7 +96,7 @@ K.Palettes = {
 K.Teams = { 'ff5cc0ff', 'ffffa24a', 'ffb07cff', 'ff7cffb0' }
 K.Bad = 'ffff4a3c'
 
--- The design's pictures (kit.js, replay.js), on a 48 unit grid.
+-- The design's pictures (kit.js, replay.js), on a 48 unit grid
 K.Icons = {
     prev = '<path d="M40 9V39L20 24Z" fill="currentColor"/><path d="M11 9L5 16V32L11 39L17 32V16Z" fill="currentColor"/>',
     next = '<path d="M8 9V39L28 24Z" fill="currentColor"/><path d="M37 9L43 16V32L37 39L31 32V16Z" fill="currentColor"/>',
@@ -200,7 +200,7 @@ local function Glyph(parent, name, size, color, depth)
     return b
 end
 
--- K.BoldFont for labels, names and times, as the design's bold face.
+-- K.BoldFont for labels, names and times, as the design's bold face
 local function Text(parent, text, size, color, depth, bold)
     local t = UIUtil.CreateText(parent, text, size, bold and K.BoldFont or UIUtil.bodyFont)
     t:SetColor('ff' .. color)
@@ -209,7 +209,7 @@ local function Text(parent, text, size, color, depth, bold)
     return t
 end
 
--- The light tube: a bright core in a soft glow, along one edge of `box`.
+-- The light tube: a bright core in a soft glow, along one edge of `box`
 local function Tube(parent, box, side, pal, depth)
     local glow = Rect(parent, Alpha(pal.glow, 0x50), depth)
     local core = Rect(parent, Alpha(pal.core, 0xe0), (depth or 1) + 1)
@@ -236,7 +236,7 @@ local function Tube(parent, box, side, pal, depth)
 end
 
 -- A small framed button with an icon or a label. `OnClick` is called on a left click. A chip (a filter) has its
--- picture before its label and a count after it.
+-- picture before its label and a count after it
 local function Button(parent, width, icon, label, tip, chip)
     local pal = Palette()
     local b = Group(parent)
@@ -376,7 +376,7 @@ function TogglePinned()
 end
 
 -- The "Going to" panel above the bar while the replay moves: the bar's glass card with the faction's light, or the
--- flat panel without the design's pieces.
+-- flat panel without the design's pieces
 local function CreateStatus(parent, anchor)
     local glass = Frame.Has('card', Skin())
     local pal = Palette()
@@ -478,7 +478,7 @@ local function CreateStatus(parent, anchor)
     return panel
 end
 
--- The players, in the score's order, with their team (allies share one) and colour.
+-- The players, in the score's order, with their team (allies share one) and colour
 local function Players()
     local players = {}
     local armies = GetArmiesTable().armiesTable
@@ -507,7 +507,7 @@ local function Players()
     return players, table.getn(teams)
 end
 
--- A unit's name as the game shows it, from its blueprint id; nil when not known.
+-- A unit's name as the game shows it, from its blueprint id; nil when not known
 local function UnitName(id)
     local bp = id and __blueprints[id]
     if not bp then
@@ -520,7 +520,7 @@ local function UnitName(id)
     return bp.Description and LOC(bp.Description) or nil
 end
 
--- A unit's icon file, as the build menu shows it, or nil.
+-- A unit's icon file, as the build menu shows it, or nil
 local function UnitIcon(id)
     local bp = id and __blueprints[id]
     local name = bp and bp.Display and bp.Display.IconName or id
@@ -1094,7 +1094,7 @@ function Create(keepMoments)
         return tile
     end
     -- Lua 5.0 allows a function 32 upvalues, so the marks on the groove, the lane tiles and a tile's pointer
-    -- handling are drawn by separate functions.
+    -- handling are drawn by separate functions
     local function DrawPips(shown, playhead)
         for _, p in pips do
             p:Destroy()
@@ -1250,7 +1250,7 @@ function Create(keepMoments)
     -- the wave on the groove: the mass every army lost, per column of a few pixels, smoothed, reaching up and down
     -- from the groove. Full height is the 90th percentile of the columns, not the largest: a game's end (a defeated
     -- army loses every unit at once) loses tens of times more than any fight, and would flatten the rest; the square
-    -- root lets the smaller fights show beside the large ones.
+    -- root lets the smaller fights show beside the large ones
     local waves = {}
     local function DrawWave(playhead)
         for _, w in waves do

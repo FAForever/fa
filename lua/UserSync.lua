@@ -385,7 +385,7 @@ function OnSync()
         import("/lua/ui/game/score.lua").currentScores = Sync.Score
 
         -- faf-re engine only: the replay timeline's key moments come from every army's score, which a replay's viewer
-        -- gets in full. GetEngineInfo exists only in faf-re.
+        -- gets in full. GetEngineInfo exists only in faf-re
         if rawget(_G, 'GetEngineInfo') and SessionIsReplay() then
             import("/lua/ui/game/replay_events.lua").OnScore(Sync.Score, GameTick())
         end
