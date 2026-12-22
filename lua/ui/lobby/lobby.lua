@@ -1374,6 +1374,11 @@ function ClearSlotInfo(slotIndex)
 end
 
 function IsColorFree(colorIndex, currentSlotNumber)
+    -- a color that doesn't exist can't be given to anyone
+    if not gameColors.PlayerColors[colorIndex] then
+        return false
+    end
+
     for id, player in gameInfo.PlayerOptions:pairs() do
         if player.PlayerColor == colorIndex then
             if currentSlotNumber then
@@ -5172,6 +5177,29 @@ local FromSubjectOrHost = function(data)
     return false
 end
 
+--- Drawing a slot raises an error for a team without an icon
+---@param team any
+---@return boolean
+local function IsValidTeam(team)
+    return teamIcons[team] ~= nil
+end
+
+---@param faction any
+---@return boolean
+local function IsValidFaction(faction)
+    -- the index after the last faction stands for a random one
+    return FactionData.Factions[faction] ~= nil or faction == table.getn(FactionData.Factions) + 1
+end
+
+--- Checks of the options that players can change in their own slot. The color has a separate request, the other options are
+--- fixed once a player joins
+---@type table<string, fun(value: any): boolean>
+local PlayerControlledOptions = {
+    Team = IsValidTeam,
+    Faction = IsValidFaction,
+    Ready = function(ready) return type(ready) == 'boolean' end,
+}
+
 ---@class UIlobbyMessageHandlers
 local MessageHandlers = {
     -- Update player options. Either the host reconfiguring, or users tweaking their own settings.
@@ -5186,11 +5214,12 @@ local MessageHandlers = {
                     elseif gameInfo.PlayerOptions[data.Slot].OwnerID ~= data.SenderID then
                         WARN("Attempt to set option on unowned slot.")
                         return false
+                    elseif not (PlayerControlledOptions[key] and PlayerControlledOptions[key](val)) then
+                        WARN("Attempt to set an invalid option or value.")
+                        return false
                     end
                 end
             end
-
-            -- TODO: Players may not change *all* of their own options...
 
             return true
         end,
@@ -5316,11 +5345,32 @@ local MessageHandlers = {
                 return false
             end
 
+            if type(data.PlayerOptions.DEV) ~= 'number' then
+                return false
+            end
+
+            if type(data.PlayerOptions.PL) ~= 'number' then
+                return false
+            end
+
             if type (data.PlayerOptions.NG) != 'number' then
                 return false
             end
 
-            if type(data.PlayerOptions.Faction) != 'number' then
+            if not IsValidFaction(data.PlayerOptions.Faction) then
+                return false
+            end
+
+            if not IsValidTeam(data.PlayerOptions.Team) then
+                return false
+            end
+
+            if data.PlayerOptions.Country and type(data.PlayerOptions.Country) ~= 'string' then
+                return false
+            end
+
+            -- a slot is freed by looking for the peer among the humans
+            if data.PlayerOptions.Human ~= true then
                 return false
             end
 
@@ -5475,8 +5525,8 @@ local MessageHandlers = {
         end
     },
 
-    -- This is very insane and somewhat insecure...
     Peer_Really_Disconnected = {
+        Accept = IsFromHost,
         Handle = function(data)
             if data.Observ == false then
                 gameInfo.PlayerOptions[data.Slot] = nil
@@ -5956,8 +6006,9 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
                     Observ = false,
                 }
                 )
-                ClearSlotInfo(slot)
+                -- `ClearSlotInfo` refreshes the map position, which reads the player of the slot
                 gameInfo.PlayerOptions[slot] = nil
+                ClearSlotInfo(slot)
                 UpdateGame()
             end
         elseif IsObserver(peerID) then
