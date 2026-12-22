@@ -27,9 +27,35 @@ local GetDistanceBetweenTwoEntities = import("/lua/utilities.lua").GetDistanceBe
 -- shared between sim and ui
 local OverchargeShared = import("/lua/shared/overcharge.lua")
 
+-- the shots of each army that share its energy: those in the air, and those that are not paid yet
+---@type table<Army, table<OverchargeProjectile, true>>
 local OCProjectiles = {}
 
+--- Counts the shots of an army that share its energy, and forgets the others. A shot can end without an impact, and
+--- its launcher can die before it is paid, so we look at both instead of keeping track of each way that a shot can end
+---@param army Army
+---@return number
+local function CountShots(army)
+    local count = 0
+    local shots = OCProjectiles[army]
+    if not shots then
+        return count
+    end
+
+    for shot in shots do
+        local payer = shot.OverchargePayer
+        if not IsDestroyed(shot) or (payer and not IsDestroyed(payer) and payer.EconDrain) then
+            count = count + 1
+        else
+            shots[shot] = nil
+        end
+    end
+
+    return count
+end
+
 ---@class OverchargeProjectile
+---@field OverchargePayer? Unit     # launcher that pays the energy, set on impact
 OverchargeProjectile = ClassSimple {
 
     ---@param self OverchargeProjectile | moho.projectile_methods
@@ -37,10 +63,10 @@ OverchargeProjectile = ClassSimple {
         self.Army = self:GetArmy()
 
         if not OCProjectiles[self.Army] then
-            OCProjectiles[self.Army] = 0
+            OCProjectiles[self.Army] = {}
         end
 
-        OCProjectiles[self.Army] = OCProjectiles[self.Army] + 1
+        OCProjectiles[self.Army][self] = true
     end,
 
     ---@param self OverchargeProjectile | moho.projectile_methods
@@ -96,8 +122,9 @@ OverchargeProjectile = ClassSimple {
             -- Get max energy available to drain according to how much we have
             local energyAvailable = launcher:GetAIBrain():GetEconomyStored('ENERGY')
             local energyLimit = energyAvailable * data.energyMult
-            if OCProjectiles[self.Army] > 1 then
-                energyLimit = energyLimit / OCProjectiles[self.Army]
+            local shots = CountShots(self.Army)
+            if shots > 1 then
+                energyLimit = energyLimit / shots
             end
             local energyLimitDamage = self:EnergyAsDamage(energyLimit)
             -- Find max available damage
@@ -142,11 +169,11 @@ OverchargeProjectile = ClassSimple {
         self.DamageData.DamageAmount = damage
 
         if drain > 0 then
+            self.OverchargePayer = launcher
             launcher.EconDrain = CreateEconomyEvent(launcher, drain, 0, 0)
             launcher:ForkThread(function()
                 WaitFor(launcher.EconDrain)
                 RemoveEconomyEvent(launcher, launcher.EconDrain)
-                OCProjectiles[self.Army] = OCProjectiles[self.Army] - 1
                 launcher.EconDrain = nil
                 -- if oc depletes a mobile shield it kills the generator, vet counted, no wreck left
                 if killShieldUnit and targetEntity and not IsDestroyed(targetEntity) and
