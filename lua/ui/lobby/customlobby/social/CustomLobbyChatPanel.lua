@@ -49,6 +49,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Edit = import("/lua/maui/edit.lua").Edit
+local AddUnicodeCharToEditText = import("/lua/utf.lua").AddUnicodeCharToEditText
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Grid = import("/lua/maui/grid.lua").Grid

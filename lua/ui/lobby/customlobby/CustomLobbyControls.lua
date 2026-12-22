@@ -36,6 +36,7 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Button = import("/lua/maui/button.lua").Button
 local Edit = import("/lua/maui/edit.lua").Edit
+local AddUnicodeCharToEditText = import("/lua/utf.lua").AddUnicodeCharToEditText
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -288,6 +289,12 @@ function CreateSearchBox(parent, text, body, onChange, onEnter)
             onEnter()
         end
         return true
+    end
+    box.OnNonTextKeyPressed = function(control, keyCode, event)
+        AddUnicodeCharToEditText(control, keyCode)
+        if keyCode == UIUtil.VK_UP or keyCode == UIUtil.VK_DOWN then
+            CustomLobbyDialog.ForwardKey(keyCode, event)
+        end
     end
     box.OnEscPressed = function(control, current)
         if current ~= "" then

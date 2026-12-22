@@ -47,7 +47,7 @@ local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 --#region Keyboard focus
 
 --- The open dialogs, the topmost last.
----@type { Popup: Popup, TakeFocus: fun() }[]
+---@type { Popup: Popup, TakeFocus: fun(), OnKey?: fun(keyCode: number, event: KeyEvent) }[]
 local Stack = {}
 
 --- The controls that hold the keyboard while no dialog is open, the preferred one last.
@@ -110,12 +110,24 @@ function CatchKeys(control, onKey)
     end
 end
 
+--- Passes a key that a text box has no use for on to the topmost dialog's content, so its list can be
+--- walked while the box keeps the cursor.
+---@param keyCode number
+---@param event KeyEvent
+function ForwardKey(keyCode, event)
+    local top = Stack[table.getn(Stack)]
+    if top and top.OnKey then
+        top.OnKey(keyCode, event)
+    end
+end
+
 --- Tracks an open dialog until it closes, and gives it the keyboard.
 ---@param popup Popup
 ---@param takeFocus fun()
 ---@param onClosed? fun()
-local function Track(popup, takeFocus, onClosed)
-    local entry = { Popup = popup, TakeFocus = takeFocus }
+---@param onKey? fun(keyCode: number, event: KeyEvent)
+local function Track(popup, takeFocus, onClosed, onKey)
+    local entry = { Popup = popup, TakeFocus = takeFocus, OnKey = onKey }
     table.insert(Stack, entry)
     local baseOnClosed = popup.OnClosed
     popup.OnClosed = function(self)
@@ -168,19 +180,19 @@ local Handle = ClassSimple {
         popup = Popup(parent, content)
         self.Popup = popup
 
-        local takeFocus = CatchKeys(popup, function(keyCode, event)
+        local function onKey(keyCode, event)
             if content.OnDialogKey then
                 content:OnDialogKey(keyCode, event)
             end
-        end)
-        Track(popup, takeFocus, function()
+        end
+        Track(popup, CatchKeys(popup, onKey), function()
             if self.Popup == popup then
                 self.Popup = false
             end
             if onClosed then
                 onClosed()
             end
-        end)
+        end, onKey)
 
         if content.Initialize then
             content:Initialize()
