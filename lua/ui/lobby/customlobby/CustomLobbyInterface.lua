@@ -61,6 +61,7 @@ local CustomLobbyBackground = import("/lua/ui/lobby/customlobby/customlobbybackg
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
@@ -220,15 +221,7 @@ local CustomLobbyInterface = Class(Group) {
             return tostring(table.getn(CustomLobbyLaunchModel.GetSingleton().Observers()))
         end)
 
-        self.BottomLeftTabs = CustomLobbyTabs.Create(self.BottomLeftArea, {
-            Tabs = {
-                -- a compact, icon-only tab: a live feed of this peer's network traffic (host and
-                -- clients each see their own broadcasts / sends / receives)
-                { Label = "Logs", Create = CustomLobbyLogsPanel.Create, Icon = LogsIcon, Compact = true },
-                { Label = "Chat", Create = CustomLobbyChatPanel.Create, Badge = self.ChatBadge },
-                { Label = "Observers", Create = CustomLobbyObserversPanel.Create, Badge = self.ObserversBadge },
-            },
-        })
+        self.BottomLeftTabs = CustomLobbyTabs.Create(self.BottomLeftArea, { Tabs = self:SocialTabs() })
         --#endregion
 
         --#region right column: the map preview + facts line + read-only options summary
@@ -336,6 +329,30 @@ local CustomLobbyInterface = Class(Group) {
             LazyVarDerive(Settings.Get('WindowedLobby'), function(windowedLazy)
                 Settings.ApplyWindowed(windowedLazy())
             end))
+    end,
+
+    --- The tabs under the slots: the lobby's own, then those mods added.
+    ---@param self UICustomLobbyInterface
+    ---@return UICustomLobbyTab[]
+    SocialTabs = function(self)
+        local tabs = {
+            -- a compact, icon-only tab: a live feed of this peer's network traffic (host and
+            -- clients each see their own broadcasts / sends / receives)
+            { Label = "Logs", Create = CustomLobbyLogsPanel.Create, Icon = LogsIcon, Compact = true },
+            { Label = "Chat", Create = CustomLobbyChatPanel.Create, Badge = self.ChatBadge },
+            { Label = "Observers", Create = CustomLobbyObserversPanel.Create, Badge = self.ObserversBadge },
+        }
+        for _, extension in CustomLobbyExtensions.GetSocialTabs() do
+            local tab = extension
+            table.insert(tabs, {
+                Label = tab.Label, Badge = tab.Badge,
+                Create = function(parent)
+                    return CustomLobbyExtensions.Run(tab.Name, tab.Create, parent)
+                        or Group(parent, "CustomLobbyFailedExtensionTab")
+                end,
+            })
+        end
+        return tabs
     end,
 
     ---@param self UICustomLobbyInterface

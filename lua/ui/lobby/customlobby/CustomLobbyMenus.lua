@@ -36,6 +36,7 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 
 -------------------------------------------------------------------------------
 -- Slot menu
@@ -186,6 +187,26 @@ local function AIEntries(ctx)
     return entries
 end
 
+--- The entries mods added to the slot menu (CustomLobbyExtensions). Each gets its own copy of the context.
+---@param ctx UICustomLobbySlotMenuContext
+---@return UICustomLobbySlotMenuEntry[]
+local function ExtensionEntries(ctx)
+    local entries = {}
+    for _, extension in CustomLobbyExtensions.GetSlotMenuItems() do
+        local item = extension
+        table.insert(entries, {
+            label = item.Label,
+            when = function()
+                return not item.When or CustomLobbyExtensions.Run(item.Name, item.When, table.deepcopy(ctx))
+            end,
+            action = function()
+                CustomLobbyExtensions.Run(item.Name, item.Action, table.deepcopy(ctx))
+            end,
+        })
+    end
+    return entries
+end
+
 --- Whether `ownerId` is in the observer list.
 ---@param launch UICustomLobbyLaunchModel
 ---@param ownerId UILobbyPeerId
@@ -253,8 +274,10 @@ end
 function BuildSlotMenu(slot)
     local ctx = SlotContext(slot)
     local items = Resolve(SlotMenu, ctx)
-    for _, item in Resolve(AIEntries(ctx), ctx) do
-        table.insert(items, item)
+    for _, entries in { AIEntries(ctx), ExtensionEntries(ctx) } do
+        for _, item in Resolve(entries, ctx) do
+            table.insert(items, item)
+        end
     end
     return items
 end
