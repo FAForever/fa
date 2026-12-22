@@ -1,0 +1,1 @@
+- Fix the share condition "Traitors" not transferring the army of the last defeated player of a team in Decapitation (#7511).
