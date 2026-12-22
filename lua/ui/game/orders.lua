@@ -1474,9 +1474,6 @@ local function CreateCommonOrders(availableOrders, init, kept)
             ck:Enable()
         end
     end
-    for _, checkbox in kept or {} do
-        DropHoverOfDisabled(checkbox)
-    end
 
     local units = {}
     if currentSelection and not table.empty(currentSelection) then
@@ -1494,6 +1491,10 @@ local function CreateCommonOrders(availableOrders, init, kept)
                 break
             end
         end
+    end
+    -- after every enable above: attack move is only enabled by the block before this
+    for _, checkbox in kept or {} do
+        DropHoverOfDisabled(checkbox)
     end
 end
 
