@@ -1392,12 +1392,17 @@ local function TakeKeptCommonOrders()
     return taken
 end
 
---- Removes the tooltip and hover glow of a kept button the new selection disabled. A disabled control isn't hit
---- tested, so no MouseExit would remove them, and a new button in its place would have neither. A kept button that
---- stays enabled keeps them: the cursor is still over it.
+--- Settles the hover state of a kept button. If the new selection disabled it, its tooltip and glow are removed: a
+--- disabled control isn't hit tested, so no MouseExit would remove them, and a new button in its place would have
+--- neither. If it stays enabled under the cursor, it gets its hover texture back, which disabling and enabling it reset
+--- and no new MouseEnter restores
 ---@param checkbox Checkbox
-local function DropHoverOfDisabled(checkbox)
+local function SettleKeptHover(checkbox)
     if not checkbox:IsDisabled() then
+        if checkbox._tooltipShown then
+            checkbox._controlState = "over"
+            checkbox:SetTexture(checkbox._states.over[checkbox._checkState])
+        end
         return
     end
     if checkbox._tooltipShown then
@@ -1494,7 +1499,7 @@ local function CreateCommonOrders(availableOrders, init, kept)
     end
     -- after every enable above: attack move is only enabled by the block before this
     for _, checkbox in kept or {} do
-        DropHoverOfDisabled(checkbox)
+        SettleKeptHover(checkbox)
     end
 end
 
