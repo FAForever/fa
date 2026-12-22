@@ -1,0 +1,1 @@
+- Fix unfinished units consuming energy after their intel, stealth, or cloak was toggled (#7509).
