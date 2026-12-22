@@ -406,8 +406,12 @@ end
 ---@param self Platoon
 function AirUnitRefit(self)
     for k, v in self:GetPlatoonUnits() do
-        if not v.Dead and not v.RefitThread then
-            v.RefitThreat = v:ForkThread(AirUnitRefitThread, self:GetPlan(), self.PlatoonData)
+        if not v.Dead then
+            -- a new platoon brings its own plan, hence the thread of the previous platoon has to end
+            if v.RefitThread then
+                KillThread(v.RefitThread)
+            end
+            v.RefitThread = v:ForkThread(AirUnitRefitThread, self:GetPlan(), self.PlatoonData)
         end
     end
 end
@@ -475,35 +479,21 @@ end
 function AirStagingThread(unit)
     local aiBrain = unit:GetAIBrain()
     while not unit.Dead do
-        local ready = true
-        local numUnits = 0
-        for _, v in unit.Refueling do
-            if not v.Dead and (v:GetFuelRatio() < 0.9 or v:GetHealthPercent() < 0.9) then
-                ready = false
-            elseif not v.Dead then
-                numUnits = numUnits + 1
-            end
-        end
-        if ready and numUnits > 0 then
-            local pos = unit:GetPosition()
-            IssueToUnitClearCommands(unit)
-            IssueToUnitTransportUnload(unit, {pos[1] + 5, pos[2], pos[3] + 5})
-            WaitSeconds(2)
-            for _, v in unit.Refueling do
-                if not v.Dead then
-                    v.Loading = false
-                    local plat
-                    if not v.PlanName then
-                        plat = aiBrain:MakePlatoon('', 'HuntAI')
-                    else
-                        plat = aiBrain:MakePlatoon('', v.PlanName)
-                    end
-                    if v.PlatoonData then
-                        plat.PlatoonData = {}
-                        plat.PlatoonData = v.PlatoonData
-                    end
-                    aiBrain:AssignUnitToPlatoon(plat, v, 'Attack', 'GrowthFormation')
+        for k, v in unit.Refueling do
+            if v.Dead then
+                unit.Refueling[k] = nil
+
+            -- a unit takes off by itself once it is refueled and repaired. If the order to land got lost then it is
+            -- idle too, and its refit thread sends it back when it has to
+            elseif v:IsIdleState() and not v:IsUnitState('Attached') then
+                unit.Refueling[k] = nil
+                v.Loading = false
+
+                local plat = aiBrain:MakePlatoon('', v.PlanName or 'HuntAI')
+                if v.PlatoonData then
+                    plat.PlatoonData = v.PlatoonData
                 end
+                aiBrain:AssignUnitToPlatoon(plat, v, 'Attack', 'GrowthFormation')
             end
         end
         WaitSeconds(10)
