@@ -24,6 +24,13 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
             unit:IsUnitState('Upgrading')
     end,
 
+    --- Called by the engine before `OnFire`. An overcharge order ends with `OnFire`, also when no shot follows
+    ---@param self OverchargeWeapon
+    ---@return boolean
+    CanWeaponFire = function(self)
+        return self.WeaponCanFire and self:CanOvercharge()
+    end,
+
     ---@param self OverchargeWeapon
     StartEconomyDrain = function(self) -- OverchargeWeapon drains energy on impact
     end,
