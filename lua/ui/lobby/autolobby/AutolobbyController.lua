@@ -45,6 +45,7 @@ local AutolobbyEngineStrings = {
     ['LobbyFull'] = "<LOC lobui_0279>The game lobby is full.",
 
     --  Error reasons
+    [''] = "<LOC lobui_0399>The selected map does not exist.", -- the engine's reason when it can't load the scenario
     ['StartSpots'] = "<LOC lob_0002>The map does not support this number of players.",
     ['NoConfig'] = "<LOC lob_0003>No valid game configurations found.",
     ['NoObservers'] = "<LOC lob_0004>Observers not allowed.",
@@ -119,6 +120,7 @@ local AutolobbyEngineStrings = {
 ---@field PlayerOptions UIAutolobbyPlayer[]                         # Is synced from the host via `SendData` or `BroadcastData`.
 ---@field ConnectionMatrix table<UILobbyPeerId, UILobbyPeerId[]>    # Is synced between players via `EstablishedPeers`
 ---@field LaunchStatutes table<UILobbyPeerId, UIPeerLaunchStatus>  # Is synced between players via `BroadcastData`
+---@field LaunchFailure? string                                   # reason key of a failed launch, keeps the launch status on `Failed`
 ---@field LobbyParameters? UIAutolobbyParameters                # Used for rejoining functionality
 ---@field HostParameters? UIAutolobbyHostParameters             # Used for rejoining functionality
 ---@field JoinParameters? UIAutolobbyJoinParameters             # Used for rejoining functionality
