@@ -315,7 +315,10 @@ end
 ---@param units Unit[]
 Callbacks.AttackMove = function(data, units)
     -- exclude structures as they can't move and there is no sim command to issue attack move rally points for factories
-    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, units)
+    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, SecureUnits(units))
+    if TableEmpty(allNonStructures) then
+        return
+    end
 
     -- Verify that the user manually clicked to issue the command, and use that position.
     -- assume all units in the selection were given the same order, so we only need to check one unit
