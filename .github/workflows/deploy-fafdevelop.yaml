@@ -160,6 +160,8 @@ jobs:
     if: ${{ always() && needs.refs.result == 'success' && (!cancelled() || needs.deploy.outputs.deployed) }}
     runs-on: ubuntu-latest
     permissions:
+      # Whether the scheduled stage and deploy runs have finished
+      actions: read
       contents: read
       issues: write
       pull-requests: write
