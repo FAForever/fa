@@ -1,0 +1,1 @@
+- Engineers and Hives no longer pay for the repair or construction of a unit while it explodes (#7508).
