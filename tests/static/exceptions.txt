@@ -107,3 +107,42 @@ format-values | lua/system/blueprints-units.lua | Overriding the y axis of colli
 undefined-library-function | lua/system/dkson.lua | math.huge  # nil in the game
 undefined-import | projectiles/CIFEMP01/CIFEMP01_script.lua | NullShell  # an unused projectile
 undefined-method | units/URS0203/URS0203_script.lua | SetWeaponDisableByLabel  # the function is SetWeaponEnabledByLabel
+
+# Blueprints
+missing-asset | units/XAC*/* | *_lod1_*  # civilian buildings without a texture for their simple model
+missing-asset | units/XEC*/* | *_lod1_*
+missing-asset | units/XRC*/* | *_lod1_*
+missing-asset | units/XSC*/* | *_lod1_*
+missing-asset | units/UEC1301/UEC1301_tundra_mesh.bp | *  # nothing uses this mesh
+missing-asset | units/UES0302_sink/UES0302_sink_mesh.bp | *  # nothing uses this mesh
+missing-asset | units/URA0004/URA0004_unit.bp | *  # an unfinished unit of Gas Powered Games
+missing-asset | units/UEB5101/UEB5101_unit.bp | /props/ueb5101/ueb5101_prop.bp
+missing-asset | units/XSL0101/XSL0101_unit.bp | *[...]xsl0101_aunfold.sca  # has to be /units/XSL0101/XSL0101_aunfold.sca
+missing-asset | units/XSL0202/XSL0202_unit.bp | *[...]xsl0202_aunfold.sca  # has to be /units/XSL0202/XSL0202_aunfold.sca
+missing-asset | units/XSL0304/XSL0304_unit.bp | *[...]xsl0304_aunfold.sca  # has to be /units/XSL0304/XSL0304_aunfold.sca
+missing-asset | projectiles/SIFLaanseTacticalMissile* | */siflaansetacticalmissile01_mesh.bp  # only its effects are visible, also in the original game
+missing-asset | effects/Entities/DebrisMisc* | /meshes/projectiles/debris_misc_*_mesh.bp
+missing-asset | effects/Entities/EffectThrustTransport02/* | /effects/emitters/destruction_water_splash_*
+missing-asset | effects/emitters/aeon_light_shell_04_emit.bp | /textures/particles/ramp_blue_premod_01.dds
+missing-asset | effects/emitters/contrail_delayed_mist_02_emit.bp | /textures/particles/ramp_white_18.dds
+missing-asset | effects/emitters/cybran_loyalist_charge_01_emit.bp | /textures/particles/ramp_fire_10.dds
+missing-asset | effects/emitters/firesmoke.bp | /textures/particles/cloud_smoke_black.dds
+missing-asset | effects/emitters/land_move_tread_tank_01_emit.bp | /textures/particles/tread_tank_01.dds
+missing-asset | effects/emitters/light_paused_01_emit.bp | /textures/ui/uef/game/orders/pause_btn_up.dds
+missing-asset | env/Ancient-Earth/props/trees_dark/DC01_s1_pink_dark_prop.bp | *_normalsts.dds
+missing-asset | env/Cybran/Props/CybranAdjacencyNode* | *_specteam.dds
+missing-asset | env/Lava/Props/Rocks/LV_LavaBerg* | *_normalsts.dds
+missing-asset | env/Seraphim II/Props/Rock4bup_prop.bp | *_specteam.dds
+missing-asset | meshes/explosions/oblivion_explosion01_prop.bp | /data/env/common/props/marker01.dds
+missing-asset | lua/ui/lobby/UnitsRestrictions.lua | */nomads_ico.dds  # the faction of the Nomads mod
+blueprint-category | units/* | TECH4  # probably EXPERIMENTAL, which changes what the strategic bombers attack first
+blueprint-category | units/* | ANTIGROUND  # whether carriers build bombers is a question of balance
+blueprint-category | units/URL0001/URL0001_unit.bp | URL0001UPGRADE
+blueprint-category | * | CYBRANMOBILEMISSILE  # left over from missiles that had to be built
+weapon | units/URL0001/URL0001_unit.bp | DummyWeapon  # a weapon without damage
+weapon | units/XSL0305/XSL0305_unit.bp | DummyWeapon  # sets how close the unit moves for an attack
+weapon | units/UAS0201/UAS0201_unit.bp | AntiTorpedo
+weapon | units/UAS0303/UAS0303_unit.bp | AntiAirMissiles01
+weapon | units/UES0302/UES0302_unit.bp | RightAAGun01
+weapon | units/XAS0204/XAS0204_unit.bp | AntiTorpedo01
+script | projectiles/SANAmmitCavitationTorpedo01/* | TypeClass  # hides a file of the game, nothing uses the projectile
