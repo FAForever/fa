@@ -7,7 +7,7 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Prefs = import("/lua/user/prefs.lua")
 
 function addLabel(control, parent, key)
-    if not Prefs.GetFromCurrentProfile('options').show_hotkeylabels then
+    if not Prefs.GetOption('show_hotkeylabels') then
         return
     end
 
@@ -35,7 +35,7 @@ end
 ---@param parent Control                # the label is at the bottom right of this
 ---@param key? { key: string, textsize: number, colour: Color }
 function SetLabel(control, parent, key)
-    if key and not Prefs.GetFromCurrentProfile('options').show_hotkeylabels then
+    if key and not Prefs.GetOption('show_hotkeylabels') then
         key = nil
     end
 
