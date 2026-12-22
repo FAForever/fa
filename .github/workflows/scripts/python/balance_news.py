@@ -17,6 +17,10 @@ pull requests that it added, updated or dropped since the previous deployment,
 and the commits pushed by hand to the staging branch that have a balance
 snippet, are listed with links to their announcements.
 
+Release news: after a deployment of FAF, the changes since the previous release
+that have a balance label or a balance snippet are listed with links to their
+announcements and to the patch notes. A release without any posts nothing.
+
 Manual staging commits: commits pushed by hand to a staging branch are
 announced within the hour, quoting their balance snippet if they have one.
 
@@ -39,6 +43,8 @@ Usage (staging branches and schedules are read like staging.py does):
         Start the pull request job of each pull request whose update is due.
     balance_news.py deployment <staging branch> --staging SHA --previous SHA
         Post the deployment news.
+    balance_news.py release --staging SHA --previous SHA
+        Post the release news.
 
 Messages go to the webhooks in DISCORD_BALANCE_NEWS_WEBHOOK and
 DISCORD_BALANCE_FORUM_WEBHOOK. Without the webhook, or outside GitHub Actions,
@@ -75,6 +81,7 @@ DATA_RE = re.compile(r"<!-- balance-news-data: (\{.*?\}) -->", re.S)
 SNIPPET_RE = re.compile(r"^changelog/snippets/balance\.[^/]+\.md$")
 UNIT_RE = re.compile(r"\{%\s*unit\s+(\w+)\s*%\}\s*(.*?)\s*\{%\s*endunit\s*%\}", re.S)
 TAG_RE = re.compile(r"\{%.*?%\}", re.S)
+VERSION_RE = re.compile(r"^local Version = ['\"](\d+)['\"]", re.M)
 MERGED_SUBJECT_RE = re.compile(r"\(#(\d+)\)$")
 
 # Discord: don't ping anyone named in a title, and don't unfurl GitHub links
@@ -555,6 +562,12 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     name = cfg["deploy_workflow"].removeprefix("deploy-").removesuffix(".yaml")
     head = f"**{cfg['name']} deployed** {stamp(at)}: balance changes since the last deployment"
     tail = f"[Full changelog](<{CHANGELOG_URL}{name}>)"
+    post_rows(news, head, rows, tail)
+    return rows
+
+
+def post_rows(news, head, rows, tail):
+    """Posts a list, split over several messages where it exceeds Discord's limit"""
     messages, current = [], head
     for row in rows:
         if len(current) + len(row) + len(tail) + 2 > MAX_MESSAGE:
@@ -564,6 +577,46 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     messages.append(f"{current}\n{tail}")
     for message in messages:
         news.post(message)
+
+
+def release_commits(new, old):
+    """The commits of `new` that are not in `old`, oldest first, as (sha, title,
+    pull request or None)"""
+    commits = []
+    for line in git_out("log", "--reverse", "--first-parent", "--format=%H%x1f%s", new, f"^{old}").splitlines():
+        sha, title = line.split("\x1f", 1)
+        match = MERGED_SUBJECT_RE.search(title)
+        commits.append((sha, title[:match.start()].strip() if match else title, int(match[1]) if match else None))
+    return commits
+
+
+def release_news(gh, news, released, previous):
+    """Posts the balance changes of a live release: the commits since the
+    previous release that have a balance snippet or whose pull request has a
+    balance label. Either one can be missing on a balance change"""
+    if not previous or not staging.commit_available(previous):
+        raise RuntimeError(f"The previous release {previous or '(none)'} is not available, no news is posted")
+    # A hotfix can ship a commit that was cherry-picked from develop, which the
+    # next release contains again as a different commit
+    shipped = {number for _, _, number in release_commits(previous, released) if number}
+    rows = []
+    for sha, title, number in release_commits(released, previous):
+        if number in shipped:
+            continue
+        if not commit_snippet(sha):
+            if not number or not any(label in labels_of(gh.api(f"repos/{REPO}/pulls/{number}")) for label in NEWS_LABELS):
+                continue
+        if not number:
+            rows.append(f"- {title} ([`{sha[:7]}`](<{commit_url(sha)}>))")
+            continue
+        data = State(gh, number).load().data
+        link = f" · [announcement]({jump(data['channel'], data['message'])})" if data.get("message") else ""
+        rows.append(f"- {title} ([#{number}](<{pr_url(number)}>)){link}")
+    if not rows:
+        return []
+    version = VERSION_RE.search(git_out("show", f"{released}:lua/version.lua"))[1]
+    post_rows(news, f"**Game version {version} is released** with these balance changes:", rows,
+              f"[Patch notes](<{CHANGELOG_URL}{version}#balance>)")
     return rows
 
 
@@ -611,7 +664,7 @@ def sync_issue(gh, forum, number):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=["pr", "issue", "staging", "flush", "deployment"])
+    parser.add_argument("command", choices=["pr", "issue", "staging", "flush", "deployment", "release"])
     parser.add_argument("target", nargs="?")
     parser.add_argument("--staging", default="")
     parser.add_argument("--previous", default="")
@@ -630,6 +683,8 @@ def main(argv=None):
         print(dispatch(gh, due(gh)))
     elif args.command == "staging":
         print({c["branch"]: announce_staging(gh, news, c) for c in config})
+    elif args.command == "release":
+        print(release_news(gh, news, args.staging, args.previous))
     else:
         cfg = next((c for c in config if c["branch"] == args.target), None)
         if cfg is None:

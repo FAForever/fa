@@ -302,9 +302,8 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(bn.sync_issue(gh, FakeDiscord(), 6), "not an idea")
 
 
-class StagingTests(unittest.TestCase):
-    """A scratch repository with develop as origin/develop, a staging branch
-    made like staging.py makes it, and a commit pushed by hand"""
+class ScratchRepository(unittest.TestCase):
+    """A scratch git repository on develop, which is also origin/develop"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -315,20 +314,6 @@ class StagingTests(unittest.TestCase):
         self.git("config", "user.name", "Test")
         self.commit("base", "base.txt")
         self.git("update-ref", "refs/remotes/origin/develop", "HEAD")
-        self.previous = self.staged(10)
-        self.git("update-ref", "refs/heads/previous", self.previous)
-        # The next stage run: develop got a merged balance PR, PR 10 was
-        # dropped, PR 11 is new
-        self.git("checkout", "-q", "develop")
-        self.commit("Merged balance change (#12)", "merged.txt")
-        self.commit("Merged other change (#13)", "other.txt")
-        self.git("update-ref", "refs/remotes/origin/develop", "HEAD")
-        self.staged(11)
-        self.staged_merge(14)
-        self.manual_plain = self.commit("Manual tweak", "tweak.txt")
-        self.manual_balance = self.commit("Manual balance fix", "changelog/snippets/balance.manual.md", "Faster T1 tanks")
-        self.staging = self.git("rev-parse", "HEAD")
-        self.git("update-ref", "refs/remotes/origin/staging/fafbeta", self.staging)
 
     def tearDown(self):
         os.chdir(self.cwd)
@@ -343,6 +328,28 @@ class StagingTests(unittest.TestCase):
         self.git("add", path)
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
+
+
+class StagingTests(ScratchRepository):
+    """A staging branch made like staging.py makes it, with commits pushed by
+    hand on top"""
+
+    def setUp(self):
+        super().setUp()
+        self.previous = self.staged(10)
+        self.git("update-ref", "refs/heads/previous", self.previous)
+        # The next stage run: develop got a merged balance PR, PR 10 was
+        # dropped, PR 11 is new
+        self.git("checkout", "-q", "develop")
+        self.commit("Merged balance change (#12)", "merged.txt")
+        self.commit("Merged other change (#13)", "other.txt")
+        self.git("update-ref", "refs/remotes/origin/develop", "HEAD")
+        self.staged(11)
+        self.staged_merge(14)
+        self.manual_plain = self.commit("Manual tweak", "tweak.txt")
+        self.manual_balance = self.commit("Manual balance fix", "changelog/snippets/balance.manual.md", "Faster T1 tanks")
+        self.staging = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/remotes/origin/staging/fafbeta", self.staging)
 
     def staged(self, number):
         self.git("checkout", "-q", "--detach")
@@ -406,6 +413,72 @@ class StagingTests(unittest.TestCase):
         news = FakeDiscord()
         self.assertEqual(bn.deployment_news(FakeGitHub(), news, CONFIG[0], self.previous, self.previous, T0), [])
         self.assertEqual(news.posts, [])
+
+
+class ReleaseTests(ScratchRepository):
+    """Releases are built on develop, with one deployment commit on top"""
+
+    def setUp(self):
+        super().setUp()
+        self.gh, self.news = FakeGitHub(), FakeDiscord()
+        self.commit("Bump game version to 1", "lua/version.lua", "local Version = '1'")
+        self.released = self.git("rev-parse", "HEAD")
+        self.live = self.deploy()
+
+    def deploy(self):
+        self.git("checkout", "-q", "--detach")
+        live = self.commit("Post-process deployment", "deployed.txt")
+        self.git("checkout", "-q", "develop")
+        return live
+
+    def test_lists_changes_with_a_label_or_a_snippet(self):
+        self.gh.add_pr(20, ["balance: needs review"], state="closed", merged=True)
+        self.gh.add_pr(21, [], state="closed", merged=True)
+        self.gh.add_pr(22, [], state="closed", merged=True)
+        data = staging.encode({"channel": "900", "message": "7"})
+        self.gh.create_comment(20, f"{bn.MARKER}\n<!-- balance-news-data: {data} -->")
+        self.commit("Labeled (#20)", "a.txt")
+        self.commit("Only a snippet (#21)", "changelog/snippets/balance.21.md")
+        self.commit("Neither (#22)", "b.txt")
+        direct = self.commit("No pull request", "changelog/snippets/balance.direct.md")
+        # The release deletes the snippets, which must not count as a change
+        self.git("rm", "-q", "-r", "changelog/snippets")
+        Path("lua").mkdir(exist_ok=True)
+        released = self.commit("Changelog 2 (#22)", "lua/version.lua", "local Version = '2'")
+        self.assertEqual(bn.release_news(self.gh, self.news, released, self.live), [
+            f"- Labeled ([#20](<{bn.pr_url(20)}>)) · [announcement](https://discord.com/channels/{bn.GUILD}/900/7)",
+            f"- Only a snippet ([#21](<{bn.pr_url(21)}>))",
+            f"- No pull request ([`{direct[:7]}`](<{bn.commit_url(direct)}>))",
+        ])
+        self.assertIn("Game version 2 is released", self.news.posts[0]["content"])
+        self.assertIn("/changelog/2#balance", self.news.posts[0]["content"])
+
+    def test_a_cherry_picked_hotfix_is_not_listed_again(self):
+        self.gh.add_pr(30, ["balance: needs review"], state="closed", merged=True)
+        self.commit("Other work", "c.txt")
+        fix = self.commit("Fix (#30)", "d.txt")
+        self.git("checkout", "-q", "--detach", self.released)
+        self.git("cherry-pick", fix)
+        hotfix = self.git("rev-parse", "HEAD")
+        hotfix_live = self.deploy()
+        self.assertEqual(len(bn.release_news(self.gh, self.news, hotfix, self.live)), 1)
+        self.assertEqual(bn.release_news(self.gh, self.news, self.git("rev-parse", "develop"), hotfix_live), [])
+
+    def test_a_release_without_balance_changes_posts_nothing(self):
+        self.commit("Refactor", "e.txt")
+        self.assertEqual(bn.release_news(self.gh, self.news, self.git("rev-parse", "HEAD"), self.live), [])
+        self.assertEqual(self.news.posts, [])
+
+    def test_an_unavailable_previous_release_fails(self):
+        for previous in ("", "e" * 40):
+            with self.assertRaisesRegex(RuntimeError, "not available"):
+                bn.release_news(self.gh, self.news, self.released, previous)
+
+    def test_long_lists_are_split(self):
+        rows = [f"- Change {i} " + "x" * 90 for i in range(60)]
+        bn.post_rows(self.news, "head", rows, "tail")  # the fake checks the length limit
+        text = "\n".join(p["content"] for p in self.news.posts)
+        self.assertEqual(text, "\n".join(["head", *rows, "tail"]))
 
 
 if __name__ == "__main__":
