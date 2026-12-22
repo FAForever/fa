@@ -1,0 +1,1 @@
+- Fix the UEF, Aeon, and Seraphim ACUs and the Seraphim SACU walking up to the target of an attack order without firing while auto overcharge is on (#7498).
