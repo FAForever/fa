@@ -172,6 +172,7 @@ UnitBlueprint{
     Weapon = {
         {
             AboveWaterTargetsOnly = true,
+            AimsStraightOnDisable = true,
             ArtilleryShieldBlocks = true,
             Audio = {
                 Fire = Sound { Bank = 'XSL_Weapon', Cue = 'XSL0304_Suthanus_Artillery', LodCutoff = 'Weapon_LodCutoff' },
