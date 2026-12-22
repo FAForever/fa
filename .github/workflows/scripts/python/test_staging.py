@@ -43,7 +43,7 @@ class FakeGitHub:
 class StagedPrsTest(unittest.TestCase):
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self._tmp = tempfile.TemporaryDirectory()
         tmp = Path(self._tmp.name)
         self.origin, self.repo = tmp / "origin.git", tmp / "clone"
         self.saved = []
