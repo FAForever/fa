@@ -464,6 +464,19 @@ class ReleaseTests(ScratchRepository):
         self.assertEqual(len(bn.release_news(self.gh, self.news, hotfix, self.live)), 1)
         self.assertEqual(bn.release_news(self.gh, self.news, self.git("rev-parse", "develop"), hotfix_live), [])
 
+    def test_control_characters_in_commit_messages(self):
+        self.gh.add_pr(40, ["balance: needs review"], state="closed", merged=True)
+        sha = self.commit("Odd \x1e\x1f\x1c\x0b\u2028 title (#40)\n\nBody \x1e\x1f", "f.txt")
+        self.assertEqual([(c[0], c[2]) for c in bn.release_commits(sha, self.live)], [(sha, 40)])
+        self.assertEqual([c["sha"] for c in bn.manual_commits(sha, [self.live])], [sha])
+        self.assertEqual(len(bn.release_news(self.gh, self.news, sha, self.live)), 1)
+
+    def test_a_marker_quoted_in_another_bot_comment_is_ignored(self):
+        data = staging.encode({"channel": "900", "message": "666"})
+        self.gh.create_comment(41, f"Status of {bn.MARKER}\n<!-- balance-news-data: {data} -->")
+        state = bn.State(self.gh, 41).load()
+        self.assertEqual((state.id, state.data), (None, {}))
+
     def test_a_release_without_balance_changes_posts_nothing(self):
         self.commit("Refactor", "e.txt")
         self.assertEqual(bn.release_news(self.gh, self.news, self.git("rev-parse", "HEAD"), self.live), [])

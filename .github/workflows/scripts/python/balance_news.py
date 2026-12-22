@@ -161,6 +161,12 @@ def stamp(t, style="f"):
 #region State comment
 
 
+def is_news_comment(comment):
+    """Only at the start: the bot's other comments can quote text from a pull
+    request, which could contain the marker"""
+    return comment["user"]["login"] == staging.BOT and comment["body"].startswith(MARKER)
+
+
 class State:
     """The comment of one pull request or issue that links its Discord message
     and holds the state in hidden metadata"""
@@ -171,7 +177,7 @@ class State:
 
     def load(self):
         found = [c for c in self.gh.comments(self.number)
-                 if c["user"]["login"] == staging.BOT and MARKER in c["body"]]
+                 if is_news_comment(c)]
         if found:
             comment = max(found, key=lambda c: c["id"])
             self.id = comment["id"]
@@ -442,21 +448,27 @@ def flush_pr(gh, news, config, number, at):
 #region Staging branches
 
 
+def log_commits(*args):
+    """(sha, message) of the commits of a first parent `git log`. Separated by
+    NUL, the only character that a commit message can't contain"""
+    log = git_out("log", "-z", "--first-parent", "--format=%H%n%B", *args)
+    return [(sha, message.strip()) for sha, _, message in (e.partition("\n") for e in log.split("\0")) if sha]
+
+
+def subject_of(message):
+    return message.split("\n", 1)[0].strip()
+
+
 def manual_commits(after, exclude):
     """Commits of `after` that are not in any of `exclude` and were not made by
     the stage workflow, oldest first"""
     excluded = [f"^{ref}" for ref in exclude if ref and set(ref) != {"0"} and staging.commit_available(ref)]
     # First parent only: a staging merge commit's other parent is the pull
     # request's own history, which was not pushed by hand
-    log = git_out("rev-list", "--reverse", "--first-parent", "--no-merges", "--format=%H%x1f%B%x1e", after, *excluded)
     commits = []
-    for entry in log.split("\x1e"):
-        entry = entry.strip()
-        if not entry or "\x1f" not in entry:
-            continue
-        sha, message = entry.split("\n", 1)[-1].split("\x1f", 1)
+    for sha, message in log_commits("--reverse", "--no-merges", after, *excluded):
         if not STAGED_RE.search(message):
-            commits.append({"sha": sha, "title": message.strip().splitlines()[0] if message.strip() else sha[:7]})
+            commits.append({"sha": sha, "title": subject_of(message) or sha[:7]})
     return commits
 
 
@@ -482,7 +494,7 @@ def announce_staging(gh, news, cfg, at=None):
     for commit in manual_commits(ref, ["origin/develop"]):
         sha = commit["sha"]
         comments = gh.api(f"repos/{REPO}/commits/{sha}/comments") or []
-        if any(c["user"]["login"] == staging.BOT and MARKER in c["body"] for c in comments):
+        if any(is_news_comment(c) for c in comments):
             continue
         snippet = commit_snippet(sha)
         head = (f"**{commit['title']}** ([`{sha[:7]}`](<{commit_url(sha)}>))\n"
@@ -500,7 +512,7 @@ def staged_in(sha):
     on top of develop. Unlike staging.staged_prs, commits pushed by hand on top
     don't hide them"""
     found = {}
-    for message in git_out("log", "--first-parent", "--format=%B%x1e", sha, "^origin/develop").split("\x1e"):
+    for _, message in log_commits(sha, "^origin/develop"):
         match = STAGED_RE.search(message)
         if match:
             found.setdefault(int(match[1]), match[2])
@@ -527,9 +539,8 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     new_base = develop_base(staging_sha)
     old_base = develop_base(previous) if have_previous else None
     if new_base and old_base and new_base != old_base:
-        for line in git_out("log", "--first-parent", "--format=%H%x1f%s", f"{old_base}..{new_base}").splitlines():
-            sha, subject = line.split("\x1f", 1)
-            match = MERGED_SUBJECT_RE.search(subject)
+        for sha, message in log_commits(f"{old_base}..{new_base}"):
+            match = MERGED_SUBJECT_RE.search(subject_of(message))
             if match:
                 merged[int(match[1])] = sha
 
@@ -583,8 +594,8 @@ def release_commits(new, old):
     """The commits of `new` that are not in `old`, oldest first, as (sha, title,
     pull request or None)"""
     commits = []
-    for line in git_out("log", "--reverse", "--first-parent", "--format=%H%x1f%s", new, f"^{old}").splitlines():
-        sha, title = line.split("\x1f", 1)
+    for sha, message in log_commits("--reverse", new, f"^{old}"):
+        title = subject_of(message)
         match = MERGED_SUBJECT_RE.search(title)
         commits.append((sha, title[:match.start()].strip() if match else title, int(match[1]) if match else None))
     return commits
