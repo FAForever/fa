@@ -2083,17 +2083,16 @@ if rawget(_G, 'GetEngineInfo') then
         return false
     end
 
-    if not HasKey(options.video.items, 'interface_text')
+    if not HasKey(options.ui.items, 'interface_text') and not HasKey(options.video.items, 'interface_text')
         and HasCommand('ren_MsdfText') and HasCommand('ren_MsdfTextMinSize')
     then
-        -- The option holds a level, so a saved preference never reaches the console as text. 13: below
-        -- about 13 px the Windows glyphs' hinting matters most, and distance-field text is softer there.
+        -- The option holds a level, so a saved preference never reaches the console as text. A profile
+        -- that saved the former "Small text original" (1) gets MSDF fonts.
         local modes = {
             [0] = { on = '0', minSize = '1' },
-            [1] = { on = '1', minSize = '13' },
             [2] = { on = '1', minSize = '1' },
         }
-        table.insert(options.video.items, {
+        table.insert(options.ui.items, {
             title = "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text",
             key = 'interface_text',
             type = 'toggle',
@@ -2105,9 +2104,8 @@ if rawget(_G, 'GetEngineInfo') then
             end,
             custom = {
                 states = {
-                    { text = "<LOC OPTIONS_INTERFACE_TEXT_SMOOTH>Smooth", key = 2 },
-                    { text = "<LOC OPTIONS_INTERFACE_TEXT_SMALL_ORIGINAL>Small text original", key = 1 },
                     { text = "<LOC OPTIONS_INTERFACE_TEXT_ORIGINAL>Original", key = 0 },
+                    { text = "<LOC OPTIONS_INTERFACE_TEXT_MSDF>MSDF fonts", key = 2 },
                 },
             },
         })
