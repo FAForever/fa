@@ -1,0 +1,1 @@
+- Fix buttons activating again, and causing an error, when they were removed while the mouse was held on them, for example when Enter or Escape closes a confirmation dialog (#7460).
