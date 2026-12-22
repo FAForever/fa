@@ -630,7 +630,6 @@ function Create(keepMoments)
         return (state.ahead and totalTicks > 0) and FormatTicks(totalTicks) or "--:--"
     end
     local total = Text(row, TotalText(), 12, pal.soft)
-    total.Left:Set(function() return row.Right() - Scale(K.GrooveRight) + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(total, row)
 
     -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
@@ -671,7 +670,11 @@ function Create(keepMoments)
     bar.mScrubber = scrubber -- for tests (ViewState)
     bar.mEye = eye
     scrubber.Left:Set(function() return math.max(row.Left() + Scale(K.GrooveLeft), current.Right() + Scale(8)) end)
-    scrubber.Right:Set(function() return row.Right() - Scale(K.GrooveRight) end)
+    -- an hour-long replay's length is wider than the room kept for it, so the groove gets shorter
+    scrubber.Right:Set(function()
+        return math.min(row.Right() - Scale(K.GrooveRight), pin.Left() - Scale(6) - total.Width() - Scale(8))
+    end)
+    total.Left:Set(function() return scrubber.Right() + Scale(8) end)
     scrubber.Width:Set(function() return scrubber.Right() - scrubber.Left() end)
     scrubber.Top:Set(row.Top)
     scrubber.Bottom:Set(row.Bottom)
