@@ -99,7 +99,7 @@ Staging branches make it easier to:
 - **Test experimental changes from a pull request**: Force push the branch to a staging branch, then trigger the deployment workflow.
 - **Take a staged pull request out**: Use `git revert` on its commit on the staging branch and keep the `This reverts commit` line in the message. The status comment then reports the pull request as left out.
 
-Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.cronhub.io/) in the workflow files.
+Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
 
 #### Testing pull requests with labels
 
@@ -160,7 +160,7 @@ Each deployment workflow picks up commits from a staging branch, post-processes 
 - FAF Beta Balance: `staging/fafbeta` -> `staging/fafbeta`
 - FAF Develop: `staging/fafdevelop` -> `staging/fafdevelop`
 
-The deployment workflows for FAF Beta Balance and FAF Develop are triggered periodically. You can review the schedule by evaluating the [cron expression](https://crontab.cronhub.io/) in the workflow files.
+The deployment workflows for FAF Beta Balance and FAF Develop are triggered periodically. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
 
 The [FAForever API](https://github.com/FAForever/faf-java-api/blob/develop/src/main/java/com/faforever/api/deployment/GitHubDeploymentService.java) registers the push to a deployment branch via webhook. The server creates and updates a [deployment status](https://github.com/FAForever/fa/deployments). During this process, the server retrieves and processes the relevant game files. If successful, the new game version becomes available within approximately 5 to 10 minutes.
 
