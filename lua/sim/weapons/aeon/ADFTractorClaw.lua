@@ -183,7 +183,12 @@ ADFTractorClaw = ClassWeapon(Weapon) {
         WaitTicks(1)
         WaitFor(slider)
 
-        if (not IsDestroyed(target)) and (not IsDestroyed(unit)) then
+        if not IsDestroyed(target) and target:IsUnitState('Attached') then
+            -- the target got into a transport in the meantime and can't be attached to us. Whether it can be
+            -- targeted there is up to the transport
+            target.Tractored = nil
+            trash:Destroy()
+        elseif (not IsDestroyed(target)) and (not IsDestroyed(unit)) then
             -- don't allow targeting because leading shots doesn't work while it is moving
             target:SetDoNotTarget(true)
 
