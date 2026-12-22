@@ -676,8 +676,38 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:PlayUnitSound('StopReclaim')
         end
 
+        if self:IsUnitState('SiloBuildingAmmo') and not self.PausedSiloThreadHandle then
+            self.PausedSiloThreadHandle = self:ForkThread(self.PausedSiloThread)
+        end
+
         -- for AI events
         self.Brain:OnUnitPaused(self)
+    end,
+
+    --- Units that assist a paused silo can complete its missile, but only the silo itself can load it. This stops them
+    --- from paying for nothing once the missile is complete, until the silo continues
+    ---@param self Unit
+    PausedSiloThread = function(self)
+        ---@type table<EntityId, Unit>
+        local stopped = {}
+        while self:IsPaused() and self:IsUnitState('SiloBuildingAmmo') do
+            if self:GetWorkProgress() >= 1 then
+                for id, repairer in self.Repairers do
+                    if not repairer.Dead and repairer.ActiveConsumption and repairer:GetFocusUnit() == self then
+                        repairer:SetActiveConsumptionInactive()
+                        stopped[id] = repairer
+                    end
+                end
+            end
+            WaitTicks(5)
+        end
+
+        for _, repairer in stopped do
+            if not repairer.Dead and not repairer:IsPaused() and repairer:GetFocusUnit() == self then
+                repairer:SetActiveConsumptionActive()
+            end
+        end
+        self.PausedSiloThreadHandle = nil
     end,
 
     ---@param self Unit
