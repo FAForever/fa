@@ -33,8 +33,10 @@
 --     Configurations), not its `_options.lua` / `_strings.lua`. The list, preview and info
 --     panel need nothing more; the options schema is loaded separately by the options slice.
 --   * **async** — maps stream in across frames rather than blocking the UI on open. The list
---     is a `LazyVar` that re-fires as each batch lands, so the dialog can show a live
---     "N maps loaded" count and fill in progressively.
+--     is a `LazyVar` that re-fires as maps land, so the dialog can show a live "N maps loaded" count
+--     and fill in progressively. The work is cut by *time*, not by map count: a slice reads maps for a
+--     few milliseconds and yields, so a big vault neither freezes the UI nor idles between slices. The
+--     lobby starts it in the background (`Prepare`), so the list is usually ready when a dialog opens.
 --
 -- This stays *reference data*, never on the wire: the LazyVar gives local reactivity (progress),
 -- not host-dictated sync. Only the host's *choice* (`ScenarioFile`, in the launch model) syncs;
@@ -60,8 +62,28 @@ local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.
 ---@field HydroPoints Vector2[]   # hydrocarbon deposit positions
 ---@field Wrecks      Vector2[]   # prebuilt-wreckage positions (maps that define any)
 
--- maps loaded per frame-slice before yielding — keeps the open responsive on big vaults
-local BatchSize = 5
+--- The terrain mask textures a map ships next to its preview; false for each one it doesn't have.
+---@class UICustomLobbyScenarioMasks
+---@field Water     FileName | false
+---@field Cliffs    FileName | false
+---@field Buildable FileName | false
+
+--- One line of a map's mission briefing.
+---@class UICustomLobbyBriefingLine
+---@field Speaker string
+---@field Text    string
+
+-- how long a slice of the enumeration may take per frame (seconds): in the background of the lobby,
+-- and while a dialog waits for the list
+local BackgroundBudget = 0.004
+local ForegroundBudget = 0.02
+
+-- how often the growing list is published (seconds): every publish sorts and re-filters it
+local PublishInterval = 0.25
+
+-- civilian and wreck positions this close together (a fraction of the map's size) become one: a city
+-- of 800 buildings is one patch of icons on a preview, not 800 controls
+local ClusterFraction = 1 / 64
 
 -- save files memoised before the FIFO bound kicks in — the save `doscript` is expensive and
 -- browsing re-loads the same maps
@@ -83,14 +105,20 @@ local Instance = nil
 --- Runs a scenario-family file (`_scenario.lua` / `_save.lua`) into a fresh sandbox table, so its
 --- globals land there instead of polluting `_G`. Returns the populated table, or nil if the file is
 --- absent. The `doscript`s are the expensive part — callers cache the results.
+-- the helpers a scenario file may call (`STRING`, `VECTOR3`, `GROUP`, …), read once
+local FileEnvironment = false
+
 ---@param path FileName
 ---@return table | nil
 local function LoadScenarioFile(path)
     if not DiskGetFileInfo(path) then
         return nil
     end
-    local data = {}
-    doscript('/lua/dataInit.lua', data)
+    if not FileEnvironment then
+        FileEnvironment = {}
+        doscript('/lua/dataInit.lua', FileEnvironment)
+    end
+    local data = table.copy(FileEnvironment)
     doscript(path, data)
     return data
 end
@@ -216,11 +244,29 @@ local function IsPlayableSkirmish(scenario)
     return first ~= nil and first.armies ~= nil
 end
 
----@param a UILobbyScenarioInfo
----@param b UILobbyScenarioInfo
----@return boolean
-local function SortByName(a, b)
-    return string.upper(a.name or "") < string.upper(b.name or "")
+--- Every scenario file there is: the installed maps, then the maps that come with a mod.
+---@return FileName[]
+local function FindScenarioFiles()
+    local files = DiskFindFiles('/maps', '*_scenario.lua')
+    for _, mod in ModUtilities.GetSelectableMods() do
+        for _, file in DiskFindFiles(mod.location .. '/maps', '*_scenario.lua') do
+            table.insert(files, file)
+        end
+    end
+    return files
+end
+
+--- A copy of the scenarios, sorted by name. The names are upper-cased once, not on each comparison.
+---@param scenarios UILobbyScenarioInfo[]
+---@return UILobbyScenarioInfo[]
+local function SortedByName(scenarios)
+    local keys = {}
+    for _, scenario in scenarios do
+        keys[scenario] = string.upper(scenario.name or "")
+    end
+    local output = table.copy(scenarios)
+    table.sort(output, function(a, b) return keys[a] < keys[b] end)
+    return output
 end
 
 --#endregion
@@ -256,9 +302,7 @@ local Catalog = ClassSimple {
     ---@param self UICustomLobbyMapCatalog
     ---@param accumulator UILobbyScenarioInfo[]
     Publish = function(self, accumulator)
-        local snapshot = table.copy(accumulator)
-        table.sort(snapshot, SortByName)
-        self.Scenarios:Set(snapshot)
+        self.Scenarios:Set(SortedByName(accumulator))
     end,
 
     --- Enumerates `/maps` across frames, loading each map's info and streaming the playable
@@ -269,18 +313,22 @@ local Catalog = ClassSimple {
         local files = DiskFindFiles('/maps', '*_scenario.lua')
 
         local accumulator = {}
-        local seen = 0
-        for _, file in files do
+        local sliceStart = GetSystemTimeSeconds()
+        local lastPublish = sliceStart
+        for _, file in FindScenarioFiles() do
             local scenario = LoadScenarioInfoFile(file)
             if scenario and IsPlayableSkirmish(scenario) then
                 scenario.file = file
                 table.insert(accumulator, scenario)
             end
 
-            seen = seen + 1
-            if math.mod(seen, BatchSize) == 0 then
-                self:Publish(accumulator)
-                WaitFrames(5)
+            if GetSystemTimeSeconds() - sliceStart > self.Budget then
+                if sliceStart - lastPublish > PublishInterval then
+                    self:Publish(accumulator)
+                    lastPublish = GetSystemTimeSeconds()
+                end
+                WaitFrames(1)
+                sliceStart = GetSystemTimeSeconds()
             end
         end
 
@@ -291,9 +339,12 @@ local Catalog = ClassSimple {
     end,
 
     --- Kicks off the async enumeration if it hasn't run yet. Idempotent — safe to call on every
+---@field Budget         number                          # seconds per frame the load thread may use
     --- dialog open; once loaded it's a no-op and the cached list stays.
     ---@param self UICustomLobbyMapCatalog
-    EnsureLoaded = function(self)
+    ---@param budget number   # seconds per frame it may use
+    EnsureLoaded = function(self, budget)
+        self.Budget = math.max(self.Loading and self.Budget or 0, budget)
         if self.Loading or self.Loaded then
             return
         end
@@ -304,6 +355,7 @@ local Catalog = ClassSimple {
     end,
 
     --- The current (possibly partial) list of maps.
+        self.Budget = BackgroundBudget
     ---@param self UICustomLobbyMapCatalog
     ---@return UILobbyScenarioInfo[]
     GetScenarios = function(self)
@@ -518,7 +570,12 @@ end
 
 --- Kicks off the async enumeration if it hasn't run yet.
 function EnsureLoaded()
-    GetSingleton():EnsureLoaded()
+    GetSingleton():EnsureLoaded(ForegroundBudget)
+end
+
+--- Starts loading the list in the background, slowly enough not to be noticed.
+function Prepare()
+    GetSingleton():EnsureLoaded(BackgroundBudget)
 end
 
 --- The maps LazyVar — subscribe to it (via `Derive`) to react as the list streams in.

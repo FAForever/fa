@@ -936,6 +936,9 @@ function OnHosting(instance)
     SyncLaunchInfoToServer(instance)
     SyncSlotsToServer(instance)
 
+    -- the host picks the map, so have the list ready by the time they open it
+    import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua").Prepare()
+
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(PeerKeepAliveThread, instance))
     instance.Trash:Add(ForkThread(PingThread, instance))
