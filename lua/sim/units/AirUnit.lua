@@ -283,6 +283,9 @@ AirUnit = ClassUnit(MobileUnit) {
                 self:Destroy()
             end
         else
+            -- MobileUnit handles death here. Ignore late impacts from unfinished aircraft
+            -- so they cannot start a second death thread or destroy a missing collider.
+            self.GroundImpacted = true
             MobileUnitOnKilled(self, instigator, type, overkillRatio)
         end
     end,
