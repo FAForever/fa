@@ -2063,9 +2063,9 @@ if rawget(_G, 'GetEngineInfo') then
         end
     end
 
-    -- Interface text: smooth text from distance-field (MSDF) atlases, the same with small text on the
-    -- Windows glyphs, or the Windows glyphs everywhere as the original game draws them. Only on a faf-re
-    -- build that has the two console variables, which older ones don't.
+    -- Interface text: MSDF fonts (text drawn from multi-channel signed distance field atlases) or the
+    -- Windows glyphs as the original game draws them. Only on a faf-re build that has the two console
+    -- variables, which older ones don't.
     local ConTextMatches = rawget(_G, 'ConTextMatches')
     local function HasCommand(command)
         if not ConTextMatches then
@@ -2087,7 +2087,8 @@ if rawget(_G, 'GetEngineInfo') then
         and HasCommand('ren_MsdfText') and HasCommand('ren_MsdfTextMinSize')
     then
         -- The option holds a level, so a saved preference never reaches the console as text. A profile
-        -- that saved the former "Small text original" (1) gets MSDF fonts.
+        -- that saved the former "Small text original" (1) gets MSDF fonts; it is listed first, as the
+        -- options screen shows the first choice for a value none of them holds.
         local modes = {
             [0] = { on = '0', minSize = '1' },
             [2] = { on = '1', minSize = '1' },
@@ -2104,8 +2105,8 @@ if rawget(_G, 'GetEngineInfo') then
             end,
             custom = {
                 states = {
-                    { text = "<LOC OPTIONS_INTERFACE_TEXT_ORIGINAL>Original", key = 0 },
                     { text = "<LOC OPTIONS_INTERFACE_TEXT_MSDF>MSDF fonts", key = 2 },
+                    { text = "<LOC OPTIONS_INTERFACE_TEXT_ORIGINAL>Original", key = 0 },
                 },
             },
         })
