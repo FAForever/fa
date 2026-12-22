@@ -34,9 +34,10 @@ name: Check pull requests labeled for staging
 on:
   push:
     branches: [develop]
+  # Without a filter on the branch, which would match the new base branch of a
+  # pull request that is retargeted away from develop. The setup job filters
   pull_request_target:
-    types: [labeled, unlabeled, synchronize, reopened, closed]
-    branches: [develop]
+    types: [labeled, unlabeled, synchronize, reopened, closed, edited]
   # Ticking the approval checkbox in a status comment edits the comment
   issue_comment:
     types: [edited]
@@ -45,8 +46,14 @@ jobs:
   # The labels and their staging branches are defined in one place
   setup:
     name: Read staging configuration
+    # Pull requests only concern staging when they target develop or when their
+    # base branch changed. Edits of a title or description start nothing
     if: >-
-      github.event_name != 'issue_comment' || (
+      github.event_name == 'push' || (
+        github.event_name == 'pull_request_target' && (
+          github.event.changes.base.ref.from ||
+          (github.event.action != 'edited' && github.event.pull_request.base.ref == 'develop'))) || (
+        github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
         github.event.comment.user.login == 'github-actions[bot]' &&
         contains(github.event.comment.body, '<!-- staging-status:'))
@@ -70,15 +77,18 @@ jobs:
           matrix=$(python3 .github/workflows/scripts/python/staging.py matrix)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
-  # Records approvals, removals and closed pull requests right away and shows
-  # that a check is in progress. This job is not limited by concurrency so
-  # that no event is dropped while a check is queued
+  # Records approvals, removals, pushes, and closed pull requests right away and
+  # shows that a check is in progress. This job is not limited by concurrency so
+  # that no event is dropped while a check is queued. When it failed it can be
+  # run again, an event that is outdated by then changes nothing
   record:
     name: Record ${{ matrix.branch }}
     needs: [setup]
     if: github.event_name != 'push' && needs.setup.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     strategy:
+      # A failure for one staging branch must not cancel the job of the other
+      fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.setup.outputs.matrix) }}
     permissions:
@@ -101,15 +111,15 @@ jobs:
 
   # Only one check per staging branch runs at a time. A check that is still
   # queued is replaced by a newer one, which is fine because every check
-  # merges all labeled pull requests again
+  # merges all labeled pull requests again and answers all recorded events
   check:
     name: Check ${{ matrix.branch }}
     needs: [setup, record]
     if: >-
-      always() && needs.setup.result == 'success' && needs.setup.outputs.matrix != '[]' &&
-      needs.record.result != 'failure'
+      always() && needs.setup.result == 'success' && needs.setup.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.setup.outputs.matrix) }}
     concurrency:
