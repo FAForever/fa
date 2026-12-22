@@ -1,0 +1,1 @@
+- Fix attack move orders being accepted for units of other players (#7505).
