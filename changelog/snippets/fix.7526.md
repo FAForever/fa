@@ -1,0 +1,1 @@
+- Fix the match quality and the auto balance of games with more than two teams (#7526).
