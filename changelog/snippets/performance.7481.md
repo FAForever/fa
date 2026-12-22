@@ -1,1 +1,1 @@
-- A selection change keeps the orders panel's common order buttons that stay the same instead of destroying and making every button again, which lowers the interface time a selection change takes (#7481).
+- Reduce the time the orders panel takes to update when the selection changes by more than half (#7481).
