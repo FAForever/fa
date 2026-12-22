@@ -1394,11 +1394,21 @@ function ProcessSetCpuBenchmarks(instance, data)
     CustomLobbyLocalModel.GetSingleton().CpuBenchmarks:Set(data.CpuBenchmarks)
 end
 
---- Everyone launches the game with the host's configuration (the engine takes over from here).
+--- Launches the game on this peer (the engine takes over from here), after writing down what the
+--- blueprint loader needs.
+---@param instance UICustomLobbyInstance
+---@param gameConfiguration table
+local function LaunchWith(instance, gameConfiguration)
+    import("/lua/ui/lobby/customlobby/customlobbypregamedata.lua").Write(
+        gameConfiguration.GameOptions.ScenarioFile, CustomLobbyLaunchModel.GetSingleton().GameMods())
+    instance:LaunchGame(gameConfiguration)
+end
+
+--- Everyone launches the game with the host's configuration.
 ---@param instance UICustomLobbyInstance
 ---@param data UICustomLobbyLaunchGameMessage
 function ProcessLaunchGame(instance, data)
-    instance:LaunchGame(data.GameConfig)
+    LaunchWith(instance, data.GameConfig)
 end
 
 --- Everyone applies the host's authoritative chat line: appends it, or reconciles the sender's own
@@ -2715,7 +2725,7 @@ function RequestLaunch(observersConfirmed)
     SyncLaunchInfoToServer(instance, true, gameConfiguration.GameOptions)
 
     instance:BroadcastData({ Type = 'LaunchGame', GameConfig = gameConfiguration })
-    instance:LaunchGame(gameConfiguration)
+    LaunchWith(instance, gameConfiguration)
 end
 
 --#endregion
