@@ -370,7 +370,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
             return
         end
 
-        self.Surface:SetScenario(scenario.Info, scenario.Markers)
+        self.Surface:SetScenario(scenario.Info, scenario.Markers, scenario.Masks)
         self.Surface:SetSpawnData(self:GatherSpawnData())
         self:Show()
     end,

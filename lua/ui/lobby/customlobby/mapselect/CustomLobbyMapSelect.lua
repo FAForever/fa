@@ -57,6 +57,7 @@ local CustomLobbyMapList = import("/lua/ui/lobby/customlobby/mapselect/customlob
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -168,50 +169,6 @@ local function MapHasAiMarkers(scenario)
         MarkerCache[key] = import("/lua/ui/maputil.lua").CheckMapHasMarkers(scenario) and true or false
     end
     return MarkerCache[key]
-end
-
--- Map web pages we'll open in a browser (some scenarios carry a `url`). Matched against the
--- URL's host — exact or as a subdomain — so "faforever.com" also covers "forums.faforever.com".
--- Add a line to extend.
-local AllowedUrlDomains = {
-    "github.com",
-    "githubusercontent.com",
-    "gitlab.com",
-    "github.io",
-    "faforever.com",
-}
-
---- The lowercased host of a URL (between the scheme and the first `/` or `:`), or "".
----@param url string
----@return string
-local function UrlHost(url)
-    local rest = string.gsub(string.lower(url), "^https?://", "")
-    return (string.gsub(rest, "[/:].*$", ""))
-end
-
---- Whether `url` is an http(s) link to an allowed domain (or a subdomain of one). Guards
---- against look-alikes ("github.com.evil.com" is rejected) by matching the host suffix.
----@param url any
----@return boolean
-local function IsAllowedUrl(url)
-    if type(url) ~= 'string' or not string.find(string.lower(url), "^https?://") then
-        return false
-    end
-    local host = UrlHost(url)
-    for _, domain in AllowedUrlDomains do
-        local escaped = string.gsub(domain, "%.", "%%.")
-        if host == domain or string.find(host, "%." .. escaped .. "$") then
-            return true
-        end
-    end
-    return false
-end
-
---- Downgrades an `https://` URL to `http://` — the engine's `OpenURL` only handles `http://`.
----@param url string
----@return string
-local function ToOpenableUrl(url)
-    return (string.gsub(url, "^https://", "http://"))
 end
 
 --- Shows `scrollbar` only when the TextArea's content is taller than the box it sits in.
@@ -334,6 +291,7 @@ end
 ---@field SpawnsToggle Checkbox
 ---@field ResourcesToggle Checkbox
 ---@field WrecksToggle Checkbox
+---@field CiviliansToggle Checkbox
 ---@field Preview UICustomLobbyMapPreview
 ---@field Surface UICustomLobbyScenarioPreview
 ---@field PreviewTitle Text
@@ -488,6 +446,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.Surface = self.Preview.Surface
         self.Surface:SetOverlayVisible('resources', false)
         self.Surface:SetOverlayVisible('wrecks', false)
+        self.Surface:SetOverlayVisible('civilians', false)
 
         self.SpawnsToggle = self:CreateToggle("Spawns", true,
             function(checked) self.Surface:SetOverlayVisible('spawns', checked) end,
@@ -498,6 +457,9 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.WrecksToggle = self:CreateToggle("Wrecks", false,
             function(checked) self.Surface:SetOverlayVisible('wrecks', checked) end,
             "Wrecks", "Show prebuilt wreckage (if the map defines any).")
+        self.CiviliansToggle = self:CreateToggle("Civilians", false,
+            function(checked) self.Surface:SetOverlayVisible('civilians', checked) end,
+            "Civilians", "Show where civilian buildings and units stand (if the map defines any).")
 
         -- map title + info line, centred below the preview (mirrors the in-lobby Map header)
         self.PreviewTitle = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Subtitle, Style.Font.Title)
@@ -552,7 +514,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.UrlButton.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' then
                 if self.CurrentUrl then
-                    OpenURL(ToOpenableUrl(self.CurrentUrl))
+                    CustomLobbyLinks.Open(self.CurrentUrl)
                 end
                 return true
             elseif event.Type == 'MouseEnter' then
@@ -662,9 +624,16 @@ local CustomLobbyMapSelect = ClassUI(Group) {
 
         --#region preview area
         -- overlay toggles centred above the preview
-        Layouter(self.ResourcesToggle):AtHorizontalCenterIn(self.PreviewArea):AtTopIn(self.PreviewArea):End()
-        Layouter(self.SpawnsToggle):AnchorToLeft(self.ResourcesToggle, 16):AtVerticalCenterIn(self.ResourcesToggle):End()
-        Layouter(self.WrecksToggle):AnchorToRight(self.ResourcesToggle, 16):AtVerticalCenterIn(self.ResourcesToggle):End()
+        -- one row of toggles, centred over the preview
+        Layouter(self.SpawnsToggle):AtTopIn(self.PreviewArea):End()
+        self.SpawnsToggle.Left:Set(function()
+            local width = self.SpawnsToggle.Width() + self.ResourcesToggle.Width() + self.WrecksToggle.Width()
+                + self.CiviliansToggle.Width() + LayoutHelpers.ScaleNumber(3 * 12)
+            return self.PreviewArea.Left() + (self.PreviewArea.Width() - width) / 2
+        end)
+        Layouter(self.ResourcesToggle):AnchorToRight(self.SpawnsToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
+        Layouter(self.WrecksToggle):AnchorToRight(self.ResourcesToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
+        Layouter(self.CiviliansToggle):AnchorToRight(self.WrecksToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
 
         -- size the preview (glow + backdrop); the surface (the map) is inset within it. Overlays
         -- below anchor to self.Surface, so they land on the map, not the glow margin.
@@ -1091,7 +1060,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.Description:SetText(scenario.description and LOC(scenario.description) or "")
 
         -- some scenarios carry a `url` to their source/page; offer to open allowed ones
-        if scenario.url and IsAllowedUrl(scenario.url) then
+        if scenario.url and CustomLobbyLinks.IsAllowed(scenario.url) then
             self.CurrentUrl = scenario.url
             self.UrlButton:Show()
         else

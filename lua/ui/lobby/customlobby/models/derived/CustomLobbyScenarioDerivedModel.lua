@@ -68,7 +68,9 @@ local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.
 ---@class UICustomLobbyScenario
 ---@field File         FileName                     # the file this was resolved from
 ---@field Info         UILobbyScenarioInfo          # _scenario.lua: preview, map, size, Configurations
----@field Markers      UICustomLobbyScenarioMarkers # extracted save bits (spawns + mass/hydro/wreck points)
+---@field Markers      UICustomLobbyScenarioMarkers # extracted save bits (spawns + mass/hydro/wreck/civilian points)
+---@field Masks        UICustomLobbyScenarioMasks   # terrain mask textures the map ships (false for each missing one)
+---@field Briefing     UICustomLobbyBriefingLine[] | false  # the mission briefing, or false when it has none
 ---@field MaxDimension number                       # largest map dimension in ogrids (0 if unknown)
 ---@field ArmyCount    number                       # number of start spots the scenario declares
 ---@field Name         string                       # LOC'd display name
@@ -117,6 +119,8 @@ local function Resolve(file)
         File = file,
         Info = info,
         Markers = CustomLobbyMapCatalog.LoadMarkers(info),
+        Masks = CustomLobbyMapCatalog.LoadMasks(file),
+        Briefing = CustomLobbyMapCatalog.LoadBriefing(file),
         MaxDimension = maxDimension,
         ArmyCount = ArmyCount(info),
         Name = LOC(info.name) or "?",

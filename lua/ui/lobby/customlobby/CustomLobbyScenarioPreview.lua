@@ -21,8 +21,8 @@
 --******************************************************************************************************
 
 -- A reusable map-preview *surface*: the scenario's map texture plus its overlays — start
--- spots, resource deposits (mass / hydrocarbon) and prebuilt wrecks — placed at the right
--- spots with aspect-correct maths. It is deliberately chrome-free: no title, border or glow.
+-- spots, resource deposits (mass / hydrocarbon), prebuilt wrecks, civilians, and the terrain masks a
+-- map ships (water / cliffs / buildable) — placed at the right spots with aspect-correct maths. It is deliberately chrome-free: no title, border or glow.
 -- Owners wrap it and add their own decoration — `CustomLobbyMapPreview` adds the glow + backdrop
 -- frame (and the map-select dialog layers a title bar on top of that).
 --
@@ -54,10 +54,18 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 local WreckIcon = "/scx_menu/lan-game-lobby/mappreview/wreckage.dds"
+local CivilianIcon = "/icons/presets/eng-civilans.dds"
 
 local ResourceIconSize = 10
 local WreckIconSize = 11
+local CivilianIconSize = 11
 local SpawnDotSize = 18
+
+--- What can be shown over the map. The last three are terrain masks: textures of the map itself.
+---@alias UICustomLobbyOverlay 'spawns' | 'resources' | 'wrecks' | 'civilians' | 'water' | 'cliffs' | 'buildable'
+
+--- Which field of `UICustomLobbyScenarioMasks` holds each mask overlay's texture.
+local MaskFields = { water = 'Water', cliffs = 'Cliffs', buildable = 'Buildable' }
 
 ---@class UICustomLobbyScenarioPreviewOptions
 ---@field CreateSpawnIcon? fun(surface: Control, index: number): Control   # defaults to a numbered dot
@@ -70,16 +78,16 @@ local SpawnDotSize = 18
 ---@field MassTemplate Bitmap                   # hidden; resource markers share its texture
 ---@field EnergyTemplate Bitmap
 ---@field WreckTemplate Bitmap
----@field WaterMask Bitmap                       # DUMMY placeholder water tint (no real mask yet)
+---@field CivilianTemplate Bitmap
+---@field MaskBitmaps table<UICustomLobbyOverlay, Bitmap>
 ---@field SpawnIcons table<number, Control>
 ---@field ResourceIcons Control[]
 ---@field WreckIcons Control[]
----@field ShowSpawns boolean
----@field ShowResources boolean
----@field ShowWrecks boolean
----@field ShowWater boolean
+---@field CivilianIcons Control[]
+---@field Shown table<UICustomLobbyOverlay, boolean>
 ---@field ScenarioInfo? UILobbyScenarioInfo
----@field Markers? UICustomLobbyScenarioMarkers  # extracted save bits (spawns + mass/hydro/wreck points)
+---@field Markers? UICustomLobbyScenarioMarkers  # extracted save bits (spawns + mass/hydro/wreck/civilian points)
+---@field Masks? UICustomLobbyScenarioMasks
 ---@field SpawnData table<number, any>          # per-start-spot data handed to spawn icons' :Update
 ---@field CreateSpawnIcon fun(surface: Control, index: number): Control
 ---@field Ready boolean                         # true once laid out by the parent; gates geometry reads
@@ -100,14 +108,16 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.SpawnIcons = {}
         self.ResourceIcons = {}
         self.WreckIcons = {}
+        self.CivilianIcons = {}
 
-        self.ShowSpawns = true
-        self.ShowResources = true
-        self.ShowWrecks = true
-        self.ShowWater = false
+        self.Shown = {
+            spawns = true, resources = true, wrecks = true, civilians = true,
+            water = false, cliffs = false, buildable = false,
+        }
 
         self.ScenarioInfo = nil
         self.Markers = nil
+        self.Masks = nil
         self.SpawnData = {}
         self.Ready = false
 
@@ -117,24 +127,28 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
 
         self.Preview = MapPreview(self)
 
-        -- DUMMY water overlay: a translucent blue tint over the whole map until a real water mask
-        -- exists. Sits above the map texture but below the resource/wreck/spawn markers. Hidden by
-        -- default; the 'water' overlay toggle reveals it.
-        self.WaterMask = Bitmap(self)
-        self.WaterMask:SetSolidColor('66123a66')
-        self.WaterMask:DisableHitTest()
-        self.WaterMask:Hide()
+        -- the terrain masks lie over the map texture and under the markers
+        self.MaskBitmaps = {}
+        for kind in MaskFields do
+            local mask = Bitmap(self)
+            mask:DisableHitTest()
+            mask:Hide()
+            self.MaskBitmaps[kind] = mask
+        end
 
         self.MassTemplate = self:CreateTemplateBitmap(MassIcon)
         self.EnergyTemplate = self:CreateTemplateBitmap(EnergyIcon)
         self.WreckTemplate = self:CreateTemplateBitmap(WreckIcon)
+        self.CivilianTemplate = self:CreateTemplateBitmap(CivilianIcon)
     end,
 
     ---@param self UICustomLobbyScenarioPreview
     __post_init = function(self)
         Layouter(self.Preview):Fill(self):End()
-        Layouter(self.WaterMask):Fill(self.Preview):End()
-        self.WaterMask.Depth:Set(function() return self.Preview.Depth() + 1 end)
+        for _, mask in self.MaskBitmaps do
+            Layouter(mask):Fill(self.Preview):End()
+            mask.Depth:Set(function() return self.Preview.Depth() + 1 end)
+        end
 
         -- our PARENT sizes us after this returns, so self.Preview.Width() isn't concrete yet;
         -- defer the first render a frame, then let SetScenario/SetSpawnData drive updates
@@ -164,9 +178,11 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---@param self UICustomLobbyScenarioPreview
     ---@param scenarioInfo? UILobbyScenarioInfo
     ---@param markers? UICustomLobbyScenarioMarkers
-    SetScenario = function(self, scenarioInfo, markers)
+    ---@param masks? UICustomLobbyScenarioMasks
+    SetScenario = function(self, scenarioInfo, markers, masks)
         self.ScenarioInfo = scenarioInfo
         self.Markers = markers
+        self.Masks = masks
         if self.Ready then
             self:Render()
         end
@@ -183,34 +199,19 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
     end,
 
-    --- Shows/hides an overlay group: 'spawns' | 'resources' | 'wrecks' | 'water'.
+    --- Shows/hides an overlay.
     ---@param self UICustomLobbyScenarioPreview
-    ---@param kind string
+    ---@param kind UICustomLobbyOverlay
     ---@param visible boolean
     SetOverlayVisible = function(self, kind, visible)
-        if kind == 'spawns' then
-            self.ShowSpawns = visible
-        elseif kind == 'resources' then
-            self.ShowResources = visible
-        elseif kind == 'wrecks' then
-            self.ShowWrecks = visible
-        elseif kind == 'water' then
-            self.ShowWater = visible
-        end
+        self.Shown[kind] = visible
         self:ApplyVisibility()
     end,
 
     --- Clears the texture + all overlays (no scenario shown).
     ---@param self UICustomLobbyScenarioPreview
     Clear = function(self)
-        self.ScenarioInfo = nil
-        self.Markers = nil
-        self.MarkerTrash:Destroy()
-        self.SpawnTrash:Destroy()
-        self.SpawnIcons = {}
-        self.ResourceIcons = {}
-        self.WreckIcons = {}
-        self.Preview:ClearTexture()
+        self:SetScenario(nil)
     end,
 
     --#endregion
@@ -223,12 +224,15 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.MarkerTrash:Destroy()
         self.ResourceIcons = {}
         self.WreckIcons = {}
+        self.CivilianIcons = {}
+        self:LoadMasks()
 
         local info = self.ScenarioInfo
         if not info then
             self.SpawnTrash:Destroy()
             self.SpawnIcons = {}
             self.Preview:ClearTexture()
+            self:ApplyVisibility()
             return
         end
 
@@ -237,8 +241,12 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
 
         if self.Markers and info.size then
-            self:BuildResources()
-            self:BuildWrecks()
+            self.ResourceIcons = self:BuildMarkers(self.Markers.MassPoints, self.MassTemplate, ResourceIconSize)
+            for _, icon in self:BuildMarkers(self.Markers.HydroPoints, self.EnergyTemplate, ResourceIconSize) do
+                table.insert(self.ResourceIcons, icon)
+            end
+            self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, self.WreckTemplate, WreckIconSize)
+            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, self.CivilianTemplate, CivilianIconSize)
         end
         self:RenderSpawns()
         self:ApplyVisibility()
@@ -275,35 +283,37 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             self.SpawnIcons[index] = icon
         end
 
-        if not self.ShowSpawns then
+        if not self.Shown.spawns then
             self:ApplyVisibility()
         end
     end,
 
-    --- Places mass + hydrocarbon icons from the extracted resource points.
+    --- Loads the scenario's mask textures (`ApplyVisibility` hides the masks a map doesn't have).
     ---@param self UICustomLobbyScenarioPreview
-    BuildResources = function(self)
-        local info = self.ScenarioInfo
-        local function place(points, template)
-            for _, point in points do
-                local icon = self.MarkerTrash:Add(self:CreateMarkerIcon(template, ResourceIconSize))
-                self:PlaceMarker(icon, info.size[1], info.size[2], point[1], point[2])
-                table.insert(self.ResourceIcons, icon)
+    LoadMasks = function(self)
+        for kind, mask in self.MaskBitmaps do
+            local texture = self.Masks and self.Masks[MaskFields[kind]]
+            if texture then
+                mask:SetTexture(texture)
             end
         end
-        place(self.Markers.MassPoints, self.MassTemplate)
-        place(self.Markers.HydroPoints, self.EnergyTemplate)
     end,
 
-    --- Best-effort wreck icons: maps that expose prebuilt wreckage (extracted as wreck points).
+    --- Places one icon on each of `points`.
     ---@param self UICustomLobbyScenarioPreview
-    BuildWrecks = function(self)
-        local info = self.ScenarioInfo
-        for _, point in self.Markers.Wrecks do
-            local icon = self.MarkerTrash:Add(self:CreateMarkerIcon(self.WreckTemplate, WreckIconSize))
-            self:PlaceMarker(icon, info.size[1], info.size[2], point[1], point[2])
-            table.insert(self.WreckIcons, icon)
+    ---@param points Vector2[]
+    ---@param template Bitmap
+    ---@param iconSize number
+    ---@return Bitmap[]
+    BuildMarkers = function(self, points, template, iconSize)
+        local size = self.ScenarioInfo.size
+        local icons = {}
+        for _, point in points do
+            local icon = self.MarkerTrash:Add(self:CreateMarkerIcon(template, iconSize))
+            self:PlaceMarker(icon, size[1], size[2], point[1], point[2])
+            table.insert(icons, icon)
         end
+        return icons
     end,
 
     --- Shows/hides each overlay group per its flag. Spawn icons that override Show (e.g. the
@@ -319,13 +329,12 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
                 end
             end
         end
-        setVisible(self.SpawnIcons, self.ShowSpawns)
-        setVisible(self.ResourceIcons, self.ShowResources)
-        setVisible(self.WreckIcons, self.ShowWrecks)
-        if self.ShowWater then
-            self.WaterMask:Show()
-        else
-            self.WaterMask:Hide()
+        setVisible(self.SpawnIcons, self.Shown.spawns)
+        setVisible(self.ResourceIcons, self.Shown.resources)
+        setVisible(self.WreckIcons, self.Shown.wrecks)
+        setVisible(self.CivilianIcons, self.Shown.civilians)
+        for kind, mask in self.MaskBitmaps do
+            setVisible({ mask }, self.Shown[kind] and self.Masks and self.Masks[MaskFields[kind]])
         end
     end,
 
@@ -372,7 +381,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         return template
     end,
 
-    --- A small resource/wreck marker sharing its texture with a template (loaded once).
+    --- A small marker sharing its texture with a template (loaded once).
     ---@param self UICustomLobbyScenarioPreview
     ---@param template Bitmap
     ---@param size number

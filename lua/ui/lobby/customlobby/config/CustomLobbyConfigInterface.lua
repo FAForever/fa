@@ -48,12 +48,11 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
+local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
 local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
 local CustomLobbyModsPanel = import("/lua/ui/lobby/customlobby/config/customlobbymodspanel.lua")
 local CustomLobbyUnitsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyunitspanel.lua")
-local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
-local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
 local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
 local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
@@ -92,18 +91,6 @@ local function FormatAmount(amount)
     return string.format("%d", math.floor(amount))
 end
 
--- the preview tool strip (to the right of the map): square icon buttons
-local ToolSize = 28
-local ToolGap = 6
-
--- icon textures (skin-relative; resolved through UIFile). The army icon reuses the start-position
--- commander silhouette; resources the mass icon; water a map pin; config an edit glyph.
-local ArmyIcon = '/dialogs/mapselect02/commander_alpha.dds'
-local ResourceIcon = '/game/build-ui/icon-mass_bmp.dds'
-local WaterIcon = '/game/camera-btn/pinned_btn_up.dds'
-local ConfigIcon = '/dialogs/config_btn/config_btn_up.dds'
-local EnlargeIcon = '/dialogs/zoom_btn/zoom_btn_up.dds'   -- open the large map preview (Story L159)
-
 --- Truncates `text` to `maxChars`, appending "…" when it had to cut. (Local copy — drift-fine, see
 --- ../CLAUDE.md "On sharing".)
 ---@param text string
@@ -132,17 +119,12 @@ end
 ---@field Ranked Text            # amber "Unranked" note under the facts, shown when sim mods / restrictions are active
 ---@field RankedObserver LazyVar
 ---@field RestrictionsRankedObserver LazyVar
----@field ArmyToggle UICustomLobbyToolButton
----@field ResourceToggle UICustomLobbyToolButton
----@field WaterToggle UICustomLobbyToolButton
----@field EnlargeButton UICustomLobbyToolButton
----@field ConfigButton UICustomLobbyToolButton
+---@field Tools UICustomLobbyPreviewTools
 ---@field Tabs UICustomLobbyTabs
 ---@field OptionsBadge LazyVar    # count of non-default options (Options tab pill)
 ---@field ModsBadge LazyVar       # "sim / ui" mod counts (Mods tab pill)
 ---@field RestrictionsBadge LazyVar # restriction count (Restrictions tab pill)
 ---@field ScenarioObserver LazyVar
----@field IsHostObserver LazyVar
 ---@field CanEditSetup LazyVar     # host, and the setup isn't locked by everyone being ready
 local CustomLobbyConfigInterface = ClassUI(Group) {
 
@@ -168,46 +150,6 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self.Ranked = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         self.Ranked:SetColor(Style.Color.Warning)   -- warning amber
         self.Ranked:DisableHitTest()
-
-        --#region preview tool strip (to the right of the map): overlay toggles + change-scenario
-        local surface = self.Preview.Surface
-
-        self.ArmyToggle = Controls.CreateToolButton(self, {
-            Texture = ArmyIcon, Toggle = true,
-            Title = "Army icons", Body = "Show or hide the start-position army icons.",
-        })
-        self.ArmyToggle:SetActive(true)
-        self.ArmyToggle.OnToggle = function(active) surface:SetOverlayVisible('spawns', active) end
-
-        self.ResourceToggle = Controls.CreateToolButton(self, {
-            Texture = ResourceIcon, Toggle = true,
-            Title = "Mass & hydrocarbon", Body = "Show or hide the mass and hydrocarbon deposit icons.",
-        })
-        self.ResourceToggle:SetActive(true)
-        self.ResourceToggle.OnToggle = function(active) surface:SetOverlayVisible('resources', active) end
-
-        -- water defaults OFF (the surface's dummy mask starts hidden); sync the toggle's look
-        self.WaterToggle = Controls.CreateToolButton(self, {
-            Texture = WaterIcon, Toggle = true,
-            Title = "Water", Body = "Show or hide the water (placeholder).",
-        })
-        self.WaterToggle:SetActive(false)
-        self.WaterToggle.OnToggle = function(active) surface:SetOverlayVisible('water', active) end
-
-        -- enlarge the preview into a modal large view, for everyone (Story L159)
-        self.EnlargeButton = Controls.CreateToolButton(self, {
-            Texture = EnlargeIcon,
-            Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
-        })
-        self.EnlargeButton.OnPress = function() CustomLobbyLargePreview.Open(GetFrame(0)) end
-
-        -- host-only action: open the map-select dialog to change the scenario
-        self.ConfigButton = Controls.CreateToolButton(self, {
-            Texture = ConfigIcon, IconSize = 22,
-            Title = "Change map", Body = "Pick a different scenario (host only).",
-        })
-        self.ConfigButton.OnPress = function() CustomLobbyMapSelect.Open(GetFrame(0)) end
-        --#endregion
 
         -- count badges for the tab strip: computed LazyVars over the derived models (the tabs
         -- container observes them and renders the grey pills). Built before the tabs so each
@@ -244,6 +186,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
         end)
         local isHost = self.CanEditSetup
+        self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview.Surface, self.CanEditSetup)
         self.Tabs = CustomLobbyTabs.Create(self, {
             Tabs = {
                 {
@@ -285,35 +228,16 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 resLazy()
                 self:RefreshRanked()
             end))
-        -- the change-map button is host-only and hides while the setup is locked (the gears are gated
-        -- per-tab via their Visible LazyVar, the same CanEditSetup)
-        self.IsHostObserver = self.Trash:Add(
-            LazyVarDerive(self.CanEditSetup, function(canEditLazy)
-                if canEditLazy() then
-                    self.ConfigButton:Show()
-                else
-                    self.ConfigButton:Hide()
-                end
-            end))
     end,
 
     ---@param self UICustomLobbyConfigInterface
     __post_init = function(self)
-        -- the tool strip: a right-aligned vertical column of square buttons; the three toggles stack
-        -- from the top, the config button is pinned at the bottom (aligned with the preview's base)
-        local function placeTool(tool)
-            return Layouter(tool):AtRightIn(self, Inset):Width(ToolSize):Height(ToolSize)
-        end
-        placeTool(self.ArmyToggle):AtTopIn(self, Inset):End()
-        placeTool(self.ResourceToggle):AnchorToBottom(self.ArmyToggle, ToolGap):End()
-        placeTool(self.WaterToggle):AnchorToBottom(self.ResourceToggle, ToolGap):End()
-        placeTool(self.EnlargeButton):AnchorToBottom(self.WaterToggle, ToolGap):End()
-        placeTool(self.ConfigButton):End()
-        self.ConfigButton.Top:Set(function() return self.Preview.Bottom() - LayoutHelpers.ScaleNumber(ToolSize) end)
-
         -- the square preview fills the column from the left inset up to the tool strip
-        Layouter(self.Preview):AtLeftIn(self, Inset):AtTopIn(self, Inset):End()
-        self.Preview.Right:Set(function() return self.ArmyToggle.Left() - LayoutHelpers.ScaleNumber(ToolGap) end)
+        Layouter(self.Tools)
+            :AtRightIn(self, Inset):AtTopIn(self, Inset)
+            :Width(CustomLobbyPreviewTools.Width):AtBottomIn(self.Preview)
+            :End()
+        Layouter(self.Preview):AtLeftIn(self, Inset):AtTopIn(self, Inset):AnchorToLeft(self.Tools, Inset):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
 
         Layouter(self.Name):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Preview, 8):End()

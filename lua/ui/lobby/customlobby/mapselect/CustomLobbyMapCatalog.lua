@@ -22,7 +22,7 @@
 
 -- The map catalog: the custom lobby's list of playable skirmish maps.
 --
--- This is the custom lobby's OWN scenario layer — it does **not** depend on MapUtil at all. It
+-- This is the custom lobby's OWN scenario layer — it takes only file paths from MapUtil. It
 -- neither calls `EnumerateSkirmishScenarios` (which eagerly loads each map's options + strings and
 -- blocks while it reads the whole `/maps` tree) nor borrows MapUtil's file loaders: the `doscript`
 -- loaders for `_scenario.lua` / `_save.lua` and the start-spot derivation are re-implemented below
@@ -52,6 +52,8 @@
 
 local Create = import("/lua/lazyvar.lua").Create
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
+local MapUtil = import("/lua/ui/maputil.lua")
+local ModUtilities = import("/lua/ui/modutilities.lua")
 
 --- The *interesting* bits extracted from a scenario's save — what the preview overlays and the
 --- rules read, so nothing downstream has to know the raw save's shape. Points are 2-element `{x, z}`
@@ -61,6 +63,7 @@ local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.
 ---@field MassPoints  Vector2[]   # mass deposit positions
 ---@field HydroPoints Vector2[]   # hydrocarbon deposit positions
 ---@field Wrecks      Vector2[]   # prebuilt-wreckage positions (maps that define any)
+---@field Civilians   Vector2[]   # where units of a non-playable army stand (maps that define any)
 
 --- The terrain mask textures a map ships next to its preview; false for each one it doesn't have.
 ---@class UICustomLobbyScenarioMasks
@@ -102,12 +105,12 @@ local Instance = nil
 -- scripts that, when run, populate globals (`ScenarioInfo`, `Scenario`, …); we run them into a fresh
 -- sandbox table seeded with `dataInit` rather than into `_G`.
 
---- Runs a scenario-family file (`_scenario.lua` / `_save.lua`) into a fresh sandbox table, so its
---- globals land there instead of polluting `_G`. Returns the populated table, or nil if the file is
---- absent. The `doscript`s are the expensive part — callers cache the results.
 -- the helpers a scenario file may call (`STRING`, `VECTOR3`, `GROUP`, …), read once
 local FileEnvironment = false
 
+--- Runs a scenario-family file (`_scenario.lua` / `_save.lua`) into a fresh sandbox table, so its
+--- globals land there instead of polluting `_G`. Returns the populated table, or nil if the file is
+--- absent. The `doscript`s are the expensive part — callers cache the results.
 ---@param path FileName
 ---@return table | nil
 local function LoadScenarioFile(path)
@@ -193,13 +196,67 @@ local function GetStartPositions(scenarioInfo, scenarioSave)
     return output
 end
 
---- The path to a scenario's `_options.lua`, derived from its `_scenario.lua` path — the reference
---- isn't stored in the info file. Mirrors MapUtil: strip the trailing "scenario.lua" and append
---- "options.lua" (`/maps/x/x_scenario.lua` -> `/maps/x/x_options.lua`).
----@param scenarioFile FileName
----@return FileName
-local function OptionsPathFor(scenarioFile)
-    return string.sub(scenarioFile, 1, string.len(scenarioFile) - string.len("scenario.lua")) .. "options.lua"
+--- Collects the positions of the units in a save's unit tree into `units`, and of those in a group
+--- named like wreckage into `wrecks`.
+---@param node table                 # a GROUP, or a unit (which has a `Position`)
+---@param name string
+---@param units Vector2[]
+---@param wrecks Vector2[]
+local function CollectUnits(node, name, units, wrecks)
+    if type(node) ~= "table" then
+        return
+    end
+    local position = node.Position
+    if position then
+        table.insert(units, { position[1], position[3] })
+        return
+    end
+    local lowered = string.lower(name)
+    local isWreckage = string.find(lowered, "wreck") or string.find(lowered, "reclaim")
+    for childName, child in node.Units or {} do
+        CollectUnits(child, tostring(childName), isWreckage and wrecks or units, wrecks)
+    end
+end
+
+--- Merges points that share a cell of `cellSize` into one.
+---@param points Vector2[]
+---@param cellSize number
+---@return Vector2[]
+local function Cluster(points, cellSize)
+    local taken = {}
+    local output = {}
+    for _, point in points do
+        local key = math.floor(point[1] / cellSize) .. "," .. math.floor(point[2] / cellSize)
+        if not taken[key] then
+            taken[key] = true
+            table.insert(output, point)
+        end
+    end
+    return output
+end
+
+--- Adds the prebuilt units of a save to `markers`: the wreckage of every army, and the units of the
+--- armies nobody plays (the civilians). A player's own prebuilt units are left out.
+---@param markers UICustomLobbyScenarioMarkers
+---@param scenarioInfo UIScenarioInfoFile
+---@param scenarioSave UIScenarioSaveFile
+local function AddPrebuiltUnits(markers, scenarioInfo, scenarioSave)
+    local playable = {}
+    for _, army in GetArmies(scenarioInfo) or {} do
+        playable[army] = true
+    end
+
+    for name, army in scenarioSave.Armies or {} do
+        local units = playable[name] and {} or markers.Civilians
+        if type(army) == "table" then
+            CollectUnits(army.Units, name, units, markers.Wrecks)
+        end
+    end
+
+    local size = scenarioInfo.size
+    local cellSize = math.max(1, (size and math.max(size[1], size[2]) or 512) * ClusterFraction)
+    markers.Civilians = Cluster(markers.Civilians, cellSize)
+    markers.Wrecks = Cluster(markers.Wrecks, cellSize)
 end
 
 --- Repairs malformed `default` indices in an options list *in place* (a `default` is a 1-based index
@@ -280,6 +337,7 @@ end
 ---@field Scenarios      LazyVar<UILobbyScenarioInfo[]>  # growing list; re-fired (new table ref) as batches land
 ---@field Worker         thread | nil                    # the in-flight enumeration thread, if any
 ---@field Loading        boolean                         # a load thread is currently running
+---@field Budget         number                          # seconds per frame the load thread may use
 ---@field Loaded         boolean                         # the disk has been fully enumerated
 ---@field SaveCache      table<string, UIScenarioSaveFile | false>  # memoised saves keyed by lowercased path; false = known-missing
 ---@field SaveCacheOrder string[]                         # FIFO order of SaveCache keys, bounded by SaveCacheMax
@@ -293,6 +351,7 @@ local Catalog = ClassSimple {
         self.Worker = nil
         self.Loading = false
         self.Loaded = false
+        self.Budget = BackgroundBudget
         self.SaveCache = {}
         self.SaveCacheOrder = {}
         self.Destroyed = false
@@ -305,13 +364,10 @@ local Catalog = ClassSimple {
         self.Scenarios:Set(SortedByName(accumulator))
     end,
 
-    --- Enumerates `/maps` across frames, loading each map's info and streaming the playable
-    --- skirmish maps into the `Scenarios` LazyVar in batches.
-    --- TODO: mod maps (legacy also scanned `mods.AllSelectableMods()`); skipped for now.
+    --- Enumerates the maps across frames, loading each map's info and streaming the playable
+    --- skirmish maps into the `Scenarios` LazyVar.
     ---@param self UICustomLobbyMapCatalog
     LoadThread = function(self)
-        local files = DiskFindFiles('/maps', '*_scenario.lua')
-
         local accumulator = {}
         local sliceStart = GetSystemTimeSeconds()
         local lastPublish = sliceStart
@@ -338,9 +394,8 @@ local Catalog = ClassSimple {
         self:Publish(accumulator)
     end,
 
-    --- Kicks off the async enumeration if it hasn't run yet. Idempotent — safe to call on every
----@field Budget         number                          # seconds per frame the load thread may use
-    --- dialog open; once loaded it's a no-op and the cached list stays.
+    --- Kicks off the async enumeration if it hasn't run yet, or speeds up the one that runs.
+    --- Idempotent; once loaded it's a no-op and the cached list stays.
     ---@param self UICustomLobbyMapCatalog
     ---@param budget number   # seconds per frame it may use
     EnsureLoaded = function(self, budget)
@@ -355,7 +410,6 @@ local Catalog = ClassSimple {
     end,
 
     --- The current (possibly partial) list of maps.
-        self.Budget = BackgroundBudget
     ---@param self UICustomLobbyMapCatalog
     ---@return UILobbyScenarioInfo[]
     GetScenarios = function(self)
@@ -447,7 +501,7 @@ local Catalog = ClassSimple {
 
     --- Extracts the *interesting* bits of a scenario's save — the things the preview overlays and the
     --- rules actually read — so callers never touch the raw save shape. Loads the (memoised) save once
-    --- and returns the start spots plus mass / hydrocarbon / wreck point lists, each normalised to a
+    --- and returns the start spots plus mass / hydrocarbon / wreck / civilian point lists, each normalised to a
     --- 2-element `{x, z}` (the save's resource markers carry a 3D `position`, so we take `[1]` and
     --- `[3]`). Always returns a table — empty lists when the save is missing / unreadable — so callers
     --- can read its fields unguarded.
@@ -456,7 +510,7 @@ local Catalog = ClassSimple {
     ---@return UICustomLobbyScenarioMarkers
     LoadMarkers = function(self, scenarioInfo)
         ---@type UICustomLobbyScenarioMarkers
-        local markers = { Spawns = {}, MassPoints = {}, HydroPoints = {}, Wrecks = {} }
+        local markers = { Spawns = {}, MassPoints = {}, HydroPoints = {}, Wrecks = {}, Civilians = {} }
 
         local save = self:LoadSave(scenarioInfo)
         if not save then
@@ -482,7 +536,45 @@ local Catalog = ClassSimple {
             end
         end
 
+        AddPrebuiltUnits(markers, scenarioInfo, save)
         return markers
+    end,
+
+    --- The terrain masks a map ships in its `lobby` folder.
+    ---@param self UICustomLobbyMapCatalog
+    ---@param scenarioFile FileName
+    ---@return UICustomLobbyScenarioMasks
+    LoadMasks = function(self, scenarioFile)
+        local function existing(path)
+            return DiskGetFileInfo(path) and path or false
+        end
+        return {
+            Water = existing(MapUtil.GetPathToWaterMask(scenarioFile)),
+            Cliffs = existing(MapUtil.GetPathToCliffMask(scenarioFile)),
+            Buildable = existing(MapUtil.GetPathToBuildableMask(scenarioFile)),
+        }
+    end,
+
+    --- A map's mission briefing from its `_strings.lua` (campaign maps have one), or false.
+    ---@param self UICustomLobbyMapCatalog
+    ---@param scenarioFile FileName
+    ---@return UICustomLobbyBriefingLine[] | false
+    LoadBriefing = function(self, scenarioFile)
+        local ok, data = pcall(LoadScenarioFile, MapUtil.GetPathToScenarioStrings(scenarioFile))
+        local briefing = ok and data and data.BriefingData
+        if type(briefing) ~= "table" or type(briefing.text) ~= "table" then
+            return false
+        end
+        local lines = {}
+        for _, entry in ipairs(briefing.text) do
+            if type(entry.text) == "string" then
+                table.insert(lines, {
+                    Speaker = type(entry.character) == "string" and LOC(entry.character) or "",
+                    Text = LOC(entry.text),
+                })
+            end
+        end
+        return lines[1] and lines or false
     end,
 
     --- Loads (and validates) a scenario's own lobby options from its `_options.lua` — the option
@@ -497,7 +589,7 @@ local Catalog = ClassSimple {
             return {}
         end
         local ok, options = pcall(function()
-            local data = LoadScenarioFile(OptionsPathFor(scenarioFile))
+            local data = LoadScenarioFile(MapUtil.GetPathToScenarioOptions(scenarioFile))
             return data and data.options
         end)
         if not ok or type(options) ~= "table" then
@@ -568,7 +660,7 @@ function GetSingleton()
     return Instance
 end
 
---- Kicks off the async enumeration if it hasn't run yet.
+--- Loads the list for someone waiting for it (a dialog). Safe to call on every open.
 function EnsureLoaded()
     GetSingleton():EnsureLoaded(ForegroundBudget)
 end
@@ -623,12 +715,26 @@ function LoadSave(scenarioInfo)
     return GetSingleton():LoadSave(scenarioInfo)
 end
 
---- Extracts a scenario's interesting save markers (spawns + mass / hydro / wreck points) so callers
+--- Extracts a scenario's interesting save markers (spawns + mass / hydro / wreck / civilian points) so callers
 --- read structured points instead of fishing through the raw save. See the method.
 ---@param scenarioInfo UILobbyScenarioInfo
 ---@return UICustomLobbyScenarioMarkers
 function LoadMarkers(scenarioInfo)
     return GetSingleton():LoadMarkers(scenarioInfo)
+end
+
+--- The terrain masks a map ships next to its preview.
+---@param scenarioFile FileName
+---@return UICustomLobbyScenarioMasks
+function LoadMasks(scenarioFile)
+    return GetSingleton():LoadMasks(scenarioFile)
+end
+
+--- A map's mission briefing, or false when it has none.
+---@param scenarioFile FileName
+---@return UICustomLobbyBriefingLine[] | false
+function LoadBriefing(scenarioFile)
+    return GetSingleton():LoadBriefing(scenarioFile)
 end
 
 --- Loads (and validates) a scenario's own lobby options from its `_options.lua`. See the method.

@@ -904,11 +904,7 @@ function OnHosting(instance)
     local id = instance:GetLocalPlayerID()
     localModel.LocalPeerId:Set(id)
     localModel.HostID:Set(id)
-    localModel.IsHost.OnDirty = function()
-        LOG("CustomLobby: IsHost changed to " .. tostring(localModel.IsHost()))
-    end
     localModel.IsHost:Set(true)
-
 
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local player = CreateLocalPlayer(instance)
@@ -936,12 +932,12 @@ function OnHosting(instance)
     SyncLaunchInfoToServer(instance)
     SyncSlotsToServer(instance)
 
-    -- the host picks the map, so have the list ready by the time they open it
-    import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua").Prepare()
-
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(PeerKeepAliveThread, instance))
     instance.Trash:Add(ForkThread(PingThread, instance))
+
+    -- the host picks the map, so have the list ready by the time they open it
+    import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua").Prepare()
 
     -- the FAF client passes /rehost when the player rehosts their last game (legacy argv.isRehost)
     if HasCommandLineArg("/rehost") then
@@ -2310,9 +2306,9 @@ function LaunchBlockReason()
     end
     if not launch.ScenarioFile() then
         return "no map is selected"
+    end
     if not import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenarioVar()() then
         return "the map is not installed"
-    end
     end
 
     -- with observers disallowed only the host watching blocks: the others are removed at launch,

@@ -191,6 +191,7 @@ local function CloseLobbyWindows()
         "settings/customlobbysettingsdialog.lua",
         "customlobbybalancepreview.lua",
         "customlobbylargepreview.lua",
+        "customlobbybriefing.lua",
         "customlobbykickprompt.lua",
     } do
         local ok, err = pcall(function() import(customlobby .. path).Close() end)
