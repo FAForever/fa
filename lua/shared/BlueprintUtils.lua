@@ -188,14 +188,23 @@ local function GetBeamCollisionTicks(weaponBp)
     return MATH_IRound((weaponBp.BeamCollisionDelay or 0) * 10) + 1
 end
 
---- Returns whether the weapon deals the damage of both nuke rings. Strategic missile launchers
---- also need the ticks and total times of both rings (`Weapon.CreateProjectileForWeapon`), but
---- the death nukes of experimentals (`DeathNukeWeapon`) leave the ticks out.
+--- Returns whether the weapon deals the damage of both nuke rings. Weapons that fire projectiles
+--- also need the ticks and total times of both rings (`Weapon.CreateProjectileForWeapon`), or their
+--- projectiles deal their normal damage. Death weapons, such as the death nukes of experimentals
+--- (`DeathNukeWeapon`), only need the damage and radius of both rings.
 ---@param weaponBp WeaponBlueprint
 ---@return boolean
 function IsNukeWeapon(weaponBp)
-    return type(weaponBp.NukeInnerRingDamage) == 'number' and type(weaponBp.NukeInnerRingRadius) == 'number'
-        and type(weaponBp.NukeOuterRingDamage) == 'number' and type(weaponBp.NukeOuterRingRadius) == 'number'
+    if not (type(weaponBp.NukeInnerRingDamage) == 'number' and type(weaponBp.NukeInnerRingRadius) == 'number'
+        and type(weaponBp.NukeOuterRingDamage) == 'number' and type(weaponBp.NukeOuterRingRadius) == 'number')
+    then
+        return false
+    end
+    if weaponBp.FireOnDeath or weaponBp.WeaponCategory == 'Death' then
+        return true
+    end
+    return type(weaponBp.NukeInnerRingTicks) == 'number' and type(weaponBp.NukeInnerRingTotalTime) == 'number'
+        and type(weaponBp.NukeOuterRingTicks) == 'number' and type(weaponBp.NukeOuterRingTotalTime) == 'number'
 end
 
 --- Gets the damage of a weapon per single beam or projectile fired, including shield damage,
