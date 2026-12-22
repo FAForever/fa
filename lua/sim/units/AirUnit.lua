@@ -283,9 +283,12 @@ AirUnit = ClassUnit(MobileUnit) {
                 self:Destroy()
             end
         else
-            -- MobileUnit handles death here. Ignore late impacts from unfinished aircraft
-            -- so they cannot start a second death thread or destroy a missing collider.
-            self.GroundImpacted = true
+            -- Ignore late impacts once ordinary death handles an unfinished aircraft.
+            -- MobileUnit skips deferred transport deaths and Unit skips invulnerable units.
+            if self.CanBeKilled and not self.killedInTransport then
+                self.GroundImpacted = true
+            end
+
             MobileUnitOnKilled(self, instigator, type, overkillRatio)
         end
     end,
