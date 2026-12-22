@@ -136,6 +136,10 @@ local CustomLobbyInterface = Class(Group) {
     ---@param parent Control
     __init = function(self, parent)
         Group.__init(self, parent, "CustomLobbyInterface")
+        -- above whatever screen it opens over: the main menu stays alive behind the lobby, and a group of
+        -- it covers the whole window, taking every click if it is on top. Set before any child exists,
+        -- since children work out their own depth from it.
+        self.Depth:Set(GetFrame(0):GetTopmostDepth() + 1)
 
         self.Trash = TrashBag()
 
