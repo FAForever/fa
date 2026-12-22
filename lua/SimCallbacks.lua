@@ -139,6 +139,21 @@ Callbacks.AutoOvercharge = function(data, units)
     end
 end
 
+--- Rebuilds a dead drone of a `ConstructionPodComponent` unit, even if the drone's auto-rebuild is off
+---@see ConstructionPodComponent.RebuildPod
+---@param data { Unit: EntityId, Pod: string }
+Callbacks.RebuildConstructionPod = function(data, units)
+    local id = data.Unit
+    local name = data.Pod
+    if type(id) ~= 'string' or type(name) ~= 'string' then
+        return
+    end
+    local unit = SecureUnits(id)[1] --[[@as ConstructionPodUnit?]]
+    if unit and not unit.Dead and unit.GetPodSlot and unit.PodDefinitions[name] then
+        unit:RebuildPod(name, true)
+    end
+end
+
 Callbacks.PersistFerry = function(data, units)
     local transports = EntityCategoryFilterDown(CategoriesTransportation, SecureUnits(units))
     if TableEmpty(transports) then return end
