@@ -1773,6 +1773,13 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         -- don't allow projectiles/beams to collide since we are dead
         self.DisallowCollisions = true
 
+        -- the engine keeps units on their repair until we are destroyed, do not let them pay during our death animation
+        for _, repairer in self.Repairers do
+            if not repairer.Dead and repairer:GetFocusUnit() == self then
+                repairer:SetActiveConsumptionInactive()
+            end
+        end
+
         local layer = self.Layer
         local bp = self.Blueprint
         local army = self.Army
