@@ -130,6 +130,15 @@ AirUnit = ClassUnit(MobileUnit) {
         self:SetTurnMult(1)
     end,
 
+    --- Changes the speed of the unit, unless it is slowed down because it ran out of fuel
+    ---@param self AirUnit
+    ---@param mult number
+    SetFueledSpeedMult = function(self, mult)
+        if self.HasFuel then
+            self:SetSpeedMult(mult)
+        end
+    end,
+
     -- Planes need to crash. Called by engine or by ShieldCollider projectile on collision with ground or water
     ---@param self AirUnit
     ---@param with string

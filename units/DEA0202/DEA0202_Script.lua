@@ -34,11 +34,11 @@ DEA0202 = ClassUnit(TAirUnit) {
                     local unit = self.unit
 
                     if unit:IsUnitState('Moving') then
-                        unit:SetSpeedMult(1.0)
+                        unit:SetFueledSpeedMult(1.0)
                     else
                         unit:SetBreakOffTriggerMult(2.0)
                         unit:SetBreakOffDistanceMult(8.0)
-                        unit:SetSpeedMult(0.67)
+                        unit:SetFueledSpeedMult(0.67)
                         TIFCarpetBombWeapon.IdleState.OnGotTarget(self)
                     end
                 end,
@@ -60,11 +60,11 @@ DEA0202 = ClassUnit(TAirUnit) {
             OnGotTarget = function(self)
                 local unit = self.unit
                 if unit:IsUnitState('Moving') then
-                    unit:SetSpeedMult(1.0)
+                    unit:SetFueledSpeedMult(1.0)
                 else
                     unit:SetBreakOffTriggerMult(2.0)
                     unit:SetBreakOffDistanceMult(8.0)
-                    unit:SetSpeedMult(0.67)
+                    unit:SetFueledSpeedMult(0.67)
                     TIFCarpetBombWeapon.OnGotTarget(self)
                 end
             end,
@@ -73,7 +73,7 @@ DEA0202 = ClassUnit(TAirUnit) {
                 local unit = self.unit
                 unit:SetBreakOffTriggerMult(1.0)
                 unit:SetBreakOffDistanceMult(1.0)
-                unit:SetSpeedMult(1.0)
+                unit:SetFueledSpeedMult(1.0)
                 TIFCarpetBombWeapon.OnLostTarget(self)
             end,
         },
