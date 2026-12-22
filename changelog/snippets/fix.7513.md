@@ -1,0 +1,1 @@
+- Fix the Tech 2 fighter-bombers flying at full speed without fuel after an attack (#7513).
