@@ -1,0 +1,1 @@
+- Fix units surviving the defeat of their player inside of a transport or carrier that an ally lent (#7507).
