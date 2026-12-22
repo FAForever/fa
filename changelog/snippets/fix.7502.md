@@ -1,0 +1,1 @@
+- Fix engineers, Hives, and Kennels spending resources without effect on a shield generator that upgrades (#7502).
