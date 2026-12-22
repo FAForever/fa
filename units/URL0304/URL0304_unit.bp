@@ -207,7 +207,7 @@ UnitBlueprint{
             WeaponCategory = "Artillery",
             WeaponRepackTimeout = 0,
             WeaponUnpackAnimation = "/units/URL0304/URL0304_Aactivate.sca",
-            WeaponUnpackAnimationDuration = 1.875,
+            WeaponUnpackAnimationDuration = 1.9,
             WeaponUnpackLocksMotion = true,
             WeaponUnpacks = true,
         },

@@ -237,7 +237,7 @@ UnitBlueprint{
             WeaponCategory = "Anti Air",
             WeaponRepackTimeout = 5,
             WeaponUnpackAnimation = "/units/DALK003/DALK003_unpack.sca",
-            WeaponUnpackAnimationDuration = 0.833,
+            WeaponUnpackAnimationDuration = 0.9,
             WeaponUnpackLocksMotion = false,
             WeaponUnpacks = true,
         },

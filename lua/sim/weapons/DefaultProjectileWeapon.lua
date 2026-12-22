@@ -13,7 +13,20 @@ local UnitGetVelocity = UnitMethods.GetVelocity
 local UnitGetTargetEntity = UnitMethods.GetTargetEntity
 
 local MathClamp = math.clamp
+local MathMax = math.max
 local MathSqrt = math.sqrt
+local MATH_IRound = MATH_IRound
+
+--- Returns the rate at which an animator's animation takes `duration` seconds, rounded to whole ticks.
+--- The engine adds up the animation's time in single precision, so a rate that ends it exactly on a
+--- tick can end it one tick late. This rate ends it in the middle of the last tick instead.
+---@param animator Animator
+---@param duration number
+---@return number
+local function GetRateForDuration(animator, duration)
+    local ticks = MathMax(1, MATH_IRound(10 * duration))
+    return 10 * animator:GetAnimationDuration() / (ticks - 0.5)
+end
 
 ---@class WeaponSalvoData
 ---@field target? Unit | Prop   if absent, will use `targetPos` instead
@@ -517,7 +530,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             animator:PlayAnim(animationReload)
             local duration = bp.AnimationReloadDuration
             if duration then
-                animator:SetRate(animator:GetAnimationDuration() / duration)
+                animator:SetRate(GetRateForDuration(animator, duration))
             else
                 animator:SetRate(bp.AnimationReloadRate or 1)
             end
@@ -579,7 +592,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         if unpackAnimator then
             local duration = bp.WeaponUnpackAnimationDuration
             if duration then
-                unpackAnimator:SetRate(unpackAnimator:GetAnimationDuration() / duration)
+                unpackAnimator:SetRate(GetRateForDuration(unpackAnimator, duration))
             else
                 unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
             end
@@ -603,7 +616,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             if bp.WeaponUnpackAnimation then
                 local duration = bp.WeaponPackAnimationDuration or bp.WeaponUnpackAnimationDuration
                 if duration then
-                    unpackAnimator:SetRate(-unpackAnimator:GetAnimationDuration() / duration)
+                    unpackAnimator:SetRate(-GetRateForDuration(unpackAnimator, duration))
                 else
                     unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
                 end
