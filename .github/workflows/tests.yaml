@@ -73,6 +73,57 @@ jobs:
         run: | 
           bash ./tests/run-syntax-test.sh
 
+  # Doesn't need the compiler of Lua, and reports syntax errors as well
+  staticChecks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The names of all other files are known without a checkout
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tests/**
+            *.lua
+            *.LUA
+            *.bp
+            *.BP
+      - name: Test the checks
+        run: python3 -m unittest discover -s tests/static
+      - name: Check Lua files, blueprints and texts
+        # Also shows the mistakes in the code when a test of the checks fails
+        if: ${{ !cancelled() }}
+        run: python3 tests/static/check.py
+
+  testModules:
+    name: Module tests
+    needs: [syntax]
+    runs-on: ubuntu-latest
+    container: faforever/lua:v5.0-3
+    timeout-minutes: 15
+    steps:
+      - name: Install tooling
+        run: apk add bash git findutils python3
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tests/**
+            *.lua
+            *.LUA
+      # The folder belongs to the user of the machine, not to the user of the container
+      - name: Allow git to read the repository
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Run Lua tests
+        run: python3 tests/game/run.py
+
   testUtils:
     name: Utility tests
     needs: [syntax]
