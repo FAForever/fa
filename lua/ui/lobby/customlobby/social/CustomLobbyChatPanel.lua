@@ -49,11 +49,11 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Edit = import("/lua/maui/edit.lua").Edit
+local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Grid = import("/lua/maui/grid.lua").Grid
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 
--- flip to true to tint this panel's sections (the feed grid vs. the edit box) — see /lua/ui/CLAUDE.md § 7.1
-local Debug = false
 
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyChatController = import("/lua/ui/lobby/customlobby/social/customlobbychatcontroller.lua")
@@ -85,7 +85,7 @@ local FieldHeight = 24
 local FieldInset = 5                               -- horizontal text padding inside the field
 local FieldColor = Style.Color.SurfaceSunken       -- field fill
 local FieldBorderColor = Style.Color.BorderSubtle  -- field 1px border
-local WhisperBorderColor = 'ff6a5680'              -- field border tinted while whispering (one-off tint)
+local WhisperBorderColor = Style.Color.WhisperBorder              -- field border tinted while whispering (one-off tint)
 local PromptColor = Style.Color.TextFaint          -- the dim "type a message" placeholder
 
 -- the time column (a relative mm:ss stamp at the left of each row, like the Logs tab)
@@ -101,7 +101,7 @@ local ChatColor = Style.Color.TextBody         -- a confirmed public chat line
 local WhisperColor = Style.Color.Whisper       -- a whisper (to or from)
 local ObserverColor = Style.Color.TextSecondary -- a public line from an observer (greyed)
 local PendingColor = Style.Color.TextMuted     -- our own line, awaiting the host's echo (dimmed)
-local RejectedColor = 'ff8a5a52'               -- the host dropped it (greyed-red, sender only — one-off)
+local RejectedColor = Style.Color.Rejected               -- the host dropped it (greyed-red, sender only — one-off)
 local SystemColor = Style.Color.TextSecondary  -- a local system notice
 
 --- `mm:ss` from a seconds offset (Lua 5.0 — no `%`, use `math.mod`). Mirrors the Logs tab.
@@ -184,7 +184,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     __init = function(self, parent)
         ---@diagnostic disable-next-line: param-type-mismatch
         Bitmap.__init(self, parent)
-        self:SetSolidColor(Debug and '303080ff' or '00000000')
+        self:SetSolidColor(Style.Color.Transparent)
         self:DisableHitTest()
 
         self.Trash = TrashBag()
@@ -206,7 +206,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         -- a hidden, font-matched text whose :GetStringAdvance measures wrap widths (same font/size as a
         -- row's message text, so the measurement matches what's rendered)
-        self.Measure = UIUtil.CreateText(self, "", self.FeedFont, UIUtil.bodyFont)
+        self.Measure = UIUtil.CreateText(self, "", self.FeedFont, Style.Font.Body)
         self.Measure:DisableHitTest()
         self.Measure:Hide()
 
@@ -225,12 +225,12 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         Layouter(self.EditBox):Left(0):Top(0):Width(200):Height(EditHeight):End()
         UIUtil.SetupEditStd(self.EditBox,
             UIUtil.fontColor, nil, UIUtil.highlightColor,
-            UIUtil.highlightColor, UIUtil.bodyFont, 14, 200)
+            UIUtil.highlightColor, Style.Font.Body, Style.Size.Label, 200)
         self.EditBox:ShowBackground(false)
         self.EditBox:SetText('')
 
         -- a dim placeholder shown while the box is empty (hidden as soon as there's text)
-        self.Prompt = UIUtil.CreateText(self, "Type a message…", RowFont, UIUtil.bodyFont)
+        self.Prompt = UIUtil.CreateText(self, "Type a message…", RowFont, Style.Font.Body)
         self.Prompt:SetColor(PromptColor)
         self.Prompt:DisableHitTest()
 
@@ -264,13 +264,20 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
                 self:RecallHistory(1)
             end
         end
-        -- first Esc cancels a whisper target (back to public); a second Esc clears the box as usual
-        self.EditBox.OnEscPressed = function(_, text)
+        -- Esc cancels a whisper target (back to public), then clears the box, then asks to leave
+        self.EditBox.OnEscPressed = function(control, text)
             if CustomLobbyChatModel.GetSingleton().Recipient() ~= 'all' then
                 CustomLobbyChatController.SetRecipient('all')
-                return true
+            elseif text ~= '' then
+                control:SetText('')
+            else
+                EscapeHandler.HandleEsc(false)
             end
-            return false
+            return true
+        end
+        -- the chat box holds the keyboard while no dialog does, so a player can just type
+        self.EditBox.OnLoseKeyboardFocus = function()
+            CustomLobbyDialog.RestoreFocus()
         end
 
         -- created/destroyed with its tab, so always the live panel while it exists — the observer just
@@ -308,7 +315,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         end
         self.FeedFont = size
         self.RowHeight = size + RowLeading
-        self.Measure:SetFont(UIUtil.bodyFont, size)
+        self.Measure:SetFont(Style.Font.Body, size)
         if not self.Grid then
             return
         end
@@ -372,6 +379,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         self:CreateNewPill()
         self:Refresh()
+
+        CustomLobbyDialog.AddHome(self.EditBox, function() self.EditBox:AcquireFocus() end)
     end,
 
     --- Creates the feed grid (rows of the current `RowHeight`) and its scrollbar. Also called again by
@@ -631,13 +640,13 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         end
 
         if line.Stamp then
-            local time = UIUtil.CreateText(row, line.Stamp, TimeFont, UIUtil.bodyFont)
+            local time = UIUtil.CreateText(row, line.Stamp, TimeFont, Style.Font.Body)
             time:SetColor(TimeColor)
             time:DisableHitTest()
             Layouter(time):AtLeftIn(row, TimeLeft):AtVerticalCenterIn(row):End()
         end
 
-        local text = UIUtil.CreateText(row, line.Text, self.FeedFont, UIUtil.bodyFont)
+        local text = UIUtil.CreateText(row, line.Text, self.FeedFont, Style.Font.Body)
         text:SetColor(line.Color)
         text:DisableHitTest()
         Layouter(text):AtLeftIn(row, NameLeft):AtRightIn(row, Pad):AtVerticalCenterIn(row):End()
@@ -697,6 +706,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyChatPanel
     OnDestroy = function(self)
         self.Trash:Destroy()
+        CustomLobbyDialog.RestoreFocus()
     end,
 }
 

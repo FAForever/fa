@@ -42,14 +42,15 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 24
 
-local SelectedColor = 'ff2c3e48'
-local HoverColor = 'ff1a2630'
-local IdleColor = '00000000'
+local SelectedColor = Style.Color.Selected
+local HoverColor = Style.Color.SurfaceRaised
+local IdleColor = Style.Color.Transparent
 
 --- Number of start spots a scenario declares, or 0.
 ---@param scenario UILobbyScenarioInfo
@@ -154,11 +155,11 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Background = Bitmap(row)
         row.Background:SetSolidColor(IdleColor)
 
-        row.Name = UIUtil.CreateText(row, "", 14, UIUtil.bodyFont)
+        row.Name = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
         row.Name:DisableHitTest()
 
-        row.Meta = UIUtil.CreateText(row, "", 12, UIUtil.bodyFont)
-        row.Meta:SetColor('ff9aa0a8')
+        row.Meta = UIUtil.CreateText(row, "", Style.Size.Small, Style.Font.Body)
+        row.Meta:SetColor(Style.Color.TextSecondary)
         row.Meta:DisableHitTest()
 
         Layouter(row.Background):Fill(row):End()

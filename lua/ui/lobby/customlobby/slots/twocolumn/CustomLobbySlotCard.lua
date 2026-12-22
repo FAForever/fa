@@ -41,6 +41,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbySlotBase = import("/lua/ui/lobby/customlobby/slots/customlobbyslotbase.lua").SlotBase
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -82,31 +83,31 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
         self.Avatar:DisableHitTest()
 
         self.ColorSwatch = Bitmap(self)
-        self.ColorSwatch:SetSolidColor('00000000')
-        self.Name = UIUtil.CreateText(self, "", 14, UIUtil.bodyFont)
+        self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
 
         -- the player's country flag (hidden until a country resolves)
         self.Flag = Bitmap(self)
         self.Flag:SetAlpha(0.0)
         self.Flag:DisableHitTest()
 
-        self.Ready = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Ready = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         -- the selected factions as a small icon strip (Random icon when the full set is allowed)
         self:CreateFactionIcons()
-        self.Team = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Team = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
 
-        self.Rating = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
-        self.Rating:SetColor('ffc8ccd0')
+        self.Rating = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Rating:SetColor(Style.Color.TextBody)
 
-        self.Cpu = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Cpu = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         self.CpuIndicator = Bitmap(self)
-        self.CpuIndicator:SetSolidColor('ff7ad97a')
+        self.CpuIndicator:SetSolidColor(Style.Color.Positive)
         self.CpuIndicator:SetAlpha(0.0)
         self.CpuIndicator:DisableHitTest()
 
         -- a hover zone over the CPU score; the base routes enter/exit/press
         self.CpuHover = Bitmap(self)
-        self.CpuHover:SetSolidColor('00000000')
+        self.CpuHover:SetSolidColor(Style.Color.Transparent)
         self.CpuHover.HandleEvent = function(control, event)
             return self:HandleCpuHoverEvent(event)
         end
@@ -170,7 +171,6 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
 
         -- centred so it reads cleanly on an empty / closed card, regardless of mirror
         Layouter(self.SlotButton):AtCenterIn(self):Width(60):Height(18):Over(self, 20):End()
-        self:LayoutSlotButton()
     end,
 
     --- Sets the mirror state (the two-column layout calls this per the card's column) and re-lays the

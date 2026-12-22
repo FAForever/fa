@@ -59,6 +59,8 @@ local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycont
 local CustomLobbyMenus = import("/lua/ui/lobby/customlobby/customlobbymenus.lua")
 local CustomLobbySlotPickers = import("/lua/ui/lobby/customlobby/slots/customlobbyslotpickers.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
@@ -102,16 +104,12 @@ local FactionIconGap = 2
 ---@field indicatorColor? Color
 ---@field showIndicator boolean
 
---- The host-only per-seat close/open button (a labelled surface).
----@class UICustomLobbySlotButton : Group
----@field Bg Bitmap
----@field Label Text
-
 ---@class UICustomLobbySlotBase : Group
 ---@field Trash TrashBag
 ---@field SlotIndex number
 ---@field Coordinator UICustomLobbySlotCoordinator
 ---@field Background Bitmap
+---@field Hovered boolean                          # the cursor is over the row
 ---@field DropHighlight Bitmap
 ---@field LockStripe Bitmap                          # left-edge accent shown while this seat is locked
 ---@field ClickArea Bitmap
@@ -133,7 +131,7 @@ local FactionIconGap = 2
 ---@field Games? Text
 ---@field Flag? Bitmap
 ---@field Avatar? Bitmap
----@field SlotButton? UICustomLobbySlotButton    # host-only per-seat close/open button
+---@field SlotButton? UICustomLobbyTextButton    # host-only per-seat close/open button
 ---@field SlotButtonMode? "close" | "open" | false
 local CustomLobbySlotBase = Class(Group) {
 
@@ -148,14 +146,15 @@ local CustomLobbySlotBase = Class(Group) {
         self.SlotIndex = slotIndex
         self.Coordinator = coordinator
         self.CurrentPlayer = false
+        self.Hovered = false
 
         self.Background = Bitmap(self)
-        self.Background:SetSolidColor('22ffffff')
+        self.Background:SetSolidColor(Style.Color.Row)
         self.Background:DisableHitTest()
 
         -- drop-target highlight during a drag (sits above the background, below text)
         self.DropHighlight = Bitmap(self)
-        self.DropHighlight:SetSolidColor('ffffffff')
+        self.DropHighlight:SetSolidColor(Style.Color.White)
         self.DropHighlight:SetAlpha(0.0)
         self.DropHighlight:DisableHitTest()
 
@@ -163,13 +162,13 @@ local CustomLobbySlotBase = Class(Group) {
         -- "Locked" notice); hidden otherwise. Layout-agnostic, so it never overlaps a presentation's
         -- content.
         self.LockStripe = Bitmap(self)
-        self.LockStripe:SetSolidColor('ffd9c97a')
+        self.LockStripe:SetSolidColor(Style.Color.Gold)
         self.LockStripe:SetAlpha(0.0)
         self.LockStripe:DisableHitTest()
 
         -- transparent overlay that catches clicks on the whole row (take / ready / context / drag)
         self.ClickArea = Bitmap(self)
-        self.ClickArea:SetSolidColor('00000000')
+        self.ClickArea:SetSolidColor(Style.Color.Transparent)
         self.ClickArea.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' then
                 if event.Modifiers.Right then
@@ -177,6 +176,10 @@ local CustomLobbySlotBase = Class(Group) {
                 else
                     self:OnRowPress(event)
                 end
+                return true
+            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                self.Hovered = event.Type == 'MouseEnter'
+                self:RenderBackground()
                 return true
             end
             return false
@@ -198,7 +201,8 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param self UICustomLobbySlotBase
     ---@param parent Control
     __post_init = function(self, parent)
-        Layouter(self.Background):Fill(self):End()
+        -- a hairline between stacked seats
+        Layouter(self.Background):AtLeftIn(self):AtRightIn(self):AtTopIn(self):AtBottomIn(self, 1):End()
         Layouter(self.DropHighlight):Fill(self):End()
         Layouter(self.LockStripe):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):Width(3):Over(self, 15):End()
         Layouter(self.ClickArea):Fill(self):Over(self, 10):End()
@@ -226,9 +230,9 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param view UICustomLobbySlotPlayerView | nil
     RenderPlayer = function(self, view)
         if not view then
-            self.ColorSwatch:SetSolidColor('00000000')
+            self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
             self.Name:SetText("- open -")
-            self.Name:SetColor('ff888888')
+            self.Name:SetColor(Style.Color.TextMuted)
             if self.Faction then self.Faction:SetText("") end
             self.Team:SetText("")
             self.Ready:SetText("")
@@ -344,21 +348,30 @@ local CustomLobbySlotBase = Class(Group) {
         self:RenderCpu(entry.CpuView or nil)
 
         -- feature: highlight the seat of the local peer
-        if entry.IsLocalPeer then
-            self.Background:SetSolidColor('44ffffff')
-        else
-            self.Background:SetSolidColor('22ffffff')
-        end
+        self:RenderBackground()
 
         -- a closed empty seat reads "- closed -" instead of "- open -"
         if entry.Closed and not entry.Player then
             self.Name:SetText(entry.SpawnMex and "- closed, spawns mex -" or "- closed -")
-            self.Name:SetColor('ff6a7078')
+            self.Name:SetColor(Style.Color.TextMuted)
         end
-        -- a locked seat (only meaningful when occupied) shows the geold left-edge accent
+        -- a locked seat (only meaningful when occupied) shows the gold left-edge accent
         self.LockStripe:SetAlpha((entry.Locked and entry.Player) and 1.0 or 0.0)
         -- the host-only per-seat close/open button (shown only on an empty or closed seat)
         self:RenderSlotButton(entry)
+    end,
+
+    --- The row's fill: the local player's own seat stands out, any other seat lights up under the cursor.
+    ---@param self UICustomLobbySlotBase
+    RenderBackground = function(self)
+        local entry = self.CurrentEntry
+        local color = Style.Color.Row
+        if entry and entry.IsLocalPeer then
+            color = Style.Color.RowOwn
+        elseif self.Hovered then
+            color = Style.Color.RowHover
+        end
+        self.Background:SetSolidColor(color)
     end,
 
     --#endregion
@@ -564,7 +577,7 @@ local CustomLobbySlotBase = Class(Group) {
     ---@return Bitmap
     CreateEditZone = function(self, kind)
         local zone = Bitmap(self)
-        zone:SetSolidColor('00000000')
+        zone:SetSolidColor(Style.Color.Transparent)
         zone.HandleEvent = function(control, event)
             return self:HandleEditZoneEvent(kind, event)
         end
@@ -607,46 +620,14 @@ local CustomLobbySlotBase = Class(Group) {
     end,
 
     --- Builds the host-only per-seat close/open button (hidden until `RenderSlotButton` shows it on an
-    --- empty / closed seat). A small labelled surface; the presentation positions the outer group and
-    --- calls `LayoutSlotButton` to bind its internals.
+    --- empty / closed seat). A small labelled surface; the presentation positions it.
     ---@param self UICustomLobbySlotBase
-    ---@return Group
+    ---@return UICustomLobbyTextButton
     CreateSlotButton = function(self)
-        ---@type UICustomLobbySlotButton
-        local btn = Group(self)
-        btn.Bg = Bitmap(btn)
-        btn.Bg:SetSolidColor('ff2a333c')
-        btn.Label = UIUtil.CreateText(btn, "", 12, UIUtil.bodyFont)
-        btn.Label:SetColor('ffd0d4d8')
-        btn.Label:DisableHitTest()
-        btn.Bg.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' then
-                self:OnSlotButtonPress()
-                return true
-            elseif event.Type == 'MouseEnter' then
-                control:SetSolidColor('ff37424d')
-                return true
-            elseif event.Type == 'MouseExit' then
-                control:SetSolidColor('ff2a333c')
-                return true
-            end
-            return false
-        end
-
+        local btn = Controls.CreateTextButton(self, "", function() self:OnSlotButtonPress() end)
         btn:Hide()
         self.SlotButton = btn
         return btn
-    end,
-
-    --- Binds the slot button's internals (called from the presentation's LayoutContents after it has
-    --- positioned the outer group).
-    ---@param self UICustomLobbySlotBase
-    LayoutSlotButton = function(self)
-        if not self.SlotButton then
-            return
-        end
-        Layouter(self.SlotButton.Bg):Fill(self.SlotButton):End()
-        Layouter(self.SlotButton.Label):AtCenterIn(self.SlotButton):End()
     end,
 
     --- Updates the close/open button for the resolved entry: the host sees "Close" on an empty open
@@ -669,14 +650,13 @@ local CustomLobbySlotBase = Class(Group) {
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
         if isHost and not entry.Player and not entry.Closed then
             self.SlotButtonMode = "close"
-            btn.Label:SetText("Close")
+            btn:SetLabel("Close")
             btn:Show()
         elseif isHost and entry.Closed then
             self.SlotButtonMode = "open"
-            btn.Label:SetText("Open")
+            btn:SetLabel("Open")
             btn:Show()
         else
-            btn.Label:SetText("HELP")
             self.SlotButtonMode = false
             btn:Hide()
         end

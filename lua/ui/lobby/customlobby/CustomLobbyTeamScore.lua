@@ -41,6 +41,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -64,18 +65,18 @@ local CustomLobbyTeamScore = ClassUI(Group) {
         self.Trash = TrashBag()
         self.Ready = false
 
-        self.LabelA = UIUtil.CreateText(self, "", 14, UIUtil.titleFont)
-        self.LabelA:SetColor('ff9aa0a8')
+        self.LabelA = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Title)
+        self.LabelA:SetColor(Style.Color.TextSecondary)
         self.LabelA:DisableHitTest()
-        self.ScoreA = UIUtil.CreateText(self, "", 16, UIUtil.titleFont)
+        self.ScoreA = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
         self.ScoreA:DisableHitTest()
-        self.Sep = UIUtil.CreateText(self, "·", 16, UIUtil.titleFont)
-        self.Sep:SetColor('ff5a606a')
+        self.Sep = UIUtil.CreateText(self, "·", Style.Size.Subtitle, Style.Font.Title)
+        self.Sep:SetColor(Style.Color.TextFaint)
         self.Sep:DisableHitTest()
-        self.ScoreB = UIUtil.CreateText(self, "", 16, UIUtil.titleFont)
+        self.ScoreB = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
         self.ScoreB:DisableHitTest()
-        self.LabelB = UIUtil.CreateText(self, "", 14, UIUtil.titleFont)
-        self.LabelB:SetColor('ff9aa0a8')
+        self.LabelB = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Title)
+        self.LabelB:SetColor(Style.Color.TextSecondary)
         self.LabelB:DisableHitTest()
 
         -- one subscription: the slots derived model's team aggregate already resolved the side split

@@ -37,6 +37,7 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
 
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -45,8 +46,8 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local RowHeight = 34
 local IconSize = 26
 local ScrollbarGap = 32
-local LabelColor = 'ffc8ccd0'
-local DimColor = 'ff8a909a'
+local LabelColor = Style.Color.TextBody
+local DimColor = Style.Color.TextSecondary
 
 ---@class UICustomLobbyUnitsPanel : Group
 ---@field Trash TrashBag
@@ -70,7 +71,7 @@ local CustomLobbyUnitsPanel = ClassUI(Group) {
         -- only RowHeight drives the vertical layout / scroll. Grid scales these itself (pass unscaled).
         self.Grid = Grid(self, 200, RowHeight)
 
-        self.Empty = UIUtil.CreateText(self, "No unit restrictions.", 14, UIUtil.bodyFont)
+        self.Empty = UIUtil.CreateText(self, "No unit restrictions.", Style.Size.Label, Style.Font.Body)
         self.Empty:SetColor(DimColor)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
@@ -152,7 +153,7 @@ local CustomLobbyUnitsPanel = ClassUI(Group) {
             labelLeft = 4 + IconSize + 8
         end
 
-        local label = UIUtil.CreateText(row, item.Name, 13, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(row, item.Name, Style.Size.Body, Style.Font.Body)
         label:SetColor(LabelColor)
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, labelLeft):AtVerticalCenterIn(row):End()

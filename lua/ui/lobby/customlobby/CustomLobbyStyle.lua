@@ -52,6 +52,15 @@ Color = {
     BackdropDeep   = 'ff0e131a',   -- the deepest backdrop behind panels
     Surface        = 'ff141a20',   -- a panel / card fill
     SurfaceRaised  = 'ff1f262e',   -- a raised or hovered surface, a selected row
+    Panel          = 'd0101820',   -- the backdrop of a main-screen panel; lets the lobby image glimmer
+    Row            = 'ff1a232c',   -- a slot row / card
+    RowHover       = 'ff222d38',
+    RowOwn         = 'ff1f3a4c',   -- the local player's own seat
+    Popup          = 'f0101418',   -- the fill of a menu / popover / picker
+    Selected       = 'ff2c4a5e',   -- a selected row, the active tab, a toggle that is on
+    Button         = 'ff2a333c',   -- a small text button
+    ButtonHover    = 'ff37424d',
+    Badge          = 'ff454c56',   -- a count pill
     Scrim          = 'cc101418',   -- the translucent backdrop behind a modal / popover
     Transparent    = '00000000',
 
@@ -61,6 +70,8 @@ Color = {
     BorderStrong   = 'ff415055',   -- an emphasised / focused border
 
     -- Text — bright to faint.
+    White          = 'ffffffff',   -- player names, a tint that keeps a texture's own colour
+    Black          = 'ff000000',   -- text on a bright marker, the letterbox behind a map
     TextBright     = 'ffd0d4d8',   -- headings, the on-dark emphasis
     TextBody       = 'ffc8ccd0',   -- normal body text
     TextSecondary  = 'ff9aa0a8',   -- labels, secondary text (the most-used role)
@@ -76,11 +87,19 @@ Color = {
     Warning        = 'ffd0a24c',   -- a caution amber
     Positive       = 'ff7ad97a',   -- ready / success green
     Negative       = 'ffcc4040',   -- danger / error red
+    NegativeSoft   = 'ffff6b6b',   -- error text on a dark surface
+    NegativeFill   = 'ff7a2d2d',   -- the fill of something forbidden (a restricted unit)
+    Rejected       = 'ff8a5a52',   -- a chat line the host dropped
+    WhisperBorder  = 'ff6a5680',   -- the chat field's border while whispering
     Whisper        = 'ffc9a6e0',   -- private chat (a soft violet, distinct from the blue accent)
 
     -- Overlays — translucent white, laid over a surface.
     OverlayHover   = '22ffffff',   -- a faint hover highlight
     OverlayPress   = '33ffffff',   -- a stronger pressed highlight
+
+    -- Markers — the numbered start spots on a map preview.
+    Marker         = 'cc1c2228',
+    MarkerMuted    = '661c2228',   -- a closed spot
 }
 
 --#endregion
@@ -129,6 +148,7 @@ local SurfaceColors = {
     surface = Color.Surface,
     sunken  = Color.SurfaceSunken,
     raised  = Color.SurfaceRaised,
+    panel   = Color.Panel,
     backdrop = Color.BackdropDeep,
     scrim   = Color.Scrim,
 }
@@ -136,7 +156,7 @@ local SurfaceColors = {
 --- A plain filled surface `Bitmap` in the given variant (default `'surface'`). The caller lays it out.
 --- Saves every component re-picking the right fill hex for a panel / card / well.
 ---@param parent Control
----@param variant? 'surface' | 'sunken' | 'raised' | 'backdrop' | 'scrim'
+---@param variant? 'surface' | 'sunken' | 'raised' | 'panel' | 'backdrop' | 'scrim'
 ---@return Bitmap
 function Surface(parent, variant)
     local bitmap = Bitmap(parent)

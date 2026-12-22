@@ -44,6 +44,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -65,20 +66,20 @@ local function Truncate(text, maxChars)
     return text
 end
 
-local SelectedColor = 'ff2c3e48'
-local HoverColor = 'ff1a2630'
-local IdleColor = '00000000'
+local SelectedColor = Style.Color.Selected
+local HoverColor = Style.Color.SurfaceRaised
+local IdleColor = Style.Color.Transparent
 
-local EnabledNameColor = 'ffe9ece9'
-local DisabledNameColor = 'ff6a7078'
+local EnabledNameColor = Style.Color.White
+local DisabledNameColor = Style.Color.TextMuted
 
 -- short badge text + colour per mod type
 local TypeBadges = {
-    GAME =          { text = "GAME", color = 'ffd0a24c' },
-    UI =            { text = "UI",   color = 'ff6db3e2' },
-    BLACKLISTED =   { text = "BL",   color = 'ffb05050' },
-    NO_DEPENDENCY = { text = "DEP",  color = 'ffb05050' },
-    LOCAL =         { text = "LCL",  color = 'ffb0902c' },
+    GAME =          { text = "GAME", color = Style.Color.Warning },
+    UI =            { text = "UI",   color = Style.Color.Accent },
+    BLACKLISTED =   { text = "BL",   color = Style.Color.Negative },
+    NO_DEPENDENCY = { text = "DEP",  color = Style.Color.Negative },
+    LOCAL =         { text = "LCL",  color = Style.Color.Gold },
 }
 
 ---@class UICustomLobbyModListRow : Group
@@ -188,10 +189,10 @@ local CustomLobbyModList = ClassUI(Group) {
             end
         end
 
-        row.Name = UIUtil.CreateText(row, "", 14, UIUtil.bodyFont)
+        row.Name = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
         row.Name:DisableHitTest()
 
-        row.Badge = UIUtil.CreateText(row, "", 11, UIUtil.bodyFont)
+        row.Badge = UIUtil.CreateText(row, "", Style.Size.Tiny, Style.Font.Body)
         row.Badge:DisableHitTest()
 
         Layouter(row.Background):Fill(row):End()

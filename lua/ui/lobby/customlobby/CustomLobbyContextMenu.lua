@@ -35,6 +35,7 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -69,11 +70,11 @@ local CustomLobbyContextMenu = ClassUI(Group) {
         Group.__init(self, parent, "CustomLobbyContextMenu")
 
         self.Border = Bitmap(self)
-        self.Border:SetSolidColor('ff415055')
+        self.Border:SetSolidColor(Style.Color.BorderStrong)
         self.Border:DisableHitTest()
 
         self.Background = Bitmap(self)
-        self.Background:SetSolidColor('f0101418')
+        self.Background:SetSolidColor(Style.Color.Popup)
         self.Background:DisableHitTest()
 
         self.Rows = {}
@@ -94,11 +95,11 @@ local CustomLobbyContextMenu = ClassUI(Group) {
         local row = Group(self)
 
         row.Surface = Bitmap(row)
-        row.Surface:SetSolidColor('ffffffff')
+        row.Surface:SetSolidColor(Style.Color.White)
         row.Surface:SetAlpha(0.0)
 
-        row.Label = UIUtil.CreateText(row, entry.label, FontSize, UIUtil.bodyFont)
-        row.Label:SetColor(enabled and 'ffffffff' or 'ff666666')
+        row.Label = UIUtil.CreateText(row, entry.label, FontSize, Style.Font.Body)
+        row.Label:SetColor(enabled and Style.Color.White or Style.Color.TextFaint)
         row.Label:DisableHitTest()
 
         if enabled then
@@ -175,7 +176,7 @@ local Cover = false
 ---@return Bitmap
 local function CreateCover()
     local cover = Bitmap(GetFrame(0))
-    cover:SetSolidColor('00000000')
+    cover:SetSolidColor(Style.Color.Transparent)
     cover.HandleEvent = function(control, event)
         if event.Type == 'ButtonPress' then
             Hide()

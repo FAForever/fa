@@ -35,9 +35,10 @@ local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -59,7 +60,7 @@ local CustomLobbyLargePreview = ClassUI(Group) {
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
 
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
-        self.Title = UIUtil.CreateText(self, (scenario and scenario.Name) or "Map preview", 18, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self, (scenario and scenario.Name) or "Map preview", Style.Size.Title, Style.Font.Title)
         self.Title:DisableHitTest()
     end,
 
@@ -75,31 +76,15 @@ local CustomLobbyLargePreview = ClassUI(Group) {
     end,
 }
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the large preview over `parent`; re-opening closes the prior. Dismissed with Esc / click-out.
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-    if Instance then
-        Instance:Close()
-    end
-
-    local content = CustomLobbyLargePreview(parent)
-    local popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
+    Handle:Open(parent, CustomLobbyLargePreview)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end

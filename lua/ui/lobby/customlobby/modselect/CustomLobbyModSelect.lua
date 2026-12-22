@@ -48,8 +48,6 @@ local Prefs = import("/lua/user/prefs.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Edit = import("/lua/maui/edit.lua").Edit
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 local Combo = import("/lua/ui/controls/combo.lua").Combo
 local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 
@@ -59,13 +57,14 @@ local CustomLobbyModList = import("/lua/ui/lobby/customlobby/modselect/customlob
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- flip to tint each layout area so the regions are visible while iterating
-local Debug = false
 
 local DialogWidth = 760
 local DialogHeight = 620
@@ -120,8 +119,8 @@ local function SortLabels()
 end
 
 -- detail-panel label/value presentation (mirrors the map dialog / Map tab)
-local LabelColor = 'ff8a909a'        -- the section labels (Author / Description / …)
-local ValueColor = 'ffc8ccd0'
+local LabelColor = Style.Color.TextSecondary        -- the section labels (Author / Description / …)
+local ValueColor = Style.Color.TextBody
 
 local PrefsKey = "customlobby_modselect"
 
@@ -212,22 +211,6 @@ local function NamesOf(uidSet)
     end
     table.sort(names)
     return table.concat(names, ", ")
-end
-
---- Creates a layout area (an invisible Group with an optional debug tint).
----@param parent Control
----@param name string
----@param color string
----@return Group
-local function CreateArea(parent, name, color)
-    local area = Group(parent, name)
-    local bg = Bitmap(area)
-    bg:SetSolidColor(color)
-    bg:SetAlpha(Debug and 0.18 or 0.0)
-    bg:DisableHitTest()
-    Layouter(bg):Fill(area):End()
-    area.Bg = bg
-    return area
 end
 
 ---@class UICustomLobbyModSelect : Group
@@ -323,33 +306,24 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.SortMode = SortModes[self.SortIndex].value
 
         -- areas
-        self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
-        self.LeftArea = CreateArea(self, "LeftArea", 'ff4060cc')
-        self.FilterArea = CreateArea(self.LeftArea, "FilterArea", 'ff40cc60')
-        self.SelectionArea = CreateArea(self.LeftArea, "SelectionArea", 'ffcccc40')
-        self.StatsArea = CreateArea(self.LeftArea, "StatsArea", 'ff40cccc')
-        self.PreviewArea = CreateArea(self, "PreviewArea", 'ffcc40cc')
-        self.ActionArea = CreateArea(self, "ActionArea", 'ff808080')
+        self.TitleArea = Group(self, "TitleArea")
+        self.LeftArea = Group(self, "LeftArea")
+        self.FilterArea = Group(self.LeftArea, "FilterArea")
+        self.SelectionArea = Group(self.LeftArea, "SelectionArea")
+        self.StatsArea = Group(self.LeftArea, "StatsArea")
+        self.PreviewArea = Group(self, "PreviewArea")
+        self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Select mods", 22, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self.TitleArea, "Select mods", Style.Size.Hero, Style.Font.Title)
 
         --#region filters (in FilterArea)
-        self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", 14, UIUtil.titleFont)
+        self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", Style.Size.Label, Style.Font.Title)
 
-        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "Search", 13, UIUtil.bodyFont)
-        self.SearchLabel:SetColor('ff9aa0a8')
+        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "Search", Style.Size.Body, Style.Font.Body)
+        self.SearchLabel:SetColor(Style.Color.TextSecondary)
 
-        self.Search = Edit(self.FilterArea)
-        Layouter(self.Search):Left(0):Top(0):Width(96):Height(22):End()
-        self.Search:SetFont(UIUtil.bodyFont, 16)
-        self.Search:SetForegroundColor(UIUtil.fontColor)
-        self.Search:ShowBackground(true)
-        self.Search:SetBackgroundColor('77778888')
-        self.Search:SetText(saved.search or "")
-        self.Search.OnTextChanged = function(control, newText, oldText)
-            self:Populate()
-        end
-        Tooltip.AddControlTooltipManual(self.Search, "Search", "Filter the list by mod name or author.")
+        self.Search = Controls.CreateSearchBox(self.FilterArea, saved.search or "", "Filter the list by mod name or author.",
+            function() self:Populate() end)
 
         self.GameToggle = self:CreateToggle("Game", self.ShowGame,
             function(checked) self.ShowGame = checked; self:Populate() end,
@@ -361,8 +335,8 @@ local CustomLobbyModSelect = ClassUI(Group) {
             function(checked) self.ShowUnavailable = checked; self:Populate() end,
             "Deprecated mods", "Show blacklisted mods and mods missing a dependency.")
 
-        self.SortLabel = UIUtil.CreateText(self.FilterArea, "Sort", 13, UIUtil.bodyFont)
-        self.SortLabel:SetColor('ff9aa0a8')
+        self.SortLabel = UIUtil.CreateText(self.FilterArea, "Sort", Style.Size.Body, Style.Font.Body)
+        self.SortLabel:SetColor(Style.Color.TextSecondary)
         self.SortCombo = Combo(self.FilterArea, 14, table.getn(SortModes), nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
         self.SortCombo:AddItems(SortLabels(), self.SortIndex)
         self.SortCombo.OnClick = function(combo, index, text)
@@ -385,17 +359,17 @@ local CustomLobbyModSelect = ClassUI(Group) {
             self:Confirm()
         end
 
-        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "No mods match", 14, UIUtil.bodyFont)
-        self.EmptyLabel:SetColor('ff8a909a')
+        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "No mods match", Style.Size.Label, Style.Font.Body)
+        self.EmptyLabel:SetColor(Style.Color.TextSecondary)
         self.EmptyLabel:DisableHitTest()
         self.EmptyLabel:Hide()
 
-        self.CountLabel = UIUtil.CreateText(self.StatsArea, "", 13, UIUtil.bodyFont)
-        self.CountLabel:SetColor('ff9aa0a8')
-        self.SelectedLabel = UIUtil.CreateText(self.StatsArea, "", 13, UIUtil.bodyFont)
-        self.SelectedLabel:SetColor('ff9aa0a8')
-        self.Spinner = UIUtil.CreateText(self.StatsArea, "", 13, UIUtil.bodyFont)
-        self.Spinner:SetColor('ff9aa0a8')
+        self.CountLabel = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.CountLabel:SetColor(Style.Color.TextSecondary)
+        self.SelectedLabel = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.SelectedLabel:SetColor(Style.Color.TextSecondary)
+        self.Spinner = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.Spinner:SetColor(Style.Color.TextSecondary)
         --#endregion
 
         --#region detail panel (right)
@@ -403,9 +377,9 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.Icon:DisableHitTest()
         self.Icon:Hide()
 
-        self.DetailTitle = UIUtil.CreateText(self.PreviewArea, "", 18, UIUtil.titleFont)
+        self.DetailTitle = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Title, Style.Font.Title)
         self.DetailTitle:DisableHitTest()
-        self.DetailMeta = UIUtil.CreateText(self.PreviewArea, "", 13, UIUtil.bodyFont)
+        self.DetailMeta = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
         self.DetailMeta:SetColor(ValueColor)
         self.DetailMeta:DisableHitTest()
 
@@ -419,33 +393,33 @@ local CustomLobbyModSelect = ClassUI(Group) {
         -- labelled detail sections below the header (Author / Description / Dependencies / Details),
         -- mirroring the map dialog / Map tab — see CreateSectionLabel + LayoutDetail
         self.AuthorLabel = self:CreateSectionLabel("Author")
-        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", 13, UIUtil.bodyFont)
+        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
         self.AuthorValue:SetColor(ValueColor)
         self.AuthorValue:DisableHitTest()
 
         self.DescriptionLabel = self:CreateSectionLabel("Description")
         self.Description = TextArea(self.PreviewArea, 200, 80)
-        self.Description:SetFont(UIUtil.bodyFont, 12)
-        self.Description:SetColors(ValueColor, "00000000", ValueColor, "00000000")
+        self.Description:SetFont(Style.Font.Body, Style.Size.Small)
+        self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
 
         self.DepsLabel = self:CreateSectionLabel("Dependencies")
         self.DepsText = TextArea(self.PreviewArea, 200, 60)
-        self.DepsText:SetFont(UIUtil.bodyFont, 12)
-        self.DepsText:SetColors('ff9aa0a8', "00000000", 'ff9aa0a8', "00000000")
+        self.DepsText:SetFont(Style.Font.Body, Style.Size.Small)
+        self.DepsText:SetColors(Style.Color.TextSecondary, Style.Color.Transparent, Style.Color.TextSecondary, Style.Color.Transparent)
 
         self.DetailsLabel = self:CreateSectionLabel("Details")
         self.DetailsText = TextArea(self.PreviewArea, 200, 52)
-        self.DetailsText:SetFont(UIUtil.bodyFont, 12)
-        self.DetailsText:SetColors('ff9aa0a8', "00000000", 'ff9aa0a8', "00000000")
+        self.DetailsText:SetFont(Style.Font.Body, Style.Size.Small)
+        self.DetailsText:SetColors(Style.Color.TextSecondary, Style.Color.Transparent, Style.Color.TextSecondary, Style.Color.Transparent)
 
-        self.Note = UIUtil.CreateText(self.PreviewArea, "", 12, UIUtil.bodyFont)
-        self.Note:SetColor('ffd0a24c')
+        self.Note = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Small, Style.Font.Body)
+        self.Note:SetColor(Style.Color.Warning)
         self.Note:DisableHitTest()
         --#endregion
 
         --#region actions (presets + ok/cancel)
-        self.PresetLabel = UIUtil.CreateText(self.ActionArea, "Preset", 13, UIUtil.bodyFont)
-        self.PresetLabel:SetColor('ff9aa0a8')
+        self.PresetLabel = UIUtil.CreateText(self.ActionArea, "Preset", Style.Size.Body, Style.Font.Body)
+        self.PresetLabel:SetColor(Style.Color.TextSecondary)
 
         self.PresetCombo = Combo(self.ActionArea, 14, 8, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
         self.PresetCombo.OnClick = function(combo, index, text)
@@ -453,33 +427,22 @@ local CustomLobbyModSelect = ClassUI(Group) {
         end
         Tooltip.AddControlTooltipManual(self.PresetCombo, "Presets", "Load a saved selection of mods.")
 
-        self.SavePresetButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "Save", 14, 2)
-        self.SavePresetButton.OnClick = function(button, modifiers)
-            self:PromptSavePreset()
-        end
-        Tooltip.AddControlTooltipManual(self.SavePresetButton, "Save preset", "Save the current selection as a named preset.")
+        self.SavePresetButton = Controls.CreateDialogButton(self.ActionArea, "Save",
+            function(modifiers) self:PromptSavePreset() end,
+            "Save the current selection as a named preset.")
 
-        self.DeletePresetButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "Delete", 14, 2)
-        self.DeletePresetButton.OnClick = function(button, modifiers)
-            self:DeleteSelectedPreset()
-        end
-        Tooltip.AddControlTooltipManual(self.DeletePresetButton, "Delete preset", "Delete the selected preset.")
+        self.DeletePresetButton = Controls.CreateDialogButton(self.ActionArea, "Delete",
+            function(modifiers) self:DeleteSelectedPreset() end,
+            "Delete the selected preset.")
 
-        self.SelectButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Ok>OK", 16, 2)
-        self.SelectButton.OnClick = function(button, modifiers)
-            self:Confirm()
-        end
+        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
+            function(modifiers) self:Confirm() end)
 
-        self.CancelButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Cancel>Cancel", 16, 2)
-        self.CancelButton.OnClick = function(button, modifiers)
-            self.OnCancelCb()
-        end
+        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
+            function(modifiers) self.OnCancelCb() end)
 
-        self.ClearButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "Clear", 14, 2)
-        self.ClearButton.OnClick = function(button, modifiers)
-            self:ClearSelection()
-        end
-        Tooltip.AddControlTooltipManual(self.ClearButton, "Clear",
+        self.ClearButton = Controls.CreateDialogButton(self.ActionArea, "Clear",
+            function() self:ClearSelection() end,
             "Deselect every mod you can change (UI mods, plus game mods when you're the host).")
         --#endregion
 
@@ -634,8 +597,8 @@ local CustomLobbyModSelect = ClassUI(Group) {
     ---@param getUrl fun(): string | false
     ---@return Text
     CreateLink = function(self, label, tooltipBody, getUrl)
-        local link = UIUtil.CreateText(self.PreviewArea, label, 12, UIUtil.bodyFont)
-        link:SetColor('ff7fb3ff')
+        local link = UIUtil.CreateText(self.PreviewArea, label, Style.Size.Small, Style.Font.Body)
+        link:SetColor(Style.Color.Accent)
         link:Hide()
         link.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' then
@@ -645,10 +608,10 @@ local CustomLobbyModSelect = ClassUI(Group) {
                 end
                 return true
             elseif event.Type == 'MouseEnter' then
-                control:SetColor('ffaecbff')
+                control:SetColor(Style.Color.AccentSoft)
                 return true
             elseif event.Type == 'MouseExit' then
-                control:SetColor('ff7fb3ff')
+                control:SetColor(Style.Color.Accent)
                 return true
             end
             return false
@@ -662,7 +625,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
     ---@param text string
     ---@return Text
     CreateSectionLabel = function(self, text)
-        local label = UIUtil.CreateText(self.PreviewArea, text, 12, UIUtil.titleFont)
+        local label = UIUtil.CreateText(self.PreviewArea, text, Style.Size.Small, Style.Font.Title)
         label:SetColor(LabelColor)
         label:DisableHitTest()
         return label
@@ -706,15 +669,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.DetailsText.Width:Set(function() return self.DetailsText.Right() - self.DetailsText.Left() end)
 
         self.ModList:Initialize()
-        self.ModList:SetCanToggle(function(mod)
-            if mod.type == 'BLACKLISTED' or mod.type == 'NO_DEPENDENCY' then
-                return false
-            end
-            if not mod.ui_only and not self.CanEditGameMods then
-                return false
-            end
-            return true
-        end)
+        self.ModList:SetCanToggle(function(mod) return self:CanToggle(mod) end)
         self.ModList:SetChecked(self.Selection)
         self:RefreshPresets()
         self:Populate()
@@ -1053,8 +1008,8 @@ local CustomLobbyModSelect = ClassUI(Group) {
     --- Prompts for a name and saves the current selection as a preset.
     ---@param self UICustomLobbyModSelect
     PromptSavePreset = function(self)
-        UIUtil.CreateInputDialog(GetFrame(0), "Name this preset", function(dialog, name)
-            if not name or name == "" then
+        CustomLobbyDialog.Prompt("Name this preset", nil, function(name)
+            if name == "" then
                 return
             end
             ModUtilities.SavePreset(name, self.Selection)
@@ -1092,6 +1047,49 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.Note:SetText("Cleared selection")
     end,
 
+    --- The arrow keys walk the list, Space ticks the highlighted mod, Enter confirms the selection.
+    ---@param self UICustomLobbyModSelect
+    ---@param keyCode number
+    OnDialogKey = function(self, keyCode)
+        if keyCode == UIUtil.VK_ENTER then
+            self:Confirm()
+            return
+        end
+        local mod = self.Highlighted
+        if keyCode == UIUtil.VK_SPACE then
+            if mod and self:CanToggle(mod) then
+                self:ToggleMod(mod, not self.Selection[mod.uid])
+            end
+            return
+        end
+        local step = (keyCode == UIUtil.VK_DOWN and 1) or (keyCode == UIUtil.VK_UP and -1)
+        if not step then
+            return
+        end
+        for row, candidate in self.Filtered do
+            if candidate == mod then
+                local target = self.Filtered[row + step]
+                if target then
+                    self.ModList:SetSelection(row + step)
+                    self.ModList:ShowItem(row + step)
+                    self:OnModHighlighted(target)
+                end
+                return
+            end
+        end
+    end,
+
+    --- Whether this player may tick `mod`: an available one, and a game mod only for the host.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    ---@return boolean
+    CanToggle = function(self, mod)
+        if mod.type == 'BLACKLISTED' or mod.type == 'NO_DEPENDENCY' then
+            return false
+        end
+        return mod.ui_only or self.CanEditGameMods
+    end,
+
     --- Commits the working selection via the opener's callback.
     ---@param self UICustomLobbyModSelect
     Confirm = function(self)
@@ -1108,45 +1106,26 @@ local CustomLobbyModSelect = ClassUI(Group) {
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
---- Internal: builds the dialog over `parent` with the given options and wires the Popup.
----@param parent Control
----@param options { initial: UIModSelection, canEditGameMods: boolean, onConfirm: fun(selection: UIModSelection) }
-local function OpenWith(parent, options)
-    if Instance then
-        Instance:Close()
-    end
-
-    local popup
-    local content = CustomLobbyModSelect(parent, {
-        initial = options.initial,
-        canEditGameMods = options.canEditGameMods,
-        onConfirm = function(selection)
-            options.onConfirm(selection)
-            if popup then
-                popup:Close()
-            end
-        end,
-        onCancel = function()
-            if popup then
-                popup:Close()
-            end
-        end,
-    })
-
-    popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
-
-    -- now that Popup has mounted + centred the content, it's safe to build the list pool +
-    -- populate (both read concrete geometry)
-    content:Initialize()
+--- Builds the dialog over `parent`; confirming runs `onConfirm` and closes it.
+---@param parent Control | nil
+---@param initial UIModSelection
+---@param canEditGameMods boolean
+---@param onConfirm fun(selection: UIModSelection)
+---@param onClosed? fun()
+local function OpenWith(parent, initial, canEditGameMods, onConfirm, onClosed)
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyModSelect(frame, {
+            initial = initial,
+            canEditGameMods = canEditGameMods,
+            onConfirm = function(selection)
+                onConfirm(selection)
+                close()
+            end,
+            onCancel = close,
+        })
+    end, onClosed)
 end
 
 --- Opens the mod-select dialog for the **lobby**. Sim mods route through the host-authoritative
@@ -1154,8 +1133,6 @@ end
 --- from the launch model's sim mods + this peer's UI mods.
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
 
@@ -1165,16 +1142,12 @@ function Open(parent)
         initial[uid] = true
     end
 
-    OpenWith(parent, {
-        initial = initial,
-        canEditGameMods = isHost,
-        onConfirm = function(selection)
-            ModUtilities.SetSelectedUIMods(selection)   -- this peer's UI mods, applied + persisted
-            if isHost then
-                CustomLobbyController.RequestSetGameMods(ModUtilities.FilterSimMods(selection))
-            end
-        end,
-    })
+    OpenWith(parent, initial, isHost, function(selection)
+        ModUtilities.SetSelectedUIMods(selection)   -- this peer's UI mods, applied + persisted
+        if isHost then
+            CustomLobbyController.RequestSetGameMods(ModUtilities.FilterSimMods(selection))
+        end
+    end)
 end
 
 --- Opens the mod-select dialog **standalone** (no lobby — the main-menu mod manager). The whole
@@ -1182,34 +1155,12 @@ end
 ---@param parent? Control
 ---@param onClosed? fun()
 function OpenStandalone(parent, onClosed)
-    parent = parent or GetFrame(0)
-
-    OpenWith(parent, {
-        initial = ModUtilities.GetSelectedMods(),
-        canEditGameMods = true,
-        onConfirm = function(selection)
-            ModUtilities.SetSelectedMods(selection)
-        end,
-    })
-
-    if onClosed then
-        local popup = Instance
-        if popup then
-            local baseOnClosed = popup.OnClosed
-            popup.OnClosed = function(self)
-                baseOnClosed(self)
-                onClosed()
-            end
-        end
-    end
+    OpenWith(parent, ModUtilities.GetSelectedMods(), true, ModUtilities.SetSelectedMods, onClosed)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end
 
 --#endregion

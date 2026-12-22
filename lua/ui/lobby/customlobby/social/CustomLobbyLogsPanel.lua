@@ -49,6 +49,8 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
 
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -63,14 +65,8 @@ local RowHeight = 21
 local Pad = 4
 local ColGap = 3
 
--- the Copy icon-button (idle / hover background + a centred icon), mirroring the config column's
--- PreviewTool / the slot tool strip
-local ButtonSize = 20
-local ButtonIdle = 'ff141a20'
-local ButtonHover = 'ff1f262e'
-local ButtonIconInset = 4
-local ButtonIconColor = 'ffc8ccd0'  -- TODO: temporary 1-colour placeholder until a copy/clipboard icon exists
-local Debug = true
+local ButtonWidth = 48
+local ButtonHeight = 20
 
 -- font sizes per column (the message type is the one you read, so it's the largest)
 local TimeFont = 12
@@ -94,11 +90,11 @@ local PeerLeft = KindLeft + KindWidth + ColGap
 local WarnLeft = PeerLeft + PeerWidth + ColGap
 local NameLeft = WarnLeft + IconSize + ColGap
 
-local TimeColor = 'ff6a707a'
-local OutColor = 'ff7aa6c8'       -- outgoing kind glyph (broadcast / send)
-local RecvColor = 'ff8ac88a'      -- incoming kind glyph (recv)
-local NameColor = 'ffc8ccd0'
-local ErrorColor = 'ffd0824c'     -- name tint when the message was bad
+local TimeColor = Style.Color.TextMuted
+local OutColor = Style.Color.Accent       -- outgoing kind glyph (broadcast / send)
+local RecvColor = Style.Color.Positive      -- incoming kind glyph (recv)
+local NameColor = Style.Color.TextBody
+local ErrorColor = Style.Color.Warning     -- name tint when the message was bad
 
 local WarnIcon = '/MODS/mod_type_warning.dds'
 
@@ -154,9 +150,7 @@ end
 ---@class UICustomLobbyLogsPanel : Bitmap
 ---@field Trash TrashBag
 ---@field Ready boolean
----@field CopyButton Group         # icon-button (Bg + Icon); copies the log to the clipboard
----@field CopyBg Bitmap
----@field CopyIcon Bitmap
+---@field CopyButton UICustomLobbyTextButton   # copies the log to the clipboard
 ---@field Title Text
 ---@field Grid Grid | false
 ---@field RowWidth number          # unscaled cell width (set in Initialize from the panel width)
@@ -169,7 +163,7 @@ local CustomLobbyLogsPanel = ClassUI(Bitmap) {
     ---@param parent Control
     __init = function(self, parent)
         Bitmap.__init(self, parent)
-        self:SetSolidColor(Debug and '303080ff' or '00000000')
+        self:SetSolidColor(Style.Color.Transparent)
         self:DisableHitTest()
 
         self.Trash = TrashBag()
@@ -177,35 +171,17 @@ local CustomLobbyLogsPanel = ClassUI(Bitmap) {
         self.Grid = false
         self.Scrollbar = false
 
-        --#region toolbar: Copy icon-button + title
-        self.CopyButton = Group(self, "CustomLobbyLogCopy")
-        self.CopyBg = Bitmap(self.CopyButton)
-        self.CopyBg:SetSolidColor(ButtonIdle)
-        self.CopyIcon = Bitmap(self.CopyButton)
-        self.CopyIcon:SetSolidColor(ButtonIconColor)
-        self.CopyIcon:DisableHitTest()
-        self.CopyBg.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' then
-                self:CopyAll()
-                return true
-            elseif event.Type == 'MouseEnter' then
-                self.CopyBg:SetSolidColor(ButtonHover)
-                return true
-            elseif event.Type == 'MouseExit' then
-                self.CopyBg:SetSolidColor(ButtonIdle)
-                return true
-            end
-            return false
-        end
-        Tooltip.AddControlTooltipManual(self.CopyBg, "Copy log",
+        --#region toolbar: Copy button + title
+        self.CopyButton = Controls.CreateTextButton(self, "Copy", function() self:CopyAll() end)
+        Tooltip.AddControlTooltipManual(self.CopyButton.Bg, "Copy log",
             "Copy the whole traffic log to the clipboard (handy when something looks wrong).")
 
-        self.Title = UIUtil.CreateText(self, "Logs (0)", TitleFont, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self, "Logs (0)", TitleFont, Style.Font.Title)
         self.Title:DisableHitTest()
         --#endregion
 
-        self.Empty = UIUtil.CreateText(self, "No messages yet", 13, UIUtil.bodyFont)
-        self.Empty:SetColor('ff5a606a')
+        self.Empty = UIUtil.CreateText(self, "No messages yet", Style.Size.Body, Style.Font.Body)
+        self.Empty:SetColor(Style.Color.TextFaint)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
 
@@ -221,12 +197,7 @@ local CustomLobbyLogsPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyLogsPanel
     __post_init = function(self, parent)
         Layouter(self):Fill(parent):End()
-        Layouter(self.CopyButton):AtLeftIn(self, Pad):AtTopIn(self, Pad):Width(ButtonSize):Height(ButtonSize):End()
-        Layouter(self.CopyBg):Fill(self.CopyButton):End()
-        Layouter(self.CopyIcon)
-            :AtCenterIn(self.CopyButton)
-            :Width(ButtonSize - 2 * ButtonIconInset):Height(ButtonSize - 2 * ButtonIconInset)
-            :End()
+        Layouter(self.CopyButton):AtLeftIn(self, Pad):AtTopIn(self, Pad):Width(ButtonWidth):Height(ButtonHeight):End()
         Layouter(self.Title):AnchorToRight(self.CopyButton, 8):AtVerticalCenterIn(self.CopyButton):End()
         Layouter(self.Empty):AtHorizontalCenterIn(self):AtTopIn(self, ToolbarHeight + 8):End()
     end,
@@ -338,22 +309,22 @@ local CustomLobbyLogsPanel = ClassUI(Bitmap) {
         local row = Group(self.Grid, "CustomLobbyLogRow")
         LayoutHelpers.SetDimensions(row, self.RowWidth, RowHeight)
 
-        local time = UIUtil.CreateText(row, FormatClock(entry.Time), TimeFont, UIUtil.bodyFont)
+        local time = UIUtil.CreateText(row, FormatClock(entry.Time), TimeFont, Style.Font.Body)
         time:SetColor(TimeColor)
         time:DisableHitTest()
         Layouter(time):AtLeftIn(row, TimeLeft):AtVerticalCenterIn(row):End()
 
-        local kind = UIUtil.CreateText(row, KindGlyph[entry.Kind] or "·", KindFont, UIUtil.titleFont)
+        local kind = UIUtil.CreateText(row, KindGlyph[entry.Kind] or "·", KindFont, Style.Font.Title)
         kind:SetColor(entry.Kind == 'recv' and RecvColor or OutColor)
         kind:DisableHitTest()
         Layouter(kind):AtLeftIn(row, KindLeft):AtVerticalCenterIn(row):End()
 
-        local peer = UIUtil.CreateText(row, Truncate(entry.Peer and tostring(entry.Peer) or "", PeerMax), PeerFont, UIUtil.bodyFont)
+        local peer = UIUtil.CreateText(row, Truncate(entry.Peer and tostring(entry.Peer) or "", PeerMax), PeerFont, Style.Font.Body)
         peer:SetColor(TimeColor)
         peer:DisableHitTest()
         Layouter(peer):AtLeftIn(row, PeerLeft):AtVerticalCenterIn(row):Width(PeerWidth):End()
 
-        local name = UIUtil.CreateText(row, Truncate(entry.Type, NameMax), NameFont, UIUtil.bodyFont)
+        local name = UIUtil.CreateText(row, Truncate(entry.Type, NameMax), NameFont, Style.Font.Body)
         name:SetColor(entry.Error and ErrorColor or NameColor)
         name:DisableHitTest()
         Layouter(name):AtLeftIn(row, NameLeft):AtRightIn(row, Pad):AtVerticalCenterIn(row):End()

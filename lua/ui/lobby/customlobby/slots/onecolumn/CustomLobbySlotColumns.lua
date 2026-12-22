@@ -45,7 +45,7 @@ local LeftCols = {
 }
 
 -- the Nickname column fills from here to the right group
-local NameLeftX = 140
+local NameLeftX = 148
 local NameRightGap = 320
 
 -- right-anchored columns: key -> { rightGap, width }, where rightGap is the px from the slot area's

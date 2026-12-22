@@ -139,7 +139,6 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.TeamZone):Fill(self.Team):Over(self, 20):End()
 
         Layouter(self.SlotButton):AtRightIn(self, 8):AtVerticalCenterIn(self):Width(54):Height(18):Over(self, 20):End()
-        self:LayoutSlotButton()
     end,
 }
 

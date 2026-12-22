@@ -47,7 +47,8 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbyBalancePreview = import("/lua/ui/lobby/customlobby/customlobbybalancepreview.lua")
-local CustomLobbyStyle = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
 local CustomLobbyMenus = import("/lua/ui/lobby/customlobby/customlobbymenus.lua")
 local CustomLobbyPerformancePopover = import("/lua/ui/lobby/customlobby/customlobbyperformancepopover.lua")
@@ -59,16 +60,10 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local HeaderHeight = 24           -- the "Players" header + gap above the layout body
 
--- the header tool buttons (right of the "Players" label): small square icon buttons, the same
--- idle/hover/lit look as the config column's preview tools (drift-fine local copy — see CLAUDE.md).
--- The icon (ToolSize - 2*ToolIconInset = 18px) matches the config strip; these textures are full
--- title-bar button glyphs, so anything smaller renders the pin tiny.
+-- the header tool buttons (right of the "Players" label)
 local ToolSize = 22
 local ToolGap = 4
-local ToolIconInset = 2
-local ToolIdle = 'ff141a20'
-local ToolHover = 'ff1f262e'
-local ToolActive = 'ff2c4a5e'        -- a lit toggle's background (pin on)
+local WideToolSize = 44           -- a tool whose art is a 100x44 lobby button
 
 -- icon textures (skin-relative, resolved through UIFile). The pin uses the window pin-button glyphs
 -- (unpinned vs pinned, same as window.lua's title-bar pin); balance the lobby auto-balance button
@@ -113,114 +108,6 @@ local function NextAutoTeam(current)
     return AutoTeamOrder[math.mod(index, table.getn(AutoTeamOrder)) + 1]
 end
 
---- A small square icon button for the header tool strip: a solid background that lights on hover,
---- plus an `Active` state (driven externally for the pin toggle) that lights it the "on" colour. A
---- toggle can pass a second `activeTexture` so the icon glyph swaps while active (the pin shows the
---- unpinned vs pinned art, like the window title-bar pin). Clicking calls `OnPress`; the owner decides
---- what that means (fire an intent, flip a synced flag, …). Mirrors the config column's `PreviewTool`.
----@class UICustomLobbySlotTool : Group
----@field Bg Bitmap
----@field Icon Bitmap
----@field IdleTexture FileName
----@field ActiveTexture FileName | nil
----@field Active boolean
----@field Enabled boolean
----@field Hovered boolean
----@field OnPress? fun()
-local SlotTool = Class(Group) {
-
-    ---@param self UICustomLobbySlotTool
-    ---@param parent Control
-    ---@param texture FileName            # the icon (idle / toggle-off)
-    ---@param activeTexture? FileName     # glyph swapped in while Active (toggle-on); omit for plain actions
-    __init = function(self, parent, texture, activeTexture)
-        Group.__init(self, parent, "CustomLobbySlotTool")
-
-        self.Active = false
-        self.Enabled = true
-        self.Hovered = false
-        self.IdleTexture = texture
-        self.ActiveTexture = activeTexture
-
-        self.Bg = Bitmap(self)
-        self.Bg:SetSolidColor(ToolIdle)
-
-        self.Icon = UIUtil.CreateBitmap(self, texture)
-        self.Icon:DisableHitTest()
-
-        self.Bg.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' then
-                if self.Enabled and self.OnPress then
-                    self.OnPress()
-                end
-                return true
-            elseif event.Type == 'MouseEnter' then
-                self.Hovered = true
-                self:ApplyVisual()
-                return true
-            elseif event.Type == 'MouseExit' then
-                self.Hovered = false
-                self:ApplyVisual()
-                return true
-            end
-            return false
-        end
-    end,
-
-    ---@param self UICustomLobbySlotTool
-    __post_init = function(self)
-        Layouter(self.Bg):Fill(self):End()
-        Layouter(self.Icon):AtCenterIn(self):Width(ToolSize - 2 * ToolIconInset):Height(ToolSize - 2 * ToolIconInset):End()
-        self:ApplyVisual()
-    end,
-
-    --- Repaints the background (idle / hover / lit-when-active) and, for a toggle with an
-    --- `ActiveTexture`, swaps the icon glyph for the active/inactive state.
-    ---@param self UICustomLobbySlotTool
-    ApplyVisual = function(self)
-        local bg = ToolIdle
-        if self.Enabled then
-            if self.Active then
-                bg = ToolActive
-            elseif self.Hovered then
-                bg = ToolHover
-            end
-        end
-        self.Bg:SetSolidColor(bg)
-        -- a disabled action reads as greyed: dim its glyph and don't light on hover
-        self.Icon:SetAlpha(self.Enabled and 1 or 0.3)
-        if self.ActiveTexture then
-            self.Icon:SetTexture(UIUtil.UIFile(self.Active and self.ActiveTexture or self.IdleTexture))
-        end
-    end,
-
-    --- Sets the lit/active state (the pin toggle drives this from the synced model).
-    ---@param self UICustomLobbySlotTool
-    ---@param active boolean
-    SetActive = function(self, active)
-        self.Active = active
-        self:ApplyVisual()
-    end,
-
-    --- Enables or disables the button: a disabled button ignores presses and reads greyed. The
-    --- balance button drives this from the seated teams (auto-balance needs exactly two).
-    ---@param self UICustomLobbySlotTool
-    ---@param enabled boolean
-    SetEnabled = function(self, enabled)
-        self.Enabled = enabled and true or false
-        self:ApplyVisual()
-    end,
-
-    --- Swaps the icon glyph (for a cycling action like the auto-teams button, whose glyph reflects the
-    --- current mode). Plain actions don't paint the icon in ApplyVisual, so this is safe to drive externally.
-    ---@param self UICustomLobbySlotTool
-    ---@param texture FileName
-    SetIcon = function(self, texture)
-        self.IdleTexture = texture
-        self.Icon:SetTexture(UIUtil.UIFile(texture))
-    end,
-}
-
 ---@alias UICustomLobbySlotsBody UICustomLobbyOneColumnSlots | UICustomLobbyTwoColumnSlots
 
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
@@ -231,13 +118,13 @@ local SlotTool = Class(Group) {
 ---@field Strength Text                           # live team strength (manual teams) + match quality, for everyone
 ---@field StrengthObserver LazyVar
 ---@field Tools Group                            # host-only tool strip (right of the header)
----@field PinButton UICustomLobbySlotTool
----@field AutoTeamsButton UICustomLobbySlotTool
----@field BalanceButton UICustomLobbySlotTool
----@field AIButton UICustomLobbySlotTool
----@field CloseEmptyButton UICustomLobbySlotTool
----@field ReopenButton UICustomLobbySlotTool
----@field DebugButton? UICustomLobbySlotTool      # /debug-only host UI-inspection toggle
+---@field PinButton UICustomLobbyToolButton
+---@field AutoTeamsButton UICustomLobbyToolButton
+---@field BalanceButton UICustomLobbyToolButton
+---@field AIButton UICustomLobbyToolButton
+---@field CloseEmptyButton UICustomLobbyToolButton
+---@field ReopenButton UICustomLobbyToolButton
+---@field DebugButton? UICustomLobbyToolButton      # /debug-only host UI-inspection toggle
 ---@field Body UICustomLobbySlotsBody | false   # the active layout body
 ---@field LayoutKind "one" | "two" | false      # which layout Body currently is
 ---@field Mounted boolean                        # true once __post_init has laid us out
@@ -261,8 +148,8 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.Body = false
         self.LayoutKind = false
 
-        self.Header = UIUtil.CreateText(self, "Players", 14, UIUtil.titleFont)
-        self.Header:SetColor('ff9aa0a8')
+        self.Header = UIUtil.CreateText(self, "Players", Style.Size.Label, Style.Font.Title)
+        self.Header:SetColor(Style.Color.TextSecondary)
         self.Header:DisableHitTest()
 
         -- lock notice (right of the "Players" label): shown to everyone while seating is pinned, so a
@@ -271,15 +158,15 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.LockIcon = UIUtil.CreateBitmap(self, PinnedIcon)
         self.LockIcon:DisableHitTest()
         self.LockIcon:Hide()
-        self.LockLabel = UIUtil.CreateText(self, "Locked", 12, UIUtil.bodyFont)
-        self.LockLabel:SetColor('ffd9c97a')
+        self.LockLabel = UIUtil.CreateText(self, "Locked", Style.Size.Small, Style.Font.Body)
+        self.LockLabel:SetColor(Style.Color.Gold)
         self.LockLabel:DisableHitTest()
         self.LockLabel:Hide()
 
         -- the live readout, for everyone: the summed rating of each chosen team (the binary modes show
         -- their two sides in the team-score strip instead) and the trueskill match quality
-        self.Strength = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
-        self.Strength:SetColor(CustomLobbyStyle.Color.TextSecondary)
+        self.Strength = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Strength:SetColor(Style.Color.TextSecondary)
         Tooltip.AddControlTooltipManual(self.Strength, "Team strength",
             "Each team's summed rating, and the match quality: how likely an even game is (Trueskill, as the FAF client rates it). No quality when a spawn mode moves players at launch, or with fewer than two teams.")
 
@@ -287,55 +174,67 @@ local CustomLobbySlotsInterface = Class(Group) {
         -- reopen closed slots. Grouped so a single Show/Hide gates them all on host status.
         self.Tools = Group(self, "CustomLobbySlotTools")
 
-        self.PinButton = SlotTool(self.Tools, PinIcon, PinnedIcon)
+        self.PinButton = Controls.CreateToolButton(self.Tools, {
+            Texture = PinIcon, ActiveTexture = PinnedIcon, IconSize = 26,
+            Title = "Pin slots",
+            Body = "Lock seating so only you (the host) can move players between slots.",
+        })
         self.PinButton.OnPress = function()
             CustomLobbyController.RequestSetSlotsPinned(not CustomLobbySessionModel.GetSingleton().SlotsPinned())
         end
-        Tooltip.AddControlTooltipManual(self.PinButton.Bg, "Pin slots",
-            "Lock seating so only you (the host) can move players between slots.")
 
         -- cycles the AutoTeams mode; its glyph shows the current mode and the slot layout follows
-        self.AutoTeamsButton = SlotTool(self.Tools, AutoTeamIcon('none'))
+        self.AutoTeamsButton = Controls.CreateToolButton(self.Tools, {
+            Texture = AutoTeamIcon('none'), IconSize = ToolSize, IconWidth = 50,
+            Title = "Auto teams",
+            Body = "Choose how teams form from the start spots. Click to step through: None, Top vs Bottom, Left vs Right, Odd vs Even, Manual.",
+        })
         self.AutoTeamsButton.OnPress = function()
             local launch = CustomLobbyLaunchModel.GetSingleton()
             local options = table.copy(launch.GameOptions())
             options.AutoTeams = NextAutoTeam(options.AutoTeams or 'none')
             CustomLobbyController.RequestSetGameOptions(options)
         end
-        Tooltip.AddControlTooltipManual(self.AutoTeamsButton.Bg, "Auto teams",
-            "Choose how teams form from the start spots. Click to step through: None, Top vs Bottom, Left vs Right, Odd vs Even, Manual.")
 
-        self.BalanceButton = SlotTool(self.Tools, BalanceIcon)
+        self.BalanceButton = Controls.CreateToolButton(self.Tools, {
+            Texture = BalanceIcon, IconSize = ToolSize, IconWidth = 50,
+            Title = "Auto balance",
+            Body = "Preview a balanced two-team split before applying it. Locked players stay put.",
+        })
         self.BalanceButton.OnPress = function()
             CustomLobbyBalancePreview.Open()
         end
-        Tooltip.AddControlTooltipManual(self.BalanceButton.Bg, "Auto balance",
-            "Preview a balanced two-team split before applying it. Locked players stay put.")
 
         -- fills every open, empty seat with one AI personality (or removes all AIs): opens a menu of
         -- the installed AIs under the button
-        self.AIButton = SlotTool(self.Tools, AIIcon)
+        self.AIButton = Controls.CreateToolButton(self.Tools, {
+            Texture = AIIcon,
+            Title = "AI players",
+            Body = "Fill every open empty slot with an AI of your choice, or remove all AIs. To seat a single AI, right-click an empty slot.",
+        })
         self.AIButton.OnPress = function()
             CustomLobbyPerformancePopover.Hide()
             CustomLobbyContextMenu.Show(CustomLobbyMenus.BuildAIFillMenu(), self.AIButton.Left(), self.AIButton.Bottom())
         end
-        Tooltip.AddControlTooltipManual(self.AIButton.Bg, "AI players",
-            "Fill every open empty slot with an AI of your choice, or remove all AIs. To seat a single AI, right-click an empty slot.")
 
         -- closes every currently-open empty slot in one go (pairs with the reopen button)
-        self.CloseEmptyButton = SlotTool(self.Tools, CloseEmptyIcon)
+        self.CloseEmptyButton = Controls.CreateToolButton(self.Tools, {
+            Texture = CloseEmptyIcon,
+            Title = "Close empty slots",
+            Body = "Close every open slot that has no player, so no more players can join those seats.",
+        })
         self.CloseEmptyButton.OnPress = function()
             CustomLobbyController.RequestCloseEmptySlots()
         end
-        Tooltip.AddControlTooltipManual(self.CloseEmptyButton.Bg, "Close empty slots",
-            "Close every open slot that has no player, so no more players can join those seats.")
 
-        self.ReopenButton = SlotTool(self.Tools, ReopenIcon)
+        self.ReopenButton = Controls.CreateToolButton(self.Tools, {
+            Texture = ReopenIcon,
+            Title = "Reopen closed slots",
+            Body = "Close, then re-open every closed slot to refresh the lobby for everyone.",
+        })
         self.ReopenButton.OnPress = function()
             CustomLobbyController.RequestReopenClosedSlots()
         end
-        Tooltip.AddControlTooltipManual(self.ReopenButton.Bg, "Reopen closed slots",
-            "Close, then re-open every closed slot to refresh the lobby for everyone.")
 
         -- a UI-inspection toggle, created only when the game was launched with /debug: lights the
         -- "show control under mouse" overlay so any control can be inspected by hovering it (the
@@ -345,13 +244,15 @@ local CustomLobbySlotsInterface = Class(Group) {
         -- right-aligned Tools strip, and the IsHost observer below gates its visibility separately
         -- (creation is gated on /debug, visibility on IsHost).
         if HasCommandLineArg('/debug') then
-            self.DebugButton = SlotTool(self, InspectIcon)
+            self.DebugButton = Controls.CreateToolButton(self, {
+                Texture = InspectIcon,
+                Title = "Inspect controls",
+                Body = "Toggle the 'show control under mouse' overlay, then hover any UI control to inspect it. (/debug only)",
+            })
             self.DebugButton:SetActive(CustomLobbyController.IsUiInspectOverlayEnabled())
             self.DebugButton.OnPress = function()
                 self.DebugButton:SetActive(CustomLobbyController.ToggleUiInspectOverlay())
             end
-            Tooltip.AddControlTooltipManual(self.DebugButton.Bg, "Inspect controls",
-                "Toggle the 'show control under mouse' overlay, then hover any UI control to inspect it. (/debug only)")
         end
 
         -- the tool strip (and the far-left /debug inspect button) are host-only; hide for clients
@@ -435,7 +336,7 @@ local CustomLobbySlotsInterface = Class(Group) {
         Layouter(self.Tools)
             :AtRightIn(self, 4)
             :AtVerticalCenterIn(self.Header)
-            :Width(6 * ToolSize + 5 * ToolGap):Height(ToolSize)
+            :Width(4 * ToolSize + 2 * WideToolSize + 5 * ToolGap):Height(ToolSize)
             :End()
         local function placeTool(tool)
             return Layouter(tool):AtTopIn(self.Tools):Width(ToolSize):Height(ToolSize)
@@ -444,8 +345,8 @@ local CustomLobbySlotsInterface = Class(Group) {
         placeTool(self.ReopenButton):AtRightIn(self.Tools):End()
         placeTool(self.CloseEmptyButton):LeftOf(self.ReopenButton, ToolGap):End()
         placeTool(self.AIButton):LeftOf(self.CloseEmptyButton, ToolGap):End()
-        placeTool(self.BalanceButton):LeftOf(self.AIButton, ToolGap):End()
-        placeTool(self.AutoTeamsButton):LeftOf(self.BalanceButton, ToolGap):End()
+        placeTool(self.BalanceButton):Width(WideToolSize):LeftOf(self.AIButton, ToolGap):End()
+        placeTool(self.AutoTeamsButton):Width(WideToolSize):LeftOf(self.BalanceButton, ToolGap):End()
         placeTool(self.PinButton):LeftOf(self.AutoTeamsButton, ToolGap):End()
 
         -- the strength readout sits just left of the (host) tool strip; a client has no strip, so the
@@ -654,10 +555,10 @@ local CustomLobbySlotsInterface = Class(Group) {
         ghost:DisableHitTest()
 
         local bg = Bitmap(ghost)
-        bg:SetSolidColor('cc101418')
+        bg:SetSolidColor(Style.Color.Scrim)
         bg:DisableHitTest()
 
-        local label = UIUtil.CreateText(ghost, name, 14, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(ghost, name, Style.Size.Label, Style.Font.Body)
         label:DisableHitTest()
 
         Layouter(label):AtLeftTopIn(ghost, 6, 3):End()

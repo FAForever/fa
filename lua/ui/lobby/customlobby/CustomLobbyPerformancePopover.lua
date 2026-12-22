@@ -35,6 +35,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Create = import("/lua/lazyvar.lua").Create
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -48,9 +49,9 @@ local AxisWidth = 38          -- left gutter for the unit-count (Y) axis labels
 local PopoverWidth = ContentPad * 2 + AxisWidth + Buckets * (BarWidth + BarGap)
 local PopoverHeight = 156
 
-local GridlineColor = 'ffffffff'  -- faint white reference lines
+local GridlineColor = Style.Color.White  -- faint white reference lines
 local GridlineAlpha = 0.10
-local CapColor = 'ffe0c020'       -- the recommended-unit-cap line (and its label): a clear yellow
+local CapColor = Style.Color.Gold       -- the recommended-unit-cap line (and its label): a clear yellow
 local CapAlpha = 0.85
 
 --- Formats a unit count compactly for the Y axis (e.g. 5421 -> "5.4k").
@@ -91,15 +92,15 @@ local PerformanceBar = ClassUI(Group) {
         self.PctTop = Create(0.0)
 
         self.Background = Bitmap(self)
-        self.Background:SetSolidColor('ffffffff')
+        self.Background:SetSolidColor(Style.Color.White)
         self.Background:SetAlpha(0.06)
         self.Background:DisableHitTest()
 
         self.Bar = Bitmap(self)
-        self.Bar:SetSolidColor('ff999999')
+        self.Bar:SetSolidColor(Style.Color.TextSecondary)
         self.Bar:DisableHitTest()
 
-        self.Label = UIUtil.CreateText(self, '', 9, UIUtil.bodyFont)
+        self.Label = UIUtil.CreateText(self, '', Style.Size.Tiny, Style.Font.Body)
         self.Label:DisableHitTest()
     end,
 
@@ -169,18 +170,18 @@ local CustomLobbyPerformancePopover = ClassUI(Group) {
         -- simple 1px frame: a light border bitmap with a dark fill pinned 1px inside
         -- (the chat-config border colour, for a consistent look)
         self.Border = Bitmap(self)
-        self.Border:SetSolidColor('ff415055')
+        self.Border:SetSolidColor(Style.Color.BorderStrong)
         self.Border:DisableHitTest()
 
         self.Background = Bitmap(self)
-        self.Background:SetSolidColor('f0101418')
+        self.Background:SetSolidColor(Style.Color.Popup)
         self.Background:DisableHitTest()
 
-        self.Title = UIUtil.CreateText(self, "Sim performance", 14, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self, "Sim performance", Style.Size.Label, Style.Font.Title)
         self.Title:DisableHitTest()
-        self.Subtitle = UIUtil.CreateText(self, "", 10, UIUtil.bodyFont)
+        self.Subtitle = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Body)
         self.Subtitle:DisableHitTest()
-        self.Subtitle:SetColor('ff9aa0a8')
+        self.Subtitle:SetColor(Style.Color.TextSecondary)
 
         -- the unit-count (Y) axis: three faint reference lines and their labels.
         -- Created before the bars so the bars draw on top of the lines.
@@ -193,8 +194,8 @@ local CustomLobbyPerformancePopover = ClassUI(Group) {
             line:DisableHitTest()
             self.Gridlines[k] = line
 
-            local label = UIUtil.CreateText(self, "", 9, UIUtil.bodyFont)
-            label:SetColor('ff9aa0a8')
+            local label = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Body)
+            label:SetColor(Style.Color.TextSecondary)
             label:DisableHitTest()
             self.AxisLabels[k] = label
         end

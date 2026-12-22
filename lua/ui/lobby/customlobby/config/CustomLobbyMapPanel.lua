@@ -53,6 +53,7 @@ local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlob
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -61,8 +62,8 @@ local ActionHeight = 40
 local IconSize = 14
 local PreviewMaxSize = 240           -- the square preview grows with the panel, capped to this
 local NameMaxChars = 28
-local LabelColor = 'ff8a909a'        -- the section labels (Author / Reclaim / Description)
-local ValueColor = 'ffc8ccd0'
+local LabelColor = Style.Color.TextSecondary        -- the section labels (Author / Reclaim / Description)
+local ValueColor = Style.Color.TextBody
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 
@@ -183,16 +184,16 @@ local CustomLobbyMapPanel = ClassUI(Group) {
 
         --#region map preview + name + size/players/version (preview left, the rest to its right)
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
-        self.Name = UIUtil.CreateText(self, "", 16, UIUtil.titleFont)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
         self.Name:DisableHitTest()
-        self.Info = UIUtil.CreateText(self, "", 13, UIUtil.bodyFont)
-        self.Info:SetColor('ff9aa0a8')
+        self.Info = UIUtil.CreateText(self, "", Style.Size.Body, Style.Font.Body)
+        self.Info:SetColor(Style.Color.TextSecondary)
         self.Info:DisableHitTest()
         --#endregion
 
         --#region Author section
         self.AuthorLabel = self:CreateSectionLabel("Author")
-        self.AuthorValue = UIUtil.CreateText(self, "", 13, UIUtil.bodyFont)
+        self.AuthorValue = UIUtil.CreateText(self, "", Style.Size.Body, Style.Font.Body)
         self.AuthorValue:SetColor(ValueColor)
         self.AuthorValue:DisableHitTest()
         --#endregion
@@ -201,13 +202,13 @@ local CustomLobbyMapPanel = ClassUI(Group) {
         self.ReclaimLabel = self:CreateSectionLabel("Reclaim")
         self.ReclaimValue = Group(self, "CustomLobbyMapReclaim")
         self.ReclaimValue:DisableHitTest()
-        self.ReclaimMass = UIUtil.CreateText(self.ReclaimValue, "", 13, UIUtil.bodyFont)
+        self.ReclaimMass = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Body, Style.Font.Body)
         self.ReclaimMass:SetColor(ValueColor)
         self.ReclaimMass:DisableHitTest()
         self.ReclaimMassIcon = Bitmap(self.ReclaimValue)
         self.ReclaimMassIcon:SetTexture(UIUtil.UIFile(MassIcon))
         self.ReclaimMassIcon:DisableHitTest()
-        self.ReclaimEnergy = UIUtil.CreateText(self.ReclaimValue, "", 13, UIUtil.bodyFont)
+        self.ReclaimEnergy = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Body, Style.Font.Body)
         self.ReclaimEnergy:SetColor(ValueColor)
         self.ReclaimEnergy:DisableHitTest()
         self.ReclaimEnergyIcon = Bitmap(self.ReclaimValue)
@@ -218,15 +219,15 @@ local CustomLobbyMapPanel = ClassUI(Group) {
         --#region Description section
         self.DescriptionLabel = self:CreateSectionLabel("Description")
         self.Description = TextArea(self, 200, 80)
-        self.Description:SetFont(UIUtil.bodyFont, 12)
-        self.Description:SetColors(ValueColor, "00000000", ValueColor, "00000000")
+        self.Description:SetFont(Style.Font.Body, Style.Size.Small)
+        self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
         --#endregion
 
         --#region actions
         self.ActionArea = Group(self, "CustomLobbyMapActions")
 
-        self.UrlButton = UIUtil.CreateText(self.ActionArea, "Open page", 12, UIUtil.bodyFont)
-        self.UrlButton:SetColor('ff7fb3ff')
+        self.UrlButton = UIUtil.CreateText(self.ActionArea, "Open page", Style.Size.Small, Style.Font.Body)
+        self.UrlButton:SetColor(Style.Color.Accent)
         self.UrlButton:Hide()
         self.UrlButton.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' then
@@ -235,10 +236,10 @@ local CustomLobbyMapPanel = ClassUI(Group) {
                 end
                 return true
             elseif event.Type == 'MouseEnter' then
-                control:SetColor('ffaecbff')
+                control:SetColor(Style.Color.AccentSoft)
                 return true
             elseif event.Type == 'MouseExit' then
-                control:SetColor('ff7fb3ff')
+                control:SetColor(Style.Color.Accent)
                 return true
             end
             return false
@@ -299,7 +300,7 @@ local CustomLobbyMapPanel = ClassUI(Group) {
     ---@param text string
     ---@return Text
     CreateSectionLabel = function(self, text)
-        local label = UIUtil.CreateText(self, text, 12, UIUtil.titleFont)
+        local label = UIUtil.CreateText(self, text, Style.Size.Small, Style.Font.Title)
         label:SetColor(LabelColor)
         label:DisableHitTest()
         return label

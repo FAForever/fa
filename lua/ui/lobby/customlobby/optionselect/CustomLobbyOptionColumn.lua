@@ -43,6 +43,7 @@ local Grid = import("/lua/maui/grid.lua").Grid
 local Combo = import("/lua/ui/controls/combo.lua").Combo
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -52,8 +53,8 @@ local ScrollbarGap = 32      -- space reserved on the column's right for the scr
 local ComboWidth = 116
 local MarkerWidth = 14
 
-local ModifiedColor = 'ffd0a24c'   -- label + marker colour for a non-default option
-local DefaultColor = 'ffc8ccd0'
+local ModifiedColor = Style.Color.Warning   -- label + marker colour for a non-default option
+local DefaultColor = Style.Color.TextBody
 
 local LabelMaxChars = 22           -- single-line Text doesn't clip; cap with an ellipsis
 
@@ -98,17 +99,17 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
         self.Scrollbar = false
         self.Shown = 0
 
-        self.Header = UIUtil.CreateText(self, title, 16, UIUtil.titleFont)
+        self.Header = UIUtil.CreateText(self, title, Style.Size.Subtitle, Style.Font.Title)
         self.Header:DisableHitTest()
 
-        self.Count = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
-        self.Count:SetColor('ff9aa0a8')
+        self.Count = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Count:SetColor(Style.Color.TextSecondary)
         self.Count:DisableHitTest()
 
         self.Grid = Grid(self, contentWidth, RowHeight)
 
-        self.Empty = UIUtil.CreateText(self, "No options", 13, UIUtil.bodyFont)
-        self.Empty:SetColor('ff8a909a')
+        self.Empty = UIUtil.CreateText(self, "No options", Style.Size.Body, Style.Font.Body)
+        self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
     end,
@@ -208,7 +209,7 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
         marker:SetSolidColor(ModifiedColor)
         marker:DisableHitTest()
 
-        local label = UIUtil.CreateText(row, Truncate(LOC(option.label) or option.key, LabelMaxChars), 14, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(row, Truncate(LOC(option.label) or option.key, LabelMaxChars), Style.Size.Label, Style.Font.Body)
         label:DisableHitTest()
 
         local combo = Combo(row, 14, 10, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
@@ -231,17 +232,18 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
         return row
     end,
 
-    --- Lights the marker + tints the label when the option is off its default, dims both when not.
+    --- Lights the marker + tints the label when the option is off its default, dims both when not. By
+    --- alpha: the grid shows and hides whole rows, which would show a hidden marker again.
     ---@param self UICustomLobbyOptionColumn
     ---@param marker Bitmap
     ---@param label Text
     ---@param option ScenarioOption
     PaintMarker = function(self, marker, label, option)
         if OptionUtil.IsDefault(option, self.Values) then
-            marker:Hide()
+            marker:SetAlpha(0)
             label:SetColor(DefaultColor)
         else
-            marker:Show()
+            marker:SetAlpha(1)
             label:SetColor(ModifiedColor)
         end
     end,

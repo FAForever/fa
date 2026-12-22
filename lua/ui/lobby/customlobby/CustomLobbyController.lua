@@ -918,6 +918,14 @@ function OnHosting(instance)
     player.ArmyColor = player.PlayerColor
     CustomLobbyLaunchModel.SetPlayer(launch, 1, player)
 
+    -- the name the game was hosted with, shown to everyone until the host renames it. The server already
+    -- has it, so it is not sent back (see SyncTitleToServer).
+    local hostedTitle = CleanTitle(instance.GameName)
+    if hostedTitle then
+        instance.HostedTitle = hostedTitle
+        CustomLobbySessionModel.SetTitle(CustomLobbySessionModel.GetSingleton(), hostedTitle)
+    end
+
     -- the lobby room has as many seats as the map has start spots (the map came with HostGame)
     SizeSlotsToScenario()
 
@@ -1849,7 +1857,7 @@ function SyncTitleToServer(instance, force)
         return
     end
     local title = CustomLobbySessionModel.GetSingleton().Title()
-    if title ~= "" then
+    if title ~= "" and title ~= instance.HostedTitle then
         SyncServerOption(instance, 'Title', title, force)
     end
 end
@@ -3043,6 +3051,7 @@ function RequestSetTitle(title)
     if session.Title() == clean then
         return
     end
+    instance.HostedTitle = nil      -- from now on the host's own choice, also when it's the old name again
     CustomLobbySessionModel.SetTitle(session, clean)
     BroadcastSessionState(instance)
     SyncTitleToServer(instance)

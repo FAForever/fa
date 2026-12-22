@@ -78,6 +78,7 @@ local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlob
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 
@@ -246,14 +247,14 @@ local function BuildPlayerView(player)
     end
 
     return {
-        colorHex = GameColors.PlayerColors[player.PlayerColor] or 'ffffffff',
+        colorHex = GameColors.PlayerColors[player.PlayerColor] or Style.Color.White,
         name = player.PlayerName or "?",
-        nameColor = player.Human and 'ffffffff' or 'ffd9c97a',
+        nameColor = player.Human and Style.Color.White or Style.Color.Gold,
         faction = FactionLabel(player.Faction),
         team = (player.Team and player.Team > 1) and ("T" .. (player.Team - 1)) or "-",
         -- an AI is always ready, so its ready column says what it is instead
         ready = (not player.Human and "AI") or (player.Ready and "ready") or "",
-        readyColor = (not player.Human and 'ffd9c97a') or (player.Ready and 'ff7ad97a') or 'ff888888',
+        readyColor = (not player.Human and Style.Color.Gold) or (player.Ready and Style.Color.Positive) or Style.Color.TextMuted,
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
@@ -274,11 +275,11 @@ local function BuildCpuView(metrics, cap)
     local category = PickCategory(metrics)
     local atZero = category and category[BucketForRate(0)]
     if not (atZero and atZero.UnitCount) then
-        return { text = "—", textColor = 'ff9aa0a8', showIndicator = false }
+        return { text = "—", textColor = Style.Color.TextSecondary, showIndicator = false }
     end
 
     local maxAtZero = atZero.UnitCount.Max or 0
-    local view = { text = FormatUnits(maxAtZero), textColor = 'ff9aa0a8', showIndicator = false }
+    local view = { text = FormatUnits(maxAtZero), textColor = Style.Color.TextSecondary, showIndicator = false }
 
     if cap and cap > 0 then
         -- how many sim-rate steps below +0 are needed before the machine sustains the cap (0 = fine at
@@ -304,13 +305,13 @@ end
 --- A ping (ms, our own link to that player) from which the slot shows it, as the legacy lobby showed
 --- a poor ping only; and the colour it is shown in.
 PoorPing = 300
-PoorPingColor = 'ffd0a24c'   -- Style.Color.Warning
+PoorPingColor = Style.Color.Warning   -- Style.Color.Warning
 
 --- The colour the CPU column uses while we don't yet hold a connection to a seated remote peer.
-ConnectingColor = 'ffd0a24c'   -- Style.Color.Warning
+ConnectingColor = Style.Color.Warning   -- Style.Color.Warning
 
 --- The colour the CPU column uses for a peer that lacks the current map installed (Story L141).
-BadMapColor = 'ffcc4040'   -- Style.Color.Negative
+BadMapColor = Style.Color.Negative   -- Style.Color.Negative
 
 --- The set of peer ids the local peer currently holds a connection to (either direction of the
 --- engine's `EstablishedPeers` matrix counts), keyed as strings so number/string ids compare. Used

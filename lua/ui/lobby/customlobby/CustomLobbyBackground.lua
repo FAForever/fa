@@ -33,6 +33,7 @@
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Backgrounds = import("/lua/ui/lobby/customlobby/customlobbybackgrounds.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -40,7 +41,7 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 --- The backdrop shown when no image is selected, or a selected file can't be read.
-local FallbackColor = 'ff0a0a0a'
+local FallbackColor = Style.Color.BackdropDeep
 
 ---@class UICustomLobbyBackground : Bitmap
 ---@field Trash TrashBag

@@ -56,7 +56,6 @@ local ScrollGap = 32       -- standard lobby scrollbar gutter (see ModSelect)
 local GridContentWidth = 360 - 6 - ScrollGap
 local LabelMaxChars = 22
 local ValueMaxChars = 22
-local Debug = false
 
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -97,7 +96,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@param parent Control
     __init = function(self, parent)
         Bitmap.__init(self, parent)
-        self:SetSolidColor(Debug and '303080ff' or '00000000')
+        self:SetSolidColor(Style.Color.Transparent)
         self:DisableHitTest()
 
         self.Trash = TrashBag()
@@ -115,8 +114,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             "Show only the options that have been changed from their default value.")
 
         self.OptionsGrid = Grid(self, GridContentWidth, RowHeight)
-        self.Empty = UIUtil.CreateText(self, "All options at default", 13, UIUtil.bodyFont)
-        self.Empty:SetColor('ff8a909a')
+        self.Empty = UIUtil.CreateText(self, "All options at default", Style.Size.Body, Style.Font.Body)
+        self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
 
@@ -209,13 +208,13 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         if header.Collapsed then
             title = title .. "  (" .. header.Count .. ")"
         end
-        local label = UIUtil.CreateText(row, marker .. title, 12, UIUtil.titleFont)
-        label:SetColor('ff8a909a')
+        local label = UIUtil.CreateText(row, marker .. title, Style.Size.Small, Style.Font.Title)
+        label:SetColor(Style.Color.TextSecondary)
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, 2):AtVerticalCenterIn(row):End()
 
         local line = Bitmap(row)
-        line:SetSolidColor('ff3a4048')
+        line:SetSolidColor(Style.Color.BorderSubtle)
         line:DisableHitTest()
         Layouter(line):AtLeftIn(row, 2):AtRightIn(row, 2):AtBottomIn(row):Height(1):End()
 
@@ -262,7 +261,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             labelLeft = 18
         end
 
-        local label = UIUtil.CreateText(row, Truncate(option.Label, LabelMaxChars), 13, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(row, Truncate(option.Label, LabelMaxChars), Style.Size.Body, Style.Font.Body)
         label:SetColor(option.Origin and SpecialColor or NormalColor)
         -- the option's help reads as a tooltip on its label (hit-test stays on for that); no help → inert
         if option.Help then
@@ -272,7 +271,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         end
         Layouter(label):AtLeftIn(row, labelLeft):AtVerticalCenterIn(row):End()
 
-        local value = UIUtil.CreateText(row, Truncate(option.ValueText, ValueMaxChars), 13, UIUtil.bodyFont)
+        local value = UIUtil.CreateText(row, Truncate(option.ValueText, ValueMaxChars), Style.Size.Body, Style.Font.Body)
         value:SetColor(ValueColor)
         -- the chosen value's help reads as a tooltip (titled with the full value text, in case it was
         -- truncated); no help → inert

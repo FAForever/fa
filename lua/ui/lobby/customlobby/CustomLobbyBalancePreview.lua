@@ -60,17 +60,18 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Dragger = import("/lua/maui/dragger.lua").Dragger
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyBalancer = import("/lua/ui/lobby/customlobby/customlobbybalancer.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local Debug = false
 
 local DialogWidth = 540
 local DialogHeight = 470
@@ -89,16 +90,16 @@ local NavSize = 22
 local ButtonGap = 8
 local DragThreshold = 5     -- cursor travel (screen px) before a press becomes a drag, not a click
 
-local LabelColor = 'ffc8ccd0'  -- a player that stays where it is
-local MoveColor = 'ffe6c64f'   -- a player the balance moves (gold)
-local LockColor = 'ff7fb2ff'   -- a host-locked player, pinned in place (blue)
-local HeaderColor = 'ffd9c97a'
-local MutedColor = 'ff8c9096'
-local SelectColor = 'ffffffff' -- swap-selection + drop-target highlight (low alpha)
+local LabelColor = Style.Color.TextBody  -- a player that stays where it is
+local MoveColor = Style.Color.Gold   -- a player the balance moves (gold)
+local LockColor = Style.Color.Accent   -- a host-locked player, pinned in place (blue)
+local HeaderColor = Style.Color.Gold
+local MutedColor = Style.Color.TextSecondary
+local SelectColor = Style.Color.White -- swap-selection + drop-target highlight (low alpha)
 
-local GapLowColor = 'ff66bb66'   -- a close pair
-local GapMidColor = 'ffd9c97a'   -- a noticeable gap
-local GapHighColor = 'ffcc6666'  -- a lopsided pair
+local GapLowColor = Style.Color.Positive   -- a close pair
+local GapMidColor = Style.Color.Gold   -- a noticeable gap
+local GapHighColor = Style.Color.NegativeSoft  -- a lopsided pair
 
 -- hover tooltips explaining each value / control { title, body }
 local Help = {
@@ -127,21 +128,6 @@ local Help = {
 local function AddHelp(control, help)
     control:EnableHitTest()
     Tooltip.AddControlTooltipManual(control, help[1], help[2])
-end
-
---- Creates an invisible layout area (tinted while Debug is on).
----@param parent Control
----@param name string
----@param color string
----@return Group
-local function CreateArea(parent, name, color)
-    local area = Group(parent, name)
-    local bg = Bitmap(area)
-    bg:SetSolidColor(color)
-    bg:SetAlpha(Debug and 0.18 or 0.0)
-    bg:DisableHitTest()
-    Layouter(bg):Fill(area):End()
-    return area
 end
 
 --- The current lobby snapshot the kernel reads (slots + teams aggregate).
@@ -275,53 +261,53 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         self.Arrangement = self.Result.arrangement
         self.Locks = table.copy(self.Result.lockedOwners)
 
-        self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
-        self.HintArea = CreateArea(self, "HintArea", 'ff404040')
-        self.HeaderArea = CreateArea(self, "HeaderArea", 'ff4060cc')
-        self.RowsArea = CreateArea(self, "RowsArea", 'ff406060')
-        self.StatusArea = CreateArea(self, "StatusArea", 'ffcc40cc')
-        self.ActionArea = CreateArea(self, "ActionArea", 'ff808080')
+        self.TitleArea = Group(self, "TitleArea")
+        self.HintArea = Group(self, "HintArea")
+        self.HeaderArea = Group(self, "HeaderArea")
+        self.RowsArea = Group(self, "RowsArea")
+        self.StatusArea = Group(self, "StatusArea")
+        self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Balance preview", 22, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self.TitleArea, "Balance preview", Style.Size.Hero, Style.Font.Title)
         self.Title:DisableHitTest()
 
         self.Hint = UIUtil.CreateText(self.HintArea,
-            "Drag a row to move a pair  ·  click two players to swap  ·  click a lock to pin", 11, UIUtil.bodyFont)
+            "Drag a row to move a pair  ·  click two players to swap  ·  click a lock to pin", Style.Size.Tiny, Style.Font.Body)
         self.Hint:SetColor(MutedColor)
         self.Hint:DisableHitTest()
 
         -- the team summary mirrors a player row: label (outer) + total (centre column, above the player
         -- ratings), and the gap total in the centre band above the per-row gaps
         local labels = self.Result.labels or { "Team 1", "Team 2" }
-        self.TeamLabelA = UIUtil.CreateText(self.HeaderArea, labels[1], 14, UIUtil.titleFont)
+        self.TeamLabelA = UIUtil.CreateText(self.HeaderArea, labels[1], Style.Size.Label, Style.Font.Title)
         self.TeamLabelA:SetColor(HeaderColor)
         self.TeamLabelA:DisableHitTest()
-        self.TeamLabelB = UIUtil.CreateText(self.HeaderArea, labels[2], 14, UIUtil.titleFont)
+        self.TeamLabelB = UIUtil.CreateText(self.HeaderArea, labels[2], Style.Size.Label, Style.Font.Title)
         self.TeamLabelB:SetColor(HeaderColor)
         self.TeamLabelB:DisableHitTest()
 
-        self.TeamTotalA = UIUtil.CreateText(self.HeaderArea, "", 14, UIUtil.titleFont)
+        self.TeamTotalA = UIUtil.CreateText(self.HeaderArea, "", Style.Size.Label, Style.Font.Title)
         self.TeamTotalA:SetColor(HeaderColor)
         self.TeamTotalA:DisableHitTest()
-        self.TeamTotalB = UIUtil.CreateText(self.HeaderArea, "", 14, UIUtil.titleFont)
+        self.TeamTotalB = UIUtil.CreateText(self.HeaderArea, "", Style.Size.Label, Style.Font.Title)
         self.TeamTotalB:SetColor(HeaderColor)
         self.TeamTotalB:DisableHitTest()
 
-        self.TeamDevA = UIUtil.CreateText(self.HeaderArea, "", 11, UIUtil.bodyFont)
+        self.TeamDevA = UIUtil.CreateText(self.HeaderArea, "", Style.Size.Tiny, Style.Font.Body)
         self.TeamDevA:SetColor(MutedColor)
         self.TeamDevA:DisableHitTest()
-        self.TeamDevB = UIUtil.CreateText(self.HeaderArea, "", 11, UIUtil.bodyFont)
+        self.TeamDevB = UIUtil.CreateText(self.HeaderArea, "", Style.Size.Tiny, Style.Font.Body)
         self.TeamDevB:SetColor(MutedColor)
         self.TeamDevB:DisableHitTest()
 
         self.HeaderCenterArea = Group(self.HeaderArea, "BalanceHeaderCenter")
-        self.HeaderGap = UIUtil.CreateText(self.HeaderCenterArea, "", 12, UIUtil.bodyFont)
+        self.HeaderGap = UIUtil.CreateText(self.HeaderCenterArea, "", Style.Size.Small, Style.Font.Body)
         self.HeaderGap:SetColor(HeaderColor)
         self.HeaderGap:DisableHitTest()
-        self.HeaderArrowL = UIUtil.CreateText(self.HeaderCenterArea, "", 12, UIUtil.bodyFont)
+        self.HeaderArrowL = UIUtil.CreateText(self.HeaderCenterArea, "", Style.Size.Small, Style.Font.Body)
         self.HeaderArrowL:SetColor(HeaderColor)
         self.HeaderArrowL:DisableHitTest()
-        self.HeaderArrowR = UIUtil.CreateText(self.HeaderCenterArea, "", 12, UIUtil.bodyFont)
+        self.HeaderArrowR = UIUtil.CreateText(self.HeaderCenterArea, "", Style.Size.Small, Style.Font.Body)
         self.HeaderArrowR:SetColor(HeaderColor)
         self.HeaderArrowR:DisableHitTest()
 
@@ -331,13 +317,13 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         self.HeaderTop:DisableHitTest()
         self.HeaderBottom = Group(self.HeaderArea, "BalanceHeaderBottom")
         self.HeaderBottom:DisableHitTest()
-        self.TeamWinA = UIUtil.CreateText(self.HeaderArea, "", 14, UIUtil.titleFont)
+        self.TeamWinA = UIUtil.CreateText(self.HeaderArea, "", Style.Size.Label, Style.Font.Title)
         self.TeamWinA:SetColor(HeaderColor)
         self.TeamWinA:DisableHitTest()
-        self.TeamWinB = UIUtil.CreateText(self.HeaderArea, "", 14, UIUtil.titleFont)
+        self.TeamWinB = UIUtil.CreateText(self.HeaderArea, "", Style.Size.Label, Style.Font.Title)
         self.TeamWinB:SetColor(HeaderColor)
         self.TeamWinB:DisableHitTest()
-        self.HeaderQuality = UIUtil.CreateText(self.HeaderCenterArea, "", 12, UIUtil.bodyFont)
+        self.HeaderQuality = UIUtil.CreateText(self.HeaderCenterArea, "", Style.Size.Small, Style.Font.Body)
         self.HeaderQuality:SetColor(HeaderColor)
         self.HeaderQuality:DisableHitTest()
 
@@ -357,26 +343,22 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
             self.Rows[i] = self:CreateRow(self.RowsArea, i)
         end
 
-        self.Status = UIUtil.CreateText(self.StatusArea, "", 14, UIUtil.bodyFont)
+        self.Status = UIUtil.CreateText(self.StatusArea, "", Style.Size.Label, Style.Font.Body)
         self.Status:SetColor(LabelColor)
         self.Status:DisableHitTest()
 
         -- candidate browser (left of the action buttons): "<  i / N  >" to step through the top balances
         self.NavPrev = self:CreateNavArrow("<", function() self:ShowCandidate(self.CandidateIndex - 1) end)
-        self.NavLabel = UIUtil.CreateText(self.ActionArea, "", 13, UIUtil.bodyFont)
+        self.NavLabel = UIUtil.CreateText(self.ActionArea, "", Style.Size.Body, Style.Font.Body)
         self.NavLabel:SetColor(LabelColor)
         self.NavLabel:DisableHitTest()
         self.NavNext = self:CreateNavArrow(">", function() self:ShowCandidate(self.CandidateIndex + 1) end)
 
-        self.ApplyButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Apply")
-        self.ApplyButton.OnClick = function()
-            self:ApplyAndClose()
-        end
+        self.ApplyButton = Controls.CreateDialogButton(self.ActionArea, "Apply",
+            function(modifiers) self:ApplyAndClose() end)
 
-        self.CancelButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Cancel>Cancel")
-        self.CancelButton.OnClick = function()
-            self.OnCloseCb()
-        end
+        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
+            function(modifiers) self.OnCloseCb() end)
     end,
 
     --- Builds one interactive position row: a drop-target tint, two clickable halves (swap-select /
@@ -418,35 +400,35 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
             return false
         end
 
-        row.PosLabel = UIUtil.CreateText(row.Group, "", 11, UIUtil.bodyFont)
+        row.PosLabel = UIUtil.CreateText(row.Group, "", Style.Size.Tiny, Style.Font.Body)
         row.PosLabel:SetColor(MutedColor)
         row.PosLabel:DisableHitTest()
 
         -- per half: the name on the outer edge, then the muted mean, then the rating in a fixed column
         -- beside the centre band; the gap number lives in the centre band so the rating columns line up
-        row.LeftName = UIUtil.CreateText(row.Group, "", 14, UIUtil.bodyFont)
+        row.LeftName = UIUtil.CreateText(row.Group, "", Style.Size.Label, Style.Font.Body)
         row.LeftName:DisableHitTest()
-        row.LeftDev = UIUtil.CreateText(row.Group, "", 11, UIUtil.bodyFont)
+        row.LeftDev = UIUtil.CreateText(row.Group, "", Style.Size.Tiny, Style.Font.Body)
         row.LeftDev:SetColor(MutedColor)
         row.LeftDev:DisableHitTest()
-        row.LeftRating = UIUtil.CreateText(row.Group, "", 14, UIUtil.bodyFont)
+        row.LeftRating = UIUtil.CreateText(row.Group, "", Style.Size.Label, Style.Font.Body)
         row.LeftRating:DisableHitTest()
 
         row.CenterArea = Group(row.Group, "BalanceRowCenter")
-        row.Center = UIUtil.CreateText(row.CenterArea, "", 12, UIUtil.bodyFont)
+        row.Center = UIUtil.CreateText(row.CenterArea, "", Style.Size.Small, Style.Font.Body)
         row.Center:SetColor(MutedColor)
         row.Center:DisableHitTest()
-        row.CenterArrowL = UIUtil.CreateText(row.CenterArea, "", 12, UIUtil.bodyFont)
+        row.CenterArrowL = UIUtil.CreateText(row.CenterArea, "", Style.Size.Small, Style.Font.Body)
         row.CenterArrowL:DisableHitTest()
-        row.CenterArrowR = UIUtil.CreateText(row.CenterArea, "", 12, UIUtil.bodyFont)
+        row.CenterArrowR = UIUtil.CreateText(row.CenterArea, "", Style.Size.Small, Style.Font.Body)
         row.CenterArrowR:DisableHitTest()
 
-        row.RightRating = UIUtil.CreateText(row.Group, "", 14, UIUtil.bodyFont)
+        row.RightRating = UIUtil.CreateText(row.Group, "", Style.Size.Label, Style.Font.Body)
         row.RightRating:DisableHitTest()
-        row.RightDev = UIUtil.CreateText(row.Group, "", 11, UIUtil.bodyFont)
+        row.RightDev = UIUtil.CreateText(row.Group, "", Style.Size.Tiny, Style.Font.Body)
         row.RightDev:SetColor(MutedColor)
         row.RightDev:DisableHitTest()
-        row.RightName = UIUtil.CreateText(row.Group, "", 14, UIUtil.bodyFont)
+        row.RightName = UIUtil.CreateText(row.Group, "", Style.Size.Label, Style.Font.Body)
         row.RightName:DisableHitTest()
 
         row.LeftLock = Bitmap(row.Group)
@@ -498,7 +480,7 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
             end
             return false
         end
-        local label = UIUtil.CreateText(arrow, glyph, 16, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(arrow, glyph, Style.Size.Subtitle, Style.Font.Body)
         label:SetColor(LabelColor)
         label:DisableHitTest()
         Layouter(label):AtHorizontalCenterIn(arrow):AtVerticalCenterIn(arrow):End()
@@ -696,10 +678,10 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         ghost:DisableHitTest()
 
         local bg = Bitmap(ghost)
-        bg:SetSolidColor('cc101418')
+        bg:SetSolidColor(Style.Color.Scrim)
         bg:DisableHitTest()
 
-        local label = UIUtil.CreateText(ghost, name, 14, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(ghost, name, Style.Size.Label, Style.Font.Body)
         label:DisableHitTest()
 
         Layouter(label):AtLeftTopIn(ghost, 6, 3):End()
@@ -1024,7 +1006,7 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
     ---@param enabled boolean
     SetNavArrow = function(self, arrow, enabled)
         arrow:SetAlpha(enabled and 0.12 or 0.0)
-        arrow.Label:SetColor(enabled and LabelColor or '00000000')
+        arrow.Label:SetColor(enabled and LabelColor or Style.Color.Transparent)
     end,
 
     --- Updates the candidate browser: "i / N" + arrow availability. Hidden entirely with one candidate.
@@ -1079,45 +1061,19 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the balance preview over `parent` (host-only entry point — the slots header's balance button).
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-
-    if Instance then
-        Instance:Close()
-    end
-
-    local popup
-    local content = CustomLobbyBalancePreview(parent, {
-        onClose = function()
-            if popup then
-                popup:Close()
-            end
-        end,
-    })
-
-    popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
-
-    -- Popup has mounted + centred the content; now it's safe to populate the rows
-    content:Initialize()
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyBalancePreview(frame, { onClose = close })
+    end)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end
 
 --#endregion

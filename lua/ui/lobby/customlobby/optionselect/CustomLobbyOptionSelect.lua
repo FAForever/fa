@@ -44,19 +44,18 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Edit = import("/lua/maui/edit.lua").Edit
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyOptionColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptioncolumn.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- flip to tint each layout area so the regions are visible while iterating
-local Debug = false
 
 local DialogWidth = 980
 local DialogHeight = 620
@@ -85,21 +84,6 @@ local function ConcatOptions(lobby, scenario, mods)
         end
     end
     return all
-end
-
---- Creates a layout area (an invisible Group with an optional debug tint).
----@param parent Control
----@param name string
----@param color string
----@return Group
-local function CreateArea(parent, name, color)
-    local area = Group(parent, name)
-    local bg = Bitmap(area)
-    bg:SetSolidColor(color)
-    bg:SetAlpha(Debug and 0.18 or 0.0)
-    bg:DisableHitTest()
-    Layouter(bg):Fill(area):End()
-    return area
 end
 
 ---@class UICustomLobbyOptionSelect : Group
@@ -148,26 +132,17 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         local saved = import("/lua/user/prefs.lua").GetFromCurrentProfile(PrefsKey) or {}
         self.HideDefaults = saved.hideDefaults == true
 
-        self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
-        self.ActionArea = CreateArea(self, "ActionArea", 'ff808080')
+        self.TitleArea = Group(self, "TitleArea")
+        self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Game options", 22, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self.TitleArea, "Game options", Style.Size.Hero, Style.Font.Title)
 
         --#region top filter bar
-        self.SearchLabel = UIUtil.CreateText(self, "Search", 13, UIUtil.bodyFont)
-        self.SearchLabel:SetColor('ff9aa0a8')
+        self.SearchLabel = UIUtil.CreateText(self, "Search", Style.Size.Body, Style.Font.Body)
+        self.SearchLabel:SetColor(Style.Color.TextSecondary)
 
-        self.Search = Edit(self)
-        Layouter(self.Search):Left(0):Top(0):Width(96):Height(22):End()
-        self.Search:SetFont(UIUtil.bodyFont, 16)
-        self.Search:SetForegroundColor(UIUtil.fontColor)
-        self.Search:ShowBackground(true)
-        self.Search:SetBackgroundColor('77778888')
-        self.Search:SetText(saved.search or "")
-        self.Search.OnTextChanged = function(control, newText, oldText)
-            self:RefreshColumns()
-        end
-        Tooltip.AddControlTooltipManual(self.Search, "Search", "Filter options by name across all three columns.")
+        self.Search = Controls.CreateSearchBox(self, saved.search or "", "Filter options by name across all three columns.",
+            function() self:RefreshColumns() end)
 
         self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "Hide defaults", true, 13)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
@@ -190,21 +165,15 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         --#endregion
 
         --#region actions
-        self.ResetButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "Reset", 16, 2)
-        self.ResetButton.OnClick = function(button, modifiers)
-            self:ResetToDefaults()
-        end
-        Tooltip.AddControlTooltipManual(self.ResetButton, "Reset", "Reset every option to its default value.")
+        self.ResetButton = Controls.CreateDialogButton(self.ActionArea, "Reset",
+            function(modifiers) self:ResetToDefaults() end,
+            "Reset every option to its default value.")
 
-        self.SelectButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Ok>OK", 16, 2)
-        self.SelectButton.OnClick = function(button, modifiers)
-            self:Confirm()
-        end
+        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
+            function(modifiers) self:Confirm() end)
 
-        self.CancelButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Cancel>Cancel", 16, 2)
-        self.CancelButton.OnClick = function(button, modifiers)
-            self.OnCancelCb()
-        end
+        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
+            function(modifiers) self.OnCancelCb() end)
         --#endregion
     end,
 
@@ -307,57 +276,31 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the options dialog over `parent`, seeded from the launch model's scenario / mods /
 --- option values. Confirming routes the new values through the host-authoritative
 --- `RequestSetGameOptions` intent (game options are synced). Replaces any dialog already open.
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-    if Instance then
-        Instance:Close()
-    end
-
     local launch = CustomLobbyLaunchModel.GetSingleton()
-
-    local popup
-    local content = CustomLobbyOptionSelect(parent, {
-        scenarioFile = launch.ScenarioFile(),
-        gameMods = launch.GameMods(),
-        values = launch.GameOptions(),
-        onConfirm = function(values, wasReset)
-            CustomLobbyController.RequestSetGameOptions(values, wasReset)
-            if popup then
-                popup:Close()
-            end
-        end,
-        onCancel = function()
-            if popup then
-                popup:Close()
-            end
-        end,
-    })
-
-    popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
-
-    -- Popup has mounted + centred the content; safe to build the grids' scrollbars + render
-    content:Initialize()
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyOptionSelect(frame, {
+            scenarioFile = launch.ScenarioFile(),
+            gameMods = launch.GameMods(),
+            values = launch.GameOptions(),
+            onConfirm = function(values, wasReset)
+                CustomLobbyController.RequestSetGameOptions(values, wasReset)
+                close()
+            end,
+            onCancel = close,
+        })
+    end)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end
 
 --#endregion

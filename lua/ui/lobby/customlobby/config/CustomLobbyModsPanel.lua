@@ -41,7 +41,7 @@ local Grid = import("/lua/maui/grid.lua").Grid
 
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
-local CustomLobbyStyle = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -52,7 +52,7 @@ local IconSize = 26
 local ScrollGap = 32       -- standard lobby scrollbar gutter (see ModSelect)
 local GridContentWidth = 360 - 6 - ScrollGap
 local LabelMaxChars = 28
-local NormalColor = 'ffc8ccd0'
+local NormalColor = Style.Color.TextBody
 local DescriptionMaxChars = 400     -- the hover shows a long description cut to this
 
 --- Truncates `text` to `maxChars`, appending "…" when it had to cut.
@@ -86,8 +86,8 @@ local CustomLobbyModsPanel = ClassUI(Group) {
         self.Scrollbar = false
 
         self.ModsGrid = Grid(self, GridContentWidth, RowHeight)
-        self.Empty = UIUtil.CreateText(self, "No mods enabled", 13, UIUtil.bodyFont)
-        self.Empty:SetColor('ff8a909a')
+        self.Empty = UIUtil.CreateText(self, "No mods enabled", Style.Size.Body, Style.Font.Body)
+        self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
 
@@ -161,13 +161,13 @@ local CustomLobbyModsPanel = ClassUI(Group) {
         local row = Group(self.ModsGrid)
         LayoutHelpers.SetDimensions(row, GridContentWidth, RowHeight)
 
-        local label = UIUtil.CreateText(row, string.upper(title), 12, UIUtil.titleFont)
-        label:SetColor('ff8a909a')
+        local label = UIUtil.CreateText(row, string.upper(title), Style.Size.Small, Style.Font.Title)
+        label:SetColor(Style.Color.TextSecondary)
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, 2):AtVerticalCenterIn(row):End()
 
         local line = Bitmap(row)
-        line:SetSolidColor('ff3a4048')
+        line:SetSolidColor(Style.Color.BorderSubtle)
         line:DisableHitTest()
         Layouter(line):AtLeftIn(row, 2):AtRightIn(row, 2):AtBottomIn(row):Height(1):End()
 
@@ -189,14 +189,14 @@ local CustomLobbyModsPanel = ClassUI(Group) {
         icon:DisableHitTest()
         Layouter(icon):AtLeftIn(row, 4):AtVerticalCenterIn(row):Width(IconSize):Height(IconSize):End()
 
-        local label = UIUtil.CreateText(row, Truncate(mod.Name, LabelMaxChars), 13, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(row, Truncate(mod.Name, LabelMaxChars), Style.Size.Body, Style.Font.Body)
         label:SetColor(NormalColor)
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, 4 + IconSize + 8):AtVerticalCenterIn(row):End()
 
         -- the whole row is the hover / click target (a transparent fill over icon + name)
         local hit = Bitmap(row)
-        hit:SetSolidColor('00000000')
+        hit:SetSolidColor(Style.Color.Transparent)
         Layouter(hit):Fill(row):End()
 
         -- the hover: author · version, then the description; titled with the full name (it may be cut)
@@ -211,7 +211,7 @@ local CustomLobbyModsPanel = ClassUI(Group) {
             local url = mod.Url
             hit.HandleEvent = function(control, event)
                 if event.Type == 'MouseEnter' then
-                    label:SetColor(CustomLobbyStyle.Color.Accent)
+                    label:SetColor(Style.Color.Accent)
                 elseif event.Type == 'MouseExit' then
                     label:SetColor(NormalColor)
                 elseif event.Type == 'ButtonPress' and event.Modifiers.Left then

@@ -53,12 +53,13 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local GlowTexture = '/scx_menu/gameselect/map-panel-glow_bmp.dds'
-local BackdropColor = 'ff000000'
+local BackdropColor = Style.Color.Black
 local Padding = 14                  -- map inset from the outer edge; the glow ring lives in this margin
 local SpawnIconSize = 32
 local SpawnDotSize = 18
@@ -75,11 +76,11 @@ local SpawnDotSize = 18
 --   * the spot the host picked to swap from - highlighted gold.
 -- Clicks go to the owning map preview (`OnSpawnPressed`), which decides what they mean.
 
-local MarkerOpenColor = 'cc1c2228'
-local MarkerClosedColor = '661c2228'
-local MarkerSelectedColor = 'ffd9a441'
-local MarkerTextColor = 'ffd0d4d8'
-local MarkerClosedTextColor = 'ff6a7078'
+local MarkerOpenColor = Style.Color.Marker
+local MarkerClosedColor = Style.Color.MarkerMuted
+local MarkerSelectedColor = Style.Color.Gold
+local MarkerTextColor = Style.Color.TextBright
+local MarkerClosedTextColor = Style.Color.TextMuted
 
 local FactionIconPaths = {
     "/textures/ui/common/faction_icon-lg/uef_med.dds",
@@ -126,20 +127,20 @@ local MapPreviewSpawn = ClassUI(Group) {
         self.Icon = Bitmap(self)
         self.Icon:DisableHitTest()
 
-        self.Label = UIUtil.CreateText(self, tostring(index), 11, UIUtil.bodyFont)
+        self.Label = UIUtil.CreateText(self, tostring(index), Style.Size.Tiny, Style.Font.Body)
         self.Label:SetColor(MarkerTextColor)
         self.Label:DisableHitTest()
 
         -- a small team-number badge pinned to the corner of a seated spot (Story L192). White with a
         -- drop shadow so it reads over any faction icon.
-        self.TeamBadge = UIUtil.CreateText(self, "", 10, UIUtil.bodyFont)
-        self.TeamBadge:SetColor('ffffffff')
+        self.TeamBadge = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Body)
+        self.TeamBadge:SetColor(Style.Color.White)
         self.TeamBadge:SetDropShadow(true)
         self.TeamBadge:DisableHitTest()
         self.TeamBadge:Hide()
 
         self.Hit = Bitmap(self)
-        self.Hit:SetSolidColor('00000000')
+        self.Hit:SetSolidColor(Style.Color.Transparent)
         self.Hit.HandleEvent = function(control, event)
             return self:OnMarkerEvent(event)
         end
@@ -219,7 +220,7 @@ local MapPreviewSpawn = ClassUI(Group) {
             self.Label:SetText(text)
             if data.Selected then
                 self.Dot:SetSolidColor(MarkerSelectedColor)
-                self.Label:SetColor('ff000000')
+                self.Label:SetColor(Style.Color.Black)
             elseif data.Closed then
                 self.Dot:SetSolidColor(MarkerClosedColor)
                 self.Label:SetColor(MarkerClosedTextColor)

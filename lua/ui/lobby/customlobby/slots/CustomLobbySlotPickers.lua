@@ -43,6 +43,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local scaled = LayoutHelpers.ScaleNumber
@@ -55,12 +56,12 @@ local Swatch = 22            -- colour grid cell
 local SwatchGap = 4
 local SwatchesPerRow = 8
 
-local BorderColor = 'ff415055'
-local FillColor = 'f0101418'
-local HoverColor = '22ffffff'
-local CheckOn = 'ff7ad97a'
-local CheckOff = '00000000'
-local CheckBorder = 'ff5a6470'
+local BorderColor = Style.Color.BorderStrong
+local FillColor = Style.Color.Popup
+local HoverColor = Style.Color.OverlayHover
+local CheckOn = Style.Color.Positive
+local CheckOff = Style.Color.Transparent
+local CheckBorder = Style.Color.BorderStrong
 local MaxTeams = 8           -- "No team" + Team 1..MaxTeams
 
 -------------------------------------------------------------------------------
@@ -90,7 +91,7 @@ end
 ---@return Bitmap
 local function CreateCover()
     local cover = Bitmap(GetFrame(0))
-    cover:SetSolidColor('00000000')
+    cover:SetSolidColor(Style.Color.Transparent)
     cover.HandleEvent = function(control, event)
         if event.Type == 'ButtonPress' then
             Hide()
@@ -232,7 +233,7 @@ function ShowFactionPicker(slot, player, x, y)
             icon:SetTexture(UIUtil.UIFile(faction.SmallIcon))
         end
 
-        local label = UIUtil.CreateText(row, (faction and (faction.DisplayName or faction.Key)) or tostring(index), 13, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(row, (faction and (faction.DisplayName or faction.Key)) or tostring(index), Style.Size.Body, Style.Font.Body)
         label:DisableHitTest()
 
         surface.HandleEvent = function(control, event)
@@ -318,7 +319,7 @@ function ShowColorPicker(slot, player, x, y)
         -- a white frame behind the current colour's swatch
         if isCurrent then
             local frame = Bitmap(panel)
-            frame:SetSolidColor('ffffffff')
+            frame:SetSolidColor(Style.Color.White)
             frame:DisableHitTest()
             Layouter(frame):Width(Swatch + 4):Height(Swatch + 4)
                 :Left(function() return panel.Left() + scaled(left - 2) end)
@@ -387,8 +388,8 @@ function ShowTeamPicker(slot, player, x, y)
         surface:SetSolidColor(HoverColor)
         surface:SetAlpha(isCurrent and 0.12 or 0.0)
 
-        local label = UIUtil.CreateText(row, entry.label, 13, UIUtil.bodyFont)
-        label:SetColor(isCurrent and CheckOn or 'ffffffff')
+        local label = UIUtil.CreateText(row, entry.label, Style.Size.Body, Style.Font.Body)
+        label:SetColor(isCurrent and CheckOn or Style.Color.White)
         label:DisableHitTest()
 
         surface.HandleEvent = function(control, event)

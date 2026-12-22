@@ -47,7 +47,6 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Button = import("/lua/maui/button.lua").Button
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
@@ -66,7 +65,8 @@ local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/mo
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
-local CustomLobbyStyle = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -74,7 +74,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local Inset = 6
 local NameMaxChars = 30
-local FactsColor = 'ff9aa0a8'
+local FactsColor = Style.Color.TextSecondary
 local AuthorMaxChars = 24
 local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
@@ -95,135 +95,14 @@ end
 -- the preview tool strip (to the right of the map): square icon buttons
 local ToolSize = 28
 local ToolGap = 6
-local ToolIconInset = 5
-local ToolIdle = 'ff141a20'
-local ToolHover = 'ff1f262e'
-local ToolActive = 'ff2c4a5e'        -- a lit toggle's background
-local ToolIconDim = 0.40             -- icon alpha when a toggle is off
 
 -- icon textures (skin-relative; resolved through UIFile). The army icon reuses the start-position
 -- commander silhouette; resources the mass icon; water a map pin; config an edit glyph.
 local ArmyIcon = '/dialogs/mapselect02/commander_alpha.dds'
 local ResourceIcon = '/game/build-ui/icon-mass_bmp.dds'
 local WaterIcon = '/game/camera-btn/pinned_btn_up.dds'
-local ConfigIcon = '/game/menu-btns/config_btn_up.dds'
+local ConfigIcon = '/dialogs/config_btn/config_btn_up.dds'
 local EnlargeIcon = '/dialogs/zoom_btn/zoom_btn_up.dds'   -- open the large map preview (Story L159)
-
--- the per-tab config gear (inside the tab, left of the label): a fully-skinned button
--- (up/down/over/dis) that opens that tab's editor dialog
-local GearTextures = {
-    up = UIUtil.SkinnableFile('/game/menu-btns/config_btn_up.dds'),
-    down = UIUtil.SkinnableFile('/game/menu-btns/config_btn_down.dds'),
-    over = UIUtil.SkinnableFile('/game/menu-btns/config_btn_over.dds'),
-    dis = UIUtil.SkinnableFile('/game/menu-btns/config_btn_dis.dds'),
-}
-
---- Builds a tab `Action` (a config gear) for `CustomLobbyTabs`: a skinned button that opens
---- `onOpen` on click, with a tooltip. `visibleLazy` (optional) hides the gear when it doesn't apply
---- — e.g. the host-only Options gear is hidden for clients (the tab's label re-centres).
----@param onOpen fun()
----@param title string
----@param body string
----@param visibleLazy? LazyVar
----@return UICustomLobbyTabAction
-local function GearAction(onOpen, title, body, visibleLazy)
-    return {
-        Create = function(parent)
-            local gear = Button(parent, GearTextures.up, GearTextures.down, GearTextures.over, GearTextures.dis)
-            gear.OnClick = function(button, modifiers)
-                onOpen()
-            end
-            Tooltip.AddControlTooltipManual(gear, title, body)
-            return gear
-        end,
-        Visible = visibleLazy,
-    }
-end
-
--- A small square icon button used in the preview tool strip. A toggle flips Active on click and
--- calls `OnToggle(active)`; an action button (isToggle = false) just calls `OnPress`. The look is
--- the tab convention: idle / hover / lit-when-active background, with the icon dimmed when off.
----@class UICustomLobbyPreviewTool : Group
----@field Bg Bitmap
----@field Icon Bitmap
----@field IsToggle boolean
----@field Active boolean
----@field Hovered boolean
----@field OnToggle? fun(active: boolean)
----@field OnPress? fun()
-local PreviewTool = ClassUI(Group) {
-
-    ---@param self UICustomLobbyPreviewTool
-    ---@param parent Control
-    ---@param texture FileName
-    ---@param isToggle boolean
-    __init = function(self, parent, texture, isToggle)
-        Group.__init(self, parent, "CustomLobbyPreviewTool")
-
-        self.IsToggle = isToggle or false
-        self.Active = true
-        self.Hovered = false
-
-        self.Bg = Bitmap(self)
-        self.Bg:SetSolidColor(ToolIdle)
-
-        self.Icon = UIUtil.CreateBitmap(self, texture)
-        self.Icon:DisableHitTest()
-
-        self.Bg.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' then
-                if self.IsToggle then
-                    self.Active = not self.Active
-                    self:ApplyVisual()
-                    if self.OnToggle then
-                        self.OnToggle(self.Active)
-                    end
-                elseif self.OnPress then
-                    self.OnPress()
-                end
-                return true
-            elseif event.Type == 'MouseEnter' then
-                self.Hovered = true
-                self:ApplyVisual()
-                return true
-            elseif event.Type == 'MouseExit' then
-                self.Hovered = false
-                self:ApplyVisual()
-                return true
-            end
-            return false
-        end
-    end,
-
-    ---@param self UICustomLobbyPreviewTool
-    __post_init = function(self)
-        Layouter(self.Bg):Fill(self):End()
-        Layouter(self.Icon):AtCenterIn(self):Width(ToolSize - 2 * ToolIconInset):Height(ToolSize - 2 * ToolIconInset):End()
-        self:ApplyVisual()
-    end,
-
-    --- Repaints the background + icon for the current active/hover state.
-    ---@param self UICustomLobbyPreviewTool
-    ApplyVisual = function(self)
-        local bg = ToolIdle
-        if self.IsToggle and self.Active then
-            bg = ToolActive
-        elseif self.Hovered then
-            bg = ToolHover
-        end
-        self.Bg:SetSolidColor(bg)
-        local lit = (not self.IsToggle) or self.Active
-        self.Icon:SetAlpha(lit and 1.0 or ToolIconDim)
-    end,
-
-    --- Sets the toggle state without firing `OnToggle` (for syncing the initial visual).
-    ---@param self UICustomLobbyPreviewTool
-    ---@param active boolean
-    SetActive = function(self, active)
-        self.Active = active
-        self:ApplyVisual()
-    end,
-}
 
 --- Truncates `text` to `maxChars`, appending "…" when it had to cut. (Local copy — drift-fine, see
 --- ../CLAUDE.md "On sharing".)
@@ -253,11 +132,11 @@ end
 ---@field Ranked Text            # amber "Unranked" note under the facts, shown when sim mods / restrictions are active
 ---@field RankedObserver LazyVar
 ---@field RestrictionsRankedObserver LazyVar
----@field ArmyToggle UICustomLobbyPreviewTool
----@field ResourceToggle UICustomLobbyPreviewTool
----@field WaterToggle UICustomLobbyPreviewTool
----@field EnlargeButton UICustomLobbyPreviewTool
----@field ConfigButton UICustomLobbyPreviewTool
+---@field ArmyToggle UICustomLobbyToolButton
+---@field ResourceToggle UICustomLobbyToolButton
+---@field WaterToggle UICustomLobbyToolButton
+---@field EnlargeButton UICustomLobbyToolButton
+---@field ConfigButton UICustomLobbyToolButton
 ---@field Tabs UICustomLobbyTabs
 ---@field OptionsBadge LazyVar    # count of non-default options (Options tab pill)
 ---@field ModsBadge LazyVar       # "sim / ui" mod counts (Mods tab pill)
@@ -276,9 +155,9 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
 
-        self.Name = UIUtil.CreateText(self, "", 15, UIUtil.titleFont)
-        self.Name:SetColor(CustomLobbyStyle.Color.TextBright)
-        self.Info = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
+        self.Name:SetColor(Style.Color.TextBright)
+        self.Info = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         self.Info:SetColor(FactsColor)
         self.Info:DisableHitTest()
 
@@ -286,36 +165,48 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         -- rating-eligibility note under the facts line: amber when the game can't be ranked. Sim mods
         -- are the trigger here (what the server treats as unranked, Story J); other triggers can join.
-        self.Ranked = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
-        self.Ranked:SetColor('ffd0a24c')   -- warning amber
+        self.Ranked = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Ranked:SetColor(Style.Color.Warning)   -- warning amber
         self.Ranked:DisableHitTest()
 
         --#region preview tool strip (to the right of the map): overlay toggles + change-scenario
         local surface = self.Preview.Surface
 
-        self.ArmyToggle = PreviewTool(self, ArmyIcon, true)
+        self.ArmyToggle = Controls.CreateToolButton(self, {
+            Texture = ArmyIcon, Toggle = true,
+            Title = "Army icons", Body = "Show or hide the start-position army icons.",
+        })
+        self.ArmyToggle:SetActive(true)
         self.ArmyToggle.OnToggle = function(active) surface:SetOverlayVisible('spawns', active) end
-        Tooltip.AddControlTooltipManual(self.ArmyToggle.Bg, "Army icons", "Show or hide the start-position army icons.")
 
-        self.ResourceToggle = PreviewTool(self, ResourceIcon, true)
+        self.ResourceToggle = Controls.CreateToolButton(self, {
+            Texture = ResourceIcon, Toggle = true,
+            Title = "Mass & hydrocarbon", Body = "Show or hide the mass and hydrocarbon deposit icons.",
+        })
+        self.ResourceToggle:SetActive(true)
         self.ResourceToggle.OnToggle = function(active) surface:SetOverlayVisible('resources', active) end
-        Tooltip.AddControlTooltipManual(self.ResourceToggle.Bg, "Mass & hydrocarbon", "Show or hide the mass and hydrocarbon deposit icons.")
 
         -- water defaults OFF (the surface's dummy mask starts hidden); sync the toggle's look
-        self.WaterToggle = PreviewTool(self, WaterIcon, true)
+        self.WaterToggle = Controls.CreateToolButton(self, {
+            Texture = WaterIcon, Toggle = true,
+            Title = "Water", Body = "Show or hide the water (placeholder).",
+        })
         self.WaterToggle:SetActive(false)
         self.WaterToggle.OnToggle = function(active) surface:SetOverlayVisible('water', active) end
-        Tooltip.AddControlTooltipManual(self.WaterToggle.Bg, "Water", "Show or hide the water (placeholder).")
 
         -- enlarge the preview into a modal large view, for everyone (Story L159)
-        self.EnlargeButton = PreviewTool(self, EnlargeIcon, false)
+        self.EnlargeButton = Controls.CreateToolButton(self, {
+            Texture = EnlargeIcon,
+            Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
+        })
         self.EnlargeButton.OnPress = function() CustomLobbyLargePreview.Open(GetFrame(0)) end
-        Tooltip.AddControlTooltipManual(self.EnlargeButton.Bg, "Enlarge", "Open a large view of the map to study it closely.")
 
         -- host-only action: open the map-select dialog to change the scenario
-        self.ConfigButton = PreviewTool(self, ConfigIcon, false)
+        self.ConfigButton = Controls.CreateToolButton(self, {
+            Texture = ConfigIcon, IconSize = 22,
+            Title = "Change map", Body = "Pick a different scenario (host only).",
+        })
         self.ConfigButton.OnPress = function() CustomLobbyMapSelect.Open(GetFrame(0)) end
-        Tooltip.AddControlTooltipManual(self.ConfigButton.Bg, "Change map", "Pick a different scenario (host only).")
         --#endregion
 
         -- count badges for the tab strip: computed LazyVars over the derived models (the tabs
@@ -357,19 +248,19 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             Tabs = {
                 {
                     Label = "Options", Create = CustomLobbyOptionsPanel.Create, Badge = self.OptionsBadge,
-                    Action = GearAction(function() CustomLobbyOptionSelect.Open(GetFrame(0)) end,
+                    Action = Controls.GearAction(function() CustomLobbyOptionSelect.Open(GetFrame(0)) end,
                         "Edit options", "Open the game options editor (host only).", isHost),
                 },
                 {
                     Label = "Mods", Create = CustomLobbyModsPanel.Create, Badge = self.ModsBadge,
-                    Action = GearAction(function() CustomLobbyModSelect.Open(GetFrame(0)) end,
+                    Action = Controls.GearAction(function() CustomLobbyModSelect.Open(GetFrame(0)) end,
                         "Manage mods", "Pick the game's sim mods (host) and your own UI mods."),
                 },
                 {
                     Label = "Restrictions", Create = CustomLobbyUnitsPanel.Create, Badge = self.RestrictionsBadge,
                     -- the longest label (+ gear + badge); give it more of the strip than Options/Mods
                     Weight = 1.4,
-                    Action = GearAction(function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
+                    Action = Controls.GearAction(function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
                         "Edit restrictions", "Pick the units and presets to restrict (host only).", isHost),
                 },
             },
@@ -479,16 +370,16 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         -- showed them). Each part collapses when the map doesn't declare it.
         self.Meta = Group(self, "CustomLobbyMapMeta")
         self.Meta:DisableHitTest()
-        self.MetaAuthor = UIUtil.CreateText(self.Meta, "", 12, UIUtil.bodyFont)
+        self.MetaAuthor = UIUtil.CreateText(self.Meta, "", Style.Size.Small, Style.Font.Body)
         self.MetaAuthor:SetColor(FactsColor)
         self.MetaAuthor:DisableHitTest()
-        self.MetaMass = UIUtil.CreateText(self.Meta, "", 12, UIUtil.bodyFont)
+        self.MetaMass = UIUtil.CreateText(self.Meta, "", Style.Size.Small, Style.Font.Body)
         self.MetaMass:SetColor(FactsColor)
         self.MetaMass:DisableHitTest()
         self.MetaMassIcon = Bitmap(self.Meta)
         self.MetaMassIcon:SetTexture(UIUtil.UIFile(MassIcon))
         self.MetaMassIcon:DisableHitTest()
-        self.MetaEnergy = UIUtil.CreateText(self.Meta, "", 12, UIUtil.bodyFont)
+        self.MetaEnergy = UIUtil.CreateText(self.Meta, "", Style.Size.Small, Style.Font.Body)
         self.MetaEnergy:SetColor(FactsColor)
         self.MetaEnergy:DisableHitTest()
         self.MetaEnergyIcon = Bitmap(self.Meta)
@@ -502,11 +393,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 return false
             end
             if event.Type == 'MouseEnter' then
-                control:SetColor(CustomLobbyStyle.Color.Accent)
+                control:SetColor(Style.Color.Accent)
                 Tooltip.CreateMouseoverDisplay(control,
                     { text = "Map page", body = "Open the map's web page in your browser." }, nil, true)
             elseif event.Type == 'MouseExit' then
-                control:SetColor(CustomLobbyStyle.Color.TextBright)
+                control:SetColor(Style.Color.TextBright)
                 Tooltip.DestroyMouseoverDisplay()
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 CustomLobbyLinks.Open(self.MapUrl)
@@ -567,7 +458,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end
 
         self.MapUrl = CustomLobbyLinks.IsAllowed(info.url) and info.url or false
-        self.Name:SetColor(CustomLobbyStyle.Color.TextBright)
+        self.Name:SetColor(Style.Color.TextBright)
     end,
 
     --- The meta row's width: the author text plus, when the map declares reclaim, the two amounts

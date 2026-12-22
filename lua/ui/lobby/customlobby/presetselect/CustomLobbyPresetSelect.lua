@@ -40,17 +40,17 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 local ItemList = import("/lua/maui/itemlist.lua").ItemList
 
 local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- flip to tint each layout area so the regions are visible while iterating
-local Debug = false
 
 -- the five action buttons (Load / Save / Rename / Delete · Close) sit in one row, each a
 -- `/BUTTON/medium/` (132×44 unscaled — the same standard button the lobby's Leave/Launch use; the
@@ -61,28 +61,12 @@ local DialogHeight = 470
 local Pad = 12
 local ColumnGap = 20
 local ListWidth = 250
-local ScrollbarInset = 20
+local ScrollbarInset = 32
 local TitleHeight = 32
 local ButtonGap = 8
 local ActionHeight = 52
 
-local LabelColor = 'ffc8ccd0'
-
---- Creates a layout area (an invisible Group with an optional debug tint).
----@param parent Control
----@param name string
----@param color string
----@return Group
-local function CreateArea(parent, name, color)
-    local area = Group(parent, name)
-    local bg = Bitmap(area)
-    bg:SetSolidColor(color)
-    bg:SetAlpha(Debug and 0.18 or 0.0)
-    bg:DisableHitTest()
-    Layouter(bg):Fill(area):End()
-    area.Bg = bg
-    return area
-end
+local LabelColor = Style.Color.TextBody
 
 --- The user-facing label for a preset name (the reserved last-game key shows as "Last game").
 ---@param name string
@@ -154,17 +138,19 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         self.OrderedNames = {}
 
         -- areas
-        self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
-        self.ListArea = CreateArea(self, "ListArea", 'ff4060cc')
-        self.DetailArea = CreateArea(self, "DetailArea", 'ffcc40cc')
-        self.ActionArea = CreateArea(self, "ActionArea", 'ff808080')
+        self.TitleArea = Group(self, "TitleArea")
+        self.ListArea = Group(self, "ListArea")
+        self.DetailArea = Group(self, "DetailArea")
+        self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Setup presets", 22, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self.TitleArea, "Setup presets", Style.Size.Hero, Style.Font.Title)
         self.Title:DisableHitTest()
 
         --#region preset list (left)
         self.PresetList = ItemList(self.ListArea)
-        self.PresetList:SetFont(UIUtil.bodyFont, 14)
+        self.PresetList:SetFont(Style.Font.Body, Style.Size.Label)
+        self.PresetList:SetColors(Style.Color.TextBody, Style.Color.SurfaceSunken,
+            Style.Color.White, Style.Color.Selected, Style.Color.White, Style.Color.RowHover)
         self.PresetList:ShowMouseoverItem(true)
         self.PresetList.OnClick = function(control, row, event)
             control:SetSelection(row)
@@ -178,50 +164,39 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
             self:LoadSelected()
         end
 
-        self.EmptyLabel = UIUtil.CreateText(self.ListArea, "No saved presets", 14, UIUtil.bodyFont)
-        self.EmptyLabel:SetColor('ff8a909a')
+        self.EmptyLabel = UIUtil.CreateText(self.ListArea, "No saved presets", Style.Size.Label, Style.Font.Body)
+        self.EmptyLabel:SetColor(Style.Color.TextSecondary)
         self.EmptyLabel:DisableHitTest()
         self.EmptyLabel:Hide()
         --#endregion
 
         --#region detail (right) — a read-only fact list
         self.DetailList = ItemList(self.DetailArea)
-        self.DetailList:SetFont(UIUtil.bodyFont, 13)
-        self.DetailList:SetColors(LabelColor, "00000000")
+        self.DetailList:SetFont(Style.Font.Body, Style.Size.Body)
+        self.DetailList:SetColors(LabelColor, Style.Color.Transparent)
         self.DetailList:DisableHitTest()
         --#endregion
 
         --#region actions
-        self.LoadButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Load>Load")
-        self.LoadButton.OnClick = function(button, modifiers)
-            -- Shift keeps the lobby's current map (Story L176)
-            self:LoadSelected(modifiers and modifiers.Shift)
-        end
-        Tooltip.AddControlTooltipManual(self.LoadButton, "Load preset",
+        self.LoadButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Load>Load",
+            function(modifiers) self:LoadSelected(modifiers and modifiers.Shift)   -- Shift keeps the map (Story L176)
+            end,
             "Apply the selected preset's map, options, mods and restrictions to the lobby (host only). Shift-click to keep the current map and apply only the rest.")
 
-        self.SaveButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Save>Save")
-        self.SaveButton.OnClick = function(button, modifiers)
-            self:PromptSave()
-        end
-        Tooltip.AddControlTooltipManual(self.SaveButton, "Save preset", "Save the current lobby setup as a named preset.")
+        self.SaveButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Save>Save",
+            function(modifiers) self:PromptSave() end,
+            "Save the current lobby setup as a named preset.")
 
-        self.RenameButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Rename")
-        self.RenameButton.OnClick = function(button, modifiers)
-            self:PromptRename()
-        end
-        Tooltip.AddControlTooltipManual(self.RenameButton, "Rename preset", "Rename the selected preset.")
+        self.RenameButton = Controls.CreateDialogButton(self.ActionArea, "Rename",
+            function(modifiers) self:PromptRename() end,
+            "Rename the selected preset.")
 
-        self.DeleteButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Delete>Delete")
-        self.DeleteButton.OnClick = function(button, modifiers)
-            self:DeleteSelected()
-        end
-        Tooltip.AddControlTooltipManual(self.DeleteButton, "Delete preset", "Delete the selected preset.")
+        self.DeleteButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Delete>Delete",
+            function(modifiers) self:DeleteSelected() end,
+            "Delete the selected preset.")
 
-        self.CloseButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "<LOC _Close>Close")
-        self.CloseButton.OnClick = function(button, modifiers)
-            self.OnCloseCb()
-        end
+        self.CloseButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Close>Close",
+            function(modifiers) self.OnCloseCb() end)
         --#endregion
     end,
 
@@ -248,7 +223,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         --#region list + detail
         Layouter(self.PresetList):AtLeftIn(self.ListArea):AtTopIn(self.ListArea):AtBottomIn(self.ListArea):End()
         self.PresetList.Right:Set(function() return self.ListArea.Right() - LayoutHelpers.ScaleNumber(ScrollbarInset) end)
-        UIUtil.CreateLobbyVertScrollbar(self.PresetList, 2)
+        UIUtil.CreateVertScrollbarFor(self.PresetList)
         Layouter(self.EmptyLabel):AtHorizontalCenterIn(self.ListArea):AtVerticalCenterIn(self.ListArea):End()
 
         Layouter(self.DetailList):AtLeftIn(self.DetailArea):AtTopIn(self.DetailArea):AtBottomIn(self.DetailArea):End()
@@ -367,8 +342,8 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
     --- Prompts for a name and saves the current lobby setup as a preset.
     ---@param self UICustomLobbyPresetSelect
     PromptSave = function(self)
-        UIUtil.CreateInputDialog(GetFrame(0), "Name this preset", function(dialog, name)
-            if not name or name == "" then
+        CustomLobbyDialog.Prompt("Name this preset", nil, function(name)
+            if name == "" then
                 return
             end
             CustomLobbyController.RequestSaveSetupPreset(name)
@@ -383,7 +358,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         if not oldName or oldName == CustomLobbyPresets.LastGamePresetName then
             return
         end
-        UIUtil.CreateInputDialog(GetFrame(0), "Rename preset", function(dialog, newName)
+        CustomLobbyDialog.Prompt("Rename preset", oldName, function(newName)
             if CustomLobbyPresets.RenamePreset(oldName, newName) then
                 self:RefreshList(newName)
             end
@@ -410,46 +385,19 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the setup-presets dialog over `parent` (host-only entry point — the action-bar button).
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-
-    if Instance then
-        Instance:Close()
-    end
-
-    local popup
-    local content = CustomLobbyPresetSelect(parent, {
-        onClose = function()
-            if popup then
-                popup:Close()
-            end
-        end,
-    })
-
-    popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
-
-    -- now that Popup has mounted + centred the content, it's safe to populate (the lists read
-    -- concrete geometry)
-    content:Initialize()
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyPresetSelect(frame, { onClose = close })
+    end)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end
 
 --#endregion

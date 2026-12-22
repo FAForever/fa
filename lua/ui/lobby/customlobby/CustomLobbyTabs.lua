@@ -51,6 +51,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -58,17 +59,17 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local TabHeight = 26
 local TabGap = 2
 
-local TabIdleColor = 'ff141a20'
-local TabHoverColor = 'ff1f262e'
-local TabActiveColor = 'ff2c3e48'
+local TabIdleColor = Style.Color.Surface
+local TabHoverColor = Style.Color.SurfaceRaised
+local TabActiveColor = Style.Color.Selected
 
 -- the count badge: a grey pill (rounded-look solid) with a number, sitting to the right of a label
 local BadgeHeight = 13
 local BadgeMinWidth = 14         -- keeps a single digit roughly square
 local BadgePadH = 4              -- horizontal text padding inside the pill
 local BadgeGap = 5               -- between cluster items (action / label / pill)
-local BadgeColor = 'ff454c56'
-local BadgeTextColor = 'ffd0d4d8'
+local BadgeColor = Style.Color.Badge
+local BadgeTextColor = Style.Color.TextBright
 
 -- the per-tab action button (e.g. a config gear), square, sitting left of the label
 local ActionSize = 18
@@ -330,8 +331,8 @@ local CustomLobbyTabs = ClassUI(Group) {
             return button
         end
 
-        button.Label = UIUtil.CreateText(button, label, 13, UIUtil.titleFont)
-        button.Label:SetColor('ffc8ccd0')
+        button.Label = UIUtil.CreateText(button, label, Style.Size.Body, Style.Font.Title)
+        button.Label:SetColor(Style.Color.TextBody)
         button.Label:DisableHitTest()
 
         -- optional count pill: created only when the tab supplies a Badge LazyVar; the container
@@ -343,7 +344,7 @@ local CustomLobbyTabs = ClassUI(Group) {
             badge.Bg = Bitmap(badge)
             badge.Bg:SetSolidColor(BadgeColor)
             badge.Bg:DisableHitTest()
-            badge.Text = UIUtil.CreateText(badge, "", 11, UIUtil.bodyFont)
+            badge.Text = UIUtil.CreateText(badge, "", Style.Size.Tiny, Style.Font.Body)
             badge.Text:SetColor(BadgeTextColor)
             badge.Text:DisableHitTest()
             button.Badge = badge

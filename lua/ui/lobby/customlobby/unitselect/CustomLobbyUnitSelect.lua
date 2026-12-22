@@ -45,7 +45,6 @@ local Mods = import("/lua/mods.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 
 local UnitsRestrictions = import("/lua/ui/lobby/unitsrestrictions.lua")
 local UnitsAnalyzer = import("/lua/ui/lobby/unitsanalyzer.lua")
@@ -54,12 +53,13 @@ local CustomLobbyUnitCatalog = import("/lua/ui/lobby/customlobby/unitselect/cust
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- flip to tint each layout area so the regions are visible while iterating
-local Debug = false
 
 -- sized for the lobby's 1024×768 floor (the Popup centres it, leaving a small margin)
 local DialogWidth = 960
@@ -70,9 +70,9 @@ local TabsHeight = 34
 local ActionHeight = 44
 local ScrollbarGap = 32      -- standard lobby gutter reserved on a list's right
 
-local DimColor = 'ff9aa0a8'
-local TabActiveColor = 'ffffffff'
-local TabIdleColor = 'ff7a828c'
+local DimColor = Style.Color.TextSecondary
+local TabActiveColor = Style.Color.White
+local TabIdleColor = Style.Color.TextSecondary
 
 -- icon tiles: a square icon in a clickable cell; the tile is TileSize, the Grid cell TileStride
 -- (so there's a small gap between tiles). Used for both presets and units.
@@ -80,9 +80,9 @@ local TileSize = 48
 local TileGap = 4
 local TileStride = TileSize + TileGap
 local TileIconInset = 2
-local TileIdle = 'ff141a20'      -- an unselected tile's background
-local TileHover = 'ff1f262e'
-local TileSelected = 'ff7a2d2d'  -- a restricted preset/unit is lit red (forbidden)
+local TileIdle = Style.Color.Surface      -- an unselected tile's background
+local TileHover = Style.Color.SurfaceRaised
+local TileSelected = Style.Color.NegativeFill  -- a restricted preset/unit is lit red (forbidden)
 local TileIconDim = 0.55         -- icon alpha when not restricted
 
 -- the presets strip shows this many rows of preset icons (it scrolls if there are more)
@@ -104,9 +104,9 @@ local FactionPresetKeys = {
 }
 
 -- faction-tab chrome
-local TabBgIdle = 'ff10151b'
-local TabBgActive = 'ff223344'
-local TabBgHover = 'ff1a2128'
+local TabBgIdle = Style.Color.SurfaceSunken
+local TabBgActive = Style.Color.Selected
+local TabBgHover = Style.Color.SurfaceRaised
 
 --- The faction's icon path (reused from its UnitsRestrictions "disable faction" preset), or nil.
 ---@param factionName string
@@ -210,22 +210,6 @@ local IconTile = ClassUI(Group) {
     end,
 }
 
---- Creates a layout area (an invisible Group with an optional debug tint).
----@param parent Control
----@param name string
----@param color string
----@return Group
-local function CreateArea(parent, name, color)
-    local area = Group(parent, name)
-    local bg = Bitmap(area)
-    bg:SetSolidColor(color)
-    bg:SetAlpha(Debug and 0.18 or 0.0)
-    bg:DisableHitTest()
-    Layouter(bg):Fill(area):End()
-    area.Bg = bg
-    return area
-end
-
 --- Collects a unit-group map ({ [id] = bp }) into an id-sorted list of blueprints.
 ---@param units table<string, table>
 ---@return table[]
@@ -290,7 +274,7 @@ local FactionTab = ClassUI(Group) {
 
         -- the faction icon doubles as the "disable entire faction" toggle
         self.IconBg = Bitmap(self)
-        self.IconBg:SetSolidColor('00000000')
+        self.IconBg:SetSolidColor(Style.Color.Transparent)
         self.Icon = Bitmap(self.IconBg)
         local icon = FactionIcon(self.Name)
         if icon then
@@ -306,9 +290,9 @@ local FactionTab = ClassUI(Group) {
         end
         Tooltip.AddControlTooltipManual(self.IconBg, "Disable faction", "Restrict every unit of this faction.")
 
-        self.Label = UIUtil.CreateText(self, self.Name, 15, UIUtil.titleFont)
+        self.Label = UIUtil.CreateText(self, self.Name, Style.Size.Subtitle, Style.Font.Title)
         self.Label:DisableHitTest()
-        self.Badge = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
+        self.Badge = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         self.Badge:SetColor(DimColor)
         self.Badge:DisableHitTest()
     end,
@@ -337,7 +321,7 @@ local FactionTab = ClassUI(Group) {
         self.Bg:SetSolidColor(bg)
         self.Label:SetColor(self.Active and TabActiveColor or TabIdleColor)
         -- the icon button shows the faction-disabled state (red + dimmed icon = banned)
-        self.IconBg:SetSolidColor(self.Disabled and TileSelected or '00000000')
+        self.IconBg:SetSolidColor(self.Disabled and TileSelected or Style.Color.Transparent)
         self.Icon:SetAlpha(self.Disabled and TileIconDim or 1.0)
     end,
 
@@ -428,19 +412,19 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         end
 
         -- areas
-        self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
-        self.PresetArea = CreateArea(self, "PresetArea", 'ff40cc60')
-        self.TabsArea = CreateArea(self, "TabsArea", 'ffcc8040')
-        self.UnitArea = CreateArea(self, "UnitArea", 'ff4060cc')
-        self.ActionArea = CreateArea(self, "ActionArea", 'ff808080')
+        self.TitleArea = Group(self, "TitleArea")
+        self.PresetArea = Group(self, "PresetArea")
+        self.TabsArea = Group(self, "TabsArea")
+        self.UnitArea = Group(self, "UnitArea")
+        self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Unit restrictions", 22, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self.TitleArea, "Unit restrictions", Style.Size.Hero, Style.Font.Title)
         self.Title:DisableHitTest()
-        self.Stats = UIUtil.CreateText(self.TitleArea, "", 14, UIUtil.bodyFont)
+        self.Stats = UIUtil.CreateText(self.TitleArea, "", Style.Size.Label, Style.Font.Body)
         self.Stats:SetColor(DimColor)
         self.Stats:DisableHitTest()
 
-        self.PresetLabel = UIUtil.CreateText(self.PresetArea, "Presets", 13, UIUtil.titleFont)
+        self.PresetLabel = UIUtil.CreateText(self.PresetArea, "Presets", Style.Size.Body, Style.Font.Title)
         self.PresetLabel:SetColor(DimColor)
         self.PresetLabel:DisableHitTest()
 
@@ -448,21 +432,19 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.PresetGrid = Grid(self.PresetArea, TileStride, TileStride)
         self.UnitGrid = Grid(self.UnitArea, TileStride, TileStride)
 
-        self.ProgressLabel = UIUtil.CreateText(self.UnitArea, "Loading blueprints…", 16, UIUtil.bodyFont)
+        self.ProgressLabel = UIUtil.CreateText(self.UnitArea, "Loading blueprints…", Style.Size.Subtitle, Style.Font.Body)
         self.ProgressLabel:SetColor(DimColor)
         self.ProgressLabel:DisableHitTest()
 
         --#region actions
-        self.SelectButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Ok>OK", 16, 2)
-        self.SelectButton.OnClick = function(button, modifiers) self:Confirm() end
-
-        self.CancelButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small',
-            self.Editable and "<LOC _Cancel>Cancel" or "<LOC _Close>Close", 16, 2)
-        self.CancelButton.OnClick = function(button, modifiers) self.OnCancelCb() end
-
-        self.ClearButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "Clear", 14, 2)
-        self.ClearButton.OnClick = function(button, modifiers) self:ClearSelection() end
-        Tooltip.AddControlTooltipManual(self.ClearButton, "Clear", "Remove every unit restriction.")
+        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
+            function() self:Confirm() end)
+        self.CancelButton = Controls.CreateDialogButton(self.ActionArea,
+            self.Editable and "<LOC _Cancel>Cancel" or "<LOC _Close>Close",
+            function() self.OnCancelCb() end)
+        self.ClearButton = Controls.CreateDialogButton(self.ActionArea, "Clear",
+            function() self:ClearSelection() end,
+            "Remove every unit restriction.")
 
         if not self.Editable then
             self.SelectButton:Hide()
@@ -900,60 +882,31 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the unit-restriction dialog. Seeds from the synced `Restrictions`; the host can edit and
 --- on OK the new key list routes through the host-authoritative `RequestSetRestrictions` intent. A
 --- non-host opens it read-only (a window into the host's choice).
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-
-    if Instance then
-        Instance:Close()
-    end
-
     local launch = CustomLobbyLaunchModel.GetSingleton()
-    local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
-
-    local popup
-    local content = CustomLobbyUnitSelect(parent, {
-        initial = launch.Restrictions() or {},
-        editable = isHost,
-        activeMods = Mods.GetGameMods(launch.GameMods()),
-        onConfirm = function(keys)
-            CustomLobbyController.RequestSetRestrictions(keys)
-            if popup then
-                popup:Close()
-            end
-        end,
-        onCancel = function()
-            if popup then
-                popup:Close()
-            end
-        end,
-    })
-
-    popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
-
-    -- now that Popup has mounted + centred the content, it's safe to build the grids (they read
-    -- concrete geometry)
-    content:Initialize()
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyUnitSelect(frame, {
+            initial = launch.Restrictions() or {},
+            editable = CustomLobbyLocalModel.GetSingleton().IsHost(),
+            activeMods = Mods.GetGameMods(launch.GameMods()),
+            onConfirm = function(keys)
+                CustomLobbyController.RequestSetRestrictions(keys)
+                close()
+            end,
+            onCancel = close,
+        })
+    end)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end
 
 --#endregion

@@ -47,6 +47,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local MapPreview = import("/lua/ui/controls/mappreview.lua").MapPreview
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -342,10 +343,10 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         dot:DisableHitTest()
 
         local bg = Bitmap(dot)
-        bg:SetSolidColor('cc1c2228')
+        bg:SetSolidColor(Style.Color.Marker)
         bg:DisableHitTest()
 
-        local label = UIUtil.CreateText(dot, tostring(index), 12, UIUtil.bodyFont)
+        local label = UIUtil.CreateText(dot, tostring(index), Style.Size.Small, Style.Font.Body)
         label:DisableHitTest()
 
         Layouter(dot):Width(SpawnDotSize):Height(SpawnDotSize):End()
@@ -377,7 +378,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---@param size number
     ---@return Bitmap
     CreateMarkerIcon = function(self, template, size)
-        local icon = UIUtil.CreateBitmapColor(self, 'ffffff')
+        local icon = UIUtil.CreateBitmapColor(self, Style.Color.White)
         icon:DisableHitTest()
         Layouter(icon):Width(size):Height(size):End()
         icon:ShareTextures(template)

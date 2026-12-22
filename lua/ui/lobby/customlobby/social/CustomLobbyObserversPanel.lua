@@ -39,12 +39,12 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
-local Debug = true
 
 --- One observer row's height and its columns' widths (unscaled px).
 local RowHeight = 20
@@ -66,33 +66,6 @@ local function FindLocalSlot()
     return nil
 end
 
---- A small labelled text button (the slot rows' close/open button look, from the style tokens).
----@param parent Control
----@param label string
----@param onPress fun()
----@return Group
-local function TextButton(parent, label, onPress)
-    local button = Group(parent)
-    button.Bg = Style.Surface(button, 'raised')
-    button.Label = UIUtil.CreateText(button, label, Style.Size.Small, Style.Font.Body)
-    button.Label:SetColor(Style.Color.TextBright)
-    button.Label:DisableHitTest()
-    button.Bg.HandleEvent = function(control, event)
-        if event.Type == 'ButtonPress' then
-            onPress()
-            return true
-        elseif event.Type == 'MouseEnter' then
-            control:SetSolidColor(Style.Color.BorderStrong)
-            return true
-        elseif event.Type == 'MouseExit' then
-            control:SetSolidColor(Style.Color.SurfaceRaised)
-            return true
-        end
-        return false
-    end
-    return button
-end
-
 ---@class UICustomLobbyObserversPanel : Bitmap
 ---@field ObserveButton Button
 ---@field Header Text
@@ -107,7 +80,7 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
     ---@param parent Control
     __init = function(self, parent)
         Bitmap.__init(self, parent)
-        self:SetSolidColor(Debug and '303080ff' or '00000000')
+        self:SetSolidColor(Style.Color.Transparent)
         self:DisableHitTest()
 
         self.Trash = TrashBag()
@@ -188,7 +161,7 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
             row.Cpu = UIUtil.CreateText(row, cpuText, Style.Size.Small, Style.Font.Body)
             row.Cpu:SetColor((ping and ping >= CustomLobbySlotsDerivedModel.PoorPing) and Style.Color.Warning or Style.Color.TextSecondary)
             if data.IsHost and ownerId ~= data.LocalId then
-                row.Remove = TextButton(row, "Remove", function()
+                row.Remove = Controls.CreateTextButton(row, "Remove", function()
                     -- confirm first, with an optional message (Stories L36, L161)
                     import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(observer.PlayerName, function(message)
                         CustomLobbyController.RequestEjectObserver(ownerId, message)
@@ -214,8 +187,6 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
             local right = row
             if row.Remove then
                 Layouter(row.Remove):AtRightIn(row):AtVerticalCenterIn(row):Width(RemoveWidth):Height(RowHeight - 2):End()
-                Layouter(row.Remove.Bg):Fill(row.Remove):End()
-                Layouter(row.Remove.Label):AtCenterIn(row.Remove):End()
                 right = row.Remove
             end
             Layouter(row.Cpu):AnchorToLeft(right, Style.Space.Lg):AtVerticalCenterIn(row):Width(CpuWidth):End()

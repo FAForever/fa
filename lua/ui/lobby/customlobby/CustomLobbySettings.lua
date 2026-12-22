@@ -27,7 +27,7 @@
 -- Keys the legacy lobby already used keep their pref name (chat font size, player colour in chat,
 -- windowed lobby), so a player's old choice carries over; the two that mean something new here
 -- (stretch over the new cover-fit background, snowflakes off by default) have their own key.
--- The background *image* is CustomLobbyBackgrounds' (the title-bar picker), not this module's.
+-- The background *image* is CustomLobbyBackgrounds' (picked in the same dialog), not this module's.
 
 local Prefs = import("/lua/user/prefs.lua")
 local Create = import("/lua/lazyvar.lua").Create

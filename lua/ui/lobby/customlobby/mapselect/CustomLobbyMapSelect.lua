@@ -24,8 +24,7 @@
 -- Random / Select / Cancel.
 --
 -- Layout is organised into labelled *areas* (Group containers) — title, left (filters +
--- selection + stats), preview (right), and actions (bottom). Flip the module-level `Debug` flag
--- to tint each area so the regions are visible while iterating on layout.
+-- selection + stats), preview (right), and actions (bottom).
 --
 -- It is a transient picker, NOT a persistent model component:
 --   * it subscribes to the catalog (CustomLobbyMapCatalog), which streams maps in across frames,
@@ -49,8 +48,6 @@ local Prefs = import("/lua/user/prefs.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Edit = import("/lua/maui/edit.lua").Edit
-local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 local Combo = import("/lua/ui/controls/combo.lua").Combo
 local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 
@@ -59,13 +56,14 @@ local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/custom
 local CustomLobbyMapList = import("/lua/ui/lobby/customlobby/mapselect/customlobbymaplist.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- flip to tint each layout area so the regions are visible while iterating
-local Debug = false
 
 local DialogWidth = 720
 local DialogHeight = 620
@@ -81,8 +79,8 @@ local StatsHeight = 22
 
 -- map-detail presentation (mirrors the in-lobby Map tab — see config/CustomLobbyMapPanel.lua)
 local IconSize = 14
-local LabelColor = 'ff8a909a'        -- the section labels (Author / Reclaim / Description)
-local ValueColor = 'ffc8ccd0'
+local LabelColor = Style.Color.TextSecondary        -- the section labels (Author / Reclaim / Description)
+local ValueColor = Style.Color.TextBody
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 
@@ -293,22 +291,6 @@ local function ClampIndex(index, options)
     return index
 end
 
---- Creates a layout area (an invisible Group with an optional debug tint).
----@param parent Control
----@param name string
----@param color string
----@return Group
-local function CreateArea(parent, name, color)
-    local area = Group(parent, name)
-    local bg = Bitmap(area)
-    bg:SetSolidColor(color)
-    bg:SetAlpha(Debug and 0.18 or 0.0)
-    bg:DisableHitTest()
-    Layouter(bg):Fill(area):End()
-    area.Bg = bg
-    return area
-end
-
 ---@class UICustomLobbyMapSelect : Group
 ---@field Trash TrashBag
 ---@field TitleArea Group
@@ -420,74 +402,49 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.HideObsolete = saved.hideObsolete ~= false   -- default on, as the legacy map browser
 
         -- areas
-        self.TitleArea = CreateArea(self, "TitleArea", 'ffcc4040')
-        self.LeftArea = CreateArea(self, "LeftArea", 'ff4060cc')
-        self.FilterArea = CreateArea(self.LeftArea, "FilterArea", 'ff40cc60')
-        self.SelectionArea = CreateArea(self.LeftArea, "SelectionArea", 'ffcccc40')
-        self.StatsArea = CreateArea(self.LeftArea, "StatsArea", 'ff40cccc')
-        self.PreviewArea = CreateArea(self, "PreviewArea", 'ffcc40cc')
-        self.ActionArea = CreateArea(self, "ActionArea", 'ff808080')
+        self.TitleArea = Group(self, "TitleArea")
+        self.LeftArea = Group(self, "LeftArea")
+        self.FilterArea = Group(self.LeftArea, "FilterArea")
+        self.SelectionArea = Group(self.LeftArea, "SelectionArea")
+        self.StatsArea = Group(self.LeftArea, "StatsArea")
+        self.PreviewArea = Group(self, "PreviewArea")
+        self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Select scenario", 22, UIUtil.titleFont)
+        self.Title = UIUtil.CreateText(self.TitleArea, "Select scenario", Style.Size.Hero, Style.Font.Title)
 
         --#region filters (in FilterArea)
-        self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", 14, UIUtil.titleFont)
+        self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", Style.Size.Label, Style.Font.Title)
 
-        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "Search", 13, UIUtil.bodyFont)
-        self.SearchLabel:SetColor('ff9aa0a8')
+        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "Search", Style.Size.Body, Style.Font.Body)
+        self.SearchLabel:SetColor(Style.Color.TextSecondary)
 
-        self.Search = Edit(self.FilterArea)
-        Layouter(self.Search):Left(0):Top(0):Width(96):Height(22):End()
-        self.Search:SetFont(UIUtil.bodyFont, 16)
-        self.Search:SetForegroundColor(UIUtil.fontColor)
-        self.Search:ShowBackground(true)
-        self.Search:SetBackgroundColor('77778888')
-        self.Search:SetText(saved.search or "")
-        self.Search.OnTextChanged = function(control, newText, oldText)
-            self:Populate()
-        end
-        self.Search.OnEnterPressed = function(control, text)
-            self:Confirm()
-            return true
-        end
-        -- typing in the search takes the keyboard from the map list and nothing gave it back, so the
-        -- arrows / Enter / Esc stopped working (FAForever/fa #7357 for the legacy dialog). Return it
-        -- when the box loses focus — a frame later, since the engine finishes its own focus handling
-        -- for the click after this callback, which would undo an immediate re-acquire.
-        self.Search.OnLoseKeyboardFocus = function(control)
-            ForkThread(function()
-                WaitFrames(1)
-                if not IsDestroyed(self) and self.MapList and not IsDestroyed(self.MapList) then
-                    self.MapList:AcquireKeyboardFocus(true)
-                end
-            end)
-        end
-        Tooltip.AddControlTooltipManual(self.Search, "Search", "Filter the list by map name or author.")
+        self.Search = Controls.CreateSearchBox(self.FilterArea, saved.search or "", "Filter the list by map name or author.",
+            function() self:Populate() end, function() self:Confirm() end)
 
-        self.SizeLabel = UIUtil.CreateText(self.FilterArea, "Size", 13, UIUtil.bodyFont)
-        self.SizeLabel:SetColor('ff9aa0a8')
+        self.SizeLabel = UIUtil.CreateText(self.FilterArea, "Size", Style.Size.Body, Style.Font.Body)
+        self.SizeLabel:SetColor(Style.Color.TextSecondary)
         self.SizeCombo, self.SizeOpCombo = self:CreateFilterRow(
             SizeFilters, self.SizeIndex, self.SizeOpIndex,
             function(index) self.SizeIndex = index; self.SizeFilter = SizeFilters[index].value end,
             function(index) self.SizeOpIndex = index; self.SizeOp = Operators[index] end,
             "Map size", "Filter by map dimensions, with a comparison operator.")
 
-        self.PlayersLabel = UIUtil.CreateText(self.FilterArea, "Players", 13, UIUtil.bodyFont)
-        self.PlayersLabel:SetColor('ff9aa0a8')
+        self.PlayersLabel = UIUtil.CreateText(self.FilterArea, "Players", Style.Size.Body, Style.Font.Body)
+        self.PlayersLabel:SetColor(Style.Color.TextSecondary)
         self.PlayersCombo, self.PlayersOpCombo = self:CreateFilterRow(
             PlayerFilters, self.PlayerIndex, self.PlayerOpIndex,
             function(index) self.PlayerIndex = index; self.PlayerFilter = PlayerFilters[index].value end,
             function(index) self.PlayerOpIndex = index; self.PlayerOp = Operators[index] end,
             "Player count", "Filter by number of start positions, with a comparison operator.")
 
-        self.TypeLabel = UIUtil.CreateText(self.FilterArea, "Type", 13, UIUtil.bodyFont)
-        self.TypeLabel:SetColor('ff9aa0a8')
+        self.TypeLabel = UIUtil.CreateText(self.FilterArea, "Type", Style.Size.Body, Style.Font.Body)
+        self.TypeLabel:SetColor(Style.Color.TextSecondary)
         self.TypeCombo = self:CreateChoiceCombo(TypeFilters, self.TypeIndex,
             function(index) self.TypeIndex = index; self.TypeFilter = TypeFilters[index].value end,
             "Map type", "Show only official (stock) maps or only custom maps.")
 
-        self.AiLabel = UIUtil.CreateText(self.FilterArea, "AI", 13, UIUtil.bodyFont)
-        self.AiLabel:SetColor('ff9aa0a8')
+        self.AiLabel = UIUtil.CreateText(self.FilterArea, "AI", Style.Size.Body, Style.Font.Body)
+        self.AiLabel:SetColor(Style.Color.TextSecondary)
         self.AiCombo = self:CreateChoiceCombo(AiFilters, self.AiIndex,
             function(index) self.AiIndex = index; self.AiFilter = AiFilters[index].value end,
             "AI markers", "Filter by whether the map carries AI pathing markers (reads the map file).")
@@ -512,15 +469,15 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             self:Confirm()
         end
 
-        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "No maps match", 14, UIUtil.bodyFont)
-        self.EmptyLabel:SetColor('ff8a909a')
+        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "No maps match", Style.Size.Label, Style.Font.Body)
+        self.EmptyLabel:SetColor(Style.Color.TextSecondary)
         self.EmptyLabel:DisableHitTest()
         self.EmptyLabel:Hide()
 
-        self.CountLabel = UIUtil.CreateText(self.StatsArea, "", 13, UIUtil.bodyFont)
-        self.CountLabel:SetColor('ff9aa0a8')
-        self.Spinner = UIUtil.CreateText(self.StatsArea, "", 13, UIUtil.bodyFont)
-        self.Spinner:SetColor('ff9aa0a8')
+        self.CountLabel = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.CountLabel:SetColor(Style.Color.TextSecondary)
+        self.Spinner = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.Spinner:SetColor(Style.Color.TextSecondary)
         --#endregion
 
         --#region preview area (toggles, preview, info, description)
@@ -543,16 +500,16 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             "Wrecks", "Show prebuilt wreckage (if the map defines any).")
 
         -- map title + info line, centred below the preview (mirrors the in-lobby Map header)
-        self.PreviewTitle = UIUtil.CreateText(self.PreviewArea, "", 16, UIUtil.titleFont)
+        self.PreviewTitle = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Subtitle, Style.Font.Title)
         self.PreviewTitle:DisableHitTest()
-        self.InfoMeta = UIUtil.CreateText(self.PreviewArea, "", 13, UIUtil.bodyFont)
-        self.InfoMeta:SetColor('ff9aa0a8')
+        self.InfoMeta = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
+        self.InfoMeta:SetColor(Style.Color.TextSecondary)
         self.InfoMeta:DisableHitTest()
 
         -- labelled detail sections below, exactly as the Map tab (config/CustomLobbyMapPanel.lua):
         --#region Author section
         self.AuthorLabel = self:CreateSectionLabel("Author")
-        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", 13, UIUtil.bodyFont)
+        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
         self.AuthorValue:SetColor(ValueColor)
         self.AuthorValue:DisableHitTest()
         --#endregion
@@ -561,13 +518,13 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.ReclaimLabel = self:CreateSectionLabel("Reclaim")
         self.ReclaimValue = Group(self.PreviewArea, "CustomLobbyMapSelectReclaim")
         self.ReclaimValue:DisableHitTest()
-        self.ReclaimMass = UIUtil.CreateText(self.ReclaimValue, "", 13, UIUtil.bodyFont)
+        self.ReclaimMass = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Body, Style.Font.Body)
         self.ReclaimMass:SetColor(ValueColor)
         self.ReclaimMass:DisableHitTest()
         self.ReclaimMassIcon = Bitmap(self.ReclaimValue)
         self.ReclaimMassIcon:SetTexture(UIUtil.UIFile(MassIcon))
         self.ReclaimMassIcon:DisableHitTest()
-        self.ReclaimEnergy = UIUtil.CreateText(self.ReclaimValue, "", 13, UIUtil.bodyFont)
+        self.ReclaimEnergy = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Body, Style.Font.Body)
         self.ReclaimEnergy:SetColor(ValueColor)
         self.ReclaimEnergy:DisableHitTest()
         self.ReclaimEnergyIcon = Bitmap(self.ReclaimValue)
@@ -578,19 +535,19 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         --#region Description section
         self.DescriptionLabel = self:CreateSectionLabel("Description")
         self.Description = TextArea(self.PreviewArea, 200, 80)
-        self.Description:SetFont(UIUtil.bodyFont, 12)
-        self.Description:SetColors(ValueColor, "00000000", ValueColor, "00000000")
+        self.Description:SetFont(Style.Font.Body, Style.Size.Small)
+        self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
         --#endregion
 
         -- file-health warning (dialog-only); pinned to the bottom of the preview column
-        self.Warning = UIUtil.CreateText(self.PreviewArea, "", 13, UIUtil.bodyFont)
-        self.Warning:SetColor('ffff6b6b')
+        self.Warning = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
+        self.Warning:SetColor(Style.Color.NegativeSoft)
         self.Warning:DisableHitTest()
 
         -- "Open page" link → opens an allowed map url; secondary action, bottom-left (like the tab)
         self.CurrentUrl = false
-        self.UrlButton = UIUtil.CreateText(self.ActionArea, "Open page", 12, UIUtil.bodyFont)
-        self.UrlButton:SetColor('ff7fb3ff')
+        self.UrlButton = UIUtil.CreateText(self.ActionArea, "Open page", Style.Size.Small, Style.Font.Body)
+        self.UrlButton:SetColor(Style.Color.Accent)
         self.UrlButton:Hide()
         self.UrlButton.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' then
@@ -599,10 +556,10 @@ local CustomLobbyMapSelect = ClassUI(Group) {
                 end
                 return true
             elseif event.Type == 'MouseEnter' then
-                control:SetColor('ffaecbff')
+                control:SetColor(Style.Color.AccentSoft)
                 return true
             elseif event.Type == 'MouseExit' then
-                control:SetColor('ff7fb3ff')
+                control:SetColor(Style.Color.Accent)
                 return true
             end
             return false
@@ -611,21 +568,15 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         --#endregion
 
         --#region actions
-        self.RandomButton = UIUtil.CreateButtonStd(self, '/scx_menu/small-btn/small', "<LOC lobui_0501>Random", 16, 2)
-        self.RandomButton.OnClick = function(button, modifiers)
-            self:PickRandom()
-        end
-        Tooltip.AddControlTooltipManual(self.RandomButton, "Random", "Pick a random map from the current filtered list.")
+        self.RandomButton = Controls.CreateDialogButton(self.ActionArea, "<LOC lobui_0501>Random",
+            function(modifiers) self:PickRandom() end,
+            "Pick a random map from the current filtered list.")
 
-        self.SelectButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Select>Select", 16, 2)
-        self.SelectButton.OnClick = function(button, modifiers)
-            self:Confirm()
-        end
+        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Select>Select",
+            function(modifiers) self:Confirm() end)
 
-        self.CancelButton = UIUtil.CreateButtonStd(self.ActionArea, '/scx_menu/small-btn/small', "<LOC _Cancel>Cancel", 16, 2)
-        self.CancelButton.OnClick = function(button, modifiers)
-            self.OnCancelCb()
-        end
+        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
+            function(modifiers) self.OnCancelCb() end)
         --#endregion
 
         self.ScenariosObserver = self.Trash:Add(
@@ -753,8 +704,31 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         -- "Open page" link: secondary action, bottom-left
         Layouter(self.UrlButton):AtLeftIn(self.ActionArea, 6):AtVerticalCenterIn(self.ActionArea):End()
         --#endregion
+    end,
 
-        self.MapList:AcquireKeyboardFocus(true)
+    --- The arrow keys walk the list, Enter picks the highlighted map.
+    ---@param self UICustomLobbyMapSelect
+    ---@param keyCode number
+    OnDialogKey = function(self, keyCode)
+        if keyCode == UIUtil.VK_ENTER then
+            self:Confirm()
+            return
+        end
+        local step = (keyCode == UIUtil.VK_DOWN and 1) or (keyCode == UIUtil.VK_UP and -1)
+        if not step then
+            return
+        end
+        for row, scenario in self.Filtered do
+            if scenario == self.Selected then
+                local target = self.Filtered[row + step]
+                if target then
+                    self.MapList:SetSelection(row + step)
+                    self.MapList:ShowItem(row + step)
+                    self:OnMapSelected(target)
+                end
+                return
+            end
+        end
     end,
 
     --- Builds a value-combo + comparison-operator-combo pair in the filter area. Returns both.
@@ -990,7 +964,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         local row = math.random(1, count)
         self.MapList:SetSelection(row)
         self.MapList:ShowItem(row)
-        self:OnMapSelected(self.Filtered[ ow])
+        self:OnMapSelected(self.Filtered[row])
     end,
 
     --- A map was selected: make it the candidate and refresh the preview + info.
@@ -1044,7 +1018,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
     ---@param text string
     ---@return Text
     CreateSectionLabel = function(self, text)
-        local label = UIUtil.CreateText(self.PreviewArea, text, 12, UIUtil.titleFont)
+        local label = UIUtil.CreateText(self.PreviewArea, text, Style.Size.Small, Style.Font.Title)
         label:SetColor(LabelColor)
         label:DisableHitTest()
         return label
@@ -1163,52 +1137,24 @@ local CustomLobbyMapSelect = ClassUI(Group) {
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
 
----@type Popup | false
-local Instance = false
+local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the map-select dialog over `parent` (defaults to the root frame). Confirming sets
 --- the scenario through the host-authoritative `RequestSetScenario` intent. Replaces any
 --- dialog already open.
 ---@param parent? Control
 function Open(parent)
-    parent = parent or GetFrame(0)
-    if Instance then
-        Instance:Close()
-    end
-
-    local popup
-    local content = CustomLobbyMapSelect(parent,
-        function(scenarioFile)
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyMapSelect(frame, function(scenarioFile)
             CustomLobbyController.RequestSetScenario(scenarioFile)
-            if popup then
-                popup:Close()
-            end
-        end,
-        function()
-            if popup then
-                popup:Close()
-            end
-        end)
-
-    popup = Popup(parent, content)
-    local baseOnClosed = popup.OnClosed
-    popup.OnClosed = function(self)
-        baseOnClosed(self)
-        Instance = false
-    end
-    Instance = popup
-
-    -- now that Popup has mounted + centred the content, it's safe to build the list pool +
-    -- populate (both read concrete geometry)
-    content:Initialize()
+            close()
+        end, close)
+    end)
 end
 
 --- Closes the dialog if open.
 function Close()
-    if Instance then
-        Instance:Close()
-        Instance = false
-    end
+    Handle:Close()
 end
 
 --#endregion
