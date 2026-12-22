@@ -105,9 +105,12 @@ end
 --   unit, and a weapon that clears it can make another weapon lose a cycle (Mongoose grenades, UEF
 --   destroyer and battlecruiser turrets, see FAForever/fa#7352 and #7355). This depends on the
 --   targets of the other weapons, so it is not part of a single weapon's cycle.
--- - counted projectile weapons with `WeaponUnpacks` pack and unpack for each missile (the Aeon, UEF
---   and Seraphim tactical missile launchers), which takes `WeaponRepackTimeout` plus the length of
---   their animations longer. The animation length is not in the blueprint.
+-- - pack and unpack animations, and reload animations, only count when the blueprint sets their
+--   duration (`WeaponUnpackAnimationDuration`, `WeaponPackAnimationDuration` and
+--   `AnimationReloadDuration`). With only a rate, their length is not in the blueprint.
+-- - an animation can end a tick later than its duration because of rounding in the animation rate:
+--   the 3 second animations of the Aeon tactical missile launcher take 31 ticks, so it fires every
+--   9.4 seconds instead of 9.2.
 -- - weapons that only fire at what comes at them (anti torpedo, anti missile) fire when it arrives.
 -- Fields that are missing during blueprint loading fall back to the engine defaults, so these
 -- functions also work before the engine fills in the defaults
@@ -121,6 +124,52 @@ local function RoundDelayToTicks(seconds)
         return MathMax(0.1, MATH_IRound(10 * seconds) / 10)
     end
     return seconds
+end
+
+--- Gets how many ticks an animation takes when the blueprint sets its duration.
+---@param duration number # in seconds
+---@return number
+local function GetAnimationTicks(duration)
+    return MathCeil(10 * duration - 0.001)
+end
+
+--- Gets how long the weapon packs up and unpacks between two missiles, or 0 when it doesn't. Counted
+--- projectile weapons with `WeaponUnpacks` go to the packing state after each missile. With
+--- `ForceSingleFire` (all tactical and strategic missile launchers that unpack), a call to `OnFire`
+--- doesn't stop them packing: they wait `WeaponRepackTimeout`, pack up, and unpack again for the
+--- next missile. Without it, the next `OnFire` unpacks them right away, which this doesn't count.
+---@param weaponBp WeaponBlueprint
+---@return number # in seconds
+local function GetWeaponPackTime(weaponBp)
+    if not (weaponBp.CountedProjectile and weaponBp.WeaponUnpacks and weaponBp.ForceSingleFire) then
+        return 0
+    end
+    local ticks = MATH_IRound(10 * (weaponBp.WeaponRepackTimeout or 0))
+    local unpackDuration = weaponBp.WeaponUnpackAnimationDuration
+    if weaponBp.WeaponUnpackAnimation and unpackDuration then
+        local packDuration = weaponBp.WeaponPackAnimationDuration or unpackDuration
+        ticks = ticks + GetAnimationTicks(unpackDuration) + GetAnimationTicks(packDuration)
+    end
+    return ticks / 10
+end
+
+--- Gets the time from a missile of a weapon that packs up after each missile to the next one. Once
+--- the weapon is packed and idle, it fires on the next tick. Launch orders of manual fire weapons
+--- only try every other tick, and not in the tick the weapon becomes idle, so they wait 1 or 2
+--- ticks. Checked in game: the tactical and strategic missile launchers that unpack fire every
+--- 6.6 to 23 seconds, all within a tick of this.
+---@param weaponBp WeaponBlueprint
+---@param busyTime number # seconds the weapon is busy firing, without packing
+---@param packTime number # seconds from `GetWeaponPackTime`
+---@return number
+local function GetPackingSegment(weaponBp, busyTime, packTime)
+    local ticks = MATH_IRound(10 * (busyTime + packTime))
+    if weaponBp.ManualFire and ticks - 2 * MathFloor(ticks / 2) == 0 then
+        ticks = ticks + 2
+    else
+        ticks = ticks + 1
+    end
+    return ticks / 10
 end
 
 --- Returns whether the weapon is a beam that stays on while the weapon has a target.
@@ -232,6 +281,12 @@ function GetWeaponFiringCycle(weaponBp)
         muzzleDelays = muzzleDelays + RoundDelayToTicks(muzzleChargeDelay)
     end
     local reloadTime = RoundDelayToTicks(weaponBp.RackSalvoReloadTime or 0)
+    -- the reload state also waits for the reload animation to end
+    local reloadAnimationDuration = weaponBp.AnimationReload and weaponBp.AnimationReloadDuration
+    if reloadTime > 0 and reloadAnimationDuration then
+        reloadTime = MathMax(reloadTime, GetAnimationTicks(reloadAnimationDuration) / 10)
+    end
+    local packTime = GetWeaponPackTime(weaponBp)
     local energyCharge = GetWeaponEnergyChargeTicks(weaponBp) / 10
 
     -- keep track of whether the firing cycle has a constant rate
@@ -264,14 +319,18 @@ function GetWeaponFiringCycle(weaponBp)
                 -- the next `OnFire` call, a tick after the rack fired. Checked in game: the Cybran
                 -- tactical missile launcher fires its 4 missiles 3.2 seconds apart
                 local busyTime = subCycleTime + chargeTime
-                if countedProjectile then
-                    busyTime = busyTime + 0.1
-                end
                 local segment
-                if firingCooldown <= busyTime then
-                    segment = busyTime + MathMax(0.1, firingCooldown - busyTime)
+                if packTime > 0 then
+                    segment = MathMax(firingCooldown, GetPackingSegment(weaponBp, busyTime, packTime))
                 else
-                    segment = firingCooldown
+                    if countedProjectile then
+                        busyTime = busyTime + 0.1
+                    end
+                    if firingCooldown <= busyTime then
+                        segment = busyTime + MathMax(0.1, firingCooldown - busyTime)
+                    else
+                        segment = firingCooldown
+                    end
                 end
                 if energyCharge > 0 then
                     segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
@@ -290,15 +349,20 @@ function GetWeaponFiringCycle(weaponBp)
     -- after the last rack too, so it waits the same tick for `OnFire`. Checked in game: the UEF
     -- strategic missile submarine fires its 2 missiles 4.2 seconds apart. Other weapons also go
     -- back to the idle state then, but they always wait for `OnFire`, which the cooldown covers
+    -- after the last rack, counted projectile weapons only pack up without a salvo reload or charge
     local busyTime = subCycleTime + chargeTime + reloadTime
-    if countedProjectile and reloadTime == 0 and chargeTime > 0 then
-        busyTime = busyTime + 0.1
-    end
     local segment
-    if firingCooldown <= busyTime then
-        segment = busyTime + MathMax(0.1, firingCooldown - busyTime)
+    if packTime > 0 and reloadTime == 0 and chargeTime == 0 then
+        segment = MathMax(firingCooldown, GetPackingSegment(weaponBp, busyTime, packTime))
     else
-        segment = firingCooldown
+        if countedProjectile and reloadTime == 0 and chargeTime > 0 then
+            busyTime = busyTime + 0.1
+        end
+        if firingCooldown <= busyTime then
+            segment = busyTime + MathMax(0.1, firingCooldown - busyTime)
+        else
+            segment = firingCooldown
+        end
     end
     if energyCharge > 0 then
         segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
