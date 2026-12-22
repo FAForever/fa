@@ -10,8 +10,10 @@ instead so that the shared history lets the resolution apply. Pull requests
 that do not merge cleanly are left out.
 
 Only approved commits are staged. Adding the label approves the commit that the
-pull request is at in that moment. Later commits of authors without write
-access are approved by ticking the checkbox in the status comment.
+pull request is at in that moment, when the member who adds it can approve:
+members with write access and the members of the teams that the configuration
+lists in `approver_teams`. Later commits of authors without write access are
+approved by ticking the checkbox in the status comment.
 
 The status comment of each pull request shows three things:
 
@@ -195,17 +197,19 @@ class GitHub:
 
     def __init__(self):
         self._access = {}
+        self._members = {}
 
-    def _run(self, args, body=None):
+    def _run(self, args, body=None, token=None):
         result = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
-                                input=json.dumps(body) if body is not None else None)
+                                input=json.dumps(body) if body is not None else None,
+                                env={**os.environ, "GH_TOKEN": token} if token else None)
         if result.returncode != 0:
             raise RuntimeError(f"gh {' '.join(args)} failed: {result.stderr.strip()}")
         return json.loads(result.stdout) if result.stdout.strip() else None
 
-    def api(self, path, method="GET", body=None):
+    def api(self, path, method="GET", body=None, token=None):
         args = ["api", "-X", method, path] + (["--input", "-"] if body is not None else [])
-        return self._run(args, body)
+        return self._run(args, body, token)
 
     def list_prs(self, label):
         # All pages, so that no labeled pull request is silently left out
@@ -251,6 +255,25 @@ class GitHub:
                 permission = "none"
             self._access[user] = permission in ("admin", "maintain", "write")
         return self._access[user]
+
+    def team_member(self, user, team):
+        """Whether the user is an active member of the organization team or of
+        one of its child teams. The GITHUB_TOKEN can not read teams, so this
+        uses the token of a GitHub App with the Members permission"""
+        if (user, team) not in self._members:
+            token, state = os.environ.get("STAGING_TEAMS_TOKEN"), None
+            if not token:
+                print(f"::warning::Can not check whether {user} is in the {team} team: STAGING_TEAMS_TOKEN is not set")
+            else:
+                try:
+                    state = self.api(f"orgs/{REPO.split('/')[0]}/teams/{team}/memberships/{user}", token=token)["state"]
+                except RuntimeError as error:
+                    # Users that are not in the team are a 404
+                    if "HTTP 404" not in str(error):
+                        print(f"::warning::Can not check whether {user} is in the {team} team: {error}")
+            # A pending invitation does not count
+            self._members[(user, team)] = state == "active"
+        return self._members[(user, team)]
 
     def labels(self):
         return [label["name"] for label in self._run(["label", "list", "--repo", REPO, "--limit", "500", "--json", "name"])]
@@ -652,6 +675,12 @@ def load_event():
     return os.environ.get("GITHUB_EVENT_NAME", ""), event
 
 
+def can_approve(gh, cfg, user):
+    """Members with write access approve, and so do the members of the teams
+    that the configuration lists in `approver_teams`"""
+    return gh.write_access(user) or any(gh.team_member(user, team) for team in cfg.get("approver_teams", []))
+
+
 def relevant(cfg, name, event):
     """Whether an event concerns the label of this staging branch"""
     if name == "pull_request_target":
@@ -679,11 +708,11 @@ def record(gh, cfg, name, event):
             return
         status = Status(gh, cfg, event["issue"]["number"], event["issue"]["user"]["login"]).load()
         offered = (status.data.get("check") or {}).get("approve")
-        if offered in ticked and gh.write_access(sender):
+        if offered in ticked and can_approve(gh, cfg, sender):
             status.save({"approved": {"sha": offered, "by": sender, "at": t}, "checking": True})
         else:
             # Writing the comment again clears the checkbox
-            print(f"{sender} can not approve {', '.join(ticked)}: no write access or not the commit that is offered")
+            print(f"{sender} can not approve {', '.join(ticked)}: not an approver or not the commit that is offered")
             status.save({})
         return
 
@@ -696,8 +725,8 @@ def record(gh, cfg, name, event):
 
     if action == "labeled" and event["label"]["name"] == label:
         updates = {"labeled": True, "removed": None, "final": None, "checking": True}
-        # Triage members can add labels too, only write access approves
-        if gh.write_access(sender):
+        # Triage members can add labels too, only approvers approve
+        if can_approve(gh, cfg, sender):
             updates["approved"] = {"sha": pr["head"]["sha"], "by": sender, "at": t}
         status.save(updates)
 
@@ -758,6 +787,9 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
         status = statuses[n] = Status(gh, cfg, n, p["author"]).load()
         approved = (status.data.get("approved") or {}).get("sha")
         c = checks[n] = {"latest": latest}
+        # The commits of authors with write access need no approval. Members
+        # of the approver teams approve their own commits with the label or
+        # the checkbox, the team is only read for the member who acts
         if gh.write_access(p["author"]):
             picks[n] = latest
         elif not approved:

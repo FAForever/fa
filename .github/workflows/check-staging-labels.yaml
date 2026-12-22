@@ -85,6 +85,11 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+    # Holds the key of the Balance Team App, which reads the approver teams of
+    # staging-labels.json. Only runs on develop can use it
+    environment:
+      name: balance-approvals
+      deployment: false
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -96,7 +101,23 @@ jobs:
           # The schedules are read from the workflows
           sparse-checkout: .github/workflows
 
+      # Without the App, only members with write access approve
+      # https://github.com/actions/create-github-app-token/tree/v3/
+      - name: Get the Balance Team App's token
+        id: app-token
+        if: vars.BALANCE_APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.BALANCE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BALANCE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-members: read
+
       - name: Record event
+        env:
+          STAGING_TEAMS_TOKEN: ${{ steps.app-token.outputs.token }}
         run: python3 .github/workflows/scripts/python/staging.py record "${{ matrix.branch }}"
 
   # Only one check per staging branch runs at a time. A check that is still
