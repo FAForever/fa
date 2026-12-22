@@ -7855,7 +7855,7 @@ lobui_0781="Place les joueurs aléatoirement de façon équilibrée mais imprév
 # Lobby options panel
 lobui_0397="Afficher les messages système"
 lobui_0398="Affiche les messages du système dans le chat (informations de connexion, ...)"
-lobui_0399="Développeurs"
+lobui_0399="La carte sélectionnée n'existe pas."
 lobui_0400="Etirer le papier peint"
 lobui_0401="Etire le papier peint pour qu'il remplisse l'écran"
 lobui_0402="Mode fenêtré"

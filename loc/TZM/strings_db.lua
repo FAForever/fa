@@ -5121,7 +5121,7 @@ lobui_0330="%s n'a pas la carte %s."
 # Lobby options panel
 lobui_0397="Show system message"
 lobui_0398="Display system messages in chat window (connection status etc.)"
-lobui_0399="Lobby Developers"
+lobui_0399="La carte sélectionnée n'existe pas."
 lobui_0400="Stretch Background"
 lobui_0401="Stretch background to fill screen."
 lobui_0402="Windowed Mode"
