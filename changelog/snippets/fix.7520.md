@@ -1,0 +1,1 @@
+- Fix overcharge doing less damage for the rest of the game after an ACU or SACU died during its overcharge (#7520).
