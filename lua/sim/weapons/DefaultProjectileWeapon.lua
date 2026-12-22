@@ -514,7 +514,13 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         if animationReload and not self.Animator then
             local animator = CreateAnimator(self.unit)
             self.Animator = animator
-            animator:PlayAnim(animationReload):SetRate(bp.AnimationReloadRate or 1)
+            animator:PlayAnim(animationReload)
+            local duration = bp.AnimationReloadDuration
+            if duration then
+                animator:SetRate(animator:GetAnimationDuration() / duration)
+            else
+                animator:SetRate(bp.AnimationReloadRate or 1)
+            end
         end
     end,
 
@@ -571,7 +577,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             self.Trash:Add(unpackAnimator)
         end
         if unpackAnimator then
-            unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
+            local duration = bp.WeaponUnpackAnimationDuration
+            if duration then
+                unpackAnimator:SetRate(unpackAnimator:GetAnimationDuration() / duration)
+            else
+                unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
+            end
             self.WeaponPackState = 'Unpacking'
             WaitFor(unpackAnimator)
         end
@@ -590,7 +601,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         local unpackAnimator = self.UnpackAnimator
         if unpackAnimator then
             if bp.WeaponUnpackAnimation then
-                unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
+                local duration = bp.WeaponPackAnimationDuration or bp.WeaponUnpackAnimationDuration
+                if duration then
+                    unpackAnimator:SetRate(-unpackAnimator:GetAnimationDuration() / duration)
+                else
+                    unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
+                end
             end
 
             self.WeaponPackState = 'Packing'
