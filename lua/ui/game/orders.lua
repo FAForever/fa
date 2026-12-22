@@ -1825,7 +1825,7 @@ function SetAvailableOrders(availableOrders, availableToggles, newSelection)
 
     -- Apply any overrides
     -- A blueprint override of an order the table lacks raises an error here. The previous selection's buttons
-    -- mustn't stay clickable then, so the grid is cleared before the error goes on.
+    -- mustn't stay clickable then, so the grid is cleared before the error goes on
     local ok, err = pcall(ApplyOverrides, standardOrdersTable, newSelection)
     if not ok then
         keptCommonOrders = {}
