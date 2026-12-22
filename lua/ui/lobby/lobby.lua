@@ -904,7 +904,7 @@ function FindSlotForID(id)
 end
 
 function FindRehostSlotForID(id)
-    for index, player in ipairs(rehostPlayerOptions) do
+    for index, player in rehostPlayerOptions do
         if player.OwnerID == id and player.Human then
             return player.StartSpot
         end
@@ -5901,7 +5901,7 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
 
         if argv.isRehost then
             local settings = Presets.GetLastGameSettings()
-            if not settings then
+            if settings then
                 ApplyGameSettings(settings)
             end
 
@@ -5910,7 +5910,7 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
                 HostUtils.MovePlayerToEmptySlot(1, rehostSlot)
             end
 
-            for index, playerInfo in ipairs(rehostPlayerOptions) do
+            for index, playerInfo in rehostPlayerOptions do
                 if not playerInfo.Human then
                     HostUtils.AddAI(playerInfo.PlayerName, playerInfo.AIPersonality, playerInfo.StartSpot)
                 end
