@@ -1,0 +1,1 @@
+- Fix the UEF engineering station having twice as many drones after it was captured (#7523).
