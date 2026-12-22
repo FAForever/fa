@@ -246,8 +246,8 @@ local CustomLobbySlotBase = Class(Group) {
         self:RenderExtras(view)
     end,
 
-    --- Paints the optional controls a presentation may provide (rating / games / country flag / avatar
-    --- placeholder) — guarded so a presentation that omits one is unaffected. `view` is nil on an empty
+    --- Paints the optional controls a presentation may provide (rating / games / country flag /
+    --- avatar) — guarded so a presentation that omits one is unaffected. `view` is nil on an empty
     --- seat (everything clears / hides).
     ---@param self UICustomLobbySlotBase
     ---@param view UICustomLobbySlotPlayerView | nil
@@ -257,7 +257,7 @@ local CustomLobbySlotBase = Class(Group) {
         end
         if self.Games then
             local games = (view and view.games) or ""
-            self.Games:SetText(games ~= "" and ("G:" .. games) or "")
+            self.Games:SetText(games)
         end
         if self.Flag then
             local flag = view and view.flag
@@ -268,8 +268,7 @@ local CustomLobbySlotBase = Class(Group) {
                 self.Flag:SetAlpha(0.0)
             end
         end
-        -- the avatar box: a real FAF avatar when the player carries one (a local path from the client;
-        -- live only — see PENDING-LIVE-TESTS / Story L168), else a dim placeholder while the seat is taken
+        -- a FAF avatar when the player carries one (a local path from the client, Story L168); hidden otherwise
         if self.Avatar then
             local avatar = view and view.avatar
             if avatar then
@@ -277,9 +276,7 @@ local CustomLobbySlotBase = Class(Group) {
                 self.Avatar:SetTexture(avatar)
                 self.Avatar:SetAlpha(1.0)
             else
-                -- revert to the dim placeholder box (clears any avatar texture a previous occupant set)
-                self.Avatar:SetSolidColor('33ffffff')
-                self.Avatar:SetAlpha(view and 1.0 or 0.0)
+                self.Avatar:SetAlpha(0.0)
             end
         end
         self:RenderFactionIcons(view)

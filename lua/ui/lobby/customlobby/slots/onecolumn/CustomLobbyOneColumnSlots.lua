@@ -29,21 +29,29 @@
 -- coordinator + `HeightForCount` for the selector's preferred-height calc. The selector passes
 -- itself as the `coordinator` each row is wired to.
 
+local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbySlotRow = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotrow.lua")
+local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
+
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local SlotHeight = 24
+local ColumnHeaderHeight = 18     -- the column-label row above the slot rows (production table header)
 
 ---@class UICustomLobbyOneColumnSlots : Group
 ---@field Trash TrashBag
 ---@field Coordinator UICustomLobbySlotCoordinator
+---@field Header Group                   # the column-label row, on the same columns as the slot rows
+---@field NameHeader Text
+---@field HeaderLabels table<string, Text>
 ---@field Rows UICustomLobbySlotBase[]
 ---@field SlotCountObserver LazyVar
 local CustomLobbyOneColumnSlots = Class(Group) {
@@ -56,6 +64,20 @@ local CustomLobbyOneColumnSlots = Class(Group) {
 
         self.Trash = TrashBag()
         self.Coordinator = coordinator
+
+        -- the production-style column header row, aligned with the row columns (CustomLobbySlotColumns)
+        self.Header = Group(self, "CustomLobbySlotColumnHeader")
+        self.HeaderLabels = {}
+        local function makeHeader(text)
+            local label = UIUtil.CreateText(self.Header, text, Style.Size.Small, Style.Font.Body)
+            label:SetColor(Style.Color.TextSecondary)
+            label:DisableHitTest()
+            return label
+        end
+        self.NameHeader = makeHeader("Nickname")
+        for _, col in Columns.Headers do
+            self.HeaderLabels[col.key] = makeHeader(col.text)
+        end
 
         self.Rows = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
@@ -70,12 +92,23 @@ local CustomLobbyOneColumnSlots = Class(Group) {
 
     ---@param self UICustomLobbyOneColumnSlots
     __post_init = function(self)
-        -- stack the rows top-to-bottom (slot i sits under slot i-1)
+        -- the column header row at the very top, its labels on the shared columns (they line up over
+        -- the row values because both read CustomLobbySlotColumns against the same full width)
+        Layouter(self.Header):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(ColumnHeaderHeight):End()
+        Layouter(self.NameHeader):Left(Columns.NameLeftEdge(self.Header)):AtVerticalCenterIn(self.Header):End()
+        for _, col in Columns.Headers do
+            Layouter(self.HeaderLabels[col.key])
+                :Left(Columns.LeftEdge(self.Header, col.key)):Width(Columns.Width(col.key))
+                :AtVerticalCenterIn(self.Header)
+                :End()
+        end
+
+        -- stack the rows top-to-bottom under the header (slot i sits under slot i-1)
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             local row = self.Rows[slot]
             local builder = Layouter(row):AtLeftIn(self):AtRightIn(self):Height(SlotHeight)
             if slot == 1 then
-                builder:AtTopIn(self)
+                builder:AnchorToBottom(self.Header, 0)
             else
                 builder:AnchorToBottom(self.Rows[slot - 1], 0)
             end
@@ -103,11 +136,13 @@ local CustomLobbyOneColumnSlots = Class(Group) {
     end,
 }
 
---- The (scaled) height of the row block for `count` slots — the selector adds the header on top.
+--- The (scaled) height of the column-header row + the row block for `count` slots — the selector adds
+--- the "Players" band on top of this.
 ---@param count number
 ---@return number
 HeightForCount = function(count)
-    return math.max(count or 0, 1) * LayoutHelpers.ScaleNumber(SlotHeight)
+    return LayoutHelpers.ScaleNumber(ColumnHeaderHeight)
+        + math.max(count or 0, 1) * LayoutHelpers.ScaleNumber(SlotHeight)
 end
 
 ---@param parent Control

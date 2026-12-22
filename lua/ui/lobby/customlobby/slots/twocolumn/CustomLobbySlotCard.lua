@@ -76,9 +76,8 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
     CreateContents = function(self)
         self.Mirrored = false
 
-        -- a reserved avatar placeholder (a dim box for now; a real FAF avatar lands later)
+        -- the player's FAF avatar (hidden while the player has none)
         self.Avatar = Bitmap(self)
-        self.Avatar:SetSolidColor('33ffffff')
         self.Avatar:SetAlpha(0.0)
         self.Avatar:DisableHitTest()
 
@@ -134,10 +133,10 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
         end
 
         if self.Mirrored then
-            -- line 1 (top): ready … name · swatch · avatar
-            Layouter(self.Avatar):AtRightIn(self, 6):AtTopIn(self, 6):Width(16):Height(16):End()
-            Layouter(self.ColorSwatch):AnchorToLeft(self.Avatar, 6):AtVerticalCenterIn(self.Avatar):Width(14):Height(14):End()
+            -- line 1 (top): ready … avatar · name · swatch
+            Layouter(self.ColorSwatch):AtRightIn(self, 6):AtTopIn(self, 6):Width(14):Height(14):End()
             Layouter(self.Name):AnchorToLeft(self.ColorSwatch, 6):AtVerticalCenterIn(self.ColorSwatch):End()
+            Layouter(self.Avatar):AnchorToLeft(self.Name, 6):AtVerticalCenterIn(self.ColorSwatch):Width(32):Height(16):End()
             Layouter(self.Ready):AtLeftIn(self, 6):AtVerticalCenterIn(self.ColorSwatch):End()
 
             -- line 2 (bottom): cpu [indicator] · rating … team · faction · flag
@@ -148,10 +147,10 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
             Layouter(self.CpuIndicator):AnchorToRight(self.Cpu, 5):AtVerticalCenterIn(self.Flag):Width(8):Height(12):End()
             Layouter(self.Rating):AnchorToRight(self.CpuIndicator, 8):AtVerticalCenterIn(self.Flag):End()
         else
-            -- line 1 (top): avatar · swatch · name … ready
-            Layouter(self.Avatar):AtLeftIn(self, 6):AtTopIn(self, 6):Width(16):Height(16):End()
-            Layouter(self.ColorSwatch):AnchorToRight(self.Avatar, 6):AtVerticalCenterIn(self.Avatar):Width(14):Height(14):End()
+            -- line 1 (top): swatch · name · avatar … ready
+            Layouter(self.ColorSwatch):AtLeftIn(self, 6):AtTopIn(self, 6):Width(14):Height(14):End()
             Layouter(self.Name):AnchorToRight(self.ColorSwatch, 6):AtVerticalCenterIn(self.ColorSwatch):End()
+            Layouter(self.Avatar):AnchorToRight(self.Name, 6):AtVerticalCenterIn(self.ColorSwatch):Width(32):Height(16):End()
             Layouter(self.Ready):AtRightIn(self, 6):AtVerticalCenterIn(self.ColorSwatch):End()
 
             -- line 2 (bottom): flag · faction · team … rating · [indicator] cpu

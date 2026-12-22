@@ -22,7 +22,7 @@
 
 -- The thin slot presentation: one full-width, single-line row used by the one-column layout —
 --
---   1  ▣  PlayerName                          Cybran  ▢ 1.4k  T1  ready
+--   1  de  1200  340  PlayerName        ▣  Cybran  T1  ▢ 1.4k  ready
 --
 -- It is pure arrangement over CustomLobbySlotBase: it builds the widgets, lays them out in a row,
 -- and assigns the base's normalised player / CPU views to them. All behaviour (subscriptions, CPU
@@ -33,6 +33,8 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbySlotBase = import("/lua/ui/lobby/customlobby/slots/customlobbyslotbase.lua").SlotBase
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -57,11 +59,11 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
 
     ---@param self UICustomLobbySlotRow
     CreateContents = function(self)
-        self.SlotNumber = UIUtil.CreateText(self, tostring(self.SlotIndex), 14, UIUtil.bodyFont)
+        self.SlotNumber = UIUtil.CreateText(self, tostring(self.SlotIndex), Style.Size.Label, Style.Font.Body)
+        self.SlotNumber:SetColor(Style.Color.TextSecondary)
 
-        -- a reserved avatar placeholder (a dim box for now; a real FAF avatar lands later)
+        -- the player's FAF avatar (hidden while the player has none)
         self.Avatar = Bitmap(self)
-        self.Avatar:SetSolidColor('33ffffff')
         self.Avatar:SetAlpha(0.0)
         self.Avatar:DisableHitTest()
 
@@ -71,31 +73,31 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         self.Flag:DisableHitTest()
 
         self.ColorSwatch = Bitmap(self)
-        self.ColorSwatch:SetSolidColor('00000000')
-        self.Name = UIUtil.CreateText(self, "", 14, UIUtil.bodyFont)
+        self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
 
         -- rating (PL) + games played, dim, in the right cluster
-        self.Rating = UIUtil.CreateText(self, "", 14, UIUtil.bodyFont)
-        self.Rating:SetColor('ffc8ccd0')
-        self.Games = UIUtil.CreateText(self, "", 12, UIUtil.bodyFont)
-        self.Games:SetColor('ff9aa0a8')
+        self.Rating = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+        self.Rating:SetColor(Style.Color.TextBody)
+        self.Games = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Games:SetColor(Style.Color.TextSecondary)
 
         -- the selected factions as a small icon strip (Random icon when the full set is allowed)
         self:CreateFactionIcons()
 
-        self.Cpu = UIUtil.CreateText(self, "", 14, UIUtil.bodyFont)
+        self.Cpu = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
         -- a small square left of the CPU label: green when the machine sustains the
         -- recommended unit cap at full speed, fading to red the more the sim must slow
         self.CpuIndicator = Bitmap(self)
-        self.CpuIndicator:SetSolidColor('ff7ad97a')
+        self.CpuIndicator:SetSolidColor(Style.Color.Positive)
         self.CpuIndicator:SetAlpha(0.0)
         self.CpuIndicator:DisableHitTest()
-        self.Team = UIUtil.CreateText(self, "", 14, UIUtil.bodyFont)
-        self.Ready = UIUtil.CreateText(self, "", 14, UIUtil.bodyFont)
+        self.Team = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+        self.Ready = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
 
         -- a hover zone over the CPU score; the base routes enter/exit/press
         self.CpuHover = Bitmap(self)
-        self.CpuHover:SetSolidColor('00000000')
+        self.CpuHover:SetSolidColor(Style.Color.Transparent)
         self.CpuHover.HandleEvent = function(control, event)
             return self:HandleCpuHoverEvent(event)
         end
@@ -112,22 +114,24 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
 
     ---@param self UICustomLobbySlotRow
     LayoutContents = function(self)
-        -- left: # · swatch · avatar · flag · name
-        Layouter(self.SlotNumber):AtLeftIn(self, 6):AtVerticalCenterIn(self):End()
-        Layouter(self.ColorSwatch):AnchorToRight(self.SlotNumber, 8):AtVerticalCenterIn(self):Width(14):Height(14):End()
-        Layouter(self.Avatar):AnchorToRight(self.ColorSwatch, 6):AtVerticalCenterIn(self):Width(16):Height(16):End()
-        Layouter(self.Flag):AnchorToRight(self.Avatar, 6):AtVerticalCenterIn(self):Width(18):Height(12):End()
-        Layouter(self.Name):AnchorToRight(self.Flag, 8):AtVerticalCenterIn(self):End()
+        -- fixed production columns (the header row lines up over these); see CustomLobbySlotColumns.
+        -- left group: # · flag · rating · games · Nickname(flex)
+        Layouter(self.SlotNumber):Left(Columns.LeftEdge(self, 'number')):Width(Columns.Width('number')):AtVerticalCenterIn(self):End()
+        Layouter(self.Flag):Left(Columns.LeftEdge(self, 'flag')):Width(Columns.Width('flag')):Height(12):AtVerticalCenterIn(self):End()
+        Layouter(self.Rating):Left(Columns.LeftEdge(self, 'rating')):Width(Columns.Width('rating')):AtVerticalCenterIn(self):End()
+        Layouter(self.Games):Left(Columns.LeftEdge(self, 'games')):Width(Columns.Width('games')):AtVerticalCenterIn(self):End()
+        Layouter(self.Name):Left(Columns.NameLeftEdge(self)):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self):End()
+        self.Name:SetClipToWidth(true)
 
-        -- right (laid out right-to-left): ready · team · cpu · faction · games · rating
-        Layouter(self.Ready):AtRightIn(self, 8):AtVerticalCenterIn(self):End()
-        Layouter(self.Team):AnchorToLeft(self.Ready, 12):AtVerticalCenterIn(self):End()
-        Layouter(self.Cpu):AnchorToLeft(self.Team, 12):AtVerticalCenterIn(self):End()
-        Layouter(self.CpuIndicator):AnchorToLeft(self.Cpu, 5):AtVerticalCenterIn(self):Width(8):Height(12):End()
-        Layouter(self.FactionIcons):AnchorToLeft(self.CpuIndicator, 10):AtVerticalCenterIn(self):End()
+        -- right group: avatar · color · faction · team · cpu(+indicator) · ready
+        Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(16):AtVerticalCenterIn(self):End()
+        Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color')):AtVerticalCenterIn(self):Width(14):Height(14):End()
+        Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction')):Width(Columns.Width('faction')):AtVerticalCenterIn(self):End()
         self:LayoutFactionIcons()
-        Layouter(self.Games):AnchorToLeft(self.FactionIcons, 12):AtVerticalCenterIn(self):End()
-        Layouter(self.Rating):AnchorToLeft(self.Games, 8):AtVerticalCenterIn(self):End()
+        Layouter(self.Team):Left(Columns.LeftEdge(self, 'team')):Width(Columns.Width('team')):AtVerticalCenterIn(self):End()
+        Layouter(self.CpuIndicator):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self):Width(8):Height(12):End()
+        Layouter(self.Cpu):AnchorToRight(self.CpuIndicator, 4):AtVerticalCenterIn(self):End()
+        Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):Width(Columns.Width('ready')):AtVerticalCenterIn(self):End()
 
         Layouter(self.CpuHover):Fill(self.Cpu):Over(self, 20):End()
         Layouter(self.ColorZone):Fill(self.ColorSwatch):Over(self, 20):End()

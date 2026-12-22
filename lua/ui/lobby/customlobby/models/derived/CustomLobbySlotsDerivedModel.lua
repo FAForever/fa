@@ -257,7 +257,7 @@ local function BuildPlayerView(player)
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
-        -- a FAF avatar is a local image path the client supplies (live only); false offline → the box stays a dim placeholder
+        -- a FAF avatar is a local image path the client supplies (live only); false offline → no avatar is shown
         avatar = (type(player.Avatar) == 'string' and player.Avatar ~= "") and player.Avatar or false,
         factionIcons = FactionIcons(player),
     }
