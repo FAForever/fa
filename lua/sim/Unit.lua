@@ -3476,6 +3476,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:StopUnitAmbientSound('EnhanceLoop')
         self:CleanupEnhancementEffects()
 
+        -- units that keep repairing us pay for the repair only
+        self:UpdateAssistersConsumption()
+
         -- for AI events
         self.Brain:OnUnitWorkEnd(self, work)
     end,
@@ -3488,6 +3491,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:PlayUnitSound('EnhanceFail')
         self:StopUnitAmbientSound('EnhanceLoop')
         self:CleanupEnhancementEffects()
+
+        -- units that keep repairing us pay for the repair only
+        self:UpdateAssistersConsumption()
 
         -- for AI events
         self.Brain:OnUnitWorkFail(self, work)
@@ -4689,6 +4695,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:PlayUnitSound('EnhanceEnd')
             self:StopUnitAmbientSound('EnhanceLoop')
             self:EnableDefaultToggleCaps()
+
+            -- units that keep repairing us pay for the repair only
+            self:UpdateAssistersConsumption()
             ChangeState(self, self.IdleState)
         end,
     },
