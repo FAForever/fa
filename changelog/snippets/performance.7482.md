@@ -1,1 +1,1 @@
-- The build menu sets a button's textures, tooltip and sizes, and makes its hotkey label, only when the button shows another unit, which lowers the interface time a selection change takes (#7482).
+- Reduce the time the build menu takes to update when units that can build are selected by more than half (#7482).
