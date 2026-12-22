@@ -1200,7 +1200,7 @@ local function TransferUnitsToKiller(self, category)
             local selfIndex = self.Army
             -- transfer to the killer who defeated the last acu on our team
             local lastCommanderKilledTick = self.CommanderKilledTick
-            killerIndex = selfIndex
+            killerIndex = self.CommanderKilledBy
             ---@param brain AIBrain
             for _, brain in ArmyBrains do
                 local brainIndex = brain.Army
