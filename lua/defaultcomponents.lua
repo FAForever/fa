@@ -602,6 +602,7 @@ local VeterancyRegenBuffs = {
 ---@class VeterancyComponent
 ---@field VetDamage table<EntityId, number>
 ---@field VetDamageTaken number
+---@field VetLastDamageType? DamageType # type of the last damage, usually the one that killed a dead unit
 ---@field VetInstigators table<EntityId, Unit>
 ---@field VetExperience? number
 ---@field VetLevel? number 
@@ -632,8 +633,9 @@ VeterancyComponent = ClassSimple {
     ---@param instigator Unit
     ---@param amount number
     ---@param vector? Vector unused
-    ---@param damageType DamageType unused
+    ---@param damageType DamageType
     DoTakeDamage = function(self, instigator, amount, vector, damageType)
+        self.VetLastDamageType = damageType
         amount = MathMin(amount, self:GetMaxHealth())
         if instigator and
             instigator.IsUnit and
@@ -655,6 +657,26 @@ VeterancyComponent = ClassSimple {
     ---@param experience? number -- override for amount of experience to be distributed
     VeterancyDispersal = function(self, experience)
         local vetWorth = experience or (self:GetFractionComplete() * self:GetTotalMassCost())
+        if self.VetLastDamageType == 'Deathnuke' then
+            ForkThread(self.VeterancyDispersalThread, self, vetWorth)
+        else
+            self:DisperseVeterancy(vetWorth)
+        end
+    end,
+
+    --- Disperses the veterancy a tick later, for units that die to the explosion of a command unit
+    ---@param self VeterancyComponent | Unit
+    ---@param vetWorth number
+    VeterancyDispersalThread = function(self, vetWorth)
+        -- the explosion kills units one after another. A unit that earns veterancy for the first ones would heal before
+        -- the same explosion hits it
+        WaitTicks(1)
+        self:DisperseVeterancy(vetWorth)
+    end,
+
+    ---@param self VeterancyComponent | Unit
+    ---@param vetWorth number
+    DisperseVeterancy = function(self, vetWorth)
         local vetDamage = self.VetDamage
         local vetInstigators = self.VetInstigators
         local vetDamageTaken = self.VetDamageTaken
