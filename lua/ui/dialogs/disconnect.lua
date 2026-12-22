@@ -12,6 +12,7 @@ local Group = import("/lua/maui/group.lua").Group
 local GameMain = import("/lua/ui/game/gamemain.lua")
 
 local SessionClients = import("/lua/ui/override/sessionclients.lua")
+local GetArmiesOfClients = import("/lua/ui/game/clientutils.lua").GetArmiesOfClients
 local scenario = SessionGetScenarioInfo()
 
 local parent = nil
@@ -130,9 +131,10 @@ local function CreateDialog(clients)
     LayoutHelpers.AtCenterIn(parent, GetFrame(0))
 
     function parent.Update(self, clients)
+        local armiesInfo = GetArmiesTable().armiesTable
+        local armiesOfClients = GetArmiesOfClients()
         for index, client in clients do
             local slot = slots[index]
-            local armiesInfo = GetArmiesTable().armiesTable
 
             if client.connected then
                 if client.quiet < 5000 then -- Nobody is lagging
@@ -148,7 +150,7 @@ local function CreateDialog(clients)
                         EjectSessionClient(index)
                         slot.eject:Disable()
                         slot.eject:Hide()
-                    elseif armiesInfo[myIndex].outOfGame and canEject then -- If I am Observer
+                    elseif armiesInfo[armiesOfClients[myIndex]].outOfGame and canEject then -- If I am Observer
                         EjectSessionClient(index) -- Autokick the lagging player
                         slot.eject:Disable()
                         slot.eject:Hide()
@@ -167,7 +169,7 @@ local function CreateDialog(clients)
                 slot.ping:SetColor('FFff0000')
             end
 
-            if armiesInfo[index].outOfGame then -- Show the skull if the player is dead
+            if armiesInfo[armiesOfClients[index]].outOfGame then -- Show the skull if the player is dead
                 slot.state:Show()
                 LayoutHelpers.AtRightTopIn(slot.ejectedBy, slot, 34, 4)
             else
@@ -453,7 +455,7 @@ if rawget(_G, 'GetEngineInfo') then
             DestroyRejoinDialog()
         end
 
-        local function UpdateSlot(slot, index, client, armies)
+        local function UpdateSlot(slot, index, client, army)
             if IsReturning(client) then
                 slot.ping:Hide()
                 slot.status:Show()
@@ -506,7 +508,7 @@ if rawget(_G, 'GetEngineInfo') then
                 end
             end
 
-            if armies[index] and armies[index].outOfGame then
+            if army and army.outOfGame then
                 slot.state:Show()
                 LayoutHelpers.AtRightTopIn(slot.ejectedBy, slot, 34, 4)
             else
@@ -624,9 +626,10 @@ if rawget(_G, 'GetEngineInfo') then
             end
 
             local armies = GetArmiesTable().armiesTable
+            local armiesOfClients = GetArmiesOfClients()
             for index, client in clients do
                 if dialog.slots[index] then
-                    UpdateSlot(dialog.slots[index], index, client, armies)
+                    UpdateSlot(dialog.slots[index], index, client, armies[armiesOfClients[index]])
                 end
             end
         end

@@ -32,6 +32,7 @@
 ---@field maxSP integer # max sim speed
 
 local Prefs = import("/lua/user/prefs.lua")
+local GetArmiesOfClients = import("/lua/ui/game/clientutils.lua").GetArmiesOfClients
 
 ---@type 'on' | 'allies-only' | 'off'
 OptionShowPlayerNames = Prefs.GetFromCurrentProfile('options.show_player_names') or 'on'
@@ -41,16 +42,21 @@ OptionShowPlayerNames = Prefs.GetFromCurrentProfile('options.show_player_names')
 local function PostprocessClients(clients)
     local focusArmy = GetFocusArmy()
 
+    -- use the index of the army for the name, as the armies table does
     if OptionShowPlayerNames == 'off' then
+        local armiesOfClients = GetArmiesOfClients()
         for i, client in ipairs(clients) do
-            if (i != focusArmy) then
-                client.name = string.format('Player %d', i)
+            local army = armiesOfClients[i]
+            if army ~= focusArmy then
+                client.name = string.format('Player %d', army or i)
             end
         end
     elseif OptionShowPlayerNames == 'allies-only' then
+        local armiesOfClients = GetArmiesOfClients()
         for i, client in ipairs(clients) do
-            if i != focusArmy and (focusArmy > 0 and IsEnemy(i, focusArmy)) then
-                client.name = string.format('Player %d', i)
+            local army = armiesOfClients[i]
+            if army and focusArmy > 0 and IsEnemy(army, focusArmy) then
+                client.name = string.format('Player %d', army)
             end
         end
     end

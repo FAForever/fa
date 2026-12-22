@@ -92,7 +92,13 @@ function SendTemplate(templateID, armyIndex)
             "<LOC _Ok>", nil, nil, nil, nil, nil, true,  {worldCover = true, enterButton = 1, escapeButton = 1})
         return
     end
-    SessionSendChatMessage(armyIndex, {Template = true, data = templates[templateID].templateData})
+
+    -- messages are sent to clients, which are numbered differently as soon as there are AIs
+    local armiesOfClients = import("/lua/ui/game/clientutils.lua").GetArmiesOfClients()
+    local client = table.find(armiesOfClients, armyIndex)
+    if client then
+        SessionSendChatMessage(client, {Template = true, data = templates[templateID].templateData})
+    end
 end
 
 --- Sets a hotkey for the build template with the given ID (an array index).
