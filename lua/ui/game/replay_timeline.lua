@@ -1,17 +1,40 @@
--- The replay viewer's timeline. A slim bar at the bottom of the screen: the previous and next key moment, play and
--- pause, the time, the groove with the replay's key moments as small marks over a wave of how much was destroyed when,
--- its length, the eye (show or hide what is still to come), the pin and Events. Resting the mouse on the bar for 0.7 s opens the events view, which grows upward from it:
--- a lane for each player with the moments on it, filters, and the armies' value over time; leaving the bar closes it
--- again, and Events keeps it open. The bar shows for the replay's first seconds and then fades out of sight
--- (its end time would tell how long the match lasts), back while the mouse is near the screen's bottom; the pin keeps it.
--- How long it shows first is an option (Replay bar shows for, 5 s by default); it fades out over a second.
--- The replay's length and the moments still to come show only with the eye open, which is remembered. A click on a moment goes there five seconds early. A status strip shows above the
--- bar while the replay moves to a chosen time; the engine does the moving (ReplaySeek) behind this session, so the
--- view, this UI and this file all stay. Ctrl-T hides the bar or shows it again.
+-- The replay viewer's timeline: a slim bar at the bottom of the screen, and an events view that grows upward from it.
 --
--- The moments come from replay_events.lua. Sizes are in interface units (scaled with UI Scale), with the faction's
--- light. The glass frame, buttons, chips, groove and knob are drawn by the faf-re engine's own interface files (/scfa/)
--- when the engine has them; without them the bar draws them as plain rectangles
+-- The bar has the previous and next key moment, play and pause, the time, the groove with the replay's key moments as
+-- small marks over a wave of how much was destroyed when, its length, the eye (show or hide what is still to come),
+-- the pin, and Events. It shows for the replay's first seconds (an option) and fades out, as its end time would tell
+-- how long the match lasts. The mouse near the bottom of the screen brings it back, and the pin keeps it.
+--
+-- The events view opens when the mouse rests on the bar. It has a lane for each player with the moments on it, filters,
+-- and the armies' value over time. Events keeps it open. A click on a moment goes there five seconds early.
+--
+-- The faf-re engine does the seeking (ReplaySeek) behind this session, so the view, this UI, and this file all stay. A
+-- status strip shows above the bar meanwhile. Ctrl-T hides the bar or shows it again.
+--
+-- The moments come from replay_events.lua. The glass frame, buttons, chips, groove, and knob are drawn by the engine's
+-- own interface files (/scfa/) when it has them, and as plain rectangles otherwise. The engine can override each of the
+-- three replay_*.lua files with its own copy while it changes them (Draiget/scfa-re#712)
+
+---@class UIReplayPlayer
+---@field army number
+---@field name? string
+---@field color? string
+---@field team number           # index of the team, allies share one
+---@field faction? number       # 0-based
+
+---@class UIReplayTimelineButton : Group
+---@field mIcon? UIReplayTimelineGlyph
+---@field mLabel? Text
+---@field mArrow? UIReplayTimelineGlyph
+---@field mCount? Text          # of a filter chip
+---@field mKind? string         # of a filter chip, the kind of moment it filters
+---@field mOn boolean
+---@field mOver boolean
+---@field OnClick? fun(self: UIReplayTimelineButton)
+
+---@class UIReplayTimelineGlyph : Bitmap
+---@field mName string
+---@field mColor string
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -23,7 +46,9 @@ local FlatTextButton = import('/lua/ui/controls/flat_text_button.lua').FlatTextB
 local Scrubber = import('/lua/ui/game/replay_scrubber.lua').Scrubber
 local Events = import('/lua/ui/game/replay_events.lua')
 
---- A module of the faf-re engine's own interface files, or nil when this engine doesn't have it.
+--- A module of the faf-re engine's own interface files, or nil when this engine doesn't have it
+---@param path FileName
+---@return table?
 local function EngineModule(path)
     if not DiskGetFileInfo(path) then
         return nil
@@ -122,11 +147,11 @@ K.Icons = {
     dot = '<circle cx="24" cy="24" r="19" fill="currentColor"/>',
 }
 K.Kinds = {
-    { key = 'x', title = "Experimentals", glyph = 'exp' },
-    { key = 'c', title = "Commanders lost", glyph = 'acu' },
-    { key = 'g', title = "Game enders", glyph = 'star' },
-    { key = 'n', title = "Nukes", glyph = 'nuke' },
-    { key = 't', title = "Tech levels", glyph = 'tech' },
+    { key = 'x', title = "<LOC replay_timeline_experimentals>Experimentals", glyph = 'exp' },
+    { key = 'c', title = "<LOC replay_timeline_commanders>Commanders lost", glyph = 'acu' },
+    { key = 'g', title = "<LOC replay_timeline_game_enders>Game enders", glyph = 'star' },
+    { key = 'n', title = "<LOC replay_timeline_nukes>Nukes", glyph = 'nuke' },
+    { key = 't', title = "<LOC replay_timeline_tech_levels>Tech levels", glyph = 'tech' },
 }
 K.Rank = { c = 5, g = 4, n = 3, x = 2, k = 1, t = 0 }
 K.Gold = 'ffd76a'     -- game enders
@@ -139,18 +164,28 @@ local status = false
 local watcher = false
 local hidden = false
 
+--- Returns the name of the current skin
+---@return string
 local function Skin()
     return UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
 end
 
+--- Returns the light of the current skin's faction
+---@return table<string, string>
 local function Palette()
     return K.Palettes[Skin()] or K.Palettes.uef
 end
 
+---@param color string six hex digits
+---@param alpha number 0 to 255
+---@return Color
 local function Alpha(color, alpha)
     return string.format('%02x', alpha) .. color
 end
 
+--- Formats a number of ticks as `mm:ss`, or `h:mm:ss` from an hour
+---@param ticks? number defaults to `0`
+---@return string
 local function FormatTicks(ticks)
     local seconds = math.floor(math.max(ticks or 0, 0) / 10)
     local hours = math.floor(seconds / 3600)
@@ -161,11 +196,21 @@ local function FormatTicks(ticks)
     return string.format("%02d:%02d", minutes, math.mod(seconds, 60))
 end
 
+--- Returns the texture of a picture in `K.Icons`, or nil when the engine can't draw it
+---@param name string
+---@param px number
+---@param color string six hex digits
+---@return FileName?
 local function IconPath(name, px, color)
     local icon = rawget(_G, 'ScfaUi_Icon')
     return icon and K.Icons[name] and icon(K.Icons[name], px, 'ff' .. color, 1, 48) or nil
 end
 
+--- Creates a rectangle that takes no events
+---@param parent Control
+---@param color Color
+---@param depth? number above the parent, defaults to `1`
+---@return Bitmap
 local function Rect(parent, color, depth)
     local r = Bitmap(parent)
     r:SetSolidColor(color)
@@ -174,6 +219,13 @@ local function Rect(parent, color, depth)
     return r
 end
 
+--- Creates a square picture from `K.Icons`
+---@param parent Control
+---@param name string
+---@param size number in interface units
+---@param color string six hex digits
+---@param depth? number above the parent, defaults to `3`
+---@return UIReplayTimelineGlyph
 local function Glyph(parent, name, size, color, depth)
     local px = Scale(size)
     local b = Bitmap(parent)
@@ -200,7 +252,14 @@ local function Glyph(parent, name, size, color, depth)
     return b
 end
 
--- K.BoldFont for labels, names and times, as the design's bold face
+--- K.BoldFont for labels, names and times, as the design's bold face
+---@param parent Control
+---@param text UnlocalizedString
+---@param size number
+---@param color string six hex digits
+---@param depth? number above the parent, defaults to `4`
+---@param bold? boolean uses `K.BoldFont`, defaults to `false`
+---@return Text
 local function Text(parent, text, size, color, depth, bold)
     local t = UIUtil.CreateText(parent, text, size, bold and K.BoldFont or UIUtil.bodyFont)
     t:SetColor('ff' .. color)
@@ -209,7 +268,13 @@ local function Text(parent, text, size, color, depth, bold)
     return t
 end
 
--- The light tube: a bright core in a soft glow, along one edge of `box`
+--- The light tube: a bright core in a soft glow, along one edge of `box`
+---@param parent Control
+---@param box Control
+---@param side 'top' | 'bottom' | 'left' | 'right'
+---@param pal table<string, string>
+---@param depth? number above the parent, defaults to `1`
+---@return { glow: Bitmap, core: Bitmap }
 local function Tube(parent, box, side, pal, depth)
     local glow = Rect(parent, Alpha(pal.glow, 0x50), depth)
     local core = Rect(parent, Alpha(pal.core, 0xe0), (depth or 1) + 1)
@@ -235,8 +300,15 @@ local function Tube(parent, box, side, pal, depth)
     return { glow = glow, core = core }
 end
 
--- A small framed button with an icon or a label. `OnClick` is called on a left click. A chip (a filter) has its
--- picture before its label and a count after it
+--- A small framed button with an icon or a label. `OnClick` is called on a left click. A chip (a filter) has its
+--- picture before its label and a count after it
+---@param parent Control
+---@param width number in interface units
+---@param icon? string
+---@param label? UnlocalizedString
+---@param tip? UnlocalizedString
+---@param chip? boolean defaults to `false`
+---@return UIReplayTimelineButton
 local function Button(parent, width, icon, label, tip, chip)
     local pal = Palette()
     local b = Group(parent)
@@ -324,12 +396,13 @@ local function Button(parent, width, icon, label, tip, chip)
         return false
     end
     if tip then
-        import('/lua/ui/game/tooltip.lua').AddControlTooltip(b, { text = tip, body = '' })
+        import('/lua/ui/game/tooltip.lua').AddControlTooltip(b, { text = LOC(tip), body = '' })
     end
     return b
 end
 
---- Moves the replay to a tick, either way, keeping the view.
+--- Moves the replay to a tick, either way, keeping the view
+---@param tick number
 function Seek(tick)
     ReplaySeek(math.floor(math.max(tick, 0)))
 end
@@ -341,7 +414,8 @@ function OnSimReplaced()
     import('/lua/ui/notify/notify.lua').KillAllWatchers()
 end
 
---- Esc, before anything else it does: true when it stopped a move, or has to wait as the sim is being replaced.
+--- Esc, before anything else it does: true when it stopped a move, or has to wait as the sim is being replaced
+---@return boolean
 function OnEscape()
     local progress = bar and ReplaySeekProgress()
     if not progress then
@@ -375,8 +449,11 @@ function TogglePinned()
     end
 end
 
--- The "Going to" panel above the bar while the replay moves: the bar's glass card with the faction's light, or the
--- flat panel without the design's pieces
+--- The "Going to" panel above the bar while the replay moves: the bar's glass card with the faction's light, or the
+--- flat panel without the design's pieces
+---@param parent Control
+---@param anchor Control
+---@return FlatPanel
 local function CreateStatus(parent, anchor)
     local glass = Frame.Has('card', Skin())
     local pal = Palette()
@@ -462,12 +539,13 @@ local function CreateStatus(parent, anchor)
     panel.Update = function(self, progress, delta)
         local back = progress.targetTick < progress.currentTick
         if progress.restarting then
-            title:SetText(LOCF("%s %s", back and "Going back to" or "Going to", FormatTicks(progress.targetTick)))
+            title:SetText(LOCF(back and "<LOC replay_timeline_going_back_to>Going back to %s"
+                or "<LOC replay_timeline_going_to>Going to %s", FormatTicks(progress.targetTick)))
             detail:SetText("")
             progressLine:Sweep(delta)
             FlatPanel.SetVisible(cancel, false)
         else
-            title:SetText(LOCF("%s %s", "Going to", FormatTicks(progress.targetTick)))
+            title:SetText(LOCF("<LOC replay_timeline_going_to>Going to %s", FormatTicks(progress.targetTick)))
             detail:SetText(FormatTicks(progress.currentTick))
             progressLine:SetProgress(progress.progress)
             FlatPanel.SetVisible(cancel, true)
@@ -478,7 +556,9 @@ local function CreateStatus(parent, anchor)
     return panel
 end
 
--- The players, in the score's order, with their team (allies share one) and colour
+--- The players, in the score's order, with their team (allies share one) and colour
+---@return UIReplayPlayer[]
+---@return number teamCount
 local function Players()
     local players = {}
     local armies = GetArmiesTable().armiesTable
@@ -507,7 +587,9 @@ local function Players()
     return players, table.getn(teams)
 end
 
--- A unit's name as the game shows it, from its blueprint id; nil when not known
+--- A unit's name as the game shows it, from its blueprint id; nil when not known
+---@param id? UnitId
+---@return LocalizedString?
 local function UnitName(id)
     local bp = id and __blueprints[id]
     if not bp then
@@ -520,7 +602,9 @@ local function UnitName(id)
     return bp.Description and LOC(bp.Description) or nil
 end
 
--- A unit's icon file, as the build menu shows it, or nil
+--- A unit's icon file, as the build menu shows it, or nil
+---@param id? UnitId
+---@return FileName?
 local function UnitIcon(id)
     local bp = id and __blueprints[id]
     local name = bp and bp.Display and bp.Display.IconName or id
@@ -534,6 +618,9 @@ local function UnitIcon(id)
     return nil
 end
 
+--- Returns an army's colour with its alpha, or white when it has none
+---@param color? string
+---@return Color
 local function ArmyColor(color)
     if type(color) ~= 'string' then
         return 'ffffffff'
@@ -545,7 +632,9 @@ local function ArmyColor(color)
     return color
 end
 
---- Builds the bar. `keepMoments` when it is built again in the same replay (a new skin), so what was seen stays.
+--- Builds the bar. `keepMoments` when it is built again in the same replay (a new skin), so what was seen stays
+---@param keepMoments? boolean defaults to `false`
+---@return Group
 function Create(keepMoments)
     if bar then
         return bar
@@ -565,8 +654,10 @@ function Create(keepMoments)
     -- open: 0 slim .. 1 the events view at full height
     local state = { open = 0, want = false, pinned = false, graph = false, ahead = true, off = {},
         restX = false, restY = false, restAt = false, outAt = false, shownVersion = -1, hover = false, watched = 0,
-        drawnAt = 0 }
+        drawnAt = 0, lostAt = {} }
 
+    --- Returns the height of the open events view, in interface units
+    ---@return number
     local function ExtraHeight()
         return K.ViewTop + K.Lane * table.getn(players) + K.TeamGap * math.max(0, teamCount - 1) + K.ViewBottom +
             (state.graph and K.Graph or 0)
@@ -609,9 +700,9 @@ function Create(keepMoments)
     row.Top:Set(function() return row.Bottom() - row.Height() end)
     row.Depth:Set(function() return bar.Depth() + 2 end)
 
-    local prev = Button(row, 22, 'prev', nil, "Previous key moment")
-    local play = Button(row, 27, 'pause', nil, "Play or pause")
-    local nextB = Button(row, 22, 'next', nil, "Next key moment")
+    local prev = Button(row, 22, 'prev', nil, "<LOC replay_timeline_previous_tip>Previous key moment")
+    local play = Button(row, 27, 'pause', nil, "<LOC replay_timeline_play_tip>Play or pause")
+    local nextB = Button(row, 22, 'next', nil, "<LOC replay_timeline_next_tip>Next key moment")
     LayoutHelpers.AtLeftIn(prev, row, 11)
     LayoutHelpers.AtVerticalCenterIn(prev, row)
     play.Left:Set(function() return prev.Right() + Scale(2) end)
@@ -626,6 +717,7 @@ function Create(keepMoments)
     -- the replay's length only with the eye open: it tells how long the match lasts
     local Prefs = import('/lua/user/prefs.lua')
     state.ahead = Prefs.GetFromCurrentProfile(K.AheadPref) == true
+    ---@return string
     local function TotalText()
         return (state.ahead and totalTicks > 0) and FormatTicks(totalTicks) or "--:--"
     end
@@ -634,12 +726,14 @@ function Create(keepMoments)
 
     -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
     -- before it
-    local open = Button(row, 51, nil, "Events", "Keep the events view open, or close it")
+    local open = Button(row, 51, nil, "<LOC replay_timeline_events>Events",
+        "<LOC replay_timeline_events_tip>Keep the events view open, or close it")
     open.Width:Set(function() return open.mLabel.Width() + Scale(25) end)
     open.Left:Set(function() return row.Right() - Scale(8) - open.Width() end)
     LayoutHelpers.AtVerticalCenterIn(open, row)
 
-    local eye = Button(row, 24, 'eye', nil, "Show or hide what is still to come: the replay's length and the moments ahead")
+    local eye = Button(row, 24, 'eye', nil,
+        "<LOC replay_timeline_ahead_tip>Show or hide what is still to come: the replay's length and the moments ahead")
     eye.Left:Set(function() return open.Left() - Scale(3) - eye.Width() end)
     LayoutHelpers.AtVerticalCenterIn(eye, row)
     eye:SetOn(state.ahead)
@@ -653,7 +747,8 @@ function Create(keepMoments)
     state.played = 0
     state.playedTick = GameTick()
     state.away = false
-    local pin = Button(row, 24, 'pin', nil, "Keep the bar shown (else it hides after the first seconds until the mouse comes to the bottom)")
+    local pin = Button(row, 24, 'pin', nil,
+        "<LOC replay_timeline_pin_tip>Keep the bar shown. Otherwise it hides after the first seconds, until the mouse comes to the bottom")
     pin.Left:Set(function() return eye.Left() - Scale(3) - pin.Width() end)
     LayoutHelpers.AtVerticalCenterIn(pin, row)
     pin:SetOn(state.keep)
@@ -667,7 +762,7 @@ function Create(keepMoments)
     bar.mTotal = total
 
     local scrubber = Scrubber(row, totalTicks, FormatTicks)
-    bar.mScrubber = scrubber -- for tests (ViewState)
+    bar.mScrubber = scrubber
     bar.mEye = eye
     scrubber.Left:Set(function() return math.max(row.Left() + Scale(K.GrooveLeft), current.Right() + Scale(8)) end)
     -- an hour-long replay's length is wider than the room kept for it, so the groove gets shorter
@@ -735,14 +830,22 @@ function Create(keepMoments)
 
     -- a part of the view shows only while the bar is tall enough for it
     local viewParts = {}
+    ---@generic T : Control
+    ---@param control T
+    ---@return T
     local function ViewPart(control)
         table.insert(viewParts, control)
         return control
     end
 
+    ---@param tick number
+    ---@return number
     local function XOf(tick)
         return scrubber:XOf(tick)
     end
+    --- Returns the middle of a player's lane
+    ---@param index number
+    ---@return number
     local function LaneY(index)
         local team = players[index] and players[index].team or 1
         return view.Top() + Scale(K.ViewTop + (index - 1) * K.Lane + (team - 1) * K.TeamGap + K.Lane / 2)
@@ -750,11 +853,14 @@ function Create(keepMoments)
 
     -- filters: one chip per kind of moment, with how many there are, and the army value graph
     local chips = {}
-    local chipX = 11
-    for _, kind in K.Kinds do
-        local width = 46 + string.len(kind.title) * 5.7
-        local chip = ViewPart(Button(view, width, kind.glyph, kind.title, "Show or hide these", true))
-        LayoutHelpers.AtLeftTopIn(chip, view, chipX, 9)
+    for index, kind in K.Kinds do
+        local chip = ViewPart(Button(view, 0, kind.glyph, kind.title, "<LOC replay_timeline_filter_tip>Show or hide these", true))
+        chip.Width:Set(function() return chip.mLabel.Width() + Scale(52) end)
+        if index == 1 then
+            LayoutHelpers.AtLeftTopIn(chip, view, 11, 9)
+        else
+            LayoutHelpers.RightOf(chip, chips[index - 1], 6)
+        end
         chip.mCount = Text(chip, "0", 10, pal.core, 7, true)
         LayoutHelpers.AtRightIn(chip.mCount, chip, 7)
         LayoutHelpers.AtVerticalCenterIn(chip.mCount, chip)
@@ -765,10 +871,11 @@ function Create(keepMoments)
             self:SetOn(not state.off[self.mKind])
             state.shownVersion = -1
         end
-        chipX = chipX + width + 6
         table.insert(chips, chip)
     end
-    local graphChip = ViewPart(Button(view, 86, 'graph', "Army value", "Show both teams' army value over time", true))
+    local graphChip = ViewPart(Button(view, 0, 'graph', "<LOC replay_timeline_army_value>Army value",
+        "<LOC replay_timeline_army_value_tip>Show the army value of the teams over time", true))
+    graphChip.Width:Set(function() return graphChip.mLabel.Width() + Scale(34) end)
     LayoutHelpers.AtRightTopIn(graphChip, view, 11, 9)
     -- how far the replay has been read ahead (its furthest prepared keyframe), beside the graph's chip
     local readAhead = ViewPart(Text(view, '', 10, pal.soft))
@@ -825,7 +932,7 @@ function Create(keepMoments)
                 mark.Depth:Set(function() return lane.swatch.Depth() + 1 end)
             end
         end
-        lane.name = ViewPart(Text(view, p.name or ('Player ' .. i), 11, 'eef4f5', nil, true))
+        lane.name = ViewPart(Text(view, p.name or LOCF("<LOC replay_timeline_player>Player %d", i), 11, 'eef4f5', nil, true))
         lane.name.Left:Set(function() return lane.swatch.Right() + Scale(5) end)
         lane.name.Top:Set(function() return LaneY(i) - lane.name.Height() / 2 end)
         lane.dash = ViewPart(Rect(view, Alpha(pal.dim, 0x5a), 2))
@@ -883,16 +990,22 @@ function Create(keepMoments)
     -- the army value graph, under the lanes: a line for each team (mass built less mass lost, its players summed),
     -- the team's colour key on the left, and each team's value where the playhead stands
     local graphParts = {}
+    ---@generic T : Control
+    ---@param control T
+    ---@return T
     local function GraphPart(control)
         table.insert(graphParts, control)
         return control
     end
+    ---@param v number
+    ---@return string
     local function Thousands(v)
         if v >= 1000 then
             return string.format("%dk", math.floor(v / 1000 + 0.5))
         end
         return string.format("%d", math.floor(v + 0.5))
     end
+    ---@param playhead number tick
     local function DrawGraph(playhead)
         for _, c in graphParts do
             c:Destroy()
@@ -984,16 +1097,17 @@ function Create(keepMoments)
                 LayoutHelpers.AtCenterIn(label, tag)
             end
         end
-        local title = GraphPart(Text(view, "Army value", 10, pal.text, 5))
+        local title = GraphPart(Text(view, "<LOC replay_timeline_army_value>Army value", 10, pal.text, 5))
         title.Left:Set(view.Left() + Scale(15))
         title.Top:Set(base - height + Scale(2))
-        for team = 1, teamCount do
+        -- the teams after these share one colour, and their rows would not fit
+        for team = 1, math.min(teamCount, table.getn(K.Teams)) do
             local key = GraphPart(Rect(view, K.Teams[team] or 'ffa0a0a0', 5))
             key.Left:Set(view.Left() + Scale(15))
             key.Width:Set(Scale(8))
             key.Height:Set(Scale(8))
             key.Top:Set(base - height + Scale(18 + (team - 1) * 16))
-            local name = GraphPart(Text(view, LOCF("Team %d", team), 10, 'ffffff', 5))
+            local name = GraphPart(Text(view, LOCF("<LOC replay_timeline_team>Team %d", team), 10, 'ffffff', 5))
             name.Left:Set(view.Left() + Scale(28))
             name.Top:Set(key.Top() - Scale(2))
         end
@@ -1003,6 +1117,9 @@ function Create(keepMoments)
     local pips = {}
     local tiles = {}
     local card = false
+    --- Returns the moments the filters and the eye let through
+    ---@param playhead number tick
+    ---@return UIReplayMoment[]
     local function Shown(playhead)
         local out = {}
         for _, m in Events.Moments() do
@@ -1013,21 +1130,26 @@ function Create(keepMoments)
         end
         return out
     end
+    ---@param m UIReplayMoment
+    ---@return UnlocalizedString title
+    ---@return UnlocalizedString detail
     local function Describe(m)
         local p = players[laneOf[m.p]] or {}
         if m.k == 'c' then
             local by = m.by and players[laneOf[m.by]]
-            return "Commander lost", by and LOCF("Destroyed by %s", by.name) or "Destroyed"
+            return "<LOC replay_timeline_commander_lost>Commander lost",
+                by and LOCF("<LOC replay_timeline_destroyed_by>Destroyed by %s", by.name) or "<LOC replay_timeline_destroyed>Destroyed"
         elseif m.k == 'x' or m.k == 'g' then
             local name = UnitName(m.u)
             if name then
-                return LOCF("%s finished", name), p.name or ''
+                return LOCF("<LOC replay_timeline_unit_finished>%s finished", name), p.name or ''
             elseif m.k == 'g' then
-                return "Game ender finished", p.name or ''
+                return "<LOC replay_timeline_game_ender_finished>Game ender finished", p.name or ''
             end
-            return m.n > 1 and LOCF("%d experimentals finished", m.n) or "Experimental finished", p.name or ''
+            return m.n > 1 and LOCF("<LOC replay_timeline_experimentals_finished>%d experimentals finished", m.n)
+                or "<LOC replay_timeline_experimental_finished>Experimental finished", p.name or ''
         elseif m.k == 'n' then
-            return "Nuclear launch", p.name or ''
+            return "<LOC replay_timeline_nuke_launched>Nuclear launch", p.name or ''
         elseif m.k == 't' then
             -- the first of the match, or of the player's team, says so
             local first, teamFirst = true, true
@@ -1040,15 +1162,18 @@ function Create(keepMoments)
                     end
                 end
             end
-            local title = LOCF("First Tech %d factory", m.lv or 2)
+            local title
             if first then
-                title = LOCF("%s of the match", title)
+                title = LOCF("<LOC replay_timeline_first_factory_match>First Tech %d factory of the match", m.lv or 2)
             elseif teamFirst and teamCount > 1 then
-                title = LOCF("%s of team %d", title, p.team or 1)
+                title = LOCF("<LOC replay_timeline_first_factory_team>First Tech %d factory of team %d", m.lv or 2, p.team or 1)
+            else
+                title = LOCF("<LOC replay_timeline_first_factory>First Tech %d factory", m.lv or 2)
             end
             return title, p.name or ''
         end
-        return m.n > 1 and LOCF("%d experimentals lost", m.n) or "Experimental lost", p.name or ''
+        return m.n > 1 and LOCF("<LOC replay_timeline_experimentals_lost>%d experimentals lost", m.n)
+            or "<LOC replay_timeline_experimental_lost>Experimental lost", p.name or ''
     end
     local function HideCard()
         if card then
@@ -1056,6 +1181,10 @@ function Create(keepMoments)
             card = false
         end
     end
+    --- Shows what the moments of a tile are
+    ---@param group { x: number, moments: UIReplayMoment[] }
+    ---@param anchorX number
+    ---@param anchorY number
     local function ShowCard(group, anchorX, anchorY)
         HideCard()
         card = Group(parent)
@@ -1084,6 +1213,13 @@ function Create(keepMoments)
         end
         card:DisableHitTest(true)
     end
+    ---@param m UIReplayMoment
+    ---@param x number
+    ---@param y number
+    ---@param size number in interface units
+    ---@param parentControl Control
+    ---@param depth number above the parent
+    ---@return Group
     local function MarkFor(m, x, y, size, parentControl, depth)
         local tile = Group(parentControl)
         tile.Width:Set(Scale(size))
@@ -1095,6 +1231,8 @@ function Create(keepMoments)
     end
     -- Lua 5.0 allows a function 32 upvalues, so the marks on the groove, the lane tiles and a tile's pointer
     -- handling are drawn by separate functions
+    ---@param shown UIReplayMoment[]
+    ---@param playhead number tick
     local function DrawPips(shown, playhead)
         for _, p in pips do
             p:Destroy()
@@ -1141,6 +1279,8 @@ function Create(keepMoments)
             lane.count:SetText(tostring(perLane[i] or 0))
         end
     end
+    ---@param tile Group
+    ---@param g { x: number, moments: UIReplayMoment[] }
     local function TileEvents(tile, g)
         tile:EnableHitTest()
         tile.HandleEvent = function(self, event)
@@ -1158,6 +1298,8 @@ function Create(keepMoments)
             return false
         end
     end
+    ---@param shown UIReplayMoment[]
+    ---@param playhead number tick
     local function DrawTiles(shown, playhead)
         -- a destroyed tile gets no MouseExit, so its card would stay up and keep the view open
         if state.open < 0.99 then
@@ -1252,6 +1394,7 @@ function Create(keepMoments)
     -- army loses every unit at once) loses tens of times more than any fight, and would flatten the rest; the square
     -- root lets the smaller fights show beside the large ones
     local waves = {}
+    ---@param playhead number tick
     local function DrawWave(playhead)
         for _, w in waves do
             w:Destroy()
@@ -1305,7 +1448,17 @@ function Create(keepMoments)
             end
         end
     end
+    ---@param playhead number tick
     local function DrawMoments(playhead)
+        -- the tick of each lane's first commander loss, kept as the frame's update needs it for every lane
+        state.lostAt = {}
+        for _, m in Events.Moments() do
+            local lane = m.k == 'c' and laneOf[m.p]
+            if lane then
+                state.lostAt[lane] = math.min(m.t, state.lostAt[lane] or m.t)
+            end
+        end
+
         local shown = Shown(playhead)
         DrawWave(playhead)
         DrawPips(shown, playhead)
@@ -1313,6 +1466,8 @@ function Create(keepMoments)
     end
 
     -- with the eye closed only what was watched: the moments still to come are known, and would give the game away
+    ---@param direction 1 | -1
+    ---@param playhead number tick
     local function NextMoment(direction, playhead)
         local best = nil
         for _, m in Shown(state.ahead and 1e12 or state.watched) do
@@ -1328,6 +1483,8 @@ function Create(keepMoments)
         end
     end
 
+    ---@param want boolean
+    ---@param pinned boolean
     local function SetOpen(want, pinned)
         state.want = want
         state.pinned = pinned and true or false
@@ -1366,8 +1523,8 @@ function Create(keepMoments)
     bar.mSetOpen = SetOpen
     bar.mState = state
     bar.mGraph = graphChip
-    -- for tests: the lane tiles now, the filter chips, the eye, and how many moments show at a tick
-    bar.mTest = { Tiles = function() return tiles end, chips = chips, eye = eye,
+    -- for replay_timeline_debug.lua: this state is only in upvalues
+    bar.mDebug = { Tiles = function() return tiles end, chips = chips, eye = eye,
         Shown = function(tick) return table.getn(Shown(tick)) end }
 
     -- the line that grows while the mouse rests on the bar, then the view opens
@@ -1405,13 +1562,16 @@ function Create(keepMoments)
         -- the mouse: resting on the bar opens the view, leaving it closes it unless Events keeps it open
         local mouse = GetMouseScreenPos()
         local mx, my = mouse[1], mouse[2]
-        local inside = mx == mx and my == my and mx >= bar.Left() and mx <= bar.Right() and my >= bar.Top() and my <= bar.Bottom()
+        local inside = mx == mx and my == my and mx >= bar.Left() and mx <= bar.Right()
+            and my >= bar.Top() and my <= bar.Bottom()
         local now = GetSystemTimeSeconds()
         if inside then
             state.outAt = false
             local overButton = my >= row.Top() and (mx < scrubber.Left() or mx > scrubber.Right())
             if not state.want and not overButton and not scrubber:IsDragging() then
-                if not state.restAt or math.abs(mx - state.restX) > Scale(K.RestStill) or math.abs(my - state.restY) > Scale(K.RestStill) then
+                if not state.restAt or math.abs(mx - state.restX) > Scale(K.RestStill)
+                    or math.abs(my - state.restY) > Scale(K.RestStill)
+                then
                     state.restAt, state.restX, state.restY = now, mx, my
                 end
                 local q = (now - state.restAt - 0.15) / (K.RestSeconds - 0.15)
@@ -1519,7 +1679,7 @@ function Create(keepMoments)
                 for _, t in keyframes or {} do
                     furthest = math.max(furthest, t)
                 end
-                scrubber.mReadAhead:SetText((furthest > playhead and state.ahead) and ('Reading ahead ' .. FormatTicks(furthest)) or '')
+                scrubber.mReadAhead:SetText((furthest > playhead and state.ahead) and LOCF("<LOC replay_timeline_reading_ahead>Reading ahead %s", FormatTicks(furthest)) or '')
             end
             if not scrubber:IsDragging() then
                 current:SetText(FormatTicks(playhead))
@@ -1541,12 +1701,7 @@ function Create(keepMoments)
             -- the lanes' lines run to the playhead, or to the commander's loss
             if state.open >= 0.99 then
                 for i, lane in lanes do
-                    local endTick = playhead
-                    for _, m in Events.Moments() do
-                        if m.k == 'c' and laneOf[m.p] == i and m.t <= playhead then
-                            endTick = math.min(endTick, m.t)
-                        end
-                    end
+                    local endTick = math.min(playhead, state.lostAt[i] or playhead)
                     lane.life.Width:Set(math.max(0, XOf(endTick) - scrubber.Left()))
                 end
                 local x = XOf(playhead)
@@ -1620,7 +1775,9 @@ function Create(keepMoments)
     return bar
 end
 
---- The events view kept open (as Events does) or closed, and with the army graph or without: for tests and keys.
+--- Keeps the events view open (as Events does) or closes it, and shows or hides its army value graph
+---@param open boolean
+---@param graph? boolean defaults to leaving the graph as it is
 function ShowEvents(open, graph)
     if not bar then
         return
@@ -1631,50 +1788,10 @@ function ShowEvents(open, graph)
     end
 end
 
---- How the events view is now: open (0 slim .. 1 full), whether Events keeps it, how many moments are known, and
---- where its frame's pieces are: for tests.
-function ViewState()
-    if not bar then
-        return nil
-    end
-    local pieces = {}
-    for _, cell in (bar.mFrame and bar.mFrame.cells or {}) do
-        local b = cell.bitmap
-        table.insert(pieces, string.format('%d%d:%d,%d,%dx%d%s', cell.row, cell.column, b.Left(), b.Top(), b.Width(),
-            b.Height(), b:IsHidden() and 'h' or ''))
-    end
-    -- the time grid: each line's tick and x, 'h' when hidden
-    local grid = {}
-    for _, g in (bar.mGrid or {}) do
-        table.insert(grid, string.format('%d@%d%s', g.tick, g.line.Left(), g.line:IsHidden() and 'h' or ''))
-    end
-    return { open = bar.mState.open, pinned = bar.mState.pinned, want = bar.mState.want,
-        moments = table.getn(Events.Moments()), frame = table.concat(pieces, ' '),
-        rect = { bar.Left(), bar.Top(), bar.Right(), bar.Bottom() }, test = bar.mTest,
-        slide = bar.mState.away and 1 or 0, keep = bar.mState.keep, born = bar.mState.bornAt, played = bar.mState.played, ahead = bar.mState.ahead,
-        fading = bar.IsTransitioning and bar:IsTransitioning() or false,
-        total = bar.mTotal and bar.mTotal:GetText(), shown = not bar:IsHidden(),
-        pin = bar.mPin and { bar.mPin.Left(), bar.mPin.Top(), bar.mPin.Right(), bar.mPin.Bottom() },
-        concealed = ScrubberState(), near = bar.mState.near, grid = table.concat(grid, ' ') }
-end
-
---- For tests: the eye, as a click on it.
-function TestClickEye()
-    if bar and bar.mEye then
-        bar.mEye:OnClick()
-    end
-end
-
---- For tests: the groove's concealed state, the sweep's left edge, whether the knob and the played part show, where
---- the playhead maps to, and the groove's ends.
-function ScrubberState()
-    local s = bar and bar.mScrubber
-    if not s then
-        return nil
-    end
-    return { on = s.mConcealed, sweep = s.mSweep and not s.mSweep:IsHidden() and s.mSweep.Left() or false,
-        knob = bar.mState.knob and not bar.mState.knob:IsHidden(), played = not s.mPlayed:IsHidden(),
-        playheadX = s:XOf(s.mNow), left = s.Left(), right = s.Right(), readAhead = s.mReadAhead and s.mReadAhead:GetText() }
+--- Returns the bar, for replay_timeline_debug.lua
+---@return Group | false
+function GetBar()
+    return bar
 end
 
 --- A reload of this file (the module manager in /lua/system/import.lua, when the file changes on disk): the old
@@ -1697,7 +1814,8 @@ end
 
 --- import.lua calls this before it knows the new module loaded, and drops one that failed (an error in the file):
 --- a frame later, only a module that is still there gets the bar. After a failed load the next module that loads has
---- no old one to call this on, and the hotkey builds the bar again once the file is fixed (`Toggle`).
+--- no old one to call this on, and the hotkey builds the bar again once the file is fixed (`Toggle`)
+---@param newModule table
 function __moduleinfo.OnReload(newModule)
     if not rebuild then
         return

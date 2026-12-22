@@ -25,14 +25,34 @@
 -- counts after a gap are only taken as the new start. What was seen stays when the replay goes back, and showing the
 -- same stretch again adds no second copy: a moment from the score remembers which of its army's counts it took
 
+---@class UIReplayMoment
+---@field t number                      # tick
+---@field p number                      # army
+---@field k 'c' | 'x' | 'k' | 'g' | 'n' | 't'
+---@field n number                      # how many units it stands for
+---@field by? number                    # the army that destroyed the commander
+---@field u? UnitId
+---@field lv? 2 | 3                     # tech level of the factory
+---@field took? table<number, true>     # the army's counts a moment from the score stands for
+---@field x? number                     # where the nuke was launched
+---@field z? number
+
+---@class UIReplayArmyCounts
+---@field cdrLost number
+---@field cdrKills number
+---@field expBuilt number
+---@field expLost number
+---@field value number                  # mass built less mass lost
+---@field lost number                   # mass lost
+
 local kGapTicks = 60          -- scores further apart than this (game ticks, 10 a second) don't make moments
 local kValueEvery = 50        -- ticks between army value samples
 local kKillerTicks = 60       -- a commander kill this close to a commander loss is taken as the one that caused it
 local kHeatEvery = 100        -- ticks in one stretch of the wave
 local kPollSeconds = 0.5      -- how often the hidden process's new lines are taken
 
-local moments = {}            -- { t = tick, p = army, k = kind, by = army or nil, n = count, u = unit, lv = level,
-                              --   took = { [count] = true } for the score's }
+---@type UIReplayMoment[]
+local moments = {}            -- in time order
 local values = {}             -- values[army][bucket] = { { t = tick seen, v = mass value }, ... } in time order
 local heat = {}               -- heat[stretch][tick] = mass lost by every army from the counts before to that tick
 local last = false            -- { t = tick, counts = { [army] = {...} } }
@@ -49,12 +69,18 @@ local kStoppedSeconds = 2.5   -- its last lines reach the engine up to a second 
 local ended = false           -- its last line, the replay's end, is in
 local liveFrom = false        -- the tick from which the score took over after the hidden process stopped
 
+---@param score table
+---@param category string
+---@param field string
+---@return number
 local function Count(score, category, field)
     local units = score and score.units
     local entry = units and units[category]
     return entry and tonumber(entry[field]) or 0
 end
 
+---@param score table one army's entry in `Sync.Score`
+---@return UIReplayArmyCounts
 local function Counts(score)
     local general = score.general or {}
     local built = general.built or {}
@@ -69,14 +95,20 @@ local function Counts(score)
     }
 end
 
+---@param moment UIReplayMoment
 local function Keep(moment)
     table.insert(moments, moment)
     table.sort(moments, function(a, b) return a.t < b.t end)
     version = version + 1
 end
 
--- A count of an army's score that rose from `was` to `now`: a moment for the counts no moment of that kind took yet.
--- The same counts seen again (the replay went back) add nothing; two experimentals finished close together are two
+--- A count of an army's score that rose from `was` to `now`: a moment for the counts no moment of that kind took yet.
+--- The same counts seen again (the replay went back) add nothing; two experimentals finished close together are two
+---@param kind 'c' | 'x' | 'k'
+---@param army number
+---@param tick number
+---@param was number
+---@param now number
 local function KeepCounted(kind, army, tick, was, now)
     local taken = {}
     for _, m in moments do
@@ -118,8 +150,11 @@ local function MatchKillers()
     end
 end
 
--- Every army's counts at one tick: values, the wave, and the moments their changes since the last counts make.
--- `experimentals` false: the experimentals finished come from elsewhere
+--- Every army's counts at one tick: values, the wave, and the moments their changes since the last counts make.
+--- `experimentals` false: the experimentals finished come from elsewhere
+---@param counts table<number, UIReplayArmyCounts>
+---@param tick number
+---@param experimentals boolean
 local function Apply(counts, tick, experimentals)
     for army, c in counts do
         values[army] = values[army] or {}
@@ -208,7 +243,9 @@ local function Clear()
     version = version + 1
 end
 
---- A score arrived (UserSync.lua's hook, in a replay). `tick` is the game tick it belongs to.
+--- A score arrived (UserSync.lua's hook, in a replay). `tick` is the game tick it belongs to
+---@param score table<number, table> `Sync.Score`
+---@param tick number
 function OnScore(score, tick)
     if type(score) ~= 'table' then
         return
@@ -242,6 +279,8 @@ function OnScore(score, tick)
     Apply(counts, tick, true)
 end
 
+---@param line string
+---@return string[]
 local function Words(line)
     local out = {}
     for word in string.gfind(line, "%S+") do
@@ -257,8 +296,9 @@ local function FlushPending()
     end
 end
 
--- One line of the hidden process's file: S (an army's score), U (a unit finished), N (a nuclear launch), P (played
--- this far), E (the replay's end), each with its game tick first
+--- One line of the hidden process's file: S (an army's score), U (a unit finished), N (a nuclear launch), P (played
+--- this far), E (the replay's end), each with its game tick first
+---@param line string
 local function TakeLine(line)
     local w = Words(line)
     local kind, tick = w[1], tonumber(w[2])
@@ -339,18 +379,22 @@ function Poll()
     end
 end
 
---- Whether the moments come from the hidden process, which knows those still to come.
+--- Whether the moments come from the hidden process, which knows those still to come
+---@return boolean
 function Prepared()
     return prepared
 end
 
---- The moments kept so far, in time order (do not change the table).
+--- The moments kept so far, in time order (do not change the table)
+---@return UIReplayMoment[]
 function Moments()
     return moments
 end
 
 --- Each army's value samples, the latest of each few seconds: { [army] = { {t = tick seen, v = value}, ... } } in time
---- order. `upTo`: the latest at or before that tick (the eye closed: not what is still to come).
+--- order. `upTo`: the latest at or before that tick (the eye closed: not what is still to come)
+---@param upTo? number defaults to every sample
+---@return table<number, { t: number, v: number }[]>
 function Values(upTo)
     local out = {}
     for army, buckets in values do
@@ -373,7 +417,10 @@ function Values(upTo)
 end
 
 --- The mass lost by every army in each stretch of game time: { {t = first tick, v = mass}, ... } in time order, and
---- the stretch's length in ticks. `upTo`: only the mass lost up to that tick (the eye closed: not what is still to come).
+--- the stretch's length in ticks. `upTo`: only the mass lost up to that tick (the eye closed: not what is still to come)
+---@param upTo? number defaults to all of it
+---@return { t: number, v: number }[]
+---@return number ticks
 function Heat(upTo)
     local list = {}
     for stretch, byTick in heat do
@@ -391,12 +438,14 @@ function Heat(upTo)
     return list, kHeatEvery
 end
 
---- The furthest game tick known.
+--- The furthest game tick known
+---@return number
 function Furthest()
     return furthest
 end
 
---- Changes on every new moment or value, so a view redraws only then.
+--- Changes on every new moment or value, so a view redraws only then
+---@return number
 function Version()
     return version
 end

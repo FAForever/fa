@@ -32,7 +32,11 @@ end
 ---@class FlatPanel : Group
 ---@field mOpacity number
 FlatPanel = ClassUI(Group) {
-    --- `bare`: no fill or border, for a caller that draws its own.
+    --- `bare` leaves out the fill and the border, for a caller that draws its own
+    ---@param self FlatPanel
+    ---@param parent Control
+    ---@param name? string
+    ---@param bare? boolean defaults to `false`
     __init = function(self, parent, name, bare)
         Group.__init(self, parent, name)
         self.mOpacity = 1

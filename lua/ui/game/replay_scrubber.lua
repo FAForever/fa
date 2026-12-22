@@ -23,12 +23,37 @@ local kPlayheadHeight = 18
 local kBubbleLift = 10
 -- What a click at the time under the mouse would do, by what `SeekKind` returns.
 local kSeekLooks = {
-    load = {text = "Jump", color = 'ff7fd4ff'},
-    play = {text = "Fast forward", color = kActual},
+    load = {text = "<LOC replay_timeline_seek_load>Jump", color = 'ff7fd4ff'},
+    play = {text = "<LOC replay_timeline_seek_play>Fast forward", color = kActual},
 }
 
+---@class UIReplayScrubber : Group
+---@field mTotal number                 # the replay's length in ticks
+---@field mFormat fun(ticks: number): string
+---@field mEnabled boolean
+---@field mOver boolean
+---@field mMouseX number
+---@field mDragTick number | false
+---@field mShownLook table | false | nil
+---@field mConcealed boolean            # whether the groove spans the replay so far, so it doesn't tell its length
+---@field mNow number                   # the furthest tick played
+---@field mGroove Bitmap
+---@field mPending Bitmap
+---@field mPlayed Bitmap
+---@field mActual Bitmap
+---@field mHover Bitmap
+---@field mPlayhead Bitmap
+---@field mSweep? Bitmap                # the light along a concealed groove
+---@field mKeyframeLines Bitmap[]
+---@field mKeyframeTicks number[]
+---@field mBubble FlatPanel
+---@field mBubbleText Text
 Scrubber = ClassUI(Group) {
     --- `format` turns ticks into the text of the time bubble.
+    ---@param self UIReplayScrubber
+    ---@param parent Control
+    ---@param totalTicks number
+    ---@param format fun(ticks: number): string
     __init = function(self, parent, totalTicks, format)
         Group.__init(self, parent, "ReplayScrubber")
         self.mTotal = math.max(totalTicks, 1)
@@ -94,21 +119,31 @@ Scrubber = ClassUI(Group) {
     end,
 
     --- The ticks the groove spans: the replay's length, or while concealed the part played so far.
+    ---@param self UIReplayScrubber
+    ---@return number
     Span = function(self)
         return self.mConcealed and math.max(self.mNow, 1) or self.mTotal
     end,
 
+    ---@param self UIReplayScrubber
+    ---@param tick number
+    ---@return number
     XOf = function(self, tick)
         local share = math.min(math.max(tick / self:Span(), 0), 1)
         return math.floor(self.Left() + share * self.Width())
     end,
 
+    ---@param self UIReplayScrubber
+    ---@param x number
+    ---@return number
     TickAt = function(self, x)
         local share = math.min(math.max((x - self.Left()) / math.max(self.Width(), 1), 0), 1)
         return math.floor(share * self:Span())
     end,
 
     --- Hides (or shows again) where the playhead stands on the replay's length: see mConcealed.
+    ---@param self UIReplayScrubber
+    ---@param concealed boolean
     SetConcealed = function(self, concealed)
         concealed = concealed and true or false
         if concealed == self.mConcealed then
@@ -129,6 +164,9 @@ Scrubber = ClassUI(Group) {
     end,
 
     --- The tick a click here would go to: a keyframe line this close, as nothing is quicker to reach.
+    ---@param self UIReplayScrubber
+    ---@param x number
+    ---@return number
     TargetAt = function(self, x)
         local reach = LayoutHelpers.ScaleNumber(kKeyframeSnap)
         local target = self:TickAt(x)
@@ -145,10 +183,15 @@ Scrubber = ClassUI(Group) {
         return target
     end,
 
+    ---@param self UIReplayScrubber
+    ---@return boolean
     IsDragging = function(self)
-        return self.mDragTick != false
+        return self.mDragTick ~= false
     end,
 
+    ---@param self UIReplayScrubber
+    ---@param event KeyEvent
+    ---@return boolean
     OnMouse = function(self, event)
         if event.Type == 'MouseEnter' then
             self.mOver = true
@@ -164,6 +207,8 @@ Scrubber = ClassUI(Group) {
         return false
     end,
 
+    ---@param self UIReplayScrubber
+    ---@param event KeyEvent
     BeginDrag = function(self, event)
         self.mDragTick = self:TargetAt(event.MouseX)
         self:OnScrub(self.mDragTick)
@@ -187,6 +232,8 @@ Scrubber = ClassUI(Group) {
     end,
 
     --- Thin lines at these ticks, where a move back is quick.
+    ---@param self UIReplayScrubber
+    ---@param ticks number[]
     SetKeyframes = function(self, ticks)
         self.mKeyframeTicks = ticks
         local count = table.getn(ticks)
@@ -200,7 +247,7 @@ Scrubber = ClassUI(Group) {
         for index, line in self.mKeyframeLines do
             local tick = ticks[index]
             -- concealed, they would say how far the replay was read
-            FlatPanel.SetVisible(line, tick != nil and not self.mConcealed)
+            FlatPanel.SetVisible(line, tick ~= nil and not self.mConcealed)
             if tick then
                 line.Left:Set(self:XOf(tick))
             end
@@ -208,17 +255,21 @@ Scrubber = ClassUI(Group) {
     end,
 
     --- The tick the playhead stands at; `actual` is where the replay is. Each frame.
+    ---@param self UIReplayScrubber
+    ---@param playhead number
+    ---@param actual number
     Update = function(self, playhead, actual)
         self.mNow = math.max(self.mNow, actual or 0)
-        if self.mDragTick != false then
+        if self.mDragTick ~= false then
             playhead = self.mDragTick
         end
         local left = self.Left()
         local playheadX = self:XOf(playhead)
         local actualX = self:XOf(actual)
-        local moving = actualX != playheadX
+        local moving = actualX ~= playheadX
 
-        local thick = LayoutHelpers.ScaleNumber((self.mOver or self.mDragTick != false) and kGrooveHeightOver or kGrooveHeight)
+        local active = self.mOver or self.mDragTick ~= false
+        local thick = LayoutHelpers.ScaleNumber(active and kGrooveHeightOver or kGrooveHeight)
         for _, line in {self.mGroove, self.mPending, self.mPlayed} do
             line.Height:Set(thick)
         end
@@ -256,16 +307,16 @@ Scrubber = ClassUI(Group) {
         self.mPlayhead.Left:Set(playheadX - math.floor(self.mPlayhead.Width() / 2))
 
         -- The time under the mouse, or the one being dragged to.
-        local showBubble = self.mEnabled and (self.mOver or self.mDragTick != false)
+        local showBubble = self.mEnabled and (self.mOver or self.mDragTick ~= false)
         FlatPanel.SetVisible(self.mHover, showBubble and self.mDragTick == false)
         FlatPanel.SetVisible(self.mBubble, showBubble)
         if showBubble then
-            local tick = self.mDragTick != false and self.mDragTick or self:TargetAt(self.mMouseX)
+            local tick = self.mDragTick ~= false and self.mDragTick or self:TargetAt(self.mMouseX)
             local x = self:XOf(tick)
             self.mHover.Left:Set(x)
             local look = kSeekLooks[self:SeekKind(tick) or '']
             self.mBubbleText:SetText(look and LOCF("%s  %s", self.mFormat(tick), look.text) or self.mFormat(tick))
-            if look != self.mShownLook then
+            if look ~= self.mShownLook then
                 self.mShownLook = look
                 self.mBubbleText:SetColor(look and look.color or UIUtil.fontColor())
                 self.mHover:SetSolidColor(look and look.color or kHoverLine)
@@ -275,14 +326,21 @@ Scrubber = ClassUI(Group) {
     end,
 
     --- What a move to this tick would do: a key of `kSeekLooks`, or nil to say nothing.
+    ---@param self UIReplayScrubber
+    ---@param tick number
+    ---@return 'load' | 'play' | nil
     SeekKind = function(self, tick)
     end,
 
     --- While dragging: the tick under the mouse.
+    ---@param self UIReplayScrubber
+    ---@param tick number
     OnScrub = function(self, tick)
     end,
 
     --- A click, or the end of a drag.
+    ---@param self UIReplayScrubber
+    ---@param tick number
     OnSeek = function(self, tick)
     end,
 }
