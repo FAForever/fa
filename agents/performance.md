@@ -4,7 +4,7 @@ Read the root [AGENTS.md](../AGENTS.md) first. Large games run thousands of unit
 
 ## Upvalue globals and methods
 
-Cache engine globals, library functions, class methods and `moho.*_methods` entries as file-level locals. Do this in sim and UI hot paths alike. Reading an upvalue (GETUPVAL) is cheaper than a global or table lookup (GETTABLE), which is cheaper than a `:` call (SELF). [function-scope.lua](../lua/benchmarks/function-scope.lua) measures this.
+Cache engine globals, library functions, class methods and `moho.*_methods` entries as file-level locals. Do this in sim and UI hot paths alike. Reading an upvalue (GETUPVAL) is cheaper than a global or table lookup (GETTABLE), which is cheaper than a `:` call (SELF). [function-scope.lua](../lua/benchmarks/function-scope.lua) measures this. A cached method skips overrides in Lua subclasses: `moho.unit_methods.GetBuildRate` skips the guard against 0 in `Unit.GetBuildRate`. Check for overrides before replacing a `:` call.
 
 ```lua
 -- Upvalued for performance

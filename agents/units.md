@@ -35,7 +35,7 @@ Display strings use `<LOC key>fallback`. The keys live in [loc/US/strings_db.lua
 - `OVERLAY*` and `WEAK*` categories, from weapon range categories and DPS ([blueprints-units.lua](../lua/system/blueprints-units.lua)). The range overlays draw only for units with the matching `OVERLAY*` category ([rangeoverlayparams.lua](../lua/ui/game/rangeoverlayparams.lua)).
 - `Defense.*ThreatLevel`, unless `Defense.SkipDynamicThreatCalculations` is set ([blueprints-ai.lua](../lua/system/blueprints-ai.lua)).
 - `Display.Mesh.LODs[*].LODCutoff`, from the unit size ([blueprints-lod.lua](../lua/system/blueprints-lod.lua)).
-- Defaults when unset: `AI.GuardScanRadius`, `Physics.TransportSpeedReduction`, `Interface.HelpText`, and the weapon fields `TargetCheckInterval`, `TrackingRadius` and `AlwaysRecheckTarget` ([blueprints-weapons.lua](../lua/system/blueprints-weapons.lua)). Setting them in the blueprint overrides the default.
+- Defaults when unset: `AI.GuardScanRadius`, `Physics.TransportSpeedReduction`, `Interface.HelpText`, and the weapon fields `TargetCheckInterval`, `TrackingRadius` and `AlwaysRecheckTarget` ([blueprints-weapons.lua](../lua/system/blueprints-weapons.lua)). Setting them in the blueprint overrides the default, except on death weapons, countermeasures, and `ManualFire` weapons. Those weapon fields get fixed values there, apart from the `TargetCheckInterval` of countermeasures.
 - `Footprint` of most air units (not experimentals or transports), set by unit type and capped by tech level.
 
 ### Categories
@@ -44,7 +44,7 @@ Display strings use `<LOC key>fallback`. The keys live in [loc/US/strings_db.lua
 
 ### Formatting
 
-Keys are in alphabetical order (with `Description` usually first), strings in double quotes, one `Sound { ... }` per line in `Audio`. Match the file you edit rather than reformatting it. Write rates of fire as `RateOfFire = 10/3, --10/integer interval in ticks`. The weapon fires every 3 ticks, and the test below rejects values the tick rate can't produce.
+Keys are in alphabetical order (with `Description` usually first), strings in double quotes, one `Sound { ... }` per line in `Audio`. Match the file you edit rather than reformatting it. Write rates of fire as `RateOfFire = 10/3, --10/integer interval in ticks`. The weapon fires every 3 ticks, and the test below rejects rates above 0.74 that the tick rate can't produce.
 
 ## Scripts
 
@@ -75,7 +75,7 @@ A blueprint or script change can be a balance change, a bug fix, or both. A fix 
 
 - `VisionRadius` is a multiple of 2, and the other intel and stealth radii are multiples of 4 (the intel grid cell size).
 - `RadarRadius` differs from `SonarRadius`, `RadarStealthFieldRadius`, `SonarStealthFieldRadius` and `CloakFieldRadius`, so the radar ring doesn't hide the others.
-- `RateOfFire` and enhancement `NewRateOfFire` match a value the tick rate can produce. Weapons with `DummyWeapon` are skipped.
+- `RateOfFire` and enhancement `NewRateOfFire` match a value the tick rate can produce. Rates of 0.74 and below aren't checked. Weapons with `DummyWeapon` are skipped.
 - That spec keys units by `Description`, so units sharing a description (every "Land Factory") are only tested once.
 
 ## Unit data tooling

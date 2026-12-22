@@ -74,7 +74,7 @@ A `ForkThread` from steps 1 to 4 runs in the same tick, because new threads go t
 ### Destroyed checks
 
 - `unit:BeenDestroyed()` is true as soon as `Destroy()` is called.
-- `unit.Dead` is set by `Kill` before `OnKilled` runs. A unit destroyed without being killed (reclaimed, cancelled, `Destroy()` from script) gets it in `OnDestroy` at step 7.
+- `unit.Dead` is set in the base `Unit.OnKilled`, so an override sees it only after calling the base. A unit destroyed without being killed (reclaimed, cancelled, `Destroy()` from script) gets it in `OnDestroy` at step 7.
 - `IsDestroyed(obj)` is true once the engine deletes the C object at step 8, and accepts `nil`.
 
 These aren't interchangeable: Lua running later in the tick of a direct `Destroy()` sees `BeenDestroyed()` true while `.Dead` and `IsDestroyed` are still false. From the next tick on, all three are true.
@@ -82,7 +82,7 @@ These aren't interchangeable: Lua running later in the tick of a direct `Destroy
 Engine methods keep working until step 8, then error with "Game object has been destroyed". `BeenDestroyed()` itself is safe on a deleted entity, but not on `nil`. Use:
 
 - `BeenDestroyed()` to skip work on an entity that is going away, including one destroyed earlier this tick. Effects, threads or orders started on it are lost at the end of the tick.
-- `.Dead` to check whether a unit was killed.
+- `.Dead` to skip a unit that was killed. It is also true after `OnDestroy`, so it doesn't prove a kill: a cancelled or reclaimed unit has it too.
 - `IsDestroyed(obj)` before calling methods after a wait, and on values that may be `nil`.
 
 ## States

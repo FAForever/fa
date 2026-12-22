@@ -38,7 +38,7 @@ If multiple categories are fitting, use the one that appears first in this list.
 
 ### Follow-up pull requests
 
-A pull request that fixes or changes an earlier pull request that is not released yet does not get its own snippet. An earlier pull request is not released yet while its snippet is still in the snippets folder. Instead, add the number of the new pull request to the snippet of the earlier one, and update its text if the change affects what players see. For example, `features.7185.md` ends with `(#7185, #7333)`.
+A pull request that fixes or changes an earlier pull request that is not released yet does not get its own snippet. An earlier pull request is not released yet while its snippet is still in the snippets folder. Instead, add the number of the new pull request to the snippet of the earlier one, and update its text if the change affects what players see. For example, `features.7185.md` ends with `(#7185, #7333)`. Do this before opening the pull request. Otherwise the PR preparation workflow adds a snippet template, which you have to delete.
 
 ## Sources and inspiration
 

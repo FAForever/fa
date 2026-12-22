@@ -79,7 +79,9 @@ Snippets can do more than spawn units. Use them to set up state, run the test an
   -- set up state for the test, e.g. SetMaxHealth/SetHealth. For cross-army tests, SetAlliance and say in the step which army each unit is in
   SimConExecute('wld_RunWithTheWind 1')
   ForkThread(function()
-      -- wait until the outcome, e.g. while not units[1].Dead do WaitTicks(1) end
+      -- wait until the outcome or a tick limit, and log a timeout, e.g.
+      -- for _ = 1, 600 do if units[1].Dead then break end WaitTicks(1) end
+      -- if not units[1].Dead then LOG('timed out') end
       for _, u in units do
           if not IsDestroyed(u) then
               -- LOG the measured values, e.g. LOG(u.UnitId, ' health: ', u:GetHealth())
@@ -132,7 +134,7 @@ CreateUnitAtMouse('ueb1202', 1,                    40.00,  60.00, 0)
 CreateUnitAtMouse('ueb1106', 1,                    38.00,  60.00, 0)
 CreateUnitAtMouse('ueb1106', 1,                    42.00,  60.00, 0)
 ```
-Select the launcher and give it missiles:
+Select the launcher and give it missiles. Repeat this when it runs out:
 ```lua
 ConExecute[[SimLua for _, u in ipairs(DebugGetSelection()) do if EntityCategoryContains(categories.TACTICALMISSILEPLATFORM, u) then u:GiveTacticalSiloAmmo(5) end end]]
 ```

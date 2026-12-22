@@ -92,7 +92,7 @@ The tests need the FAF Lua interpreter ([FAForever/lua-lang](https://github.com/
 
 ```bash
 bash ./tests/run-syntax-test.sh      # luac -p over .lua and .bp files
-bash ./tests/run-utility-tests.sh    # tests/utility/*.spec.lua
+bash ./tests/run-utility-tests.sh    # the tests/utility specs listed in the script: add new ones there
 bash ./tests/run-blueprint-tests.sh  # sanity checks on units/*/*.bp
 ```
 
@@ -105,7 +105,8 @@ Real verification means running the game ([setup](docs/development/setup.md)): c
 - PRs target **`develop`**. Commit subjects: imperative, under 80 characters, no trailing period.
 - Keep refactors and each functional change in separate commits or PRs, and propose commits to the user that way.
 - Every PR needs `changelog/snippets/<category>.<PR number>.md`, written for players. Categories: `graphics`, `ai`, `performance`, `balance`, `features`, `fix`, `other` ([details](docs/development-changelog.md)). Snippets reference only PR numbers. Link issues in the PR description with a closing keyword (`Fixes #1234`).
-- Open PRs with the label that matches the snippet category, so the PR preparation workflow ([pr-preparation.yaml](.github/workflows/pr-preparation.yaml)) picks the right one: `type: bug` for `fix`, `area: graphics`, `area: AI`, `area: balance idea` for `balance`, and `area: documentation` or `area: tooling` for `other`. `features` and `performance` have no label. The workflow checks them in the order graphics, AI, balance, documentation/tooling, bug, so don't add a label that would come first by mistake.
+- Add the snippet before opening the PR, named with the predicted PR number (one above the newest issue or PR), and check the number after opening. Otherwise the PR preparation workflow ([pr-preparation.yaml](.github/workflows/pr-preparation.yaml)) adds a template and turns the PR into a draft.
+- Open PRs with the label that matches the snippet category. The workflow names its template after it: `type: bug` for `fix`, `area: graphics`, `area: AI`, `area: balance idea` for `balance`, and `area: documentation` or `area: tooling` for `other`. `features` and `performance` have no label, so rename the `category.<PR number>.md` it adds. The workflow checks them in the order graphics, AI, balance, documentation/tooling, bug, so don't add a label that would come first by mistake.
 - A PR that fixes or changes an earlier PR that is not released yet (its snippet is still in `changelog/snippets/`) adds its number to that snippet, and updates the snippet text if needed, instead of adding its own: `(#7185, #7333)` ([details](docs/development-changelog.md#follow-up-pull-requests)).
 - Balance changes need balance team sign-off, and features need discussion first ([CONTRIBUTING.md](CONTRIBUTING.md)).
 - Force-pushing shared branches, including the `staging/*` test deploys ([in-game-testing.md](agents/in-game-testing.md#testing-in-live-games)), only when the user asks.
@@ -114,7 +115,7 @@ Real verification means running the game ([setup](docs/development/setup.md)): c
 
 - Mods and [co-op](https://github.com/FAForever/fa-coop) hook these files. Renaming or removing a public function, field or module path breaks them silently. Prefer adding, and keep `---@deprecated` aliases when renaming.
 - **Not every asset is in the repo.** The base game's `units.scd`, `textures.scd` and other archives are still mounted (`allowedAssetsScd` in [init_faf.lua](init_faf.lua)). A path with no file here usually comes from them. Don't "fix" or delete it.
-- If a function isn't in `engine/`, it doesn't exist. Don't assume a convenient one does.
+- If an engine function isn't in `engine/`, it doesn't exist. Don't assume a convenient one does. Some globals, such as `WaitSeconds`, are defined in Lua instead ([simInit.lua](lua/simInit.lua), [userInit.lua](lua/userInit.lua)).
 - **[faf-re](https://github.com/Draiget/faf-re)** is an incomplete decompilation of the engine. Use it only as a last resort, when the stubs and docs are missing details or contradict observed results. Its code is evidence, not proof. Say so when a conclusion depends on it.
 
 ## Personal notes
