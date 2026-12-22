@@ -1,0 +1,1 @@
+- Fix the lobby not launching with the option "Random Map", and freezing on the button "Random Map" when only one map is in the list (#7524).
