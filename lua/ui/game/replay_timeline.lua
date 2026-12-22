@@ -1159,6 +1159,13 @@ function Create(keepMoments)
         end
     end
     local function DrawTiles(shown, playhead)
+        -- a destroyed tile gets no MouseExit, so its card would stay up and keep the view open
+        if state.open < 0.99 then
+            state.hover = false
+            HideCard()
+        elseif state.hover then
+            return
+        end
         for _, t in tiles do
             t:Destroy()
         end
