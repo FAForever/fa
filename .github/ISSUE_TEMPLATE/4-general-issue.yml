@@ -1,6 +1,6 @@
 name: General issue
 description: Create an issue for purposes not covered by the other templates
-labels: ["status: novel issue"]
+labels: ["status: new issue"]
 
 body:
   - type: markdown
