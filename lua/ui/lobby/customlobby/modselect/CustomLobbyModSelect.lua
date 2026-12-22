@@ -58,6 +58,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -123,49 +124,6 @@ local LabelColor = Style.Color.TextSecondary        -- the section labels (Autho
 local ValueColor = Style.Color.TextBody
 
 local PrefsKey = "customlobby_modselect"
-
--- Mod web pages we'll open in a browser (mods carry `url` / `github`). Matched against the URL's
--- host — exact or as a subdomain — so look-alikes ("github.com.evil.com") are rejected. Mirrors
--- the map dialog's allowlist; add a line to extend.
-local AllowedUrlDomains = {
-    "github.com",
-    "githubusercontent.com",
-    "gitlab.com",
-    "github.io",
-    "faforever.com",
-}
-
---- The lowercased host of a URL (between the scheme and the first `/` or `:`), or "".
----@param url string
----@return string
-local function UrlHost(url)
-    local rest = string.gsub(string.lower(url), "^https?://", "")
-    return (string.gsub(rest, "[/:].*$", ""))
-end
-
---- Whether `url` is an http(s) link to an allowed domain (or a subdomain of one).
----@param url any
----@return boolean
-local function IsAllowedUrl(url)
-    if type(url) ~= 'string' or not string.find(string.lower(url), "^https?://") then
-        return false
-    end
-    local host = UrlHost(url)
-    for _, domain in AllowedUrlDomains do
-        local escaped = string.gsub(domain, "%.", "%%.")
-        if host == domain or string.find(host, "%." .. escaped .. "$") then
-            return true
-        end
-    end
-    return false
-end
-
---- Downgrades an `https://` URL to `http://` — the engine's `OpenURL` only handles `http://`.
----@param url string
----@return string
-local function ToOpenableUrl(url)
-    return (string.gsub(url, "^https://", "http://"))
-end
 
 -- the detail title is single-line Text (which doesn't clip), so cap it with an ellipsis so a long
 -- mod name doesn't run off the panel. Char-based (the engine's Text has no width-measure).
@@ -604,7 +562,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
             if event.Type == 'ButtonPress' then
                 local url = getUrl()
                 if url then
-                    OpenURL(ToOpenableUrl(url))
+                    CustomLobbyLinks.Open(url)
                 end
                 return true
             elseif event.Type == 'MouseEnter' then
@@ -829,6 +787,8 @@ local CustomLobbyModSelect = ClassUI(Group) {
                 conflictSet[uid] = true
             end
             self.Note:SetText("Disabled conflicting: " .. NamesOf(conflictSet))
+        elseif checked and mod.requires then
+            self.Note:SetText("Also enabled: " .. NamesOf(mod.requires))
         else
             self.Note:SetText("")
         end
@@ -853,9 +813,9 @@ local CustomLobbyModSelect = ClassUI(Group) {
         table.insert(parts, mod.ui_only and "UI mod" or "Game mod")
         self.DetailMeta:SetText(table.concat(parts, "   ·   "))
 
-        self.CurrentUrl = IsAllowedUrl(mod.url) and mod.url or false
+        self.CurrentUrl = CustomLobbyLinks.IsAllowed(mod.url) and mod.url or false
         if self.CurrentUrl then self.UrlButton:Show() else self.UrlButton:Hide() end
-        self.CurrentGithub = IsAllowedUrl(mod.github) and mod.github or false
+        self.CurrentGithub = CustomLobbyLinks.IsAllowed(mod.github) and mod.github or false
         if self.CurrentGithub then self.GithubButton:Show() else self.GithubButton:Hide() end
 
         local author = mod.author
@@ -909,10 +869,21 @@ local CustomLobbyModSelect = ClassUI(Group) {
             table.insert(lines, "Blacklisted: " .. LOC(mod.blacklistReason))
         end
         if mod.missing then
-            table.insert(lines, "Missing dependencies: " .. NamesOf(mod.missing))
+            local names = {}
+            for _, name in mod.missing do
+                table.insert(names, name)
+            end
+            table.sort(names)
+            table.insert(lines, "Can't be used, not installed: " .. table.concat(names, ", "))
         end
         if mod.requires then
             table.insert(lines, "Requires: " .. NamesOf(mod.requires))
+        end
+        for _, uid in mod.substitutes or {} do
+            local used = CustomLobbyModCatalog.FindByUid(uid)
+            if used then
+                table.insert(lines, "Made for another version of " .. used.title .. ", uses the installed " .. used.versionText)
+            end
         end
         if mod.conflicts then
             table.insert(lines, "Conflicts with: " .. NamesOf(mod.conflicts))

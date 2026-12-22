@@ -88,6 +88,7 @@ local function BuildEntry(mod)
         requires = dependencies.requires,
         missing = dependencies.missing,
         conflicts = dependencies.conflicts,
+        substitutes = dependencies.substitutes,
     }
 end
 

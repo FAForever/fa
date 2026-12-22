@@ -65,7 +65,8 @@ local Blacklist = import("/etc/faf/blacklist.lua").Blacklist
 ---@field url? string
 ---@field github? string
 ---@field requires? UIModSelection # installed uids this mod pulls in
----@field missing? UIModSelection  # required uids that aren't installed
+---@field missing? table<string, string>  # required uids that aren't installed in any version -> the mod's name
+---@field substitutes? table<string, string>  # required uids -> the installed version used instead
 ---@field conflicts? UIModSelection# installed uids that can't be active alongside this one
 
 local PresetsPrefsKey = "customlobby_mod_presets"
@@ -91,9 +92,9 @@ function GetBlacklistReason(uid)
     return Blacklist[uid]
 end
 
---- The installed/missing/conflicting dependency sets for a mod. Pass-through to `mods.lua`.
+--- The installed/missing/conflicting dependencies of a mod. Pass-through to `mods.lua`.
 ---@param uid string
----@return {requires: UIModSelection?, missing: UIModSelection?, conflicts: UIModSelection?}
+---@return ModDependencies
 function GetDependencies(uid)
     return Mods.GetDependencies(uid)
 end
