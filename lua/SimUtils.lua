@@ -1142,18 +1142,41 @@ local function TransferOwnershipOfBorrowedUnits(brains, selfIndex)
     end
 end
 
+--- Whether the unit was transferred to us by an army that is still alive
+---@param unit Unit
+---@param selfIndex Army
+---@return boolean?
+local function IsBorrowedUnit(unit, selfIndex)
+    local oldowner = unit.oldowner
+    return oldowner and oldowner ~= selfIndex and not ArmyBrains[oldowner]:IsDefeated()
+end
+
 --- Return units transferred to me to their original owner (if alive)
 ---@param self AIBrain
-local function ReturnBorrowedUnits(self)
+---@param cargoToKill? EntityCategory # Which of my own units die instead of going along with a borrowed transport, defaults to all
+local function ReturnBorrowedUnits(self, cargoToKill)
+    local selfIndex = self.Army
     local units = self:GetListOfUnits(categories.ALLUNITS - categories.WALL, false)
     local borrowed = {}
     for _, unit in units do
-        local oldowner = unit.oldowner
-        if oldowner and oldowner ~= self.Army and not ArmyBrains[oldowner]:IsDefeated() then
+        if IsBorrowedUnit(unit, selfIndex) then
+            local oldowner = unit.oldowner
             if not borrowed[oldowner] then
                 borrowed[oldowner] = {}
             end
             table.insert(borrowed[oldowner], unit)
+
+            -- the cargo changes army together with its transport
+            if unit.KillCargo then
+                local damageType = unit.Blueprint.Transport.StorageSlots ~= 0 and 'TransportDamage' or 'Normal'
+                for _, cargo in unit:GetCargo() do
+                    if not cargo.Dead and not IsBorrowedUnit(cargo, selfIndex) and
+                        (not cargoToKill or EntityCategoryContains(cargoToKill, cargo))
+                    then
+                        cargo:Kill(nil, damageType, 0)
+                    end
+                end
+            end
         end
     end
 
@@ -1252,7 +1275,7 @@ function KillArmy(self, shareOption)
         TransferOwnershipOfBorrowedUnits(brainCategories.Allies, selfIndex)
     elseif shareOption == 'PartialShare' then
         KillSharedUnits(selfIndex, categories.ALLUNITS - partialShareCategory)
-        ReturnBorrowedUnits(self)
+        ReturnBorrowedUnits(self, categories.ALLUNITS - partialShareCategory)
         TransferUnitsToHighestBrain(self, brainCategories.Allies, true, partialShareCategory - categories.COMMAND, "PartialShare")
         TransferOwnershipOfBorrowedUnits(brainCategories.Allies, selfIndex)
     else
