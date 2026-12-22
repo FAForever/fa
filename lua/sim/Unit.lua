@@ -178,6 +178,8 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field HorzMotionState? HorizontalMovementState
 ---@field Army Army
 ---@field Dead? boolean
+---@field EnergyProdFromEnhancement? number
+---@field MassProdFromEnhancement? number
 ---@field UnitId UnitId
 ---@field EntityId EntityId
 ---@field EventCallbacks table<string, function[]>
@@ -1490,8 +1492,20 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         local bpEcon = self.Blueprint.Economy
         if not bpEcon then return end
 
-        self:SetProductionPerSecondEnergy((bpEcon.ProductionPerSecondEnergy or 0) * (self.EnergyProdAdjMod or 1))
-        self:SetProductionPerSecondMass((bpEcon.ProductionPerSecondMass or 0) * (self.MassProdAdjMod or 1))
+        local energy = (bpEcon.ProductionPerSecondEnergy or 0) + (self.EnergyProdFromEnhancement or 0)
+        local mass = (bpEcon.ProductionPerSecondMass or 0) + (self.MassProdFromEnhancement or 0)
+        self:SetProductionPerSecondEnergy(energy * (self.EnergyProdAdjMod or 1))
+        self:SetProductionPerSecondMass(mass * (self.MassProdAdjMod or 1))
+    end,
+
+    --- Sets the production that an enhancement adds to that of the blueprint, on top of which buffs apply
+    ---@param self Unit
+    ---@param energy number
+    ---@param mass number
+    SetEnhancementProduction = function(self, energy, mass)
+        self.EnergyProdFromEnhancement = energy
+        self.MassProdFromEnhancement = mass
+        self:UpdateProductionValues()
     end,
 
     ---@param self Unit
