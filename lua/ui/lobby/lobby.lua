@@ -7012,6 +7012,11 @@ function InitHostUtils()
         end,
 
         ConvertObserverToPlayer = function(fromObserverSlot, toPlayerSlot, ignoreMsg)
+            -- the request can come from someone who is no observer, such as a second click on "go player"
+            if not gameInfo.Observers[fromObserverSlot] then
+                return
+            end
+
             -- If no slot is specified (user clicked "go player" button), select a default.
             if not toPlayerSlot or toPlayerSlot < 1 or toPlayerSlot > numOpenSlots then
                 toPlayerSlot = HostUtils.FindEmptySlot()
@@ -7028,16 +7033,14 @@ function InitHostUtils()
                     end
 
                     -- There are no AIs and no slots, so break out with a message
-                    if toPlayerSlot < 1 and gameInfo.Observers[fromObserverSlot] then
+                    if toPlayerSlot < 1 then
                         SendPersonalSystemMessage(gameInfo.Observers[fromObserverSlot].OwnerID, "lobui_0608")
                         return
                     end
                 end
             end
 
-            if not gameInfo.Observers[fromObserverSlot] then -- IF no Observer on the current slot : QUIT
-                return
-            elseif gameInfo.PlayerOptions[toPlayerSlot] then -- IF Player is in the target slot : QUIT
+            if gameInfo.PlayerOptions[toPlayerSlot] then -- IF Player is in the target slot : QUIT
                 return
             elseif gameInfo.ClosedSlots[toPlayerSlot] then -- IF target slot is Closed : QUIT
                 return
