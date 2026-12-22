@@ -120,6 +120,13 @@ function Lookup(name)
     return canonical and Commands[canonical] or nil
 end
 
+--- Forgets every command, so the next use starts from the builtins.
+function Reset()
+    Commands = {}
+    Aliases = {}
+    Installed = false
+end
+
 --- Registers the builtin commands once. Imported lazily (not at module load) so the builtins can import
 --- this registry back without an import cycle. Idempotent.
 function EnsureInstalled()

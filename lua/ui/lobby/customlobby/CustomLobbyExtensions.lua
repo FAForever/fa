@@ -28,8 +28,9 @@
 -- can never corrupt the synced state — it composes at a defined seam, nothing more. It is the single
 -- import a mod needs; the internals can move without breaking mods.
 --
--- **How a mod uses it.** Hook this file, so the calls run when the lobby loads it — in the mod, as
--- `hook/lua/ui/lobby/customlobby/customlobbyextensions.lua`:
+-- **How a mod uses it.** A UI mod that is switched on and holds a file `lua/ui/lobby/lobbyextensions.lua`
+-- gets that file run each time a lobby opens, with the three `Add*` functions below as globals. (A hook
+-- of a lobby file would do nothing: the engine applies UI mods' hooks to the game, not to the menus.)
 --
 --     AddSlotMenuItem({
 --         Name = "mymod-poke",
@@ -38,13 +39,14 @@
 --         Action = function(ctx) LOG("poked " .. ctx.player.PlayerName) end,
 --     })
 --
--- An addition stays for the whole session of the game, across lobbies, like the hook itself. Adding
--- the same `Name` again replaces the earlier one, so a hot-reloaded mod doesn't pile up.
+-- Every lobby starts without additions, so switching a mod off removes its own with the next lobby.
+-- Of two additions with the same `Name`, the later one counts.
 --
 -- **What a mod may do.** Read the models, and change the lobby through the `Request*` intents of
 -- `CustomLobbyController`, which the host authorises. A mod's function that raises an error is logged
 -- and skipped; it never takes the lobby down.
 
+local Mods = import("/lua/mods.lua")
 local CustomLobbyChatCommandRegistry = import("/lua/ui/lobby/customlobby/social/commands/customlobbychatcommandregistry.lua")
 
 --- A tab next to Chat and Observers.
@@ -134,6 +136,29 @@ end
 
 -------------------------------------------------------------------------------
 --#region For the lobby
+
+--- Where a mod keeps its additions, from the mod's own folder.
+local ExtensionsFile = "/lua/ui/lobby/lobbyextensions.lua"
+
+--- Drops the additions of the previous lobby and collects those of the UI mods that are switched on.
+--- Runs before the interface is built.
+function LoadFromMods()
+    SocialTabs = {}
+    SlotMenuItems = {}
+    CustomLobbyChatCommandRegistry.Reset()
+
+    for _, mod in Mods.GetUiMods() do
+        local file = mod.location .. ExtensionsFile
+        if DiskGetFileInfo(file) then
+            local environment = setmetatable({
+                AddSocialTab = AddSocialTab,
+                AddSlotMenuItem = AddSlotMenuItem,
+                AddChatCommand = AddChatCommand,
+            }, { __index = _G })
+            Run(mod.name, doscript, file, environment)
+        end
+    end
+end
 
 ---@return UICustomLobbySocialTabExtension[]
 function GetSocialTabs()

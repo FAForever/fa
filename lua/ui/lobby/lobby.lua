@@ -39,6 +39,7 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyInterface = import("/lua/ui/lobby/customlobby/customlobbyinterface.lua")
+local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
 
@@ -122,6 +123,7 @@ function CreateLobby(protocol, localPort, desiredPlayerName, localPlayerUID, nat
     CustomLobbyLaunchModel.SetupSingleton()
     CustomLobbySessionModel.SetupSingleton(8)
     CustomLobbyLocalModel.SetupSingleton()
+    CustomLobbyExtensions.LoadFromMods()
     CustomLobbyInterface.SetupSingleton()
 
     Instance = InternalCreateLobby(
