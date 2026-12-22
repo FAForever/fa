@@ -1437,6 +1437,8 @@ local function ResetKeptOrder(checkbox, orderInfo)
         checkbox.mixedModeIcon:SetAlpha(0)
     end
     local col, row = SlotPosition(orderInfo.preferredSlot)
+    -- like AddOrder: an override can put two common orders in one slot
+    controls.orderButtonGrid:DestroyItem(col, row, true)
     controls.orderButtonGrid:SetItem(checkbox, col, row, true)
 end
 
