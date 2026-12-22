@@ -300,25 +300,24 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
         end
         if not targetPos then
-            -- put the bomb cluster in free-fall
+            -- put the bomb cluster in free-fall: center it on the point where this bomb would land on its own,
+            -- and keep that point so that the remaining bombs of the salvo form the usual cluster around it
             local GetSurfaceHeight = GetSurfaceHeight
-            local spread = self.AdjustedSalvoDelay * (self.SalvoSpreadStart + self.CurrentSalvoNumber)
-            -- default gravitational acceleration is 4.9; however, bomb clusters adjust the time it takes to land
-            -- so we convert the acceleration to time to add the spread and convert back:
-            -- h = unitY - surfaceY         =>  h2 = 0.5 * (unitY - surfaceHeight(unitX, unitZ))
-            -- t = sqrt(2 h / a) + spread   =>  t = sqrt(4 / 4.9 * h2) + spread
-            -- a = 0.5 h / t^2              =>  a = h2 / t^2
-            local halfHeight = 0.5 * (projPosY - GetSurfaceHeight(projPosX, projPosZ))
-            if halfHeight < 0.01 then return 4.9 end
-            local time = MathSqrt(0.816326530612 * halfHeight) + spread
+            local height = projPosY - GetSurfaceHeight(projPosX, projPosZ)
+            if height < 0.01 then return 4.9 end
+            -- default gravitational acceleration is 4.9, and velocity is per tick instead of per second:
+            -- h = 0.5 * a * t^2  =>  t = 10 * sqrt(2 / 4.9 * h)
+            local time = 10 * MathSqrt(0.408163265306 * height)
 
             -- now that we know roughly when we'll land, we can find a better guess for where
             -- we'll land, and thus guess the true falling height better as well
-            halfHeight = 0.5 * (projPosY - GetSurfaceHeight(projPosX + time * projVelX, projPosX + time * projVelX))
-            if halfHeight < 0.01 then return 4.9 end
-            time = MathSqrt(0.816326530612 * halfHeight) + spread
+            height = projPosY - GetSurfaceHeight(projPosX + time * projVelX, projPosZ + time * projVelZ)
+            if height < 0.01 then return 4.9 end
+            time = 10 * MathSqrt(0.408163265306 * height)
 
-            return halfHeight / (time * time)
+            local landPosX, landPosZ = projPosX + time * projVelX, projPosZ + time * projVelZ
+            targetPos = Vector(landPosX, GetSurfaceHeight(landPosX, landPosZ), landPosZ)
+            data.targetPos = targetPos
         end
 
         -- calculate flat (exclude y-axis) distance and velocity between projectile and target
