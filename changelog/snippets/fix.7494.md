@@ -1,0 +1,1 @@
+- Fix command units surviving the explosion of another command unit because of the veterancy that they earned from it (#7494).
