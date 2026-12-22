@@ -376,7 +376,7 @@ function CreateUI()
     -- A button keeps its label when it gets the same key again (AddHotkeyLabel); a label no button claimed while
     -- the grid was filled is made invisible (alpha 0, so that showing the button doesn't show it) and kept for the
     -- next time its button gets that key: a selection that empties the panel and the next one that fills it again
-    -- would otherwise make every label anew.
+    -- would otherwise make every label anew
     oldChoicesCalcVisible = controls.choices.CalcVisible
     controls.choices.CalcVisible = function(self)
         for i, item in self.Items do
@@ -949,7 +949,7 @@ function CommonLogic()
             -- tooltip, sizes, the icon's depth) is set again only when the button last showed something else: a
             -- selection change fills the reused buttons with mostly the same units, and each of these sets looks
             -- files up or lays the button out again. The sizes are set as plain values for the scale in use, so a
-            -- UI scale change has to set them again.
+            -- UI scale change has to set them again
             local look = id .. '|' .. tostring(UIUtil.GetCurrentSkinName()) .. '|' .. tostring(UIUtil.currentLayout) ..
                 '|' .. tostring(LayoutHelpers.GetPixelScaleFactor())
             if control._itemLook ~= look then
