@@ -1464,7 +1464,8 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
 
         local myBlueprint = self.Blueprint
-        if self.MaintenanceConsumption then
+        -- A unit under construction can be toggled, but nothing that it maintains works yet
+        if self.MaintenanceConsumption and not self:IsBeingBuilt() then
             local mai_energy = (self.EnergyMaintenanceConsumptionOverride or myBlueprint.Economy.MaintenanceConsumptionPerSecondEnergy)  or 0
             local mai_mass = myBlueprint.Economy.MaintenanceConsumptionPerSecondMass or 0
 
