@@ -28,6 +28,7 @@ ChatInterface (Window)
     │   │   Right  = client.Right - 8(S)
     │   │   Top    = client.Top + 2(S)
     │   │   Bottom = Edit.Top - 4(S)               ← AnchorToTop(Edit, 4)
+    │   │   :Over(client)                            ← else the client group swallows the scrollbar's mouse events
     │   │
     │   ├── Pool (Group)
     │   │   │   Left   = ChatLinesInterface.Left

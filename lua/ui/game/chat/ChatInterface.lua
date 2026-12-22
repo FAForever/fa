@@ -282,6 +282,8 @@ local ChatInterface = ClassUI(Window) {
             :AtLeftIn(client, paddingHorizontal)
             :AtRightIn(client, paddingHorizontal)
             :AnchorToTop(self.ChatEditInterface, 4)
+            -- The client group takes the mouse events of everything below it
+            :Over(client)
             :End()
 
         -- Build the pool now that we have a real rect. `Initialize`
