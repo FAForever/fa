@@ -941,18 +941,14 @@ function PreModBlueprints(all_bps)
             bp.ModWeapon = nil
         end
 
-        -- Dummy, cinematic and campaign units can lack tables that mods expect every unit to have
+        -- Dummy, cinematic and campaign units can lack tables that mods expect every unit to have. That does not include
+        -- `Enhancements`: most units have none, and the interface shows the enhancements of every unit that has the table
         bp.Categories = bp.Categories or {}
         bp.Economy = bp.Economy or {}
         bp.Defense = bp.Defense or {}
         bp.General = bp.General or {}
         bp.Physics = bp.Physics or {}
         bp.Weapon = bp.Weapon or {}
-
-        -- Leave out Enhancements for USEBUILDPRESETS units, so that PostModBlueprints still reports them as invalid
-        if not (bp.CategoriesHash and bp.CategoriesHash.USEBUILDPRESETS) then
-            bp.Enhancements = bp.Enhancements or {}
-        end
 
         BlueprintLoaderUpdateProgress()
     end
