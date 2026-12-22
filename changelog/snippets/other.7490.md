@@ -1,0 +1,1 @@
+- FAF's units now set their weapon unpack and reload animation times with `WeaponUnpackAnimationDuration` and `AnimationReloadDuration` instead of `WeaponUnpackAnimationRate`. The timings are unchanged (#7490).
