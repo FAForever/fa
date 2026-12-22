@@ -48,8 +48,8 @@ Popup = ClassUI(Group) {
         end
 
         ---- Close when the escape key is pressed.
+        -- (`OnClosed` removes the handler again; removing it here too would take the one below with it)
         EscapeHandler.PushEscapeHandler(function()
-            EscapeHandler.PopEscapeHandler()
             self:OnEscapePressed()
         end)
     end,
