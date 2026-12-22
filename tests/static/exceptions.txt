@@ -146,3 +146,45 @@ weapon | units/UAS0303/UAS0303_unit.bp | AntiAirMissiles01
 weapon | units/UES0302/UES0302_unit.bp | RightAAGun01
 weapon | units/XAS0204/XAS0204_unit.bp | AntiTorpedo01
 script | projectiles/SANAmmitCavitationTorpedo01/* | TypeClass  # hides a file of the game, nothing uses the projectile
+
+# Texts of the languages
+duplicate-text | loc/ES/strings_db.lua | OPTIONS_0275
+duplicate-text | loc/* | adaptive_civ_def_label  # the second one should be adaptive_civ_def_help
+duplicate-text | loc/FR/strings_db.lua | key_binding_0001
+duplicate-text | loc/TW/strings_db.lua | keymap_category_0004
+duplicate-text | loc/TW/strings_db.lua | keymap_category_0087
+duplicate-text | loc/TW/strings_db.lua | keymap_category_0089
+duplicate-text | loc/TW/strings_db.lua | keymap_category_091
+duplicate-text | loc/TW/strings_db.lua | keymap_category_092
+duplicate-text | loc/TW/strings_db.lua | keymap_category_093
+duplicate-text | loc/CN/strings_db.lua | lobui_0692
+duplicate-text | loc/TW/strings_db.lua | lobui_0802
+duplicate-text | loc/TW/strings_db.lua | lobui_0803
+duplicate-text | loc/TW/strings_db.lua | lobui_0805
+duplicate-text | loc/TW/strings_db.lua | lobui_0807
+duplicate-text | loc/RU/strings_db.lua | restricted_units_data_0016
+duplicate-text | loc/FR/strings_db.lua | sel_map_0006
+duplicate-text | loc/TW/strings_db.lua | spawn_filter_vis_playable
+duplicate-text | loc/TW/strings_db.lua | spawn_filter_vis_playable_tip
+duplicate-text | loc/RU/strings_db.lua | tooltipui0104
+duplicate-text | loc/RU/strings_db.lua | tooltipui0360
+duplicate-text | loc/RU/strings_db.lua | tooltipui0547
+duplicate-text | loc/RU/strings_db.lua | tooltipui0640
+placeholders | loc/FR/strings_db.lua | A02_M01_OBJ_010_113
+placeholders | loc/TZM/strings_db.lua | A02_M01_OBJ_010_113
+placeholders | loc/CZ/strings_db.lua | CONSTRUCT_0006
+placeholders | loc/PL/strings_db.lua | CONSTRUCT_0006
+placeholders | loc/FR/strings_db.lua | DIRCON_0003
+placeholders | loc/TZM/strings_db.lua | DIRCON_0003
+placeholders | loc/FR/strings_db.lua | console_alpha
+placeholders | loc/TZM/strings_db.lua | console_alpha
+placeholders | loc/CZ/strings_db.lua | diplomacy_0004
+placeholders | loc/PL/strings_db.lua | diplomacy_0004
+placeholders | loc/CZ/strings_db.lua | diplomacy_0005
+placeholders | loc/CZ/strings_db.lua | diplomacy_0006
+placeholders | loc/CZ/strings_db.lua | diplomacy_0007
+placeholders | loc/* | key_binding_0006
+placeholders | loc/* | lobui_0171
+placeholders | loc/* | lobui_0320
+placeholders | loc/* | lobui_0321
+placeholders | loc/CN/strings_db.lua | lobui_0588

@@ -1,7 +1,7 @@
-"""Finds mistakes in the Lua code and the blueprints without running the game.
+"""Finds mistakes in the Lua code, the blueprints, and the texts without running the game.
 
     python tests/static/check.py                     checks everything
-    python tests/static/check.py blueprints          only runs one of: lua, blueprints
+    python tests/static/check.py blueprints          only runs one of: lua, blueprints, localization
     python tests/static/check.py --root <folder>     checks another checkout of the repository
     python tests/static/check.py --game <folder>     updates game-files.txt from an installation of the game
 
@@ -16,16 +16,17 @@ import os
 import sys
 
 import check_blueprints
+import check_localization
 import check_lua
 from report import Exceptions, report
 from repository import Repository
 
-CHECKS = ("lua", "blueprints")
+CHECKS = ("lua", "blueprints", "localization")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("checks", nargs="*", metavar="check", help="lua or blueprints, default: all")
+    parser.add_argument("checks", nargs="*", metavar="check", help="lua, blueprints, or localization, default: all")
     parser.add_argument("--root", default=os.path.join(os.path.dirname(__file__), "..", ".."))
     parser.add_argument("--game", help="folder of Supreme Commander Forged Alliance")
     arguments = parser.parse_args()
@@ -49,6 +50,9 @@ def main() -> int:
     if "blueprints" in checks:
         findings += check_blueprints.check(blueprints)
         rules |= {name: explanation for name, (explanation, _) in check_blueprints.RULES.items()}
+    if "localization" in checks:
+        findings += check_localization.check(repository)
+        rules |= check_localization.RULES
     summary = f"Checked {len(repository.sources)} files ({', '.join(checks)})"
     return report(findings, rules, Exceptions(), summary)
 
