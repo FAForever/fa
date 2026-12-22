@@ -2262,11 +2262,6 @@ local function TryLaunch(skipNoObserversCheck)
         -- Eliminate the WatchedValue structures.
         gameInfo = GameInfo.Flatten(gameInfo)
 
-        if gameInfo.GameOptions['RandomMap'] ~= 'Off' then
-            autoRandMap = true
-            autoMap()
-        end
-
         SetFrontEndData('NextOpBriefing', nil)
         -- assign random factions just as game is launched
         AssignRandomFactions()
@@ -2762,15 +2757,6 @@ end
 function SetPlayerColor(playerData, newColor)
     playerData.ArmyColor = newColor
     playerData.PlayerColor = newColor
-end
-
-function autoMap()
-    local randomAutoMap
-    if gameInfo.GameOptions['RandomMap'] == 'Official' then
-        randomAutoMap = import("/lua/ui/dialogs/mapselect.lua").randomAutoMap(true)
-    else
-        randomAutoMap = import("/lua/ui/dialogs/mapselect.lua").randomAutoMap(false)
-    end
 end
 
 function ClientsMissingMap()
@@ -3455,36 +3441,31 @@ function CreateUI(maxPlayers)
         GUI.gameoptionsButton.OnClick = function(self)
             local mapSelectDialog
 
-            autoRandMap = false
             local function selectBehavior(selectedScenario, changedOptions, restrictedCategories)
                 local options = {}
-                if autoRandMap then
-                    options['ScenarioFile'] = selectedScenario.file
-                else
-                    mapSelectDialog:Destroy()
-                    GUI.chatEdit:AcquireFocus()
+                mapSelectDialog:Destroy()
+                GUI.chatEdit:AcquireFocus()
 
-                    -- remove old 'Advanced options incase of new map
-                    if gameInfo.GameOptions.ScenarioFile and string.lower(selectedScenario.file) ~= string.lower(gameInfo.GameOptions.ScenarioFile) then
-                        local scenario = MapUtil.LoadScenario(gameInfo.GameOptions.ScenarioFile)
-                        if scenario.options then
-                            for _,value in scenario.options do
-                                gameInfo.GameOptions[value.key] = nil
-                            end
+                -- remove old 'Advanced options incase of new map
+                if gameInfo.GameOptions.ScenarioFile and string.lower(selectedScenario.file) ~= string.lower(gameInfo.GameOptions.ScenarioFile) then
+                    local scenario = MapUtil.LoadScenario(gameInfo.GameOptions.ScenarioFile)
+                    if scenario.options then
+                        for _,value in scenario.options do
+                            gameInfo.GameOptions[value.key] = nil
                         end
                     end
-
-                    for optionKey, data in changedOptions do
-                        options[optionKey] = data.value
-                    end
-                    options['ScenarioFile'] = selectedScenario.file
-                    options['RestrictedCategories'] = restrictedCategories
-
-                    -- every new map, clear the flags, and clients will report if a new map is bad
-                    ClearBadMapFlags()
-                    HostUtils.UpdateMods()
-                    SetGameOptions(options)
                 end
+
+                for optionKey, data in changedOptions do
+                    options[optionKey] = data.value
+                end
+                options['ScenarioFile'] = selectedScenario.file
+                options['RestrictedCategories'] = restrictedCategories
+
+                -- every new map, clear the flags, and clients will report if a new map is bad
+                ClearBadMapFlags()
+                HostUtils.UpdateMods()
+                SetGameOptions(options)
                 for optionKey, data in changedOptions do
                     if optionKey == 'AutoTeams' then
                         AssignAutoTeams()
@@ -3918,8 +3899,6 @@ function CreateUI(maxPlayers)
         GUI.randMap.OnClick = function()
             local randomMap
             local mapSelectDialog
-
-            autoRandMap = false
 
             -- Load the set of all available maps, with a slight evil hack on the mapselect module.
             local mapDialog = import("/lua/ui/dialogs/mapselect.lua")
