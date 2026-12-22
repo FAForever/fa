@@ -23,7 +23,8 @@
 ---@type Luft
 local luft = require "./tests/packages/luft"
 
----@type UnitBlueprint[]
+--- By file, as units can have the same description, or none
+---@type table<string, UnitBlueprint>
 local BlueprintUnits = {}
 
 -------------------------------------------------------------------------------
@@ -43,9 +44,7 @@ end
 
 ---@param bp UnitBlueprint
 function UnitBlueprint(bp)
-    if bp.Description then
-        BlueprintUnits[bp.Description] = bp
-    end
+    BlueprintUnits[CurrentFile] = bp
 end
 
 ---@param bp MeshBlueprint
@@ -103,6 +102,7 @@ end
 dofile("./tests/generated/unit-blueprint-list.lua")
 
 for k, blueprintFile in ipairs(Files) do
+    CurrentFile = blueprintFile
     dofile(blueprintFile)
 end
 

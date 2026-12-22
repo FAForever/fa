@@ -37,7 +37,7 @@ if [ ! -d "$directoryWithUnitBlueprints" ]; then
 fi
 
 # Create the directory that will store the generated files
-mkdir "./tests/generated"
+mkdir -p "./tests/generated"
 
 # -----------------------------------------------------------------------------
 # Create the file that will store a reference to all unit blueprints
@@ -95,5 +95,3 @@ if [[ $had_error != 0 ]]; then
 else
     echo "Tests OK."
 fi
-
-echo "${lua--help}"
