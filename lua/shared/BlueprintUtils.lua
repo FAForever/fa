@@ -108,9 +108,11 @@ end
 -- - pack and unpack animations, and reload animations, only count when the blueprint sets their
 --   duration (`WeaponUnpackAnimationDuration`, `WeaponPackAnimationDuration` and
 --   `AnimationReloadDuration`). With only a rate, their length is not in the blueprint.
--- - an animation can end a tick later than its duration because of rounding in the animation rate:
---   the 3 second animations of the Aeon tactical missile launcher take 31 ticks, so it fires every
---   9.4 seconds instead of 9.2.
+-- - an animation can end a tick after its duration, because each tick adds its rate times 0.1 to its
+--   time in single precision. The animations of the Aeon tactical missile launcher are 3 seconds
+--   long and play at rate 1 for their 3 second duration; after 30 ticks their time is 2.9999993, so
+--   they end on tick 31 and it fires every 9.4 seconds instead of 9.2. Whether this happens depends
+--   on the length of the animation, which is not in the blueprint.
 -- - weapons that only fire at what comes at them (anti torpedo, anti missile) fire when it arrives.
 -- Fields that are missing during blueprint loading fall back to the engine defaults, so these
 -- functions also work before the engine fills in the defaults
