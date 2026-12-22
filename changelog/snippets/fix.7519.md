@@ -1,0 +1,1 @@
+- Fix engineers and engineering stations spending resources on the completed missile of a paused missile launcher (#7519).
