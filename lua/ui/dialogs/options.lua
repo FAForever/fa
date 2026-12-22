@@ -262,21 +262,14 @@ function CreateDialog(over, exitBehavior)
 
     local parent = nil
 
-    -- lots of state
     local function KillDialog()
-        currentTabButton = false
-        currentTabBitmap = false
-
-        OptionsLogic.SetCustomDataChangedCallback(nil)
-        OptionsLogic.SetSummonRestartDialogCallback(nil)
-        OptionsLogic.SetSummonVerifyDialogCallback(nil)
-        OptionsLogic.Repopulate()
-
         if over then
             dialog:Destroy()
         else
             parent:Destroy()
         end
+
+        OptionsLogic.Repopulate()
     end
 
     if over then
@@ -289,11 +282,9 @@ function CreateDialog(over, exitBehavior)
     dialog = Bitmap(parent, UIUtil.UIFile('/scx_menu/options/panel_bmp.dds'))
     LayoutHelpers.AtCenterIn(dialog, parent)
 
-    -- reset the state kept between openings however the dialog goes, also when its parent is destroyed without one of
-    -- its buttons: the next opening would otherwise use the tab button and callbacks of a destroyed dialog
-    local thisDialog = dialog
+    -- resets the module's state here, as the parent can destroy the dialog without one of its buttons
     dialog.OnDestroy = function(self)
-        if dialog == thisDialog then
+        if dialog == self then
             currentTabButton = false
             currentTabBitmap = false
             optionKeyToControlMap = nil
