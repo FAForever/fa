@@ -199,7 +199,7 @@ local CustomLobbyLogsPanel = ClassUI(Bitmap) {
         Layouter(self):Fill(parent):End()
         Layouter(self.CopyButton):AtLeftIn(self, Pad):AtTopIn(self, Pad):Width(ButtonWidth):Height(ButtonHeight):End()
         Layouter(self.Title):AnchorToRight(self.CopyButton, 8):AtVerticalCenterIn(self.CopyButton):End()
-        Layouter(self.Empty):AtHorizontalCenterIn(self):AtTopIn(self, ToolbarHeight + 8):End()
+        Layouter(self.Empty):AtLeftIn(self, Style.Space.Md):AtTopIn(self, ToolbarHeight + 8):End()
     end,
 
     --- The grid's content width (panel width minus the left pad and the scrollbar gutter), unscaled,

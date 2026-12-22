@@ -353,7 +353,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             :End()
         Layouter(self.Prompt):AtLeftIn(self.EditField, FieldInset):AtTopIn(self.EditField, Pad):End()
 
-        Layouter(self.Empty):AtHorizontalCenterIn(self):AtTopIn(self, Pad):End()
+        Layouter(self.Empty):AtLeftIn(self, Style.Space.Md):AtTopIn(self, Pad):End()
         Layouter(self.Measure):AtLeftTopIn(self, 0):End()   -- hidden; only its font metrics are used
     end,
 

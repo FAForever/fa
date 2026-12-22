@@ -2307,6 +2307,9 @@ function LaunchBlockReason()
     end
     if not launch.ScenarioFile() then
         return "no map is selected"
+    if not import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenarioVar()() then
+        return "the map is not installed"
+    end
     end
 
     -- with observers disallowed only the host watching blocks: the others are removed at launch,
