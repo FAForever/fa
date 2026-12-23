@@ -22,7 +22,8 @@
 
 -- The button that opens the large view of the map: four corners, the usual sign for full screen, on
 -- the same metal plate as the buttons under the map, in the upper right corner of the
--- map preview. It is only there while the cursor is over the preview.
+-- map preview. It is only there while the cursor is over the preview, and
+-- see-through until the cursor is on the button itself.
 
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
@@ -34,10 +35,12 @@ local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylar
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- unscaled; the height is that of the buttons under the map
-local Width, Height = 40, 28
-local Inset = 4
-local SignSize, SignArm, SignLine = 14, 5, 2
+-- unscaled
+local Width, Height = 30, 22
+local Inset = 3
+local SignSize, SignArm, SignLine = 10, 3, 1
+
+local IdleAlpha = 0.5
 
 --- The sign for full screen: the four corners of a square.
 ---@param parent Control
@@ -112,11 +115,9 @@ local CustomLobbyEnlargeButton = ClassUI(Group) {
     --- Shows or hides the button through its opacity, since a parent's `Show()` would bring it back.
     ---@param self UICustomLobbyEnlargeButton
     Paint = function(self)
-        self:SetAlpha(self.Shown and 1.0 or 0.0, true)
-        if self.Shown then
-            -- some of the button's parts are not opaque
-            self.Button:ApplyVisual()
-        end
+        self.Button:ApplyVisual()
+        self:SetAlpha(not self.Shown and 0.0 or self.Button.Hovered and 1.0 or IdleAlpha, true)
+        self.Button.Lamp:SetAlpha(0.0)
     end,
 }
 
