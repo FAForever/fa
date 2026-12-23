@@ -115,6 +115,8 @@ local FactionIconGap = 2
 ---@field Coordinator UICustomLobbySlotCoordinator
 ---@field Background Bitmap
 ---@field Hovered boolean                          # the cursor is over the row
+---@field MapHovered boolean                       # the cursor is over the seat's start spot on the map
+---@field MapHoverObserver LazyVar
 ---@field DropHighlight Bitmap
 ---@field LockStripe Bitmap                          # left-edge accent shown while this seat is locked
 ---@field ClickArea Bitmap
@@ -152,6 +154,7 @@ local CustomLobbySlotBase = Class(Group) {
         self.Coordinator = coordinator
         self.CurrentPlayer = false
         self.Hovered = false
+        self.MapHovered = false
 
         self.Background = Bitmap(self)
         self.Background:SetTexture(UIUtil.UIFile(RowTexture))
@@ -202,6 +205,13 @@ local CustomLobbySlotBase = Class(Group) {
         self.SlotObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbySlotsDerivedModel.GetSlotsVar(), function(slotsLazy)
                 self:OnSlotChanged(slotsLazy()[slotIndex])
+            end))
+
+        -- the seat's start spot on the map lights the row as the cursor on the row does
+        self.MapHoverObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyLocalModel.GetSingleton().HoveredSlot, function(slotLazy)
+                self.MapHovered = slotLazy() == slotIndex
+                self:RenderBackground()
             end))
     end,
 
@@ -377,7 +387,7 @@ local CustomLobbySlotBase = Class(Group) {
             texture = entry.IsLocalPeer and OwnRowTexture or PlayerRowTexture
         end
         self.Background:SetTexture(UIUtil.UIFile(texture))
-        self.HoverOverlay:SetHovered(self.Hovered)
+        self.HoverOverlay:SetHovered(self.Hovered or self.MapHovered)
     end,
 
     --#endregion

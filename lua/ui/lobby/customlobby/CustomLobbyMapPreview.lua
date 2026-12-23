@@ -21,13 +21,13 @@
 --******************************************************************************************************
 
 -- The map preview, as one whole: a dark backdrop behind the
--- shared CustomLobbyScenarioPreview surface, plus the faction spawn icon (the local
+-- shared CustomLobbyScenarioPreview surface, plus the spawn marker (the local
 -- `MapPreviewSpawn`). Both preview consumers use this one component, so they look identical:
 --
 --   * In the lobby — created with `Bound = true`. It subscribes to the derived scenario model
 --     (CustomLobbyScenarioDerivedModel) and renders the resolved scenario automatically (hand info + markers
 --     to the surface, show/hide). The model loads + dedups, so a launch-info rebroadcast of the same
---     map doesn't reload; per-slot faction-icon spawns refresh as players take/swap/recolour (no map
+--     map doesn't reload; the spawn markers refresh as players take/swap/recolour (no map
 --     reload).
 --
 --   * In the map-select dialog — created unbound (the default). No model wiring, numbered-dot spawns
@@ -39,7 +39,6 @@
 --
 -- The texture / overlay / positioning work all lives in the surface — see CustomLobbyScenarioPreview.lua.
 
-local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
@@ -50,6 +49,7 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local GameColors = import("/lua/gamecolors.lua").GameColors
 local ACUButton = import("/lua/ui/controls/acubutton.lua").ACUButton
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -63,32 +63,21 @@ local BackdropColor = Style.Color.Black
 
 -- A start-position marker on the lobby's map (bound previews only; the map-select dialog keeps the
 -- surface's numbered dots). It is the ACU of the FAF lobby's map, which shows what the spot is:
---   * a seated player - filled with the colours of the factions they picked, the number of their team beside
---     it and their rating over it (on a small preview only under the cursor, or they would cover the map);
+--   * a seated player - in their colour, with the number of their team beside it;
 --   * an open spot    - only the outline (click it to sit there);
 --   * a closed spot   - a red X; a spawn-mex spot (adaptive maps) - a green O;
 --   * the spot the host picked to swap from - on a gold square.
 -- While the game deals the start spots at launch nobody's spot is known, so it shows the teams' sides only.
+-- Under the cursor it lights the seat's row in the player list (`HoveredSlot` of the local model).
 -- Clicks go to the owning map preview (`OnSpawnPressed`), which decides what they mean.
 
-local RatingSize, RatingHeight = 10, 10
 local MarkerWidth, MarkerHeight = 14, 14     -- what the ACU takes up
 local TeamWidth = 8                          -- and the number beside it
-local RoomForRatings = 400                   -- a smaller preview shows a rating under the cursor only
-local FillWidth, FillHeight = 8, 10          -- the inside of its outline
-
---- Where the colours of 1 to 4 factions go in the fill: left, top, width and height of each.
-local FillParts = {
-    { { 0, 0, 8, 10 } },
-    { { 0, 0, 4, 10 }, { 4, 0, 4, 10 } },
-    { { 0, 0, 4, 5 }, { 4, 0, 4, 5 }, { 0, 5, 8, 5 } },
-    { { 0, 0, 4, 5 }, { 4, 0, 4, 5 }, { 0, 5, 4, 5 }, { 4, 5, 4, 5 } },
-}
+local FillWidth = 8                          -- the inside of its outline
 
 --- What a spawn marker shows (built by the map preview's `GatherSpawnData`).
 ---@class UICustomLobbySpawnMarkerData
----@field Factions number[] | false   # the seated player's factions, false = nobody (to show) here
----@field Rating string               # the seated player's rating, "" = none
+---@field Color Color | false          # the seated player's colour, false = nobody (to show) here
 ---@field Closed boolean
 ---@field SpawnMex boolean
 ---@field Team number                 # backend numbering: 1 = no team
@@ -99,9 +88,6 @@ local FillParts = {
 ---@field Owner UICustomLobbyMapPreview
 ---@field Selection Bitmap
 ---@field Button ACUButton
----@field Fill Bitmap[]
----@field Rating Text
----@field RatingPlate Bitmap      # behind the rating, so it reads on a bright map
 ---@field Hovered boolean
 ---@field Data UICustomLobbySpawnMarkerData | false
 local MapPreviewSpawn = ClassUI(Group) {
@@ -124,8 +110,7 @@ local MapPreviewSpawn = ClassUI(Group) {
         self.Button = ACUButton(self, true)
         self.Button.OnClick = function() owner:OnSpawnPressed(index, false) end
         self.Button.OnRollover = function(_, state)
-            self.Hovered = state == 'enter'
-            self:PaintRating()
+            self:SetHovered(state == 'enter')
         end
         self.Button.OnRightClick = function() owner:OnSpawnPressed(index, true) end
         local overlay = self.Button.markerOverlay
@@ -139,18 +124,6 @@ local MapPreviewSpawn = ClassUI(Group) {
             end
             return handleEvent(control, event)
         end
-
-        self.Fill = {}
-        for part = 1, 4 do
-            self.Fill[part] = Bitmap(self.Button.marker)
-            self.Fill[part]:DisableHitTest()
-        end
-
-        self.RatingPlate = Bitmap(self)
-        self.RatingPlate:DisableHitTest()
-        self.Rating = UIUtil.CreateText(self, "", RatingSize, Style.Font.Body)
-        self.Rating:SetColor(Style.Color.White)
-        self.Rating:DisableHitTest()
     end,
 
     ---@param self UICustomLobbyMapPreviewSpawn
@@ -159,16 +132,10 @@ local MapPreviewSpawn = ClassUI(Group) {
         Layouter(self.Button):AtLeftIn(self, (MarkerWidth - FillWidth) / 2):AtVerticalCenterIn(self):Over(self, 2):End()
         Layouter(self.Selection):AtLeftIn(self, -1):AtVerticalCenterIn(self):Width(MarkerWidth + 2):Height(MarkerHeight + 2):Over(self, 1):End()
         LayoutHelpers.AtTopIn(self.Button.teamIndicator, self.Button.marker, -1)
-        for _, fill in self.Fill do
-            Layouter(fill):AtLeftTopIn(self.Button.marker):Width(FillWidth):Height(FillHeight):Over(self.Button.marker, 1):End()
-        end
         LayoutHelpers.DepthOverParent(self.Button.markerOverlay, self.Button.marker, 2)
         LayoutHelpers.DepthOverParent(self.Button.teamIndicator, self.Button.marker, 3)
         LayoutHelpers.DepthOverParent(self.Button.textOverlay, self.Button.marker, 3)
         self.Button.textOverlay:DisableHitTest()
-        Layouter(self.RatingPlate):CenteredAbove(self.Selection, 0):Height(RatingHeight):Over(self, 60):End()
-        self.RatingPlate.Width:Set(function() return self.Rating.Width() + LayoutHelpers.ScaleNumber(4) end)
-        Layouter(self.Rating):AtCenterIn(self.RatingPlate, Style.TextDrop):Over(self, 61):End()
     end,
 
     --- Nothing to show at this spot (out of the lobby's slot range).
@@ -208,27 +175,29 @@ local MapPreviewSpawn = ClassUI(Group) {
         button:SetTeam(team)
         LayoutHelpers.SetWidth(self, MarkerWidth + (team > 1 and TeamWidth or 0))
         self.Selection:SetSolidColor(data.Selected and Style.Color.Gold or Style.Color.Transparent)
-        self:PaintRating()
+        button:SetColor(data.Color or Style.Color.Transparent)
+    end,
 
-        local factions = data.Factions or {}
-        local parts = FillParts[table.getn(factions)]
-        for index, fill in self.Fill do
-            local part = parts and parts[index]
-            if part then
-                fill:SetSolidColor(Style.Color.Factions[factions[index]] or Style.Color.TextMuted)
-                Layouter(fill):AtLeftTopIn(button.marker, part[1], part[2]):Width(part[3]):Height(part[4]):End()
-            else
-                fill:SetSolidColor(Style.Color.Transparent)
-            end
+    --- Lights the row of this spot's seat while the cursor is on the marker.
+    ---@param self UICustomLobbyMapPreviewSpawn
+    ---@param hovered boolean
+    SetHovered = function(self, hovered)
+        if self.Hovered == hovered then
+            return
+        end
+        self.Hovered = hovered
+        local hoveredSlot = CustomLobbyLocalModel.GetSingleton().HoveredSlot
+        if hovered then
+            hoveredSlot:Set(self.Index)
+        elseif hoveredSlot() == self.Index then
+            hoveredSlot:Set(false)
         end
     end,
 
+    --- A marker that goes away under the cursor gets no exit event.
     ---@param self UICustomLobbyMapPreviewSpawn
-    PaintRating = function(self)
-        local roomy = self.Owner.Width() >= LayoutHelpers.ScaleNumber(RoomForRatings)
-        local rating = self.Data and (roomy or self.Hovered) and self.Data.Rating or ""
-        self.Rating:SetText(rating)
-        self.RatingPlate:SetSolidColor(rating ~= "" and Style.Color.Marker or Style.Color.Transparent)
+    OnDestroy = function(self)
+        self:SetHovered(false)
     end,
 
     --- The surface's overlay toggle (and a parent's Show cascade) must not reveal a marker that has
@@ -245,7 +214,7 @@ local MapPreviewSpawn = ClassUI(Group) {
 --#region Map preview
 
 ---@class UICustomLobbyMapPreviewOptions
----@field Bound? boolean   # subscribe to the launch model + use faction-icon spawns (default false)
+---@field Bound? boolean   # subscribe to the launch model + use ACU spawn markers (default false)
 
 ---@class UICustomLobbyMapPreview : Group
 ---@field Trash TrashBag
@@ -275,7 +244,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         self.Backdrop:SetSolidColor(BackdropColor)
         self.Backdrop:DisableHitTest()
 
-        -- the shared surface; faction-icon spawns when bound, numbered dots (the default) otherwise
+        -- the shared surface; ACU markers when bound, numbered dots (the default) otherwise
         self.Surface = CustomLobbyScenarioPreview.Create(self, {
             CreateSpawnIcon = self.Bound and function(surface, index)
                 return MapPreviewSpawn(surface, index, self)
@@ -290,7 +259,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
 
         -- bound: the derived scenario model drives the preview. The resolved scenario renders the whole
         -- map; each slot drives only the spawn icons (against the already-loaded scenario, so take/swap/
-        -- faction changes don't reload the map). The model dedups by file, so a launch-info rebroadcast
+        -- colour changes don't reload the map). The model dedups by file, so a launch-info rebroadcast
         -- of the same map doesn't re-fire here either. Unbound: the owner drives self.Surface directly.
         if self.Bound then
             self.ScenarioObserver = self.Trash:Add(
@@ -370,7 +339,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         self:Show()
     end,
 
-    --- (Bound only) A slot changed: refresh the surface's spawn data (faction by start spot).
+    --- (Bound only) A slot changed: refresh the surface's spawn data.
     ---@param self UICustomLobbyMapPreview
     OnPlayersChanged = function(self)
         self.Surface:SetSpawnData(self:GatherSpawnData())
@@ -429,8 +398,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         for spot = 1, session.SlotCount() do
             local player = players[spot]
             data[spot] = {
-                Factions = player and CustomLobbyLaunchModel.NormalizeFactions(player.Factions) or false,
-                Rating = player and player.PL and tostring(player.PL) or "",
+                Color = player and GameColors.PlayerColors[player.PlayerColor] or false,
                 Closed = closed[spot] and true or false,
                 SpawnMex = (closed[spot] and spawnMex[spot]) and true or false,
                 Team = TeamAt(spot),

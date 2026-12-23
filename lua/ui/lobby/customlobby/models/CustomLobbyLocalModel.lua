@@ -62,6 +62,7 @@ local Instance = nil
 ---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
 ---@field PeerMods      LazyVar<table<UILobbyPeerId, table<string, true>>>         # host-side: peer id -> the sim mods it has installed (`SetAvailableMods`)
 ---@field Pings         LazyVar<table<UILobbyPeerId, number>>                      # our own ping (ms) to each connected peer, from the engine's peer list
+---@field HoveredSlot   LazyVar<number | false>                                   # the seat whose start spot on the map is under our cursor
 ---@field Destroyed     boolean
 local LocalModel = ClassSimple {
 
@@ -76,6 +77,7 @@ local LocalModel = ClassSimple {
         self.PeerConnections = Create({})
         self.PeerMods      = Create({})
         self.Pings         = Create({})
+        self.HoveredSlot   = Create(false)
         self.Destroyed     = false
     end,
 
