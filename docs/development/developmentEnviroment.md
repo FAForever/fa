@@ -185,7 +185,7 @@ config = {
     },
     -- run at game speed +10 and end the session after 15 minutes of game time
     sim = { targetSpeed = 10, maxGameSeconds = 900 },
-    -- sim module that can define `OnBeginSession(ScenarioInfo)` and `OnFirstGameTick(ScenarioInfo)`
+    -- sim module that can define `OnBeginSession(ScenarioInfo)`, which runs once the armies and their starting units exist
     script = "/mods/my_ai/test/quick_match_hooks.lua",
     -- read in the sim with `AutorunGetGlobalData()`. Per-army `data` is read with `AutorunGetAIBrainData(brain)`
     data = { logLevel = "verbose" },

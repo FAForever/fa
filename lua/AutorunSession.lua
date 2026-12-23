@@ -74,10 +74,9 @@ end
 ---@field ui? string[] UI mod UIDs. Defaults to the selected UI mods
 ---@field sim? string[] sim mod UIDs. Defaults to the selected sim mods
 
---- Functions a `script` module can define. Both run in the sim
+--- Functions a `script` module can define. They run in the sim
 ---@class AutorunScript
----@field OnBeginSession? fun(scenarioInfo: table) runs at the end of `BeginSession`, after the initial units and alliances exist
----@field OnFirstGameTick? fun(scenarioInfo: table) runs in a thread one tick after `BeginSession`
+---@field OnBeginSession? fun(scenarioInfo: table) runs at the end of `BeginSession`, after the initial units and alliances exist. It can't wait: call `ForkThread` from it for code that needs to
 
 ---@param uiMods? string[]
 ---@param simMods? string[]

@@ -356,17 +356,10 @@ function BeginSession()
     if ScenarioInfo.autorunScript then
         ---@type AutorunScript
         local scriptFile = import(ScenarioInfo.autorunScript)
-        -- both functions are optional, and reading a missing one from a module is an error
+        -- the function is optional, and reading a missing one from a module is an error
         local OnBeginSession = rawget(scriptFile, 'OnBeginSession')
-        local OnFirstGameTick = rawget(scriptFile, 'OnFirstGameTick')
         if OnBeginSession then
             OnBeginSession(ScenarioInfo)
-        end
-        if OnFirstGameTick then
-            ForkThread(function()
-                WaitTicks(1)
-                OnFirstGameTick(ScenarioInfo)
-            end)
         end
     end
 end
