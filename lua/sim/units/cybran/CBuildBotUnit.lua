@@ -59,6 +59,8 @@ CBuildBotUnit = ClassDummyUnit(DummyUnit) {
 
     ---@param self CBuildBotUnit
     OnDestroy = function(self)
+        -- the threads of the builder check this flag before they give the bot an order
+        self.Dead = true
         TrashBagDestroy(self.Trash)
 
         local spawnedBy = self.SpawnedBy
