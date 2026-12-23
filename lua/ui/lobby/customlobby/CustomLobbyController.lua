@@ -2349,6 +2349,15 @@ function RequestSetGameOptions(options, wasReset)
     end
 end
 
+--- The host changes one game option, straight from the lobby's list. Host-only, like the dialog's whole table.
+---@param key string
+---@param value any
+function RequestSetGameOption(key, value)
+    local options = table.copy(CustomLobbyLaunchModel.GetSingleton().GameOptions())
+    options[key] = value
+    RequestSetGameOptions(options)
+end
+
 --- The host resets every game option to its default. Host-only — backs the lobby's "Reset
 --- options" button. Derives the current option schema (lobby + scenario + mods) and seeds the
 --- defaults, then broadcasts, so it reconciles to exactly the options the current map/mods define.

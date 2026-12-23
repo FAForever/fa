@@ -168,7 +168,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
         end)
         self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview, true)
-        self.Options = CustomLobbyOptionsPanel.Create(self.OptionsBox)
+        self.Options = CustomLobbyOptionsPanel.Create(self.OptionsBox, self.CanEditSetup)
         self:CreateButtons()
         self.MapFrame = Style.Frame(self.MapBox)
         self.OptionsFrame = Style.Frame(self.OptionsBox)

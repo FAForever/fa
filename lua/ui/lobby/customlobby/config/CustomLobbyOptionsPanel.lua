@@ -20,13 +20,15 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The Options tab of the config interface: a read-only view of the current option values, grouped
+-- The Options tab of the config interface: the current option values, grouped
 -- into Lobby / Scenario / one section per mod (Story 177), each collapsible by a click on its header
 -- (Story 178), with a hide-defaults toggle. Every player sees it, so the help tooltips below are how a
 -- non-host reads what an option does (Story 179). The grid fills the whole
--- panel — the per-domain action buttons (open editor / reset) are gone; the interface's action-bar
--- Settings button owns opening the options editor, and they'll be reconsidered when the config
--- rework resumes.
+-- panel.
+--
+-- While the setup can be changed (`canEdit`: the host, and not everyone is ready), a click on an option lists
+-- its values and the picked one is set right away, through the same intent as the options dialog. For everyone
+-- else the list only shows.
 --
 -- Options that come from the map or a mod are flagged with a gold marker + tinted label; the
 -- marker's tooltip names the precise origin (`Map: …` / `Mod: …`), and an option's help shows as a
@@ -58,7 +60,14 @@ local HeadHeight = 24      -- the checkbox over the list
 local ScrollGap = 18       -- the scrollbar's gutter
 local MaxValueShare = 0.55     -- how much of the row a long value may take
 local LabelMaxChars = 24
+local ArrowSpace = 24        -- right of the values, while they can be changed
+local ListRows = 10          -- a value list shows this many at once
+local ListMinShare = 0.5     -- of a row's width
+local ListPadding = 44       -- next to the longest value: the list's border and scrollbar
 
+local OptionUtil = import("/lua/ui/optionutil.lua")
+local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
+local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
@@ -96,13 +105,18 @@ end
 ---@field OptionsGrid Grid
 ---@field Scrollbar Scrollbar | false
 ---@field Empty Text
+---@field CanEdit LazyVar<boolean>
+---@field Editable boolean              # what `CanEdit` was when the rows were made
+---@field ValueList Combo | false       # the open list of an option's values
+---@field EditObserver LazyVar
 ---@field OptionsObserver LazyVar
 ---@field RestrictionsObserver LazyVar
 local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyOptionsPanel
     ---@param parent Control
-    __init = function(self, parent)
+    ---@param canEdit LazyVar<boolean>
+    __init = function(self, parent, canEdit)
         Bitmap.__init(self, parent)
         self:SetSolidColor(Style.Color.Transparent)
         self:DisableHitTest()
@@ -111,6 +125,9 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.Ready = false
         self.HideDefaults = HideDefaults
         self.Scrollbar = false
+        self.CanEdit = canEdit
+        self.Editable = canEdit() and true or false
+        self.ValueList = false
 
         self.HideDefaultsToggle = Controls.CreateCheckbox(self, "<LOC customlobby_0051>Only changed options", true, Style.Size.Small)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
@@ -124,6 +141,12 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
         -- the one column is as wide as the grid (the rows bind to it), so the item width doesn't matter
         self.OptionsGrid = Grid(self, 1, RowHeight)
+        -- an open value list hangs on its row, so it closes when the rows move
+        local scrollSetTop = self.OptionsGrid.ScrollSetTop
+        self.OptionsGrid.ScrollSetTop = function(grid, axis, top)
+            self:CloseValueList()
+            scrollSetTop(grid, axis, top)
+        end
         self.Empty = UIUtil.CreateText(self, "All options at default", Style.Size.Body, Style.Font.Body)
         self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
@@ -136,6 +159,14 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             LazyVarDerive(CustomLobbyOptionsDerivedModel.GetOptionsVar(), function(lazy) lazy(); self:Refresh() end))
         self.RestrictionsObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(lazy) lazy(); self:Refresh() end))
+        -- it is worked out again whenever any seat changes, so only a different answer rebuilds the rows
+        self.EditObserver = self.Trash:Add(LazyVarDerive(canEdit, function(lazy)
+            local editable = lazy() and true or false
+            if editable ~= self.Editable then
+                self.Editable = editable
+                self:Refresh()
+            end
+        end))
     end,
 
     ---@param self UICustomLobbyOptionsPanel
@@ -164,8 +195,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self:Refresh()
     end,
 
-    --- Rebuilds the read-only options grid from the derived model's categories, with the hide-defaults
-    --- filter applied. The bundle is already split + enriched, so the panel only filters + lays out.
+    --- Rebuilds the options grid from the derived model's categories, with the hide-defaults filter
+    --- applied; it stays scrolled to where it was. The bundle is already split + enriched, so the panel only filters + lays out.
     ---@param self UICustomLobbyOptionsPanel
     Refresh = function(self)
         if not self.Ready then
@@ -212,6 +243,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             end
         end
 
+        self:CloseValueList()
+        local _, _, scrolled = self.OptionsGrid:GetScrollValues("Vert")
         self.OptionsGrid:DeleteAndDestroyAll(true)
         if table.getn(rows) > 0 then
             self.Empty:Hide()
@@ -223,6 +256,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
                 self.OptionsGrid:SetItem(control, 1, index, true)
             end
             self.OptionsGrid:EndBatch()
+            self.OptionsGrid:ScrollSetTop("Vert", scrolled + 1)
         else
             self.Empty:Show()
         end
@@ -282,7 +316,9 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         return row
     end,
 
-    --- Builds an option: its name (after a marker if a map or mod brings it) and on the right its value. Both have their help as tooltip. Everything is pre-resolved on the bundle.
+    --- Builds an option: its name (after a marker if a map or mod brings it) and on the right its value. Both
+    --- have their help as tooltip. While the setup can be changed, the values have an arrow and a click on the
+    --- row lists what the option can be. Everything is pre-resolved on the bundle.
     ---@param self UICustomLobbyOptionsPanel
     ---@param option UICustomLobbyOption
     ---@return Group
@@ -294,38 +330,155 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         local line = Style.Divider(row)
         Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
 
-        local labelLeft = 0
-        if option.Origin then
-            local marker = Bitmap(row)
-            marker:SetSolidColor(SpecialColor)
-            Layouter(marker):AtLeftIn(row, 1):AtVerticalCenterIn(row):Width(6):Height(6):End()
-            local prefix = (option.Origin.Kind == 'scenario') and "Map: " or "Mod: "
-            Tooltip.AddControlTooltipManual(marker, "Source", prefix .. option.Origin.Name)
-            labelLeft = 13
-        end
-
         local label = UIUtil.CreateText(row, option.Label, Style.Size.Body, Style.Font.Body)
         label:SetColor(option.Origin and SpecialColor or NormalColor)
-        if option.Help then
-            Tooltip.AddControlTooltipManual(label, option.Label, option.Help)
-        else
-            label:DisableHitTest()
-        end
+        label:DisableHitTest()
         local value = UIUtil.CreateText(row, option.ValueText, Style.Size.Body, Style.Font.Body)
         value:SetColor(ValueColor)
-        if option.ValueHelp then
-            Tooltip.AddControlTooltipManual(value, option.ValueText, option.ValueHelp)
-        else
-            value:DisableHitTest()
-        end
-        Layouter(value):AtRightIn(row, 2):AtVerticalCenterIn(row):End()
+        value:DisableHitTest()
+        Layouter(value):AtRightIn(row, self.Editable and ArrowSpace or 2):AtVerticalCenterIn(row):Over(row, 4):End()
         value:SetClipToWidth(true)
         value.Left:Set(function()
             return value.Right() - math.min(value.TextAdvance(), math.floor(row.Width() * MaxValueShare))
         end)
-        Layouter(label):AtLeftIn(row, labelLeft):AnchorToLeft(value, 8):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, option.Origin and 13 or 0):AnchorToLeft(value, 8):AtVerticalCenterIn(row):End()
         label:SetClipToWidth(true)
+
+        local valueLeft = function() return value.Left() - LayoutHelpers.ScaleNumber(8) end
+
+        -- the restricted units have no values to pick from
+        local values = option.Option and option.Option.values
+        local field = false
+        if self.Editable and values and table.getn(values) > 1 then
+            field = Controls.CreateField(row)
+            Layouter(field):Left(valueLeft):AtRightIn(row):AtTopIn(row, 1):AtBottomIn(row, 2):Over(row, 1):End()
+            field:SetState('up')
+        end
+
+        local valueZone = self:CreateRowZone(row, field, option)
+        Layouter(valueZone):Left(valueLeft):AtRightIn(row):AtTopIn(row):AtBottomIn(row):Over(row, 5):End()
+        local labelZone = self:CreateRowZone(row, field, option)
+        Layouter(labelZone):AtLeftIn(row):AnchorToLeft(valueZone):AtTopIn(row):AtBottomIn(row):Over(row, 5):End()
+        if option.ValueHelp then
+            Tooltip.AddControlTooltipManual(valueZone, option.ValueText, option.ValueHelp)
+        end
+        if option.Help then
+            Tooltip.AddControlTooltipManual(labelZone, option.Label, option.Help)
+        end
+
+        if option.Origin then
+            local marker = Bitmap(row)
+            marker:SetSolidColor(SpecialColor)
+            Layouter(marker):AtLeftIn(row, 1):AtVerticalCenterIn(row):Width(6):Height(6):Over(row, 6):End()
+            local prefix = (option.Origin.Kind == 'scenario') and "Map: " or "Mod: "
+            Tooltip.AddControlTooltipManual(marker, "Source", prefix .. option.Origin.Name)
+        end
         return row
+    end,
+
+    --- A part of an option's row that takes the mouse: it carries a tooltip and, with a field, opens the values.
+    ---@param self UICustomLobbyOptionsPanel
+    ---@param row Group
+    ---@param field UICustomLobbyField | false
+    ---@param option UICustomLobbyOption
+    ---@return Bitmap
+    CreateRowZone = function(self, row, field, option)
+        local zone = Bitmap(row)
+        zone:SetSolidColor(Style.Color.Transparent)
+        zone.HandleEvent = function(_, event)
+            if not field then
+                return false
+            end
+            if event.Type == 'MouseEnter' then
+                field:SetState('over')
+            elseif event.Type == 'MouseExit' then
+                field:SetState('up')
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                Tooltip.DestroyMouseoverDisplay()
+                self:OpenValueList(row, option)
+                return true
+            end
+            return false
+        end
+        return zone
+    end,
+
+    --- Lists the values of an option under its row, or over it where the screen ends; the picked one is set right
+    --- away. It is the drop-down of the options dialog with only its list to see: the row shows the value itself.
+    ---@param self UICustomLobbyOptionsPanel
+    ---@param row Group
+    ---@param option UICustomLobbyOption
+    OpenValueList = function(self, row, option)
+        self:CloseValueList()
+
+        local schema = option.Option
+        local current = OptionUtil.FindValueIndex(schema, option.ValueKey)
+        local labels = OptionUtil.ValueLabels(schema)
+        local combo = Controls.CreateCombo(self, ListRows)
+        combo:AddItems(labels, current)
+        for _, part in { combo._btnLeft, combo._btnMid, combo._btnRight, combo._text } do
+            part:SetAlpha(0.0)
+        end
+
+        local widest = math.floor(row.Width() * ListMinShare)
+        for _, text in ipairs(labels) do
+            widest = math.max(widest, combo._list:GetStringAdvance(LOC(text)) + LayoutHelpers.ScaleNumber(ListPadding))
+        end
+        -- fixed numbers: the row is gone as soon as the options change
+        local right, top, bottom = row.Right(), row.Top(), row.Bottom()
+        local listHeight = combo._dropdown.Height()
+        if bottom + listHeight > GetFrame(0).Bottom() then
+            bottom = top - listHeight
+        end
+        local width = math.min(widest, row.Width())
+        Layouter(combo):Left(right - width):Top(bottom - combo.Height()):Over(self, 50):End()
+        combo.Width:Set(width)
+
+        combo.OnClick = function(_, index)
+            self:CloseValueList()
+            if index ~= current then
+                CustomLobbyController.RequestSetGameOption(option.Key, OptionUtil.ValueKeyOf(schema.values[index]))
+            end
+        end
+        combo.OnHide = function(control)
+            if self.ValueList == control then
+                self:CloseValueList()
+            end
+        end
+        self.ValueList = combo
+        EscapeHandler.PushEscapeHandler(function() self:CloseValueList() end)
+
+        -- after this click, which would close the list again
+        ForkThread(function()
+            WaitFrames(1)
+            if self.ValueList == combo and not IsDestroyed(combo) then
+                combo:HandleEvent({ Type = 'ButtonPress', Modifiers = { Left = true } })
+                combo._list:ShowItem(current - 1)
+            end
+        end)
+    end,
+
+    ---@param self UICustomLobbyOptionsPanel
+    CloseValueList = function(self)
+        local combo = self.ValueList
+        if not combo then
+            return
+        end
+        self.ValueList = false
+        EscapeHandler.PopEscapeHandler()
+        if IsDestroyed(combo) then
+            return
+        end
+        -- hidden first: the drop-downs remember which of them is open
+        combo._listhidden = true
+        combo._dropdown:SetHidden(true)
+        -- it may be in the middle of handling the click that closes it
+        ForkThread(function()
+            WaitFrames(1)
+            if not IsDestroyed(combo) then
+                combo:Destroy()
+            end
+        end)
     end,
 
     --- Shows the scrollbar only when the grid overflows.
@@ -343,12 +496,14 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyOptionsPanel
     OnDestroy = function(self)
+        self:CloseValueList()
         self.Trash:Destroy()
     end,
 }
 
 ---@param parent Control
+---@param canEdit LazyVar<boolean>     # whether the local player can change the options right now
 ---@return UICustomLobbyOptionsPanel
-Create = function(parent)
-    return CustomLobbyOptionsPanel(parent)
+Create = function(parent, canEdit)
+    return CustomLobbyOptionsPanel(parent, canEdit)
 end
