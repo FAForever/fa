@@ -154,7 +154,6 @@ local CustomLobbyTwoColumnSlots = Class(Group) {
                     builder:AnchorToBottom(prev, CardGap)
                 end
                 builder:End()
-                card:SetMirrored(column == 2)   -- the right column faces inward (mirrored)
                 card:Show()
                 prev = card
             end
