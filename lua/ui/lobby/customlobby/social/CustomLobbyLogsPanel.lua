@@ -209,7 +209,7 @@ local CustomLobbyLogsPanel = ClassUI(Bitmap) {
     ---@return number
     ComputeRowWidth = function(self)
         local scale = LayoutHelpers.GetPixelScaleFactor()
-        return math.max(1, math.floor(self.Width() / scale) - Pad - ScrollGap)
+        return math.max(1, math.floor((self.Right() - self.Left()) / scale) - Pad - ScrollGap)
     end,
 
     --- Builds the scrollable grid (its cell width needs the panel's concrete width) + scrollbar, and

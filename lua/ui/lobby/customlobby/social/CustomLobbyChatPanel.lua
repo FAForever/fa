@@ -406,7 +406,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     ---@return number
     ComputeRowWidth = function(self)
         local scale = LayoutHelpers.GetPixelScaleFactor()
-        return math.max(32, math.floor(self.Width() / scale) - Pad - ScrollGap)
+        return math.max(32, math.floor((self.Right() - self.Left()) / scale) - Pad - ScrollGap)
     end,
 
     --- Updates the input bar for the current send target: a tinted border + a "whisper to X" prompt when
