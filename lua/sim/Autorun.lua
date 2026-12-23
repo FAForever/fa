@@ -1,6 +1,6 @@
 -- Sim side of a session started with `/autorun <configPath>` (see `/lua/AutorunSession.lua`).
 -- `simInit.lua` imports this module only when `ScenarioInfo.autorun` is set, so other games don't load it.
--- A config's `script` module imports it to read the config's data.
+-- A config's `script` module imports it to read the config's data
 
 --- Functions a config's `script` module can define. They run in the sim
 ---@class AutorunScript

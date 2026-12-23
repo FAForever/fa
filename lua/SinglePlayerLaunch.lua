@@ -380,7 +380,7 @@ function StartCommandLineSession(mapName, isPerfTest)
     -- Fully divert into a lua scripted session on `/autorun <config>`. All
     -- other command line arguments are disregarded, `mapName` is only used
     -- when the config has no `mapName`. Without `/map` the session starts
-    -- from `StartFrontEndUI` instead.
+    -- from `StartFrontEndUI` instead
     if HasCommandLineArg('/autorun') then
         return import("/lua/AutorunSession.lua").StartConfiguredSession(mapName)
     end

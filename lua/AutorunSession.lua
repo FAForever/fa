@@ -10,7 +10,7 @@ local function error(string)
     _G.error(string)
 end
 
--- Command line flag for diverting into a fully lua configured game run.
+-- Command line flag for diverting into a fully lua configured game run
 local configuredSessionCommandTrigger = '/autorun'
 
 --- The mounted path of the `/autorun` config file, or nil without the argument
@@ -199,7 +199,7 @@ function StartConfiguredSession(mapName)
     if config.mapName then
         local configMapName = SinglePlayerLaunch.FixupMapName(config.mapName)
         -- If the mapName appears to be valid on the command line then warn if
-        -- it gets overridden by a config value.
+        -- it gets overridden by a config value
         local cliMapName = mapName and SinglePlayerLaunch.FixupMapName(mapName, true)
         if cliMapName and cliMapName ~= configMapName then
             WARN("Command line provided map name (\""..mapName.."\") overridden by value from config (\""..configMapName.."\")")
@@ -217,7 +217,7 @@ function StartConfiguredSession(mapName)
     SinglePlayerLaunch.VerifyScenarioConfiguration(scenario)
 
     -- Same GameOptions defaults as a `/map`-launched session, with values overridden where specified from the autorun config.
-    -- Additional options can exist in the config, which are also set here.
+    -- Additional options can exist in the config, which are also set here
     scenario.Options = SinglePlayerLaunch.GetDefaultGameOptions()
     for k, v in (config.scenario or {}) do
         scenario.Options[k] = v
@@ -284,7 +284,7 @@ function StartConfiguredSession(mapName)
     local numColors = table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors)
     local humanFound = false
     -- The sim numbers armies by their order in `teamInfo`, so armies are added in spawn order
-    -- without gaps. A gap would shift the army indices.
+    -- without gaps. A gap would shift the army indices
     for spawn = 1, armyCount do
         local configIndices = configIndicesBySpawn[spawn]
         if not configIndices then
