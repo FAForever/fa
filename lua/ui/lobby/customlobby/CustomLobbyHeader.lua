@@ -31,6 +31,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
+local CustomLobbyClientLink = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyFactionBar = import("/lua/ui/lobby/customlobby/customlobbyfactionbar.lua")
@@ -53,6 +54,9 @@ local TitleGap = 16
 ---@field Version Text
 ---@field Title Text
 ---@field Factions UICustomLobbyFactionBar
+---@field ClientDot Bitmap
+---@field ClientLabel Text
+---@field ClientObserver LazyVar
 ---@field SettingsButton UICustomLobbyPlateButton
 ---@field TitleObserver LazyVar
 local CustomLobbyHeader = Class(Group) {
@@ -80,6 +84,7 @@ local CustomLobbyHeader = Class(Group) {
             end,
         })
 
+        self:CreateClientSign()
 
         local session = CustomLobbySessionModel.GetSingleton()
         self.TitleObserver = self.Trash:Add(LazyVarDerive(session.Title, function(titleLazy)
@@ -100,6 +105,24 @@ local CustomLobbyHeader = Class(Group) {
         end)
         Layouter(self.Version):AnchorToRight(self.Title, 12):AtVerticalCenterIn(self, 2):End()
         Layouter(self.SettingsButton):AtRightIn(self, 12):AtVerticalCenterIn(self):Width(112):Height(Controls.PlateHeight):End()
+        Layouter(self.ClientLabel):AnchorToLeft(self.SettingsButton, 14):AtVerticalCenterIn(self):End()
+        Layouter(self.ClientDot):AnchorToLeft(self.ClientLabel, 7):AtVerticalCenterIn(self):Width(6):Height(6):End()
+    end,
+
+    --- Whether the lobby and the client talk to each other. There is nothing to see without a client that can.
+    ---@param self UICustomLobbyHeader
+    CreateClientSign = function(self)
+        self.ClientDot = UIUtil.CreateBitmapColor(self, Style.Color.Positive)
+        self.ClientDot:DisableHitTest()
+        self.ClientLabel = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.ClientLabel:SetColor(Style.Color.TextMuted)
+        Tooltip.AddControlTooltipManual(self.ClientLabel, "<LOC customlobby_0071>Connected to the client",
+            "<LOC customlobby_0072>The lobby and your FAF client exchange the theme, your friends and what happens in here.")
+        self.ClientObserver = self.Trash:Add(LazyVarDerive(CustomLobbyClientLink.Peer, function(peerLazy)
+            local peer = peerLazy()
+            self.ClientLabel:SetText(peer and peer.Client or "")
+            self.ClientDot:SetAlpha(peer and 1.0 or 0.0)
+        end))
     end,
 
     --- The title: it lights up under the host's cursor, and its tooltip has the rules.

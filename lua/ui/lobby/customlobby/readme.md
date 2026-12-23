@@ -152,3 +152,79 @@ flowchart TD
   Ctrl --> PRE
   Ctrl -.->|deferred re-fish| MCat
 ```
+
+_The FAF client's themes and the link to it_
+
+```mermaid
+flowchart LR
+  Client["FAF client"]
+  Lobby["lobby.lua (ConnectToPeer)"]
+  Link["ClientLink"]
+  Feat["ClientFeatures"]
+  Theme["Theme"]
+  Style["Style (colours)"]
+  Seats["SlotsDerivedModel"]
+  Chat["ChatModel"]
+  Gen["GenerateClientSkins.py"]
+  Data["Themes.lua, textures/ui/client-*"]
+
+  Client <-->|GPGNet| Lobby
+  Lobby --> Link
+  Link -->|GpgNetSend| Client
+  Feat <--> Link
+  Feat --> Theme
+  Feat --> Seats
+  Feat --> Chat
+  Theme --> Style
+  Gen --> Data
+  Data --> Theme
+```
+
+## The link to the client
+
+The lobby and the client that started the game talk over the GPGNet connection they have anyway. Every message is
+JSON, `{ "type": <name>, "payload": <object> }`. Nothing of it reaches the server or another player.
+
+| Direction | Carried by |
+|---|---|
+| lobby to client | `GpgNetSend('LobbyLink', <json>)`; the client takes it off the line before its ICE adapter sees it |
+| client to lobby | the GPGNet command `ConnectToPeer 'LobbyLink' <json> 0` |
+
+1. A client that knows the link starts a custom game with `/lobbylink`.
+2. The lobby opens the link with `Hello`, naming the types it understands.
+3. The client answers with its own `Hello`. From then on each side only sends what the other one named.
+4. When the lobby closes, also because the game starts, it says `Goodbye`, and the client falls silent.
+
+An old client never sets the argument and an old lobby never says `Hello`, so neither gets a message it doesn't know.
+
+| Type | From | Payload |
+|---|---|---|
+| `Hello` | both | `version`, `features` (the types it understands); the client also `client`, its name and version |
+| `Goodbye` | lobby | nothing |
+| `Theme` | client | `theme`: `forgeDark`, `forgeLight`, `javaClient` or `pythonClient`; again on every change |
+| `Relations` | client | `friends`, `foes`: names; the whole lists again on every change |
+| `Notice` | client | `text`: a line in the player's own chat |
+| `State` | lobby | `title`, `scenario`, `slots`, `host`, `players` (`slot`, `id`, `name`, `human`, `team`, `faction`, `rating`, `ready`), `observers` (`id`, `name`); half a second after a change |
+| `OpenProfile` | lobby | `id`, `name`: the client shows the player's profile |
+
+### Adding a feature
+
+Here, in [client/CustomLobbyClientFeatures.lua](client/CustomLobbyClientFeatures.lua), write a function and add it to
+`Features`. A UI mod can do the same with the functions of the link:
+
+```lua
+local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
+
+Link.On('Countdown', function(payload) ... end)     -- hear something from the client
+Link.Send('OpenVault', { map = scenarioFile })      -- tell it something; does nothing if it doesn't know the type
+if Link.Supports('OpenVault') then ... end          -- offer something only with a client that can do it
+```
+
+In the client it is `crates/faf-app/src/services/lobby_link.rs`: what it tells the lobby is a case of `Told`, what it
+does for the lobby a case in `answer`. Then add the type to the table above. A new type needs no new version.
+
+## The client's themes
+
+`python scripts/GenerateClientSkins.py <client>/ui/src/design-system/tokens.css <gamedata>/textures.nx2` makes the
+textures and colours of all four themes from the client's design tokens. Run it again when the client changes them.
+The skins are only registered while the lobby is open; the game gets its own back when it closes.

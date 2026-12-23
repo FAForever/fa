@@ -36,6 +36,8 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyClientLink = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
+local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 
 -------------------------------------------------------------------------------
@@ -75,6 +77,11 @@ local SlotMenu = {
         label = "Take this slot",
         when = function(ctx) return ctx.isOpen and not ctx.closed and not ctx.localIsObserver end,
         action = function(ctx) CustomLobbyController.RequestTakeSlot(ctx.slot) end,
+    },
+    {
+        label = "<LOC customlobby_0073>Show profile",
+        when = function(ctx) return ctx.player and ctx.player.Human and CustomLobbyClientLink.Supports('OpenProfile') end,
+        action = function(ctx) CustomLobbyClientFeatures.OpenProfile(ctx.player) end,
     },
     {
         label = "Ready up",

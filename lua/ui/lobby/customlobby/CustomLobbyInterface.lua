@@ -59,6 +59,7 @@ local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
+local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
@@ -145,6 +146,7 @@ local CustomLobbyInterface = Class(Group) {
 
         -- before anything is built, so all of it starts in the client's look
         CustomLobbyTheme.Enter()
+        CustomLobbyClientFeatures.Setup(self.Trash)
 
         -- full-window background image behind the window (cover-fit, keeps aspect ratio); subscribes to the per-peer
         -- selection itself. A solid backdrop shows through when no image is chosen.

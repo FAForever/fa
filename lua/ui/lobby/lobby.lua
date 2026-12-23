@@ -41,6 +41,7 @@ local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlob
 local CustomLobbyInterface = import("/lua/ui/lobby/customlobby/customlobbyinterface.lua")
 local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
+local CustomLobbyClientLink = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
 
@@ -53,7 +54,8 @@ local Instance = false
 local IsSyncReplayServer = HasCommandLineArg("/syncreplay") and HasCommandLineArg("/gpgnet")
 
 --- Messages the FAF client sends into the game over the `localPort == -1` path, by `command_id`.
---- The legacy lobby's table had one entry, a no-op; the protocol has no others yet.
+--- The legacy lobby's table had one entry, a no-op. The engine refuses this path once there is a lobby, so what the
+--- client has to say to an open one comes through `ConnectToPeer`.
 local GpgNetMessageHandlers = {
     ConnectivityState = function()
     end,
@@ -223,6 +225,7 @@ function CloseLobby()
         closing:Destroy()
     end
     CustomLobbySession.Teardown()
+    CustomLobbyClientLink.Reset()
     -- wipe the network traffic log so the next lobby starts with a clean feed
     CustomLobbyLog.Clear()
 end
@@ -266,8 +269,13 @@ function JoinGame(address, asObserver, playerName, uid)
 end
 
 --- Called by the engine (on the GpgNet path, by the FAF client). A loopback address is the ICE
---- adapter's local proxy for that peer: drop any direct link first, as the legacy lobby did.
+--- adapter's local proxy for that peer: drop any direct link first, as the legacy lobby did. A message of the
+--- client's to the lobby comes this way too, with the link's name as address and the message as name.
 function ConnectToPeer(addressAndPort, name, uid)
+    if addressAndPort == CustomLobbyClientLink.Command then
+        CustomLobbyClientLink.Receive(name)
+        return
+    end
     LOG("CustomLobby: ConnectToPeer " .. tostring(name) .. " (" .. tostring(uid) .. ") at " .. tostring(addressAndPort))
     if not Instance then
         return

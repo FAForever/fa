@@ -76,6 +76,7 @@ local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlob
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
+local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyAvatars = import("/lua/ui/lobby/customlobby/customlobbyavatars.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -137,7 +138,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 -------------------------------------------------------------------------------
 --#region Formatting (single-sourced here; the slot presentations are pure arrangement)
 
---- A name's colour says who it is: us, the host, another player or an AI.
+--- A name's colour says who it is: us, a friend or foe of ours, the host, another player or an AI.
 ---@param player UICustomLobbyPlayer
 ---@return Color
 local function NameColor(player)
@@ -146,6 +147,10 @@ local function NameColor(player)
         return Style.Color.NameAI
     elseif player.OwnerID == localModel.LocalPeerId() then
         return player.OwnerID == localModel.HostID() and Style.Color.NameHost or Style.Color.NameOwn
+    end
+    local relation = CustomLobbyClientFeatures.RelationOf(player.PlayerName or "")
+    if relation then
+        return relation == 'friend' and Style.Color.NameFriend or Style.Color.NameFoe
     end
     return player.OwnerID == localModel.HostID() and Style.Color.NameHost or Style.Color.NamePlayer
 end
@@ -384,6 +389,8 @@ local SlotsModel = ClassSimple {
         subscribe(launch.GameOptions)
         -- the manual marker mode's per-spot teams (the strength + quality readouts follow them)
         subscribe(launch.AutoTeams)
+        -- friends and foes, for the colour of the names
+        subscribe(CustomLobbyClientFeatures.Relations)
     end,
 
     --- Rebuilds the whole lookup table + team aggregate from the current launch / session / local /
