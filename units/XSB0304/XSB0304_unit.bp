@@ -39,8 +39,8 @@ UnitBlueprint{
         AnimationDeath = {
             {
                 Animation = "/units/xsb0304/xsb0304_ADeath.sca",
-                AnimationRateMax = 1,
-                AnimationRateMin = 1,
+                AnimationRateMax = 2.7,
+                AnimationRateMin = 2.7,
                 Weight = 1,
             },
         },
