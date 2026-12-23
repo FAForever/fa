@@ -279,7 +279,8 @@ end
 --- Trueskill match quality (a percentage, 0..100) of the seated players as they would play now: grouped by their
 --- resolved side or chosen team, a player without a team on a team of its own (lobby-old.lua
 --- `ShowGameQuality`). `false` when it can't be known: a spawn mode that moves players at launch
---- (only `fixed` keeps the seats), fewer than two teams, or a player without a rating.
+--- (only `fixed` keeps the seats), not exactly two teams, or a player without a rating. More teams than
+--- two would also take trueskill's determinants minutes: their cost grows with the factorial of the count.
 ---@param seated { Player: UICustomLobbyPlayer, Side: number | false, Team?: number }[]
 ---@param teamSpawn? string
 ---@return number | false
@@ -310,7 +311,7 @@ function MatchQuality(seated, teamSpawn)
         teams:addPlayer(team, Trueskill.Player.create(player.PlayerName or "",
             Trueskill.Rating.create(player.MEAN, player.DEV or 0)))
     end
-    if count < 2 then
+    if count ~= 2 then
         return false
     end
 
