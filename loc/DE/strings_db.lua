@@ -8549,3 +8549,7 @@ customlobby_0072="Die Lobby und dein FAF-Client tauschen das Theme, deine Freund
 customlobby_0073="Profil anzeigen"
 customlobby_0074="Im Client ansehen"
 customlobby_0075="Öffnet diese Patchnotes in deinem FAF-Client. Dafür muss er mit der Lobby verbunden sein."
+customlobby_0076="Auf dem Platz einfrieren"
+customlobby_0077="Nicht mehr einfrieren"
+customlobby_0078="Zeigt eine ausgeglichene Aufteilung in zwei Teams, bevor du sie übernimmst. Spieler, die du per Rechtsklick auf ihre Zeile eingefroren hast, behalten Platz und Team."
+customlobby_0079="Auto-Balance lässt eingefrorene Spieler auf ihrem Platz und in ihrem Team und verschiebt nur die anderen. Friere Freunde im selben Team ein, damit sie zusammenbleiben."

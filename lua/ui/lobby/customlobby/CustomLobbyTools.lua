@@ -45,7 +45,6 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
-local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -114,6 +113,7 @@ end
 ---@field IsHostObserver LazyVar
 ---@field AutoTeamsObserver LazyVar
 ---@field BalanceObserver LazyVar
+---@field BalanceSlotsObserver LazyVar
 ---@field Seated LazyVar
 ---@field SeatedObserver LazyVar
 ---@field CanEdit LazyVar
@@ -262,7 +262,7 @@ local CustomLobbyTools = Class(Group) {
         self.BalanceButton = Controls.CreateArtButton(self.Host, {
             Art = '/BUTTON/autobalance/',
             Title = "<LOC lobui_0444>Autobalance",
-            Body = "Preview a balanced split into two teams before you apply it; locked players stay put. Needs auto teams by position.",
+            Body = "<LOC customlobby_0078>Preview a balanced split into two teams before you apply it. Players you froze with a right click on their row keep their seat and team.",
             OnClick = function() CustomLobbyBalancePreview.Open() end,
         })
         self.SeatsButton = Controls.CreateArtButton(self.Host, {
@@ -301,10 +301,14 @@ local CustomLobbyTools = Class(Group) {
         self.PinnedObserver = self.Trash:Add(LazyVarDerive(CustomLobbySessionModel.GetSingleton().SlotsPinned, function(pinnedLazy)
             self.PinButton:SetArt(PinArt(pinnedLazy() and true or false))
         end))
-        -- a balance needs two sides that the start positions decide
+        -- a balance needs two sides, from the start positions or from the teams of the players
         self.BalanceObserver = self.Trash:Add(LazyVarDerive(CustomLobbySlotsDerivedModel.GetTeamsVar(), function(teamsLazy)
-            local teams = teamsLazy()
-            self.BalanceButton:SetEnabled(teams.Mode and teams.Resolved and CustomLobbyRules.IsPositionalMode(teams.Mode))
+            teamsLazy()
+            self.BalanceButton:SetEnabled(CustomLobbyBalancePreview.CanBalance())
+        end))
+        self.BalanceSlotsObserver = self.Trash:Add(LazyVarDerive(CustomLobbySlotsDerivedModel.GetSlotsVar(), function(slotsLazy)
+            slotsLazy()
+            self.BalanceButton:SetEnabled(CustomLobbyBalancePreview.CanBalance())
         end))
 
         self.Seated = self.Trash:Add(LazyVarCreate(false))

@@ -208,6 +208,12 @@ def build(name, t):
     save(star(16, subtle), out, 'client', 'star.dds')
     save(star(16, text), out, 'client', 'star_over.dds')
     save(star(16, get('rating'), True), out, 'client', 'star_on.dds')
+    for state, art, ink in (('off', 'open', subtle), ('on', 'closed', accent)):
+        whole = glyph('lockseats/' + art, ink)
+        whole = whole.crop(whole.getbbox())
+        k = 16 / max(whole.size)
+        small_lock = whole.resize((round(whole.width * k), round(whole.height * k)), Image.LANCZOS)
+        save(paste(blank(18, 18), small_lock, (18 - small_lock.width) // 2, 17 - small_lock.height), out, 'client', 'lock_%s.dds' % state)
 
     # buttons with a fixed size: the states' fill, border and label strength
     states = {'up': (raised, line, text), 'over': (hover, strong, text),

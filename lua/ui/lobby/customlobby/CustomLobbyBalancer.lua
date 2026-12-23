@@ -24,11 +24,10 @@
 -- It reads no models — the caller passes the slots derived model's already-resolved state — so it can
 -- be reasoned about and tested in isolation, like CustomLobbyRules.
 --
--- **Positional only.** Auto-balance is offered only for binary AutoTeams modes (top/bottom,
--- left/right, odd/even), which guarantees exactly two sides. Under AutoTeams the **position decides
--- the team**, so this kernel never touches `Team`: it decides the two balanced teams + the pairing
--- and expresses the result as a **player -> slot arrangement**. The lobby applies the arrangement by
--- re-seating, and position -> team is resolved at launch (BuildGameConfiguration).
+-- **Seats, not teams.** Every seat belongs to one of two sides and the kernel only decides who sits where: the
+-- result is a **player -> slot arrangement**. With auto teams by position (top/bottom, left/right, odd/even) the
+-- sides are the map's and the position decides the team at launch (BuildGameConfiguration). Without auto teams
+-- `ResolveSides` takes them from the teams the players are on, and whoever gets a seat gets its team too.
 --
 -- The plan is built in three phases (USER_STORIES § R):
 --   1. TEAMS — split the free players into two even sides minimising a cheap rating-imbalance
@@ -98,6 +97,83 @@ local SplitPartyPenalty = 1000000
 ---@return boolean
 local function ByRatingDesc(a, b)
     return a.pl > b.pl
+end
+
+--- The two sides a balance works on. With auto teams by position they are the ones the map gives (`teams` and the
+--- slots as they come). Without auto teams a seat's side is the team of the player on it: whoever has no team yet
+--- joins the smaller side, and players nobody froze change sides until both have the same size. Returns nil where
+--- there are no two sides to balance: another kind of auto teams, more than two teams, or less than two players.
+---@param slots UICustomLobbySlot[]
+---@param teams UICustomLobbyTeams
+---@param autoTeams string | nil                       # the AutoTeams option
+---@return UICustomLobbySlot[] | nil slots
+---@return UICustomLobbyTeams | nil teams
+---@return table<number, number> | nil seatTeams       # slot -> Team, only without auto teams
+function ResolveSides(slots, teams, autoTeams)
+    if autoTeams and autoTeams ~= 'none' then
+        if autoTeams == 'pvsai' or not (teams and teams.Mode and teams.Resolved) then
+            return nil
+        end
+        return slots, teams, nil
+    end
+
+    -- the teams in use; 1 is "no team"
+    local used = {}
+    local seated = 0
+    for _, entry in ipairs(slots) do
+        if entry.Player then
+            seated = seated + 1
+            local team = entry.Player.Team or 1
+            if team > 1 and not table.find(used, team) then
+                table.insert(used, team)
+            end
+        end
+    end
+    if seated < 2 or table.getn(used) > 2 then
+        return nil
+    end
+    for team = 2, 3 do
+        if table.getn(used) < 2 and not table.find(used, team) then
+            table.insert(used, team)
+        end
+    end
+    table.sort(used)
+
+    local sided = {}
+    local size = { 0, 0 }
+    for index, entry in ipairs(slots) do
+        local copy = table.copy(entry)
+        copy.Side = entry.Player and table.find(used, entry.Player.Team or 1) or false
+        if copy.Side then
+            size[copy.Side] = size[copy.Side] + 1
+        end
+        sided[index] = copy
+    end
+    for _, entry in ipairs(sided) do
+        if entry.Player and not entry.Side then
+            entry.Side = size[1] <= size[2] and 1 or 2
+            size[entry.Side] = size[entry.Side] + 1
+        end
+    end
+    for index = table.getn(sided), 1, -1 do
+        local entry = sided[index]
+        local other = entry.Side == 1 and 2 or 1
+        if entry.Side and not entry.Locked and size[entry.Side] - size[other] > 1 then
+            size[entry.Side] = size[entry.Side] - 1
+            size[other] = size[other] + 1
+            entry.Side = other
+        end
+    end
+
+    local seatTeams = {}
+    for _, entry in ipairs(sided) do
+        if entry.Side then
+            seatTeams[entry.Slot] = used[entry.Side]
+        end
+    end
+    return sided,
+        { Mode = 'none', Resolved = true, Labels = { "Team " .. (used[1] - 1), "Team " .. (used[2] - 1) } },
+        seatTeams
 end
 
 --- Scores a proposed two-side split with trueskill match quality. Returns false for AI / unrated

@@ -8369,3 +8369,7 @@ customlobby_0072="The lobby and your FAF client exchange the theme, your friends
 customlobby_0073="Show profile"
 customlobby_0074="View in the client"
 customlobby_0075="Opens these patchnotes in your FAF client. This needs a client that is connected to the lobby."
+customlobby_0076="Freeze in place"
+customlobby_0077="Unfreeze"
+customlobby_0078="Preview a balanced split into two teams before you apply it. Players you froze with a right click on their row keep their seat and team."
+customlobby_0079="Auto-balance leaves a frozen player on their seat and team and only moves the others. Freeze friends who are on the same team to keep them together."

@@ -30,9 +30,9 @@
 --
 -- It owns a **working state** that nothing synced ever sees until Apply:
 --   * `Arrangement` — the proposed seating (slot -> ownerId).
---   * `Locks`       — a working lock set (ownerId -> true), SEEDED from the lobby's real locks but
---                     kept preview-local: toggling one here is just a balancing constraint, never
---                     written back (Cancel discards everything; Apply commits only the seating).
+--   * `Locks`       — a working lock set (ownerId -> true), SEEDED from the lobby's real locks.
+--                     Cancel discards everything; Apply commits the seating and the locks, and without
+--                     auto teams the teams of the seats.
 --
 -- The host first **browses the candidate balances** — the kernel returns the top-N distinct splits
 -- (`BuildCandidates`), shown one at a time with a "< i / N >" browser; stepping through adopts each.
@@ -63,6 +63,7 @@ local Dragger = import("/lua/maui/dragger.lua").Dragger
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
+local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyBalancer = import("/lua/ui/lobby/customlobby/customlobbybalancer.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
@@ -83,7 +84,7 @@ local StatusHeight = 24
 local ActionHeight = 52
 local RowHeight = 24
 local MaxRows = 8           -- binary AutoTeams on a 16-spawn map is at most 8 per side
-local LockSize = 12
+local LockSize = 18
 local PosLabelWidth = 16
 local CenterWidth = 60     -- fixed centre band (the gap number + direction arrow) so the rating columns line up across rows
 local NavSize = 22
@@ -115,8 +116,8 @@ local Help = {
         "How unsure we are about the team's rating. It is the sum of the players' deviations. A higher number means the ratings are less certain." },
     Player = { "Player rating",
         "The player's rating. The number in brackets is the deviation, which is how unsure we are about that rating. Click two players to swap them. Drag the row to move the pair to another spot." },
-    Lock = { "Lock in place",
-        "Pin this player to their seat. Auto-balance keeps locked players where they are. Only the other players get moved." },
+    Lock = { "<LOC customlobby_0076>Freeze in place",
+        "<LOC customlobby_0079>Auto-balance leaves a frozen player on their seat and team and only moves the others. Freeze friends who are on the same team to keep them together." },
     Candidate = { "Other balances",
         "Step through the other balanced line-ups. The best one is shown first." },
 }
@@ -130,11 +131,26 @@ local function AddHelp(control, help)
     Tooltip.AddControlTooltipManual(control, help[1], help[2])
 end
 
---- The current lobby snapshot the kernel reads (slots + teams aggregate).
+--- The current lobby snapshot the kernel reads: the slots with their side, the teams aggregate and, without auto
+--- teams, the team of each seat.
 ---@return UICustomLobbySlot[] slots
 ---@return UICustomLobbyTeams teams
+---@return table<number, number> | nil seatTeams
 local function CurrentSnapshot()
-    return CustomLobbySlotsDerivedModel.GetSlots(), CustomLobbySlotsDerivedModel.GetTeams()
+    local slots, teams = CustomLobbySlotsDerivedModel.GetSlots(), CustomLobbySlotsDerivedModel.GetTeams()
+    local autoTeams = CustomLobbyLaunchModel.GetSingleton().GameOptions().AutoTeams
+    local sided, sides, seatTeams = CustomLobbyBalancer.ResolveSides(slots, teams, autoTeams)
+    if not sided then
+        return slots, teams, nil      -- the kernel says why it can't
+    end
+    return sided, sides, seatTeams
+end
+
+--- Whether there are two sides to balance right now, for the button that opens this.
+---@return boolean
+function CanBalance()
+    return CustomLobbyBalancer.ResolveSides(CustomLobbySlotsDerivedModel.GetSlots(), CustomLobbySlotsDerivedModel.GetTeams(),
+        CustomLobbyLaunchModel.GetSingleton().GameOptions().AutoTeams) ~= nil
 end
 
 --- The display colour for a player: blue = host-locked (pinned), gold = moved by the balance, grey =
@@ -272,7 +288,7 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         self.Title:DisableHitTest()
 
         self.Hint = UIUtil.CreateText(self.HintArea,
-            "Drag a row to move a pair  ·  click two players to swap  ·  click a lock to pin", Style.Size.Tiny, Style.Font.Body)
+            "Drag a row to move a pair  ·  click two players to swap  ·  click a lock to freeze a player", Style.Size.Tiny, Style.Font.Body)
         self.Hint:SetColor(MutedColor)
         self.Hint:DisableHitTest()
 
@@ -432,7 +448,6 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         row.RightName:DisableHitTest()
 
         row.LeftLock = Bitmap(row.Group)
-        row.LeftLock:SetSolidColor(LockColor)
         row.LeftLock:SetAlpha(0.0)
         row.LeftLock.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' and not event.Modifiers.Right then
@@ -443,7 +458,6 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         end
 
         row.RightLock = Bitmap(row.Group)
-        row.RightLock:SetSolidColor(LockColor)
         row.RightLock:SetAlpha(0.0)
         row.RightLock.HandleEvent = function(control, event)
             if event.Type == 'ButtonPress' and not event.Modifiers.Right then
@@ -949,9 +963,9 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
             rating:SetText("")
             dev:SetText("")
         end
-        -- the lock dot: solid blue when pinned, faint when not (a click toggles it)
-        lock:SetSolidColor(player.locked and LockColor or SelectColor)
-        lock:SetAlpha(player.locked and 1.0 or 0.25)
+        -- closed while frozen, open when not (a click toggles it)
+        lock:SetTexture(UIUtil.SkinnableFile('/client/lock_' .. (player.locked and 'on' or 'off') .. '.dds'))
+        lock:SetAlpha(1.0)
         -- highlight the half that is the pending swap selection
         select:SetAlpha(slot == self.SelectedSlot and 0.12 or 0.0)
     end,
@@ -1048,13 +1062,14 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
 
     --#endregion
 
-    --- Commits the working arrangement (host-authoritative) and closes. Locks toggled here are NOT
-    --- written back — they were only a balancing constraint for this session. The lobby stays pinned
+    --- Commits the working arrangement (host-authoritative) and closes. The players frozen
+    --- here stay frozen in the lobby, so the next balance keeps them too. The lobby stays pinned
     --- (see OnDestroy) so the applied balance holds until the host unpins.
     ---@param self UICustomLobbyBalancePreview
     ApplyAndClose = function(self)
         if self.Result.feasible then
-            CustomLobbyController.RequestApplyBalance(self.Arrangement)
+            local _, _, seatTeams = CurrentSnapshot()
+            CustomLobbyController.RequestApplyBalance(self.Arrangement, self.Locks, seatTeams)
             self.Applied = true
         end
         self.OnCloseCb()

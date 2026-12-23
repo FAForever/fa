@@ -98,12 +98,12 @@ local SlotMenu = {
     {
         -- pin a seated player so auto-balance keeps them where they are (e.g. to hold a premade
         -- pair on the same team); only the unlocked players are rearranged
-        label = "Lock in slot",
+        label = "<LOC customlobby_0076>Freeze in place",
         when = function(ctx) return ctx.isHost and ctx.player and not ctx.locked end,
         action = function(ctx) CustomLobbyController.RequestSetSlotLocked(ctx.slot, true) end,
     },
     {
-        label = "Unlock slot",
+        label = "<LOC customlobby_0077>Unfreeze",
         when = function(ctx) return ctx.isHost and ctx.player and ctx.locked end,
         action = function(ctx) CustomLobbyController.RequestSetSlotLocked(ctx.slot, false) end,
     },

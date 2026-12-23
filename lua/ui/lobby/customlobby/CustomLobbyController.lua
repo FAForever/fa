@@ -3496,12 +3496,14 @@ end
 
 --- The host applies a balanced re-seating, after confirming it in the preview. Host-only — backs
 --- the auto-balance preview's Apply button. `arrangement` (slot -> ownerId) comes from
---- CustomLobbyBalancer; it only says *where* each player sits, never *what* they are (no rating /
---- faction / team — under AutoTeams the position decides the team), so it can't smuggle edits. The
+--- CustomLobbyBalancer; it only says *where* each player sits, never *what* they are. With auto teams the
+--- position decides the team; without them `seatTeams` gives every player the team of their new seat. The
 --- whole board is rewritten from one snapshot — read by owner, moved to the target seat — then
 --- broadcast once (re-seating via the model directly, not N pairwise swaps).
 ---@param arrangement table<number, UILobbyPeerId>
-function RequestApplyBalance(arrangement)
+---@param locks? table<UILobbyPeerId, boolean>     # the players who are frozen from now on; nil leaves the locks alone
+---@param seatTeams? table<number, number>         # slot -> Team
+function RequestApplyBalance(arrangement, locks, seatTeams)
     local instance = LobbyInstance
     if not instance then
         return
@@ -3545,6 +3547,7 @@ function RequestApplyBalance(arrangement)
         local player = table.copy(source)
         player.StartSpot = slot
         player.Ready = not player.Human          -- (re)seating resets a human's readiness, as a manual move does; an AI stays ready
+        player.Team = seatTeams and seatTeams[slot] or player.Team
         newPlayers[slot] = player
         placedCount = placedCount + 1
     end
@@ -3562,6 +3565,15 @@ function RequestApplyBalance(arrangement)
         end
     end
     BroadcastPlayers(instance)
+    if locks then
+        -- a lock belongs to the player, so it goes where they went
+        local lockedSlots = {}
+        for slot, ownerId in arrangement do
+            lockedSlots[slot] = locks[ownerId] or nil
+        end
+        CustomLobbySessionModel.GetSingleton().LockedSlots:Set(lockedSlots)
+        BroadcastSessionState(instance)
+    end
     BroadcastSystemNotice(instance, "Host balanced the teams.")
 end
 
