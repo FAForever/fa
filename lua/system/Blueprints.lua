@@ -944,6 +944,7 @@ function PreModBlueprints(all_bps)
         -- Dummy, cinematic and campaign units can lack tables that mods expect every unit to have. That does not include
         -- `Enhancements`: most units have none, and the interface shows the enhancements of every unit that has the table
         bp.Categories = bp.Categories or {}
+        bp.CategoriesHash = bp.CategoriesHash or {}
         bp.Economy = bp.Economy or {}
         bp.Defense = bp.Defense or {}
         bp.General = bp.General or {}
@@ -1003,6 +1004,8 @@ function AddCategoryToBp(bp, cat)
     end
     if not TableFind(cats, cat) then
         TableInsert(cats, cat)
+        -- Only units have the hash from the start
+        bp.CategoriesHash = bp.CategoriesHash or table.hash(cats)
         bp.CategoriesHash[cat] = true
     end
 end
