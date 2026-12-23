@@ -1588,7 +1588,25 @@ function CloseDialogs()
     OpenDialogs = {}
 end
 
---- Every peer: reads its own ping to each connected peer from the engine's peer list every two
+--- The engine's records of the peers we hold a connection to. Use this instead of the engine's
+--- `GetPeers`, which can crash the game: when two peers dial each other at the same moment the engine
+--- drops one connection while the peer's record still points at it, and reading the record's ping then
+--- reads freed memory. A peer that reported its connections (`EstablishedPeers`) is past that.
+---@param instance UICustomLobbyInstance
+---@return Peer[]
+local function GetConnectedPeers(instance)
+    local peers = {}
+    for id in CustomLobbyLocalModel.GetSingleton().PeerConnections() do
+        -- the engine raises on a peer that is gone
+        local ok, peer = pcall(instance.GetPeer, instance, id)
+        if ok and peer then
+            table.insert(peers, peer)
+        end
+    end
+    return peers
+end
+
+--- Every peer: reads its own ping to each connected peer from the engine every two
 --- seconds into the local model (`Pings`), which the slots and the observer list show (Stories L37,
 --- L64, L132). Never synced — each player sees its own links, as in the legacy lobby. Rounded to 10 ms
 --- and only written on a change, so a steady ping doesn't re-render the slots.
@@ -1597,7 +1615,7 @@ function PingThread(instance)
     local model = CustomLobbyLocalModel.GetSingleton()
     while not IsDestroyed(instance) do
         local pings = {}
-        for _, peer in instance:GetPeers() or {} do
+        for _, peer in GetConnectedPeers(instance) do
             if peer.id and peer.ping then
                 pings[peer.id] = math.floor(peer.ping / 10 + 0.5) * 10
             end
@@ -1648,13 +1666,13 @@ end
 --- legacy lobby's keep-alive thread did; the disconnect then frees its seat (`OnPeerDisconnected`).
 ---@param instance UICustomLobbyInstance
 function PeerKeepAliveThread(instance)
-    -- a peer stays in GetPeers until its disconnect lands; eject + announce it once
+    -- a peer stays connected until its disconnect lands; eject + announce it once
     local ejectedIds = {}
     -- peers announced as stalling (silent past StallNotice), so the lobby hears once when one stalls
     -- and once when it recovers (Story 123)
     local stalledIds = {}
     while not IsDestroyed(instance) do
-        for _, peer in instance:GetPeers() or {} do
+        for _, peer in GetConnectedPeers(instance) do
             if peer.quiet and peer.quiet > StallNotice and peer.quiet <= QuietTimeout and not stalledIds[peer.id] then
                 stalledIds[peer.id] = true
                 BroadcastSystemNotice(instance, tostring(peer.name) .. " is not responding.")
