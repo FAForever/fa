@@ -31,8 +31,8 @@ local OverchargeShared = import("/lua/shared/overcharge.lua")
 ---@type table<Army, table<OverchargeProjectile, true>>
 local OCProjectiles = {}
 
---- Counts the shots of an army that share its energy, and forgets the others. A shot can end without an impact, and
---- its launcher can die before it is paid, so we look at both instead of keeping track of each way that a shot can end
+--- Counts the shots of an army that share its energy, and forgets those that are never paid. A shot can end without an
+--- impact, and its launcher can die before it is paid, so we look at both instead of keeping track of each such way
 ---@param army Army
 ---@return number
 local function CountShots(army)
@@ -44,7 +44,7 @@ local function CountShots(army)
 
     for shot in shots do
         local payer = shot.OverchargePayer
-        if not IsDestroyed(shot) or (payer and not IsDestroyed(payer) and payer.EconDrain) then
+        if not IsDestroyed(shot) or (payer and not IsDestroyed(payer)) then
             count = count + 1
         else
             shots[shot] = nil
@@ -170,11 +170,16 @@ OverchargeProjectile = ClassSimple {
 
         if drain > 0 then
             self.OverchargePayer = launcher
-            launcher.EconDrain = CreateEconomyEvent(launcher, drain, 0, 0)
+            local econDrain = CreateEconomyEvent(launcher, drain, 0, 0)
+            launcher.EconDrain = econDrain
             launcher:ForkThread(function()
-                WaitFor(launcher.EconDrain)
-                RemoveEconomyEvent(launcher, launcher.EconDrain)
-                launcher.EconDrain = nil
+                WaitFor(econDrain)
+                RemoveEconomyEvent(launcher, econDrain)
+                OCProjectiles[self.Army][self] = nil
+                -- the launcher can already pay for its next shot
+                if launcher.EconDrain == econDrain then
+                    launcher.EconDrain = nil
+                end
                 -- if oc depletes a mobile shield it kills the generator, vet counted, no wreck left
                 if killShieldUnit and targetEntity and not IsDestroyed(targetEntity) and
                     (IsDestroyed(targetEntity.MyShield) or (not targetEntity.MyShield:IsUp())) then
