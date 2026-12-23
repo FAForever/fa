@@ -210,6 +210,35 @@ UnitBlueprint{
     VeteranMassMult = 0.5,
     Weapon = {
         {
+            -- Turns the body toward the best target, including ones behind, so the laser can reach it.
+            -- Must stay first: the engine takes orders and attack range from the first weapon.
+            AboveWaterFireOnly = true,
+            AboveWaterTargetsOnly = true,
+            FireTargetLayerCapsTable = {
+                Land = "Land|Water|Seabed",
+                Seabed = "Land|Water|Seabed",
+                Water = "Land|Water|Seabed",
+            },
+            Label = "DummyWeapon",
+            MaxRadius = 40,
+            MinRadius = 2,
+            RateOfFire = 0,
+            SlavedToBody = true,
+            SlavedToBodyArcRange = 65,
+            TargetCheckInterval = 0.2,
+            TargetPriorities = {
+                "EXPERIMENTAL",
+                "SUBCOMMANDER",
+                "TECH3 MOBILE",
+                "(STRUCTURE * DEFENSE - ANTIMISSILE)",
+                "TECH3 STRUCTURE",
+                "TECH2 MOBILE",
+                "TECH1 MOBILE",
+                "ALLUNITS",
+            },
+            TargetRestrictDisallow = "UNTARGETABLE",
+        },
+        {
             AboveWaterFireOnly = true,
             AboveWaterTargetsOnly = true,
             AimsStraightOnDisable = true,
@@ -235,6 +264,8 @@ UnitBlueprint{
                 Water = "Land|Water|Seabed",
             },
             FiringTolerance = 0,
+            HeadingArcCenter = 0,
+            HeadingArcRange = 70,
             Label = "EyeWeapon",
             MaxRadius = 40,
             MinRadius = 2,
@@ -256,8 +287,6 @@ UnitBlueprint{
             RackSlavedToTurret = false,
             RangeCategory = "UWRC_DirectFire",
             RateOfFire = 10/1, --10/integer interval in ticks
-            SlavedToBody = true,
-            SlavedToBodyArcRange = 65,
             TargetPriorities = {
                 "EXPERIMENTAL",
                 "SUBCOMMANDER",
