@@ -20,9 +20,10 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The row of faction emblems in the header: the picked ones are lit, a click picks that faction, a
--- Ctrl-click adds or removes it (several mean random among them), the last emblem stands for all of
--- them. Greyed while we are ready or have no seat, since the pick can't change then.
+-- The row of faction emblems in the header: the picked ones are large and lit. A click adds or
+-- removes a faction, a right-click picks it alone. With several picked one of them is drawn at launch,
+-- so all four together are plain random; the last one can't be removed. Greyed while we are ready or
+-- have no seat, since the pick can't change then.
 --
 -- The slot's faction picker does the same for any seat; this is the shortcut for the own one.
 
@@ -43,11 +44,12 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 --- The unscaled size of the bar and of its emblems. The art of a picked emblem has a wide margin.
-Width = 5 * 48
+Width = 4 * 56
 Height = 48
-local CellWidth = 48
+local CellWidth = 56
 local IdleSize = 24
 local PickedSize = 60
+local IdleAlpha = 0.5
 
 ---@class UICustomLobbyFactionEmblem : Group
 ---@field Icon Bitmap
@@ -58,7 +60,7 @@ local PickedSize = 60
 
 ---@class UICustomLobbyFactionBar : Group
 ---@field Trash TrashBag
----@field Emblems UICustomLobbyFactionEmblem[]    # one per faction, then the one for random
+---@field Emblems UICustomLobbyFactionEmblem[]    # one per faction
 ---@field Editable boolean
 ---@field Seat LazyVar
 ---@field SeatObserver LazyVar
@@ -75,7 +77,6 @@ local CustomLobbyFactionBar = Class(Group) {
         for index = 1, CustomLobbyLaunchModel.RealFactionCount do
             self.Emblems[index] = self:CreateEmblem(Factions[index].Key, index)
         end
-        table.insert(self.Emblems, self:CreateEmblem('random', false))
 
         -- reads our seat and the readiness, both model LazyVars
         self.Seat = self.Trash:Add(LazyVarCreate(false))
@@ -96,10 +97,10 @@ local CustomLobbyFactionBar = Class(Group) {
         end))
     end,
 
-    --- Builds one emblem. `faction` is its index, or false for random.
+    --- Builds the emblem of the faction with this index.
     ---@param self UICustomLobbyFactionBar
     ---@param key string
-    ---@param faction number | false
+    ---@param faction number
     ---@return UICustomLobbyFactionEmblem
     CreateEmblem = function(self, key, faction)
         local emblem = Group(self, "CustomLobbyFactionEmblem") --[[@as UICustomLobbyFactionEmblem]]
@@ -114,63 +115,70 @@ local CustomLobbyFactionBar = Class(Group) {
             if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
                 emblem.Hovered = event.Type == 'MouseEnter'
                 self:RenderEmblem(emblem)
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-                self:Pick(faction, event.Modifiers.Ctrl)
+            elseif event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+                if event.Modifiers.Right then
+                    self:PickOnly(faction)
+                else
+                    self:Toggle(faction)
+                end
                 return true
             end
             return false
         end
-        Tooltip.AddControlTooltipManual(emblem.Hit, faction and Factions[faction].DisplayName or "<LOC lobui_0090>Random",
-            faction and "Click to play this faction. Ctrl-click to add or remove it: with several, one of them is drawn at launch."
-            or "Any faction, drawn at launch.")
+        Tooltip.AddControlTooltipManual(emblem.Hit, Factions[faction].DisplayName,
+            "<LOC customlobby_0001>Click to add or remove this faction. With several, one of them is drawn at launch. Right-click to play only this one.")
         return emblem
     end,
 
-    --- Picks a faction (false = all of them); with `add` it joins or leaves the current pick.
+    --- Whether this pick contains the faction. No pick at all counts as all of them.
     ---@param self UICustomLobbyFactionBar
-    ---@param faction number | false
-    ---@param add boolean | nil
-    Pick = function(self, faction, add)
+    ---@param player UICustomLobbyPlayer
+    ---@param faction number
+    ---@return boolean
+    IsPicked = function(self, player, faction)
+        local picked = player.Factions
+        return not picked or table.empty(picked) or table.find(picked, faction) ~= nil
+    end,
+
+    --- Adds the faction to our pick or removes it. The last one stays.
+    ---@param self UICustomLobbyFactionBar
+    ---@param faction number
+    Toggle = function(self, faction)
         local slot, player = CustomLobbyOwnSeat.Get()
         if not (slot and self.Editable) then
             return
         end
         local factions = {}
-        if not faction then
-            for index = 1, CustomLobbyLaunchModel.RealFactionCount do
+        for index = 1, CustomLobbyLaunchModel.RealFactionCount do
+            local picked = self:IsPicked(player, index)
+            if index == faction then
+                picked = not picked
+            end
+            if picked then
                 table.insert(factions, index)
             end
-        elseif add then
-            for _, index in player.Factions or {} do
-                if index ~= faction then
-                    table.insert(factions, index)
-                end
-            end
-            if table.getn(factions) == table.getn(player.Factions or {}) then
-                table.insert(factions, faction)
-            end
-            if table.empty(factions) then
-                return
-            end
-            table.sort(factions)
-        else
-            factions[1] = faction
         end
-        CustomLobbyController.RequestSetFactions(slot, factions)
+        if not table.empty(factions) then
+            CustomLobbyController.RequestSetFactions(slot, factions)
+        end
+    end,
+
+    --- Makes the faction our only pick.
+    ---@param self UICustomLobbyFactionBar
+    ---@param faction number
+    PickOnly = function(self, faction)
+        local slot = CustomLobbyOwnSeat.Get()
+        if slot and self.Editable then
+            CustomLobbyController.RequestSetFactions(slot, { faction })
+        end
     end,
 
     ---@param self UICustomLobbyFactionBar
     ---@param player UICustomLobbyPlayer | false
     Render = function(self, player)
         self.Editable = player and not player.Ready or false
-        local picked = player and player.Factions or {}
-        local all = table.getn(picked) == 0 or table.getn(picked) >= CustomLobbyLaunchModel.RealFactionCount
         for index, emblem in ipairs(self.Emblems) do
-            if index > CustomLobbyLaunchModel.RealFactionCount then
-                emblem.Picked = player and all or false
-            else
-                emblem.Picked = not all and table.find(picked, index) and true or false
-            end
+            emblem.Picked = player and self:IsPicked(player, index) or false
             self:RenderEmblem(emblem)
         end
     end,
@@ -183,6 +191,7 @@ local CustomLobbyFactionBar = Class(Group) {
             look = 'dis'
         end
         emblem.Icon:SetTexture(UIUtil.UIFile('/factionselector/' .. emblem.Key .. (emblem.Picked and '/s_' or '/d_') .. look .. '.dds'))
+        emblem.Icon:SetAlpha((emblem.Picked or emblem.Hovered) and 1.0 or IdleAlpha)
         local size = emblem.Picked and PickedSize or IdleSize
         Layouter(emblem.Icon):Width(size):Height(size):AtCenterIn(emblem):End()
     end,

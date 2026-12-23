@@ -98,7 +98,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field games        string              # number of games played, "" when none / unknown
 ---@field flag         FileName | false    # country flag texture, false when no country
 ---@field avatar       FileName | false    # the player's FAF avatar image in the client's cache, false when none (Story L168)
----@field factionIcons FileName[]          # the selected factions as icons (single icon = Random when the full set is allowed)
+---@field factionIcons FileName[]          # the selected factions as icons (all of them when the pick is plain random)
 
 --- The CPU column's resolved presentation (false when there is no player / no benchmark to show).
 ---@class UICustomLobbySlotCpuView
@@ -157,29 +157,18 @@ local function NameColor(player)
     return Style.Color.NamePlayer
 end
 
---- The small "any faction" icon, shown when the whole faction set is allowed (pure random).
-local RandomFactionIcon = '/faction_icon-sm/random_ico.dds'
-
---- The selected factions as a list of small icons: the full set (or none) reads as pure random and
---- shows a single Random icon; a subset shows that subset's icons; one shows one. So a partial random
---- (e.g. UEF + Cybran) is legible as exactly those two icons.
+--- The picked factions as a list of small icons, so a random pick is legible as the factions it is
+--- drawn from. No pick at all means every faction.
 ---@param player UICustomLobbyPlayer
 ---@return FileName[]
 local function FactionIcons(player)
     local factions = player.Factions
-    local count = factions and table.getn(factions) or 0
-    if count == 0 or count >= CustomLobbyLaunchModel.RealFactionCount then
-        return { RandomFactionIcon }
-    end
+    local all = not factions or table.empty(factions)
     local icons = {}
-    for _, index in factions do
-        local data = Factions[index]
-        if data and data.SmallIcon then
-            table.insert(icons, data.SmallIcon)
+    for index = 1, CustomLobbyLaunchModel.RealFactionCount do
+        if all or table.find(factions, index) then
+            table.insert(icons, Factions[index].SmallIcon)
         end
-    end
-    if table.empty(icons) then
-        return { RandomFactionIcon }
     end
     return icons
 end

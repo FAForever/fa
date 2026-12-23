@@ -112,7 +112,7 @@ local CustomLobbyHeader = Class(Group) {
         self.Title:SetClipToWidth(true)
         Layouter(self.Rules):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 45):End()
         self.Rules:SetClipToWidth(true)
-        Layouter(self.Factions):AtLeftIn(self, 407):AtTopIn(self, 16):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
+        Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 16):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
         Layouter(self.SettingsButton):AtRightIn(self, 40):AtTopIn(self, 3):End()
     end,
 

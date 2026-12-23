@@ -97,7 +97,7 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
         self.Ready = Bitmap(self)
         self.Ready:SetAlpha(0.0)
         self.Ready:DisableHitTest()
-        -- the selected factions as a small icon strip (Random icon when the full set is allowed)
+        -- the selected factions as a small icon strip
         self:CreateFactionIcons()
         self.Team = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
 

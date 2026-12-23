@@ -82,7 +82,7 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         self.Games = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
         self.Games:SetColor(Style.Color.TextSecondary)
 
-        -- the selected factions as a small icon strip (Random icon when the full set is allowed)
+        -- the selected factions as a small icon strip
         self:CreateFactionIcons()
 
         self.Cpu = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)

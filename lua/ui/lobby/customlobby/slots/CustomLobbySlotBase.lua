@@ -302,8 +302,8 @@ local CustomLobbySlotBase = Class(Group) {
         self:RenderFactionIcons(view)
     end,
 
-    --- Paints the faction icon strip from `view.factionIcons` (one icon per allowed faction; a single
-    --- Random icon when the full set is allowed). Sizes the strip to the shown count so neighbours
+    --- Paints the faction icon strip from `view.factionIcons` (one icon per picked faction).
+    --- Sizes the strip to the shown count so neighbours
     --- reflow, and hides it entirely on an empty seat.
     ---@param self UICustomLobbySlotBase
     ---@param view UICustomLobbySlotPlayerView | nil
