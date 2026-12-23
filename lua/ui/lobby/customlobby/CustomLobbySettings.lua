@@ -24,9 +24,9 @@
 -- prefs. Each setting is a LazyVar, so a view that reads it re-renders the moment the settings
 -- dialog changes it, and `Set` writes the pref at once — "immediate + persisted".
 --
--- Keys the legacy lobby already used keep their pref name (chat font size, player colour in chat,
--- windowed lobby), so a player's old choice carries over; the two that mean something new here
--- (stretch over the new cover-fit background, snowflakes off by default) have their own key.
+-- Keys the legacy lobby already used keep their pref name (player colour in chat, windowed lobby), so a
+-- player's old choice carries over; those that mean something new here (the chat's font size in another
+-- font, stretch over the new cover-fit background, snowflakes off by default) have their own key.
 -- The background *image* is CustomLobbyBackgrounds' (picked in the same dialog), not this module's.
 
 local Prefs = import("/lua/user/prefs.lua")
@@ -36,10 +36,11 @@ local Create = import("/lua/lazyvar.lua").Create
 ---@type table<string, { Key: string, Default: any, Clean: fun(value: any): any }>
 local Definitions = {
     ChatFontSize = {
-        Key = 'LobbyChatFontSize',
-        Default = 13,
+        -- not the old lobby's `LobbyChatFontSize`: that was for another font, and this one looks bold from 13 on
+        Key = 'customlobby_chat_font_size',
+        Default = 12,
         Clean = function(value)
-            local size = math.floor(tonumber(value) or 13)
+            local size = math.floor(tonumber(value) or 12)
             return math.max(MinChatFontSize, math.min(MaxChatFontSize, size))
         end,
     },
