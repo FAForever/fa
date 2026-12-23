@@ -39,6 +39,12 @@ UAL0401 = ClassUnit(AWalkingLandUnit) {
                     else
                         self:TurnBodyToTarget(target)
                     end
+                else
+                    -- the engine ends a ground attack order once the first weapon has fired enough shots at it
+                    local dummy = self.unit:GetWeaponByLabel('DummyWeapon')
+                    if dummy then
+                        dummy:FireWeapon()
+                    end
                 end
 
                 return projectile
@@ -49,12 +55,13 @@ UAL0401 = ClassUnit(AWalkingLandUnit) {
             ---@param target Unit | Blip
             TurnBodyToTarget = function(self, target)
                 local dummy = self.unit:GetWeaponByLabel('DummyWeapon')
-                local dummyTarget = dummy:GetCurrentTarget()
+                local dummyTarget = dummy and dummy:GetCurrentTarget()
                 -- an attack order decides where the body turns
                 if dummyTarget and dummyTarget ~= target and not self.unit:IsUnitState('Attacking')
                     and self:GetPriorityRank(target) <= self:GetPriorityRank(dummyTarget)
                 then
-                    dummy:SetTargetEntity(target)
+                    -- unlike `SetTargetEntity`, this also accepts blips
+                    self:TransferTarget(dummy)
                 end
             end,
 
@@ -88,7 +95,7 @@ UAL0401 = ClassUnit(AWalkingLandUnit) {
         AWalkingLandUnit.OnGotTarget(self, weapon)
 
         -- the laser may not fire for a while if the body is turning away, so don't wait for its first shot
-        if weapon.Label == 'EyeWeapon' then
+        if weapon.TurnBodyToTarget then
             local target = weapon:GetCurrentTarget()
             if target then
                 weapon:TurnBodyToTarget(target)
