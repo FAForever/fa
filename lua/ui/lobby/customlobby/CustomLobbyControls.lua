@@ -337,6 +337,8 @@ local Sign = Class(Bitmap) {
 
     ---@param self UICustomLobbySign
     OnDestroy = function(self)
+        -- lets go of the colours, which outlive it
+        Bitmap.OnDestroy(self)
         if self.Tint then
             self.Tint:Destroy()
             self.Tint = false

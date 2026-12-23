@@ -198,6 +198,8 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyBackground
     OnDestroy = function(self)
+        -- lets go of the colours, which outlive it
+        Bitmap.OnDestroy(self)
         self.Trash:Destroy()
     end,
 }

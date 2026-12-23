@@ -520,6 +520,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyOptionsPanel
     OnDestroy = function(self)
+        -- lets go of the colours, which outlive it
+        Bitmap.OnDestroy(self)
         self:CloseValueList()
         self.Trash:Destroy()
     end,

@@ -687,6 +687,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyChatPanel
     OnDestroy = function(self)
+        -- lets go of the colours, which outlive it
+        Bitmap.OnDestroy(self)
         self.Trash:Destroy()
         CustomLobbyDialog.RestoreFocus()
     end,
