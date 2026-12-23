@@ -165,7 +165,6 @@ end
 ---@field EditField Bitmap         # input-field fill (inset 1px inside the border)
 ---@field EditBox Edit
 ---@field Prompt Text              # dim placeholder, shown while the box is empty (reflects the whisper target)
----@field Empty Text
 ---@field Measure Text             # hidden, font-matched text used only to measure widths for wrapping
 ---@field NewPill Group | false    # "new messages" jump button, shown when lines arrive while scrolled up
 ---@field PrevTotal number         # entry count at the last Refresh (to detect arrivals while scrolled up)
@@ -200,10 +199,6 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.FeedFont = CustomLobbySettings.Get('ChatFontSize')()
         self.RowHeight = self.FeedFont + RowLeading
 
-        self.Empty = UIUtil.CreateText(self, "No messages yet", Style.Size.Body, Style.Font.Body)
-        self.Empty:SetColor(Style.Color.TextFaint)
-        self.Empty:DisableHitTest()
-        self.Empty:Hide()
 
         -- a hidden, font-matched text whose :GetStringAdvance measures wrap widths (same font/size as a
         -- row's message text, so the measurement matches what's rendered)
@@ -347,7 +342,6 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             :End()
         Layouter(self.Prompt):AtLeftIn(self.EditField, FieldInset):AtVerticalCenterIn(self.EditField):End()
 
-        Layouter(self.Empty):AtLeftIn(self, Style.Space.Md):AtTopIn(self, Pad):End()
         Layouter(self.Measure):AtLeftTopIn(self, 0):End()   -- hidden; only its font metrics are used
     end,
 
@@ -481,15 +475,12 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         self.Grid:DeleteAndDestroyAll(true)
         if total == 0 then
-            self.Empty:Show()
             self.Grid:EndBatch()
             self:UpdateScrollbar()
             self:ShowNewPill(false)
             self.PrevTotal = 0
             return
         end
-        self.Empty:Hide()
-
         self.Grid:AppendCols(1, true)
         self.Grid:AppendRows(total, true)
         for index, line in lines do
