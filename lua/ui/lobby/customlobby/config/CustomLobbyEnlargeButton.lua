@@ -20,24 +20,48 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The button that opens the large view of the map: four corners, the usual sign for full screen, in the
--- upper right corner of the map preview. It is only there while the cursor is over the preview.
+-- The button that opens the large view of the map: four corners, the usual sign for full screen, on
+-- the same metal plate as the buttons under the map, in the upper right corner of the
+-- map preview. It is only there while the cursor is over the preview.
 
-local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
-local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
+local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local Art = '/BUTTON/enlarge/'
-local Size = 32
+-- unscaled; the height is that of the buttons under the map
+local Width, Height = 40, 28
+local Inset = 4
+local SignSize, SignArm, SignLine = 14, 5, 2
+
+--- The sign for full screen: the four corners of a square.
+---@param parent Control
+---@return Group
+local function CreateSign(parent)
+    local sign = Group(parent)
+    for _, vertical in { 'AtTopIn', 'AtBottomIn' } do
+        for _, horizontal in { 'AtLeftIn', 'AtRightIn' } do
+            for _, size in { { SignArm, SignLine }, { SignLine, SignArm } } do
+                local line = Bitmap(sign)
+                line:SetSolidColor(Style.Color.TextBright)
+                line:DisableHitTest()
+                LayoutHelpers[vertical](line, sign)
+                LayoutHelpers[horizontal](line, sign)
+                Layouter(line):Width(size[1]):Height(size[2]):Over(sign, 1):End()
+            end
+        end
+    end
+    return sign
+end
 
 ---@class UICustomLobbyEnlargeButton : Group
 ---@field Preview UICustomLobbyMapPreview
----@field Button Button
+---@field Button UICustomLobbyPlateButton
 ---@field Shown boolean
 local CustomLobbyEnlargeButton = ClassUI(Group) {
 
@@ -47,41 +71,52 @@ local CustomLobbyEnlargeButton = ClassUI(Group) {
     __init = function(self, parent, preview)
         Group.__init(self, parent, "CustomLobbyEnlargeButton")
         self.Preview = preview
-        self.Shown = true
+        self.Shown = false
 
-        self.Button = UIUtil.CreateButtonStd(self, Art)
-        self.Button.OnClick = function()
-            -- the dialog covers the preview, which then can't tell when the cursor leaves
-            self.Preview.Hovered = false
-            self:SetShown(false)
-            CustomLobbyLargePreview.Open(GetFrame(0))
-        end
-        local handleEvent = self.Button.HandleEvent
-        self.Button.HandleEvent = function(button, event)
+        self.Button = Controls.CreatePlateButton(self, {
+            CreateIcon = CreateSign, IconSize = SignSize,
+            Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
+            OnClick = function()
+                -- the dialog covers the preview, which then can't tell when the cursor leaves
+                self.Preview.Hovered = false
+                self.Button.Hovered = false
+                self:SetShown(false)
+                CustomLobbyLargePreview.Open(GetFrame(0))
+            end,
+        })
+        local hit = self.Button.Hit
+        local handleEvent = hit.HandleEvent
+        hit.HandleEvent = function(control, event)
+            local handled = handleEvent(control, event)
             self.Preview:TrackHover(event)
-            return handleEvent(button, event)
+            self:Paint()
+            return handled
         end
-        Tooltip.AddControlTooltipManual(self.Button, "Enlarge", "Open a large view of the map to study it closely.")
     end,
 
     ---@param self UICustomLobbyEnlargeButton
     __post_init = function(self)
-        -- right in the corner, whose cut its art has
-        Layouter(self):AtRightTopIn(self.Preview):Width(Size):Height(Size):Over(self.Preview, 150):End()
+        Layouter(self):AtRightTopIn(self.Preview, Inset, Inset):Width(Width):Height(Height):Over(self.Preview, 150):End()
         Layouter(self.Button):Fill(self):End()
         self.Preview.OnHoverChanged = function(_, hovered) self:SetShown(hovered) end
-        self:SetShown(false)
+        self:Paint()
+    end,
+
+    ---@param self UICustomLobbyEnlargeButton
+    ---@param shown boolean
+    SetShown = function(self, shown)
+        self.Shown = shown
+        self:Paint()
     end,
 
     --- Shows or hides the button through its opacity, since a parent's `Show()` would bring it back.
     ---@param self UICustomLobbyEnlargeButton
-    ---@param shown boolean
-    SetShown = function(self, shown)
-        if self.Shown == shown then
-            return
+    Paint = function(self)
+        self:SetAlpha(self.Shown and 1.0 or 0.0, true)
+        if self.Shown then
+            -- some of the button's parts are not opaque
+            self.Button:ApplyVisual()
         end
-        self.Shown = shown
-        self:SetAlpha(shown and 1.0 or 0.0, true)
     end,
 }
 
