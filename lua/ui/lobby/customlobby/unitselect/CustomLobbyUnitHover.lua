@@ -25,7 +25,7 @@
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local CustomLobbyUnitCard = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcard.lua")
 
-local CardWidth = 440
+local CardWidth = 370
 local Gap = 6
 
 -- long enough that sweeping over the tiles builds nothing

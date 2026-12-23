@@ -20,8 +20,9 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- One unit's data drawn as a card: a header in the faction's colour, health bars, then the sections of
--- `CustomLobbyUnitStats` in the order and arrangement of the community's unit database.
+-- One unit's data drawn as the comparison of FAF's unit database draws it (https://unitdb.faforever.com): a card in
+-- the faction's colours with the unit and its costs on top, the health bars, then the sections of
+-- `CustomLobbyUnitStats`, each under a band with its title. Two short sections share a band.
 --
 -- The card is a stack of lines with fixed heights below the header. MAUI can't clip a control to its
 -- parent, so scrolling moves the lines and hides those that aren't entirely inside the card.
@@ -35,29 +36,38 @@ local WrapText = import("/lua/maui/text.lua").WrapText
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local CustomLobbyUnitArt = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitart.lua")
 local CustomLobbyUnitStats = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitstats.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local Scale = LayoutHelpers.ScaleNumber
 
-local Pad = Style.Space.Lg
-local HeaderHeight = 68
-local IconSize = 52
-local LineHeight = 16
-local TitleHeight = 27
-local BarHeight = 18
-local CostIconSize = 14
+-- the database's measures
+local Pad = 10
+local HeaderHeight = 80
+local IconSize = 64
+local SignSize = 16
+local BarHeight, BarShare = 16, 0.66
+local LineHeight = 20
+local TitleHeight = 29              -- of the band
+local TitleGap = 5                  -- below it
+local FootHeight = 5
+local CostIconSize = 18
+local DotSize = 8
+local MostInHalf = 3                -- so many entries a section may have to share its band with another
 
--- the unit database's colours: the faction as a tint over the card, and the bars
-local FactionTints = {
-    UEF = '3a2d78b2',
-    CYBRAN = '33df2d0e',
-    AEON = '3a19b340',
-    SERAPHIM = '33fcb419',
-    NOMADS = '33e17d23',
+--- The database's colours: the sections' band, the line over it, and the dots in front of the abilities.
+local Looks = {
+    UEF = { Texture = 'uef', Band = 'ff0a202f', Line = 'ff0f344e', Dot = 'ff2d78b2' },
+    CYBRAN = { Texture = 'cybran', Band = 'ff350c07', Line = 'ff581105', Dot = 'ffdf2d0e' },
+    AEON = { Texture = 'aeon', Band = 'ff07320f', Line = 'ff074f18', Dot = 'ff19b340' },
+    SERAPHIM = { Texture = 'seraphim', Band = 'ff3a2906', Line = 'ff634507', Dot = 'fffcb419' },
+    NOMADS = { Texture = 'nomads', Band = 'ff3a1e0a', Line = 'ff5f320c', Dot = 'ffe17d23' },
 }
-local HealthColor = 'ff1f7a1f'
-local ShieldColor = 'ff007a7a'
+local CardCorner, CardSize = 16, 48     -- of the card's texture
+
+local White = 'ffffffff'
+local TableLine, GroupLine = '1affffff', '80ffffff'
 
 local IconPath = '/textures/ui/common/game/unit-build-over-panel/'
 local CostIcons = {
@@ -66,8 +76,21 @@ local CostIcons = {
     { Key = "Time", Texture = IconPath .. 'build-time.dds' },
 }
 
--- the weapon columns to give up first when a unit has more than fit
-local DispensableColumns = { "moving", "RNG", "DoT", "HP", "/mass" }
+-- how the weapon table gets narrower until it fits: the size of its text and the room beside it. After that it gives up
+-- these columns
+local TableSteps = { { 12, 7 }, { 12, 5 }, { 12, 4 }, { 11, 4 }, { 11, 3 }, { 10, 3 }, { 10, 2 } }
+local DispensableColumns = { "RNG\nmoving", "RNG", "DoT", "HP", "MV", "DPS\nmass" }
+local TableLineHeight = 13
+
+---@param text string
+---@return string[]
+local function LinesOf(text)
+    local lines = {}
+    for line in string.gfind(text, "[^\n]+") do
+        table.insert(lines, line)
+    end
+    return lines
+end
 
 ---@class UICustomLobbyUnitCardLine
 ---@field Control Group
@@ -77,20 +100,28 @@ local DispensableColumns = { "moving", "RNG", "DoT", "HP", "/mass" }
 ---@class UICustomLobbyUnitCardOptions
 ---@field Width number                  # unscaled
 ---@field MaxHeight? number             # scaled; leaves out the last sections if they don't fit
+---@field Details? boolean              # lists the single weapons of a group, and what is special about them
 ---@field Hint? string                  # a last line
+
+--- Puts an entry of a section on a line.
+---@alias UICustomLobbyUnitCardFill fun(line: Group, left: number)
 
 ---@class UICustomLobbyUnitCard : Group
 ---@field CardWidth number
+---@field Look table
+---@field Details boolean
 ---@field Lines UICustomLobbyUnitCardLine[]
 ---@field LinesHeight number            # scaled, of all lines
 ---@field Offset number                 # scaled, how far the lines are scrolled
----@field Background Bitmap
----@field Tint Bitmap
+---@field Pieces Bitmap[][]             # the card itself, by row and column
 ---@field Header Group
 ---@field Body Group
+---@field Ground Bitmap | false
 ---@field Icon Bitmap
+---@field Sign Bitmap | false
 ---@field Name Text
 ---@field Title Text
+---@field Costs Group
 ---@field Emblem Bitmap | false
 local CustomLobbyUnitCard = ClassUI(Group) {
 
@@ -102,52 +133,80 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     __init = function(self, parent, description, icon, options)
         Group.__init(self, parent, "CustomLobbyUnitCard")
         self.CardWidth = options.Width
+        self.Look = Looks[description.Faction] or Looks.NOMADS
+        self.Details = options.Details or false
         self.Lines = {}
         self.LinesHeight = 0
         self.Offset = 0
         self.Width:Set(Scale(options.Width))
 
-        self.Background = Bitmap(self)
-        self.Background:SetSolidColor(Style.Color.BackdropDeep)
-        self.Tint = Bitmap(self.Background)
-        self.Tint:SetSolidColor(FactionTints[description.Faction] or Style.Color.Transparent)
-        self.Tint:DisableHitTest()
+        self.Pieces = {}
+        for row = 1, 3 do
+            self.Pieces[row] = {}
+            for column = 1, 3 do
+                local piece = Bitmap(self)
+                piece:SetTexture(CustomLobbyUnitArt.Folder .. 'card-' .. self.Look.Texture .. '.png', 0)
+                piece:DisableHitTest()
+                self.Pieces[row][column] = piece
+            end
+        end
 
         self.Header = Group(self, "Header")
         self.Body = Group(self, "Body")
         self:CreateHeader(description, icon)
 
-        for _, bar in { { description.Health, HealthColor }, { description.Shield, ShieldColor } } do
-            if bar[1] then
-                self:AddBar(bar[1], bar[2])
-            end
-        end
+        self:AddBar(description.Health, 'bar-health.png')
+        self:AddBar(description.Shield, 'bar-shield.png')
         self:AddSections(description.Sections, options)
         if options.Hint then
-            self:AddText(options.Hint, Style.Color.TextSecondary)
+            self:AddLine(3)
+            self:AddText(options.Hint, Style.Size.Small, 'b3ffffff')
         end
     end,
 
     ---@param self UICustomLobbyUnitCard
     __post_init = function(self)
-        Layouter(self.Background):Fill(self):End()
-        Layouter(self.Tint):Fill(self):Over(self.Background, 1):End()
-        Layouter(self.Header):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(HeaderHeight):Over(self, 5):End()
-        Layouter(self.Body):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.Header):AtBottomIn(self, Pad):Over(self, 5):End()
-
-        Layouter(self.Icon):AtLeftTopIn(self.Header, Pad, Pad):Width(IconSize):Height(IconSize):End()
-        if self.Emblem then
-            Layouter(self.Emblem):AtRightTopIn(self.Header, Pad, Pad):Width(IconSize):Height(IconSize):End()
+        local edge = { 0, CardCorner / CardSize, 1 - CardCorner / CardSize, 1 }
+        for row = 1, 3 do
+            for column = 1, 3 do
+                local piece, r, c = self.Pieces[row][column], row, column
+                local corner = Scale(CardCorner)
+                piece.Left:Set(function() return c == 3 and self.Right() - corner or self.Left() + (c == 2 and corner or 0) end)
+                piece.Top:Set(function() return r == 3 and self.Bottom() - corner or self.Top() + (r == 2 and corner or 0) end)
+                piece.Width:Set(function() return c == 2 and self.Width() - 2 * corner or corner end)
+                piece.Height:Set(function() return r == 2 and self.Height() - 2 * corner or corner end)
+                piece.Depth:Set(function() return self.Depth() + 1 end)
+                piece:SetUV(edge[c], edge[r], edge[c + 1], edge[r + 1])
+            end
         end
-        Layouter(self.Name):AtLeftIn(self.Header, 2 * Pad + IconSize):AtTopIn(self.Header, Style.Space.Md):End()
-        Layouter(self.Title):AtLeftIn(self.Header, 2 * Pad + IconSize):AtTopIn(self.Header, 27):End()
+        Layouter(self.Header):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(HeaderHeight):Over(self, 5):End()
+        Layouter(self.Body):AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.Header):AtBottomIn(self, FootHeight):Over(self, 5):End()
+
+        Layouter(self.Icon):AtLeftTopIn(self.Header, Pad + 1, Pad + 1):Width(IconSize):Height(IconSize):Over(self.Header, 3):End()
+        if self.Ground then
+            Layouter(self.Ground):Fill(self.Icon):Over(self.Header, 2):End()
+        end
+        if self.Sign then
+            Layouter(self.Sign):AtLeftTopIn(self.Icon, 2, 2):Over(self.Header, 4):End()
+        end
+        if self.Emblem then
+            Layouter(self.Emblem):AtRightTopIn(self.Header, Pad, Pad):Width(IconSize):Height(IconSize):Over(self.Header, 1):End()
+        end
+        local left = Pad + IconSize + 10
+        if self.Title:GetText() == "" then
+            Layouter(self.Name):AtLeftIn(self.Header, left):AtTopIn(self.Header, Pad + 7):Over(self.Header, 3):End()
+        else
+            Layouter(self.Name):AtLeftIn(self.Header, left):AtTopIn(self.Header, Pad - 3):Over(self.Header, 3):End()
+        end
+        Layouter(self.Title):AtLeftIn(self.Header, left):AtTopIn(self.Header, Pad + 24):Over(self.Header, 3):End()
+        Layouter(self.Costs):AtLeftIn(self.Header, left):AtTopIn(self.Header, Pad + 45):Over(self.Header, 3):End()
     end,
 
     --- The height the card needs to show everything, scaled.
     ---@param self UICustomLobbyUnitCard
     ---@return number
     FullHeight = function(self)
-        return Scale(HeaderHeight) + self.LinesHeight + Scale(Pad)
+        return Scale(HeaderHeight) + self.LinesHeight + Scale(FootHeight)
     end,
 
     --- Scrolls the lines by `offset` from their start and hides those outside the card. Needs the card's
@@ -177,12 +236,24 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     CreateHeader = function(self, description, icon)
         local header = self.Header
         self.Icon = Bitmap(header, icon)
+        self.Ground = description.Ground and Bitmap(header, UIUtil.UIFile('/icons/units/' .. description.Ground .. '_up.dds')) or false
+
+        self.Sign = false
+        local sign, signColor = CustomLobbyUnitArt.GetSign(description.Sign or nil, description.Faction)
+        if sign then
+            self.Sign = Bitmap(header)
+            self.Sign:SetTexture(sign, 0)
+            self.Sign:SetColorMask(signColor)
+            local width, height = GetTextureDimensions(sign)
+            local shrink = math.min(1, SignSize / math.max(width, height))
+            Layouter(self.Sign):Width(width * shrink):Height(height * shrink)
+        end
 
         self.Emblem = false
         local emblem = '/textures/ui/common/faction_icon-lg/' .. string.lower(description.Faction) .. '_med.dds'
         if description.Faction ~= "" and DiskGetFileInfo(emblem) then
             self.Emblem = Bitmap(header, emblem)
-            self.Emblem:SetAlpha(0.35)
+            self.Emblem:SetAlpha(0.3)
         end
 
         -- a unit without a name of its own is headed by what it is
@@ -190,12 +261,10 @@ local CustomLobbyUnitCard = ClassUI(Group) {
         if name == "" then
             name, title = title, ""
         end
-        local width = self.CardWidth - IconSize - 3 * Pad - 16   -- clear of the corner, where the comparison has a button
-        self.Name = self:CreateText(header, name, Style.Size.Title, Style.Color.White, width, Style.Font.Title)
-        self.Title = self:CreateText(header, title, Style.Size.Body, Style.Color.TextBody, width)
-        self:CreateCosts(header, description.Cost, function(costs)
-            Layouter(costs):AtLeftIn(header, 2 * Pad + IconSize):AtTopIn(header, 46):End()
-        end)
+        local width = self.CardWidth - IconSize - 3 * Pad
+        self.Name = self:CreateText(header, name, Style.Size.Title, White, width, Style.Font.Title)
+        self.Title = self:CreateText(header, title, Style.Size.Small, White, width)
+        self.Costs = self:CreateCosts(header, description.Cost, Style.Size.Body + 2, CostIconSize)
         header:DisableHitTest()
     end,
 
@@ -219,29 +288,31 @@ local CustomLobbyUnitCard = ClassUI(Group) {
         return control
     end,
 
-    --- Mass, energy and build time behind their icons. `place` puts the group; its width follows.
+    --- Mass, energy and build time behind their icons. The owner places the group.
     ---@param self UICustomLobbyUnitCard
     ---@param parent Control
     ---@param cost UICustomLobbyUnitCost
-    ---@param place fun(costs: Group)
-    CreateCosts = function(self, parent, cost, place)
+    ---@param size number          # of the text
+    ---@param iconSize number
+    ---@return Group
+    CreateCosts = function(self, parent, cost, size, iconSize)
         local costs = Group(parent, "Costs")
         local x = 0
         for _, kind in CostIcons do
             local value = cost[kind.Key]
             if value > 0 then
                 local icon = Bitmap(costs, kind.Texture)
-                Layouter(icon):AtLeftIn(costs, x):AtVerticalCenterIn(costs):Width(CostIconSize):Height(CostIconSize):End()
-                local text = self:CreateText(costs, CustomLobbyUnitStats.FormatNumber(value), Style.Size.Body, Style.Color.White)
-                Layouter(text):AtLeftIn(costs, x + CostIconSize + 3):AtVerticalCenterIn(costs):End()
-                x = x + CostIconSize + 3 + text.Width() / Scale(1) + Style.Space.Lg
+                Layouter(icon):AtLeftIn(costs, x):AtVerticalCenterIn(costs):Width(iconSize):Height(iconSize):End()
+                local text = self:CreateText(costs, CustomLobbyUnitStats.FormatCost(value), size, White)
+                Layouter(text):AtLeftIn(costs, x + iconSize + 3):AtVerticalCenterIn(costs):End()
+                x = x + iconSize + 3 + text.Width() / Scale(1) + 8
             end
         end
-        Layouter(costs):Width(math.max(1, x)):Height(LineHeight):End()
-        place(costs)
+        Layouter(costs):Width(math.max(1, x - 8)):Height(iconSize):End()
+        return costs
     end,
 
-    --- Adds an empty line of the given height.
+    --- Adds an empty line of the given height, as wide as the card.
     ---@param self UICustomLobbyUnitCard
     ---@param height number   # unscaled
     ---@return Group
@@ -254,191 +325,346 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     end,
 
     ---@param self UICustomLobbyUnitCard
-    ---@param bar UICustomLobbyUnitBar
-    ---@param color Color
-    AddBar = function(self, bar, color)
-        local line = self:AddLine(BarHeight + 2)
+    ---@param bar UICustomLobbyUnitBar | nil
+    ---@param texture string
+    AddBar = function(self, bar, texture)
+        if not bar then
+            return
+        end
+        local line = self:AddLine(BarHeight + 7)
+        local width = (self.CardWidth - 2 * Pad) * BarShare
         local fill = Bitmap(line)
-        fill:SetSolidColor(color)
-        Layouter(fill):AtLeftIn(line):AtTopIn(line):Width(self.CardWidth - 2 * Pad - 110):Height(BarHeight):End()
-        local text = self:CreateText(line, bar.Text, Style.Size.Body, Style.Color.White)
-        Layouter(text):AtCenterIn(fill):Over(fill, 1):End()
-        local perMass = self:CreateText(line, bar.PerMass, Style.Size.Body, Style.Color.TextBody)
-        Layouter(perMass):AtRightIn(line):AtVerticalCenterIn(fill):End()
+        fill:SetTexture(CustomLobbyUnitArt.Folder .. texture, 0)
+        Layouter(fill):AtLeftIn(line, Pad):AtTopIn(line, 1):Width(width):Height(BarHeight):Over(line, 1):End()
+        local text = self:CreateText(line, bar.Text, Style.Size.Body, White)
+        text:SetDropShadow(true)
+        Layouter(text):AtCenterIn(fill):Over(line, 2):End()
+        local perMass = self:CreateText(line, bar.PerMass, Style.Size.Body, White)
+        Layouter(perMass):AtLeftIn(line, Pad + width + 6):AtVerticalCenterIn(fill):Over(line, 2):End()
     end,
 
+    --- Colours a line from edge to edge, inside the card's border, with a stronger line on top.
     ---@param self UICustomLobbyUnitCard
-    ---@param title string
-    AddTitle = function(self, title)
-        local line = self:AddLine(TitleHeight)
-        local text = self:CreateText(line, title, Style.Size.Label, Style.Color.TextBright, nil, Style.Font.Title)
-        Layouter(text):AtLeftIn(line):AtBottomIn(line, 3):End()
-        local rule = Style.Divider(line)
-        Layouter(rule):AtLeftIn(line):AtRightIn(line):AtBottomIn(line, 1):Height(1):End()
+    ---@param line Group
+    ---@param height number
+    AddBand = function(self, line, height)
+        local band, top = Bitmap(line), Bitmap(line)
+        band:SetSolidColor(self.Look.Band)
+        top:SetSolidColor(self.Look.Line)
+        Layouter(band):AtLeftIn(line, 2):AtRightIn(line, 2):AtTopIn(line):Height(height):Over(line, 1):End()
+        Layouter(top):AtLeftIn(line, 1):AtRightIn(line, 1):AtTopIn(line):Height(2):Over(line, 2):End()
+    end,
+
+    --- Adds the band with the title of a section, or of two beside each other.
+    ---@param self UICustomLobbyUnitCard
+    ---@param titles string[]
+    AddTitle = function(self, titles)
+        self:AddLine(3)
+        local line = self:AddLine(TitleHeight + TitleGap)
+        self:AddBand(line, TitleHeight)
+        for index, title in titles do
+            local text = self:CreateText(line, title, Style.Size.Label, White, nil, Style.Font.Title)
+            Layouter(text):AtLeftIn(line, Pad + (index - 1) * (self.CardWidth - Pad) / 2):AtTopIn(line, 7):Over(line, 3):End()
+        end
+    end,
+
+    --- How wide a text is, unscaled.
+    ---@param self UICustomLobbyUnitCard
+    ---@param text string
+    ---@param size number
+    ---@return number
+    WidthOf = function(self, text, size)
+        local ruler = self:CreateText(self.Body, text, size, White)
+        local width = ruler.Width() / Scale(1)
+        ruler:Destroy()
+        return width
+    end,
+
+    --- Breaks a text into lines of a width.
+    ---@param self UICustomLobbyUnitCard
+    ---@param text string
+    ---@param size number
+    ---@param width number     # unscaled
+    ---@return string[]
+    Wrap = function(self, text, size, width)
+        local ruler = self:CreateText(self.Body, "", size, White)
+        local wrapped = WrapText(text, Scale(width), function(part) return ruler:GetStringAdvance(part) end)
+        ruler:Destroy()
+        return wrapped
     end,
 
     --- Adds text over as many lines as it needs.
     ---@param self UICustomLobbyUnitCard
     ---@param text string
+    ---@param size number
     ---@param color Color
-    AddText = function(self, text, color)
-        local measure = self:CreateText(self.Body, "", Style.Size.Small, color)
-        Layouter(measure):AtLeftTopIn(self.Body):End()
-        local width = Scale(self.CardWidth - 2 * Pad)
-        local wrapped = WrapText(text, width, function(part) return measure:GetStringAdvance(part) end)
-        measure:Destroy()
-        for _, part in wrapped do
-            local line = self:AddLine(LineHeight)
-            local control = self:CreateText(line, part, Style.Size.Small, color)
-            Layouter(control):AtLeftIn(line):AtVerticalCenterIn(line):End()
+    AddText = function(self, text, size, color)
+        for _, part in self:Wrap(text, size, self.CardWidth - 2 * Pad) do
+            local line = self:AddLine(LineHeight - 3)
+            local control = self:CreateText(line, part, size, color)
+            Layouter(control):AtLeftIn(line, Pad):AtVerticalCenterIn(line):End()
         end
     end,
 
-    --- Adds label/value pairs, two to a line where both fit in half of it.
+    --- A label with its value.
     ---@param self UICustomLobbyUnitCard
-    ---@param stats UICustomLobbyUnitStat[]
-    ---@param indent number
-    AddStats = function(self, stats, indent)
-        local full = self.CardWidth - 2 * Pad - indent
-        local half = full / 2
-        local line
-        for _, stat in stats do
-            local pair = Group(self.Body, "Stat")
-            local label = self:CreateText(pair, stat.Label .. ":", Style.Size.Small, Style.Color.TextSecondary)
-            local labelWidth = label.Width() / Scale(1) + Style.Space.Sm
-            local value = self:CreateText(pair, stat.Value, Style.Size.Body, Style.Color.White, full - labelWidth)
-            Layouter(label):AtLeftIn(pair):AtVerticalCenterIn(pair):End()
-            Layouter(value):AtLeftIn(pair, labelWidth):AtVerticalCenterIn(pair):End()
+    ---@param stat UICustomLobbyUnitStat
+    ---@param width number
+    ---@return UICustomLobbyUnitCardFill
+    StatEntry = function(self, stat, width)
+        return function(line, left)
+            local label = self:CreateText(line, stat.Label .. ":", Style.Size.Small, White)
+            local labelWidth = label.Width() / Scale(1) + 4
+            local value = self:CreateText(line, stat.Value, Style.Size.Body, White, width - labelWidth)
+            Layouter(label):AtLeftIn(line, left):AtVerticalCenterIn(line):End()
+            Layouter(value):AtLeftIn(line, left + labelWidth):AtVerticalCenterIn(line):End()
+        end
+    end,
 
-            local wide = labelWidth + value.Width() / Scale(1) > half - Style.Space.Lg
-            local right = line and not wide
-            if not right then
-                line = self:AddLine(LineHeight)
-            end
-            pair:SetParent(line)
-            Layouter(pair):AtLeftIn(line, indent + (right and half or 0)):AtTopIn(line):Width(half):Height(LineHeight):End()
-            if right or wide then
+    --- An ability behind a dot in the faction's colour.
+    ---@param self UICustomLobbyUnitCard
+    ---@param text string
+    ---@param width number
+    ---@return UICustomLobbyUnitCardFill
+    ListEntry = function(self, text, width)
+        return function(line, left)
+            local dot = Bitmap(line)
+            dot:SetTexture(CustomLobbyUnitArt.Folder .. 'dot.png', 0)
+            dot:SetColorMask(self.Look.Dot)
+            Layouter(dot):AtLeftIn(line, left):AtVerticalCenterIn(line):Width(DotSize):Height(DotSize):End()
+            local label = self:CreateText(line, text, Style.Size.Body, White, width - DotSize - 5)
+            Layouter(label):AtLeftIn(line, left + DotSize + 5):AtVerticalCenterIn(line):End()
+        end
+    end,
+
+    --- The entries of a section, and which of them need more than half of the card.
+    ---@param self UICustomLobbyUnitCard
+    ---@param section UICustomLobbyUnitSection
+    ---@return UICustomLobbyUnitCardFill[]
+    ---@return boolean[]
+    Entries = function(self, section)
+        local half = (self.CardWidth - Pad) / 2 - 6
+        local entries, wide = {}, {}
+        for index, stat in section.Stats or {} do
+            wide[index] = self:WidthOf(stat.Label .. ":", Style.Size.Small) + 4 + self:WidthOf(stat.Value, Style.Size.Body) > half
+            entries[index] = self:StatEntry(stat, wide[index] and self.CardWidth - 2 * Pad or half)
+        end
+        for index, text in section.List or {} do
+            wide[index] = self:WidthOf(text, Style.Size.Body) + DotSize + 5 > half
+            entries[index] = self:ListEntry(text, wide[index] and self.CardWidth - 2 * Pad or half)
+        end
+        return entries, wide
+    end,
+
+    --- Adds the entries of a section, two to a line where both fit in half of it.
+    ---@param self UICustomLobbyUnitCard
+    ---@param section UICustomLobbyUnitSection
+    AddEntries = function(self, section)
+        local entries, wide = self:Entries(section)
+        local line
+        for index, fill in entries do
+            if line and not wide[index] then
+                fill(line, Pad + (self.CardWidth - Pad) / 2)
                 line = nil
-            end
-        end
-    end,
-
-    ---@param self UICustomLobbyUnitCard
-    ---@param list string[]
-    AddList = function(self, list)
-        local half = (self.CardWidth - 2 * Pad) / 2
-        local line
-        for index, entry in list do
-            local right = math.mod(index, 2) == 0
-            if not right then
+            else
                 line = self:AddLine(LineHeight)
+                fill(line, Pad)
+                if wide[index] then
+                    line = nil
+                end
             end
-            local text = self:CreateText(line, entry, Style.Size.Small, Style.Color.TextBody, half - Style.Space.Lg)
-            Layouter(text):AtLeftIn(line, right and half or 0):AtVerticalCenterIn(line):End()
         end
     end,
 
-    --- Adds something with its cost on the right.
+    --- Whether a section can share its band with another one, as in the database.
+    ---@param self UICustomLobbyUnitCard
+    ---@param section UICustomLobbyUnitSection | nil
+    ---@return boolean
+    IsShort = function(self, section)
+        if not section or section.UnderBars or section.Rows or section.Upgrades or not table.empty(section.Costs or {})
+            or table.getn(section.Stats or section.List or {}) > MostInHalf
+        then
+            return false
+        end
+        local _, wide = self:Entries(section)
+        for _, isWide in wide do
+            if isWide then
+                return false
+            end
+        end
+        return true
+    end,
+
+    --- Adds two short sections beside each other.
+    ---@param self UICustomLobbyUnitCard
+    ---@param left UICustomLobbyUnitSection
+    ---@param right UICustomLobbyUnitSection
+    AddPair = function(self, left, right)
+        self:AddTitle({ left.Title, right.Title })
+        local first, second = self:Entries(left), self:Entries(right)
+        for index = 1, math.max(table.getn(first), table.getn(second)) do
+            local line = self:AddLine(LineHeight)
+            if first[index] then
+                first[index](line, Pad)
+            end
+            if second[index] then
+                second[index](line, Pad + (self.CardWidth - Pad) / 2)
+            end
+        end
+    end,
+
+    --- Adds something the unit builds by itself, with its cost.
     ---@param self UICustomLobbyUnitCard
     ---@param cost UICustomLobbyUnitCost
     AddCost = function(self, cost)
-        local line = self:AddLine(LineHeight + 2)
-        local costsWidth = 0
-        self:CreateCosts(line, cost, function(costs)
-            costsWidth = costs.Width() / Scale(1)
-            Layouter(costs):AtRightIn(line):AtVerticalCenterIn(line):End()
-        end)
-        local name = self:CreateText(line, cost.Name, Style.Size.Body, Style.Color.Gold,
-            self.CardWidth - 2 * Pad - costsWidth - Style.Space.Lg)
-        Layouter(name):AtLeftIn(line):AtVerticalCenterIn(line):End()
+        self:AddLine(3)
+        local line = self:AddLine(2 * LineHeight + 4)
+        local rule = Bitmap(line)
+        rule:SetSolidColor(self.Look.Line)
+        Layouter(rule):AtLeftIn(line, 1):AtRightIn(line, 1):AtTopIn(line):Height(1):End()
+        local name = self:CreateText(line, cost.Name, Style.Size.Small, White, self.CardWidth - 2 * Pad, Style.Font.Title)
+        Layouter(name):AtLeftIn(line, Pad):AtTopIn(line, 4):End()
+        Layouter(self:CreateCosts(line, cost, Style.Size.Body, CostIconSize - 2)):AtLeftIn(line, Pad):AtBottomIn(line, 3):End()
     end,
 
-    --- Adds the weapon table. Columns are as wide as their widest text, and the names get the rest.
+    --- Adds an upgrade: a band with its name and cost, and what it changes.
+    ---@param self UICustomLobbyUnitCard
+    ---@param upgrade UICustomLobbyUnitUpgrade
+    AddUpgrade = function(self, upgrade)
+        local line = self:AddLine(TitleHeight + 2)
+        self:AddBand(line, TitleHeight - 1)
+        local costs = self:CreateCosts(line, upgrade.Cost, Style.Size.Small, CostIconSize - 2)
+        Layouter(costs):AtRightIn(line, Pad):AtVerticalCenterIn(line):Over(line, 3):End()
+        local name = self:CreateText(line, upgrade.Cost.Name, Style.Size.Small, White,
+            self.CardWidth - 3 * Pad - costs.Width() / Scale(1), Style.Font.Title)
+        Layouter(name):AtLeftIn(line, Pad):AtVerticalCenterIn(line):Over(line, 3):End()
+        self:AddEntries({ Title = "", Stats = upgrade.Stats })
+        self:AddLine(3)
+    end,
+
+    --- Adds the weapon table: centred columns with lines between them, as wide as their widest text.
     ---@param self UICustomLobbyUnitCard
     ---@param section UICustomLobbyUnitSection
     AddWeapons = function(self, section)
-        local gap = Style.Space.Lg
-        local columnCount = table.getn(section.Columns)
+        local room = self.CardWidth - 12
+        local longestName = self.Details and 130 or 74
 
-        -- the header is a row like the others
+        -- the header is a row like the others; every cell is a list of lines
         local rows = { { Cells = section.Columns, Header = true, Detail = "" } }
         for _, row in section.Rows do
-            table.insert(rows, row)
+            if self.Details or not row.Child then
+                table.insert(rows, row)
+            end
         end
-
-        local lines, cells, widths = {}, {}, {}
+        local cells = {}
         for r, row in rows do
-            lines[r] = self:AddLine(LineHeight)
             cells[r] = {}
-            for column = 2, columnCount do
-                local color = (row.Header and Style.Color.TextSecondary) or (row.Child and Style.Color.TextBody) or Style.Color.White
-                local text = self:CreateText(lines[r], row.Cells[column], Style.Size.Small, color)
-                cells[r][column] = text
-                widths[column] = math.max(widths[column] or 0, text.Width() / Scale(1))
+            for column, text in row.Cells do
+                cells[r][column] = column == 1 and self:Wrap(text, TableSteps[1][1], longestName) or LinesOf(text)
             end
         end
 
-        local room = self.CardWidth - 2 * Pad - 90
-        local used = 0
-        for column = 2, columnCount do
-            used = used + widths[column] + gap
+        -- the first way in which it fits
+        local dropped, widths = {}, {}
+        local size, gap
+        local function fits()
+            local used = 0
+            for column in section.Columns do
+                if not dropped[column] then
+                    widths[column] = 0
+                    for r in rows do
+                        for _, text in cells[r][column] do
+                            widths[column] = math.max(widths[column], self:WidthOf(text, size) + 2 * gap)
+                        end
+                    end
+                    used = used + widths[column]
+                end
+            end
+            return used <= room
+        end
+        local done = false
+        for _, step in TableSteps do
+            size, gap = step[1], step[2]
+            done = fits()
+            if done then
+                break
+            end
         end
         for _, title in DispensableColumns do
-            for column = 2, columnCount do
-                if used > room and widths[column] and section.Columns[column] == title then
-                    used = used - widths[column] - gap
-                    widths[column] = nil
+            for column, other in section.Columns do
+                if not done and other == title then
+                    dropped[column] = true
+                    done = fits()
                 end
             end
         end
 
         for r, row in rows do
-            local line = lines[r]
-            local right = 0
-            for column = columnCount, 2, -1 do
-                local text = cells[r][column]
-                if widths[column] then
-                    Layouter(text):AtRightIn(line, right):AtVerticalCenterIn(line):End()
-                    right = right + widths[column] + gap
-                else
-                    text:Destroy()
+            local most = 1
+            for column in section.Columns do
+                if not dropped[column] then
+                    most = math.max(most, table.getn(cells[r][column]))
                 end
             end
-            if not row.Header then
-                local indent = row.Child and Style.Space.Lg or 0
-                local name = self:CreateText(line, row.Cells[1], Style.Size.Small,
-                    row.Child and Style.Color.TextBody or Style.Color.Gold, self.CardWidth - 2 * Pad - right - indent)
-                Layouter(name):AtLeftIn(line, indent):AtVerticalCenterIn(line):End()
+            local height = most * TableLineHeight + (row.Header and 14 or 9)
+            local line = self:AddLine(height)
+            local left = 6
+            for column, title in section.Columns do
+                if not dropped[column] then
+                    local count = table.getn(cells[r][column])
+                    for index, part in cells[r][column] do
+                        local text = self:CreateText(line, part, size, White)
+                        Layouter(text)
+                            :AtLeftIn(line, left + (widths[column] - text.Width() / Scale(1)) / 2)
+                            :AtVerticalCenterIn(line, (index - (count + 1) / 2) * TableLineHeight)
+                            :End()
+                    end
+                    if row.Header and title == "DPS\nmass" then
+                        local rule = Bitmap(line)
+                        rule:SetSolidColor(White)
+                        Layouter(rule):AtLeftIn(line, left + gap):AtVerticalCenterIn(line, 1):Width(widths[column] - 2 * gap):Height(1):End()
+                    end
+                    left = left + widths[column]
+                    if section.Columns[column + 1] then
+                        local rule = Bitmap(line)
+                        rule:SetSolidColor(TableLine)
+                        Layouter(rule):AtLeftIn(line, left):AtTopIn(line):AtBottomIn(line):Width(1):End()
+                    end
+                end
+            end
+            local below = rows[r + 1]
+            if below then
+                local rule = Bitmap(line)
+                rule:SetSolidColor(row.Child and not below.Child and GroupLine or TableLine)
+                Layouter(rule):AtLeftIn(line, 6):AtBottomIn(line):Width(left - 6):Height(1):End()
             end
             if row.Detail ~= "" then
                 Tooltip.AddControlTooltipManual(line, row.Cells[1], row.Detail)
             end
         end
 
-        for _, note in section.Notes do
-            self:AddText(note, Style.Color.TextSecondary)
+        if self.Details then
+            for _, note in section.Notes do
+                self:AddText(note, Style.Size.Small, White)
+            end
         end
     end,
 
     ---@param self UICustomLobbyUnitCard
     ---@param section UICustomLobbyUnitSection
     AddSection = function(self, section)
-        self:AddTitle(section.Title)
-        if section.Stats then
-            self:AddStats(section.Stats, 0)
+        if not section.UnderBars then
+            self:AddTitle({ section.Title })
         end
+        self:AddEntries(section)
         for _, cost in section.Costs or {} do
             self:AddCost(cost)
         end
         if section.Rows then
             self:AddWeapons(section)
         end
-        if section.List then
-            self:AddList(section.List)
-        end
         for _, upgrade in section.Upgrades or {} do
-            self:AddCost(upgrade.Cost)
-            self:AddStats(upgrade.Stats, Style.Space.Lg)
+            self:AddUpgrade(upgrade)
         end
     end,
 
@@ -448,13 +674,21 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     ---@param options UICustomLobbyUnitCardOptions
     AddSections = function(self, sections, options)
         local room = options.MaxHeight and options.MaxHeight - Scale(LineHeight)
-        for _, section in sections do
+        local index = 1
+        while sections[index] do
             local count, height = table.getn(self.Lines), self.LinesHeight
-            self:AddSection(section)
+            local section, following = sections[index], sections[index + 1]
+            if self:IsShort(section) and self:IsShort(following) then
+                self:AddPair(section, following)
+                index = index + 2
+            else
+                self:AddSection(section)
+                index = index + 1
+            end
             if room and self:FullHeight() > room then
-                for index = table.getn(self.Lines), count + 1, -1 do
-                    self.Lines[index].Control:Destroy()
-                    table.remove(self.Lines, index)
+                for last = table.getn(self.Lines), count + 1, -1 do
+                    self.Lines[last].Control:Destroy()
+                    table.remove(self.Lines, last)
                 end
                 self.LinesHeight = height
                 return

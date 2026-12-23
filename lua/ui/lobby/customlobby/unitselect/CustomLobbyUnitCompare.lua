@@ -160,7 +160,7 @@ local CustomLobbyUnitCompare = ClassUI(Group) {
 
         for position = 1, math.min(CardsShown, count) do
             local unit = self.Units[self.First + position - 1]
-            local card = CustomLobbyUnitCard.Create(self.Area, unit.Description, unit.Icon, { Width = CardWidth })
+            local card = CustomLobbyUnitCard.Create(self.Area, unit.Description, unit.Icon, { Width = CardWidth, Details = true })
             Layouter(card)
                 :AtLeftIn(self.Area, (position - 1) * (CardWidth + CardGap)):AtTopIn(self.Area):AtBottomIn(self.Area)
                 :End()

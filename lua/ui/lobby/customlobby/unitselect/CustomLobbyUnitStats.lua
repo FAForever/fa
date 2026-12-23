@@ -47,6 +47,8 @@ local VeteranHealthPerLevel = 0.1
 local VeteranMassByTech = { TECH1 = 2, TECH2 = 1.5, TECH3 = 1.25, SUBCOMMANDER = 2, EXPERIMENTAL = 2, COMMAND = 2 }
 local VeteranRegen = { 1, 3, 6, 9, 25 }
 
+local Grounds = { land = true, sea = true, air = true, amph = true }
+
 ---@class UICustomLobbyUnitStat
 ---@field Label string
 ---@field Value string
@@ -69,6 +71,7 @@ local VeteranRegen = { 1, 3, 6, 9, 25 }
 --- One section of a unit's data. Which fields are set depends on the section.
 ---@class UICustomLobbyUnitSection
 ---@field Title string
+---@field UnderBars? boolean                    # belongs to the health bars and needs no title
 ---@field Stats? UICustomLobbyUnitStat[]
 ---@field Costs? UICustomLobbyUnitCost[]
 ---@field Columns? string[]                     # the weapon table's header
@@ -88,6 +91,8 @@ local VeteranRegen = { 1, 3, 6, 9, 25 }
 ---@field Cost UICustomLobbyUnitCost
 ---@field Health? UICustomLobbyUnitBar
 ---@field Shield? UICustomLobbyUnitBar
+---@field Ground string | false                # what the unit stands on: "land", "sea", "air" or "amph"
+---@field Sign string | false                  # its strategic icon
 ---@field Sections UICustomLobbyUnitSection[]
 
 -------------------------------------------------------------------------------
@@ -372,6 +377,18 @@ end
 
 --#endregion
 
+--- A cost as text: round thousands and millions are shortened, "15k", "3.6k", "1.764M".
+---@param value number
+---@return string
+function FormatCost(value)
+    if value >= 1000000 and math.mod(value, 1000) == 0 then
+        return Plain(value / 1000000, 3) .. "M"
+    elseif value >= 1000 and math.mod(value, 100) == 0 then
+        return Plain(value / 1000, 1) .. "k"
+    end
+    return FormatNumber(value)
+end
+
 -------------------------------------------------------------------------------
 --#region Weapons
 
@@ -551,6 +568,11 @@ local function DescribeWeapon(weapon, projectiles)
     if Or0(weapon.DoTTime) > 0 then
         texts.OverTime = FormatSeconds(weapon.DoTTime)
     end
+    if weapon.BeamLifetime then
+        texts.Velocity = "∞"
+    elseif weapon.MuzzleVelocity then
+        texts.Velocity = Plain(weapon.MuzzleVelocity, 2)
+    end
     if Or0(weapon.FiringRandomness) > 0 then
         texts.Spread = Plain(weapon.FiringRandomness, 2)
     end
@@ -589,7 +611,7 @@ end
 ---@return string
 local function CycleText(damage, time)
     local text = FormatShort(damage) .. " dmg"
-    return time and (text .. " / " .. FormatSeconds(time)) or text
+    return time and (text .. "\nevery " .. FormatSeconds(time)) or text
 end
 
 ---@class UICustomLobbyWeaponColumn
@@ -660,19 +682,21 @@ local function CycleColumn(title, field)
     }
 end
 
+--- As in the database, with its short names: DPS to shields, muzzle velocity and firing randomness.
 ---@type UICustomLobbyWeaponColumn[]
 local WeaponColumns = {
     SumColumn("DPS", "Dps", false),
-    SumColumn("/mass", "Dps", true),
+    SumColumn("DPS\nmass", "Dps", true),
     PlainColumn("HP", "Health"),
-    SumColumn("vs shields", "DpsShields", false),
+    SumColumn("DPStS", "DpsShields", false),
     PlainColumn("range", "Range"),
     PlainColumn("AoE", "Area"),
     PlainColumn("DoT", "OverTime"),
+    PlainColumn("MV", "Velocity"),
     PlainColumn("RNG", "Spread"),
-    PlainColumn("moving", "SpreadMoving"),
+    PlainColumn("RNG\nmoving", "SpreadMoving"),
     CycleColumn("cycle", "Damage"),
-    CycleColumn("vs shields", "DamageShields"),
+    CycleColumn("cycle\nto shields", "DamageShields"),
 }
 
 --- What a group shows in a column: its sum, or the distinct values of its weapons.
@@ -752,7 +776,7 @@ local function Offense(bp, projectiles, mass)
     end)
 
     -- only the columns that any weapon has a value for
-    local columns, titles = {}, { "" }
+    local columns, titles = {}, { "type" }
     for _, column in WeaponColumns do
         for _, group in groups do
             if GroupText(column, group.Weapons, mass) then
@@ -816,18 +840,16 @@ local function ShieldStats(bp)
     if shield and Or0(shield.ShieldMaxHealth) > 0 then
         local recharge = shield.ShieldRechargeTime or ShieldRechargeTime
         local kind = (shield.PersonalShield and "Personal") or (shield.PersonalBubble and "Personal bubble") or "Bubble"
-        add("Type", kind)
-        add("Regen delay", shield.ShieldRegenStartTime and FormatSeconds(shield.ShieldRegenStartTime))
+        add("Shield regen delay", shield.ShieldRegenStartTime and FormatSeconds(shield.ShieldRegenStartTime))
+        add("Shield type", kind)
         if kind == "Bubble" then
-            add("Diameter", shield.ShieldSize)
-            add("Overspill", shield.ShieldSpillOverDamageMod or ShieldOverspill)
+            add("Shield diameter", shield.ShieldSize)
+            add("Shield overspill", shield.ShieldSpillOverDamageMod or ShieldOverspill)
         end
-        add("Recharge time", FormatSeconds(recharge))
-        if recharge > 0 then
-            add("Recharge", FormatNumber(shield.ShieldMaxHealth / recharge) .. " HP/s")
-        end
+        add("Recharge time", FormatSeconds(recharge)
+            .. (recharge > 0 and (", so recharges " .. FormatNumber(shield.ShieldMaxHealth / recharge) .. " hp/s") or ""))
     end
-    return { Title = "Shield", Stats = stats }
+    return { Title = "Shield", UnderBars = true, Stats = stats }
 end
 
 ---@param bp UnitBlueprint
@@ -897,9 +919,9 @@ local function Physics(bp, categories)
         backup = 3 * Or0(bp.SizeZ)
     end
     if backup > 0 and Or0(physics.MaxSpeedReverse) > 0 then
-        add("Backup distance", backup)
+        add("Backup Distance", backup)
         if physics.MaxSpeedReverse ~= physics.MaxSpeed then
-            add("Backup speed", physics.MaxSpeedReverse)
+            add("Backup Speed", physics.MaxSpeedReverse)
         end
     end
     if not categories.STRUCTURE then
@@ -942,20 +964,20 @@ end
 local function Intel(bp, categories)
     local intel = bp.Intel or {}
     local stats, add = StatList()
-    add("Omni", intel.OmniRadius)
+    add("Omni radius", intel.OmniRadius)
     if intel.MaxVisionRadius then
-        add("Vision", FormatNumber(Or0(intel.MinVisionRadius)) .. "-" .. FormatNumber(intel.MaxVisionRadius))
+        add("Vision radius", FormatNumber(Or0(intel.MinVisionRadius)) .. "-" .. FormatNumber(intel.MaxVisionRadius))
     else
-        add("Vision", intel.VisionRadius or VisionRadius)
+        add("Vision radius", intel.VisionRadius or VisionRadius)
     end
     if categories.NAVAL or categories.AMPHIBIOUS or categories.SUBMERSIBLE then
-        add("Water vision", intel.WaterVisionRadius or VisionRadius)
+        add("Water vision radius", intel.WaterVisionRadius or VisionRadius)
     end
-    add("Radar", intel.RadarRadius)
-    add("Sonar", intel.SonarRadius)
+    add("Radar radius", intel.RadarRadius)
+    add("Sonar radius", intel.SonarRadius)
     add("Radar stealth", intel.RadarStealthFieldRadius)
     add("Sonar stealth", intel.SonarStealthFieldRadius)
-    add("Reactivate time", intel.ReactivateTime and FormatSeconds(intel.ReactivateTime))
+    add("Reactivate Time", intel.ReactivateTime and FormatSeconds(intel.ReactivateTime))
     add("Remote view", intel.RemoteViewingRadius)
     return { Title = "Intel", Stats = stats }
 end
@@ -1020,15 +1042,15 @@ local function Veterancy(bp, categories, mass)
         if categories.NAVAL and (tech == "TECH1" or tech == "TECH2" or tech == "TECH3") then
             regen = regen + 1
         end
-        add("HP per level", Or0(bp.Defense.Health) * VeteranHealthPerLevel)
-        add("Regen per level", "+" .. VeteranRegen[regen] .. "/s")
+        add("HP / lvl", Or0(bp.Defense.Health) * VeteranHealthPerLevel)
+        add("Regen / lvl", "+" .. VeteranRegen[regen] .. "/s")
         if bp.VeteranMass then
-            add("Mass per level", Levels(bp.VeteranMass, 1))
+            add("Mass to kill / lvl", Levels(bp.VeteranMass, 1))
         else
-            add("Mass per level", (bp.VeteranMassMult or VeteranMassByTech[tech]) * mass)
+            add("Mass to kill / lvl", (bp.VeteranMassMult or VeteranMassByTech[tech]) * mass)
         end
         if bp.VeteranHealingMult then
-            add("Heals per level", Levels(bp.VeteranHealingMult, Or0(bp.Defense.Health)))
+            add("HP heal / lvl", Levels(bp.VeteranHealingMult, Or0(bp.Defense.Health)))
         end
     end
     return { Title = "Veterancy", Stats = stats }
@@ -1054,7 +1076,7 @@ local function Wreckage(bp, categories, mass)
             add("Mass", MathFloor(value + 0.5))
         end
         if not (icon == "land" and categories.STRUCTURE) then
-            add("Mass in water", MathFloor(value * WreckMassInWater + 0.5))
+            add("Mass (in water)", MathFloor(value * WreckMassInWater + 0.5))
         end
         add("Health", MathFloor(Or0(bp.Defense and bp.Defense.Health) * wreckage.HealthMult + 0.5))
     end
@@ -1201,7 +1223,7 @@ function Describe(bp, projectiles)
         local slot = bp.Tech and string.lower(bp.Tech) or ""
         return {
             Name = LOC(bp.Name or ""), Title = slot ~= "" and ("Upgrade, " .. slot) or "Upgrade",
-            Faction = bp.Faction or "",
+            Faction = bp.Faction or "", Ground = false, Sign = false,
             Cost = Cost("", bp),
             Sections = { { Title = "Changes", Stats = DescribeUpgrade(bp) } },
         }
@@ -1231,6 +1253,8 @@ function Describe(bp, projectiles)
         Name = LOC(general.UnitName or ""),
         Title = (bp.Tech and bp.Tech ~= "" and bp.Tech ~= "T4" and (bp.Tech .. " ") or "") .. description,
         Faction = bp.Faction or "",
+        Ground = Grounds[general.Icon] and general.Icon or false,
+        Sign = bp.StrategicIconName or false,
         Cost = Cost("", economy),
         Health = Or0(defense.Health) > 0 and Bar(defense.Health, Or0(defense.RegenRate), mass) or nil,
         Shield = shield and Or0(shield.ShieldMaxHealth) > 0

@@ -118,6 +118,11 @@ luft.describe("Unit stats", function()
         luft.expect(FormatNumber(999.999)).to.be("1 000")
         luft.expect(FormatShort(12000)).to.be("12K")
         luft.expect(FormatShort(12345)).to.be("12345")
+        luft.expect(FormatCost(56)).to.be("56")
+        luft.expect(FormatCost(1950)).to.be("1 950")
+        luft.expect(FormatCost(3600)).to.be("3.6k")
+        luft.expect(FormatCost(46875)).to.be("46 875")
+        luft.expect(FormatCost(1764000)).to.be("1.764M")
     end)
 
     luft.test("a unit", function()
@@ -144,14 +149,14 @@ luft.describe("Unit stats", function()
         luft.expect(result.Shield).to.be(nil)
 
         local offense = Section(result, "Offense")
-        luft.expect(offense.Columns).to.equal { "", "DPS", "/mass", "range", "cycle" }
-        luft.expect(offense.Rows[1].Cells).to.equal { "Direct", "20", "0.37", "18", "20 dmg / 1s" }
+        luft.expect(offense.Columns).to.equal { "type", "DPS", "DPS\nmass", "range", "cycle" }
+        luft.expect(offense.Rows[1].Cells).to.equal { "Direct", "20", "0.37", "18", "20 dmg\nevery 1s" }
         luft.expect(offense.Rows[2].Cells[1]).to.be("2x Pulse")
         luft.expect(table.getn(offense.Rows)).to.be(2)
 
         luft.expect(Stat(Section(result, "Economy"), "Build rate")).to.be("5")
         luft.expect(Stat(Section(result, "Physics"), "Speed in water")).to.be("0.9")
-        luft.expect(Stat(Section(result, "Veterancy"), "Mass per level")).to.be("108")
+        luft.expect(Stat(Section(result, "Veterancy"), "Mass to kill / lvl")).to.be("108")
         luft.expect(Stat(Section(result, "Wreckage"), "Mass")).to.be("44")
         luft.expect(Section(result, "Transport")).to.be(nil)
     end)
