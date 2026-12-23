@@ -140,6 +140,16 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
 
         Layouter(self.SlotButton):AtRightIn(self, 8):AtVerticalCenterIn(self):Width(54):Height(18):Over(self, 20):End()
     end,
+
+    --- A status ("connecting…", "no map") has no bar and is wider than a score, so it takes the bar's place.
+    ---@param self UICustomLobbySlotRow
+    ---@param view UICustomLobbySlotCpuView | nil
+    RenderCpu = function(self, view)
+        CustomLobbySlotBase.RenderCpu(self, view)
+        local indent = (view and view.showIndicator) and LayoutHelpers.ScaleNumber(12) or 0
+        local columnLeft = Columns.LeftEdge(self, 'cpu')
+        self.Cpu.Left:Set(function() return columnLeft() + indent end)
+    end,
 }
 
 ---@param parent Control
