@@ -81,12 +81,12 @@ local CustomLobbySettings = import("/lua/ui/lobby/customlobby/customlobbysetting
 local RowLeading = 5
 local RowFont = Style.Size.Body   -- the input field and its prompt keep the standard size
 
--- the input field: a bordered, filled box at the bottom so it's clear where to type
-local FieldHeight = 24
-local FieldInset = 5                               -- horizontal text padding inside the field
-local FieldColor = Style.Color.SurfaceSunken       -- field fill
-local FieldBorderColor = Style.Color.BorderSubtle  -- field 1px border
-local WhisperBorderColor = Style.Color.WhisperBorder              -- field border tinted while whispering (one-off tint)
+-- the input: a grey line across the panel and a darker field from there to the panel's bottom
+local FieldHeight = 26
+local FieldInset = 6                               -- horizontal text padding inside the field
+local FieldColor = Style.Color.SurfaceSunken               -- field fill
+local FieldLineColor = Style.Color.BorderStrong    -- the line over it
+local WhisperLineColor = Style.Color.WhisperBorder -- the line while whispering (one-off tint)
 local PromptColor = Style.Color.TextFaint          -- the dim "type a message" placeholder
 
 -- the time column (a relative mm:ss stamp at the left of each row, like the Logs tab)
@@ -161,7 +161,7 @@ end
 ---@field Grid Grid | false
 ---@field RowWidth number          # unscaled row width (recomputed each Refresh from the panel width)
 ---@field Scrollbar Scrollbar | false
----@field EditFrame Bitmap         # input-field border
+---@field EditLine Bitmap         # the grey line over the input
 ---@field EditField Bitmap         # input-field fill (inset 1px inside the border)
 ---@field EditBox Edit
 ---@field Prompt Text              # dim placeholder, shown while the box is empty (reflects the whisper target)
@@ -211,14 +211,14 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.Measure:DisableHitTest()
         self.Measure:Hide()
 
-        -- a bordered, filled input field at the bottom so it's clear where to type. Created before the
-        -- edit box (and prompt) so they render on top of it (sibling depth follows creation order).
-        self.EditFrame = Bitmap(self)
-        self.EditFrame:SetSolidColor(FieldBorderColor)
-        self.EditFrame:DisableHitTest()
+        -- the field and its line, created before the edit box (and prompt) so they render under it (sibling
+        -- depth follows creation order)
         self.EditField = Bitmap(self)
         self.EditField:SetSolidColor(FieldColor)
         self.EditField:DisableHitTest()
+        self.EditLine = Bitmap(self)
+        self.EditLine:SetSolidColor(FieldLineColor)
+        self.EditLine:DisableHitTest()
 
         self.EditBox = Edit(self)
         -- `SetupEditStd` reads the control's bounds before `__post_init` runs; seed placeholder values
@@ -335,24 +335,17 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyChatPanel
     __post_init = function(self, parent)
         Layouter(self):Fill(parent):End()
-        -- the input field (border + inset fill) pinned to the bottom
-        Layouter(self.EditFrame)
-            :AtLeftIn(self, Pad):AtRightIn(self, Pad)
-            :AtBottomIn(self, Pad):Height(FieldHeight)
-            :End()
-        Layouter(self.EditField)
-            :AtLeftIn(self.EditFrame, 1):AtRightIn(self.EditFrame, 1)
-            :AtTopIn(self.EditFrame, 1):AtBottomIn(self.EditFrame, 1)
-            :End()
+        Layouter(self.EditField):AtLeftIn(self, -2):AtRightIn(self, -2):AtBottomIn(self, -2):Height(FieldHeight):End()
+        Layouter(self.EditLine):AtLeftIn(self, -2):AtRightIn(self, -2):AnchorToTop(self.EditField):Height(1):End()
 
         -- The `__init` placeholder pinned Left/Top/Width/Height (so SetupEditStd could read bounds).
         -- Override every one here, and ResetWidth to drop the placeholder's concrete Width(200);
         -- AtVerticalCenterIn re-sets Top (off the placeholder's 0), centring the box in the field.
         Layouter(self.EditBox)
             :AtLeftIn(self.EditField, FieldInset):AtRightIn(self.EditField, FieldInset):ResetWidth()
-            :Height(EditHeight):AtTopIn(self.EditField, Pad)
+            :Height(EditHeight):AtVerticalCenterIn(self.EditField)
             :End()
-        Layouter(self.Prompt):AtLeftIn(self.EditField, FieldInset):AtTopIn(self.EditField, Pad):End()
+        Layouter(self.Prompt):AtLeftIn(self.EditField, FieldInset):AtVerticalCenterIn(self.EditField):End()
 
         Layouter(self.Empty):AtLeftIn(self, Style.Space.Md):AtTopIn(self, Pad):End()
         Layouter(self.Measure):AtLeftTopIn(self, 0):End()   -- hidden; only its font metrics are used
@@ -391,7 +384,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.Grid = Grid(self, 1, self.RowHeight)
         Layouter(self.Grid)
             :AtLeftIn(self, Pad):AtRightIn(self, ScrollGap)
-            :AtTopIn(self, Pad):AnchorToTop(self.EditFrame, EditGap)
+            :AtTopIn(self, Pad):AnchorToTop(self.EditLine, EditGap)
             :End()
         self.Scrollbar = UIUtil.CreateVertScrollbarFor(self.Grid)
         self.Scrollbar:Hide()   -- shown by UpdateScrollbar only when the feed overflows
@@ -417,10 +410,10 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         if recipient and recipient ~= 'all' then
             local name = CustomLobbyController.FindNameForOwner(recipient)
             self.Prompt:SetText("Whisper to " .. name .. "…  (Esc to cancel)")
-            self.EditFrame:SetSolidColor(WhisperBorderColor)
+            self.EditLine:SetSolidColor(WhisperLineColor)
         else
             self.Prompt:SetText(LOC("<LOC customlobby_0046>Type a message..."))
-            self.EditFrame:SetSolidColor(FieldBorderColor)
+            self.EditLine:SetSolidColor(FieldLineColor)
         end
     end,
 
@@ -479,7 +472,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         -- grid's bottom to the edit box (done in Initialize) and float its top so the grid is only as
         -- tall as its rows — capped at the available height, beyond which it fills and scrolls.
         local rowsHeight = total * LayoutHelpers.ScaleNumber(self.RowHeight)
-        local availableHeight = self.EditFrame.Top() - self.Top() - LayoutHelpers.ScaleNumber(Pad + EditGap)
+        local availableHeight = self.EditLine.Top() - self.Top() - LayoutHelpers.ScaleNumber(Pad + EditGap)
         LayoutHelpers.SetHeight(self.Grid, math.max(0, math.min(rowsHeight, availableHeight)))
 
         -- were we at (or near) the bottom before the rebuild? if so, stick to the bottom after
