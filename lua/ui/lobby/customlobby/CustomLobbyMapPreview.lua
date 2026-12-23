@@ -88,6 +88,8 @@ local FactionIconPaths = {
     "/textures/ui/common/faction_icon-lg/cybran_med.dds",
     "/textures/ui/common/faction_icon-lg/seraphim_med.dds",
 }
+-- a player who picked several factions gets one of them at launch
+local RandomFactionIconPath = "/textures/ui/common/faction_icon-sm/random_ico.dds"
 local SpawnMexIcon = "/game/build-ui/icon-mass_bmp.dds"
 
 --- What a spawn marker shows (built by the map preview's `GatherSpawnData`).
@@ -191,7 +193,7 @@ local MapPreviewSpawn = ClassUI(Group) {
             self.TeamBadge:Hide()
         end
 
-        local factionIcon = data.Faction and FactionIconPaths[data.Faction]
+        local factionIcon = data.Faction and (FactionIconPaths[data.Faction] or RandomFactionIconPath)
         if factionIcon then
             self.Icon:SetTexture(UIUtil.UIFile(factionIcon))
             self.Icon:Show()
