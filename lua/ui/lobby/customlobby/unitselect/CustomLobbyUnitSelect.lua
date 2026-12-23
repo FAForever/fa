@@ -21,7 +21,7 @@
 --******************************************************************************************************
 
 -- The unit-restriction dialog: the custom-lobby rebuild of the legacy UnitsManager, laid out as
---   * a box with the restriction **presets** on top (No T1, No Nukes, whole factions, …), small and all at once,
+--   * a box with the few essential restriction **presets** on top (a tech level, a kind of unit, a faction),
 --     which restrict by category for everyone;
 --   * a row of **filters**: a search, the factions, the kinds and the tech levels, as in FAF's unit database;
 --   * the **units**, sorted and drawn as in that database (`CustomLobbyUnitBoard`), each to be restricted
@@ -81,6 +81,14 @@ local BoardGutter = 20       -- the same beside the units
 local SearchDelay = 0.15     -- the units wait this long for the next letter
 
 local DimColor = Style.Color.TextSecondary
+
+--- The presets the dialog offers, in groups: by tech level, by kind of unit, and by faction. The game has many more for
+--- single kinds of units (`UnitsRestrictions`); those units can be picked one by one.
+local PresetGroups = {
+    { 'T1', 'T2', 'T3', 'T4' },
+    { 'LAND', 'AIR', 'NAVAL', 'BASE' },
+    { 'UEF', 'CYBRAN', 'AEON', 'SERAPHIM' },
+}
 
 -- the presets' tiles, in their box beside its title
 local TileSize = 28
@@ -396,15 +404,30 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     ---@param self UICustomLobbyUnitSelect
     PlacePresets = function(self)
         local presets = UnitsRestrictions.GetPresetsData()
-        local groups = { {} }
-        for _, key in UnitsRestrictions.GetPresetsOrder() do
-            local group = groups[table.getn(groups)]
-            if presets[key] and presets[key].name then
-                table.insert(group, presets[key])
-            elseif key == "" and group[1] then
-                table.insert(groups, {})
+        local groups, offered = {}, {}
+        local function addGroup(keys)
+            local group = {}
+            for _, key in keys do
+                if presets[key] and presets[key].name then
+                    table.insert(group, presets[key])
+                    offered[key] = true
+                end
+            end
+            if group[1] then
+                table.insert(groups, group)
             end
         end
+        for _, keys in PresetGroups do
+            addGroup(keys)
+        end
+        -- one of the others can come with a saved setup, and has to be there to be taken back
+        local others = {}
+        for _, key in UnitsRestrictions.GetPresetsOrder() do
+            if self.Selection[key] and not offered[key] then
+                table.insert(others, key)
+            end
+        end
+        addGroup(others)
 
         local left = PresetPad + PresetTitleWidth
         -- the areas have no place yet, the dialog has its width
