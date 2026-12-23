@@ -55,6 +55,7 @@ local Instance = nil
 ---@field LockedSlots LazyVar<table<number, boolean>>    # host pinned a seat: its player is held in place by auto-balance
 ---@field SlotsPinned LazyVar<boolean>                   # host locked seating: only the host may change slots
 ---@field Title       LazyVar<string>                    # the game's title as the host set it; "" = never renamed
+---@field Rules       LazyVar<string>                    # the host's own rules for the game, one line; "" = none
 ---@field Destroyed   boolean
 local SessionModel = ClassSimple {
 
@@ -66,6 +67,7 @@ local SessionModel = ClassSimple {
         self.LockedSlots = Create({})
         self.SlotsPinned = Create(false)
         self.Title       = Create("")
+        self.Rules       = Create("")
         self.Destroyed   = false
     end,
 

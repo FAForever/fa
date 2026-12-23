@@ -25,7 +25,7 @@
 -- with a wide, flexible Nickname column in the middle. The column header row and every slot row read
 -- these same positions, so the headers line up over the values exactly.
 --
---   #  Flag  Rating  Games   Nickname …  Avatar  Color  Faction  Team  CPU  Ready
+--   --  Flag  R  G  Nickname …  Avatar  Color  Faction  Team  CPU  Ready
 --
 -- The left group (#, flag, rating, games) is pinned to the left edge; the right group (color, faction,
 -- team, cpu, ready) to the right edge; the Nickname fills the gap between them, so the table adapts to
@@ -45,29 +45,30 @@ local LeftCols = {
 }
 
 -- the Nickname column fills from here to the right group
-local NameLeftX = 148
-local NameRightGap = 320
+local NameLeftX = 146
+local NameRightGap = 334
 
 -- right-anchored columns: key -> { rightGap, width }, where rightGap is the px from the slot area's
 -- right edge to this column's RIGHT edge (so the column's left = Right - (rightGap + width))
 local RightCols = {
-    avatar  = { 284, 32 },     -- FAF avatars are 40x20; shown at the same 2:1 ratio
-    color   = { 244, 34 },
-    faction = { 178, 62 },
-    team    = { 136, 36 },
-    cpu     = { 64, 66 },
-    ready   = { 8, 50 },
+    avatar  = { 362, 32 },     -- FAF avatars are 40x20; shown at the same 2:1 ratio
+    color   = { 268, 62 },
+    faction = { 172, 92 },     -- four small icons and the arrow
+    team    = { 112, 56 },
+    cpu     = { 46, 58 },
+    ready   = { 10, 30 },
 }
 
--- the column headers to draw (the left #/flag have none, as in the production lobby)
+-- the column headers to draw, with the text and explanation of a tooltip (the flag has none)
 Headers = {
-    { key = 'rating', text = "Rating" },
-    { key = 'games', text = "Games" },
-    { key = 'color', text = "Color" },
-    { key = 'faction', text = "Faction" },
-    { key = 'team', text = "Team" },
-    { key = 'cpu', text = "CPU" },
-    { key = 'ready', text = "Ready" },
+    { key = 'number', text = "--", title = "Seat", help = "The number of the start position on the map." },
+    { key = 'rating', text = "R", title = "<LOC lobui_0750>Rating", help = "The player's rating in this kind of game." },
+    { key = 'games', text = "G", title = "Games", help = "How many rated games the player has played." },
+    { key = 'color', text = "<LOC lobui_0214>Color" },
+    { key = 'faction', text = "<LOC lobui_0215>Faction" },
+    { key = 'team', text = "<LOC lobui_0216>Team" },
+    { key = 'cpu', text = "<LOC lobui_0450>CPU", title = "CPU", help = "How many units the player's computer handled at full game speed. Point at a value for the details." },
+    { key = 'ready', text = "<LOC lobui_0218>Ready" },
 }
 
 --- The scaled width of a column.
@@ -82,26 +83,36 @@ end
 --- for `Layouter(control):Left(Columns.LeftEdge(parent, key))`.
 ---@param parent Control
 ---@param key string
+---@param inset? number    # unscaled px further in
 ---@return fun(): number
-function LeftEdge(parent, key)
+function LeftEdge(parent, key, inset)
+    inset = scaled(inset or 0)
     local left = LeftCols[key]
     if left then
-        return function() return parent.Left() + scaled(left[1]) end
+        return function() return parent.Left() + scaled(left[1]) + inset end
     end
     local right = RightCols[key]
-    return function() return parent.Right() - scaled(right[1] + right[2]) end
+    return function() return parent.Right() - scaled(right[1] + right[2]) + inset end
+end
+
+--- The right edge of the Nickname column's strip, past the avatar and the arrow.
+---@param parent Control
+---@return fun(): number
+function NameFieldRightEdge(parent)
+    return function() return parent.Right() - scaled(NameRightGap) end
 end
 
 --- The Nickname column's left edge against `parent`.
 ---@param parent Control
+---@param inset? number    # unscaled px further in
 ---@return fun(): number
-function NameLeftEdge(parent)
-    return function() return parent.Left() + scaled(NameLeftX) end
+function NameLeftEdge(parent, inset)
+    return function() return parent.Left() + scaled(NameLeftX + (inset or 0)) end
 end
 
---- The Nickname column's right edge against `parent`.
+--- Where a name has to end, against `parent`: at the avatar.
 ---@param parent Control
 ---@return fun(): number
 function NameRightEdge(parent)
-    return function() return parent.Right() - scaled(NameRightGap) end
+    return function() return parent.Right() - scaled(RightCols.avatar[1] + RightCols.avatar[2] + 4) end
 end

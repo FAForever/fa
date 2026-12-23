@@ -20,20 +20,18 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The Observers tab of the lobby's bottom-left tabbed panel: one row per observer (name, rating,
--- CPU benchmark; the host also gets a Remove button, Stories 62/63) plus a "Become observer"
--- button. Everyone may drop to observers; the move is host-authoritative — a client's click asks
--- the host through the `RequestMoveToObserver` intent.
+-- The box under the tools, as in the FAF lobby: the summed rating of the teams (when the players chose
+-- their teams themselves; two-sided modes show it over the seats) and below it everyone who observes,
+-- with rating, CPU and ping. The host's rows have an "x" that removes the observer.
 --
--- A bottom-left tab content component: created when its tab is selected and destroyed on switch
--- (see ../CustomLobbyTabs.lua).
+-- Always on screen, so it scrolls instead of growing.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local Grid = import("/lua/maui/grid.lua").Grid
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
@@ -46,164 +44,163 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
---- One observer row's height and its columns' widths (unscaled px).
-local RowHeight = 20
-local RatingWidth = 60
-local CpuWidth = 110   -- "3.9k · 120 ms"
-local RemoveWidth = 64
-local ObserveWidth = 128
+--- One row's height and its columns' widths (unscaled px).
+local RowHeight = 17
+local ScrollGap = 26
+local RatingWidth = 40
+local CpuWidth = 92    -- "3.9k · 120 ms"
+local RemoveWidth = 16
 
---- The local player's slot (the one this peer owns), or nil if they're an observer / unseated.
----@return number | nil
-local function FindLocalSlot()
-    local launch = CustomLobbyLaunchModel.GetSingleton()
-    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
-    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-        local player = launch.Players[slot]()
-        if player and player.OwnerID == localId then
-            return slot
-        end
-    end
-    return nil
-end
-
----@class UICustomLobbyObserversPanel : Bitmap
----@field ObserveButton UICustomLobbyTextButton   # only for who has a seat to leave
----@field Empty Text                 # shown while nobody observes
----@field Rows Group[]               # one per observer, rebuilt on every change
+---@class UICustomLobbyObserversPanel : Group
+---@field Grid Grid
+---@field Scrollbar Scrollbar | false
 ---@field Trash TrashBag
----@field RowsData LazyVar           # what the rows show: observers + who may remove them + CPU
----@field RowsObserver LazyVar
-local CustomLobbyObserversPanel = ClassUI(Bitmap) {
+---@field Data LazyVar           # what the rows show: teams, observers, who may remove them, CPU, ping
+---@field DataObserver LazyVar
+local CustomLobbyObserversPanel = ClassUI(Group) {
 
     ---@param self UICustomLobbyObserversPanel
     ---@param parent Control
     __init = function(self, parent)
-        Bitmap.__init(self, parent)
-        self:SetSolidColor(Style.Color.Transparent)
-        self:DisableHitTest()
-
+        Group.__init(self, parent, "CustomLobbyObserversPanel")
         self.Trash = TrashBag()
-        self.Rows = {}
-
-        self.Empty = UIUtil.CreateText(self, "No observers", Style.Size.Body, Style.Font.Body)
-        self.Empty:SetColor(Style.Color.TextFaint)
-        self.Empty:DisableHitTest()
-
-        self.ObserveButton = Controls.CreateTextButton(self, "Become observer", function()
-            local slot = FindLocalSlot()
-            if slot then
-                CustomLobbyController.RequestMoveToObserver(slot)
-            end
-        end)
-        Tooltip.AddControlTooltipManual(self.ObserveButton.Bg, "Become observer", "Leave your slot and watch as an observer.")
+        self.Scrollbar = false
+        -- one column whose rows follow the grid's width
+        self.Grid = Grid(self, 1, RowHeight)
 
         -- reads only model LazyVars, so it re-evaluates when observers, host status or benchmarks change
         local model = CustomLobbyLaunchModel.GetSingleton()
         local localModel = CustomLobbyLocalModel.GetSingleton()
-        self.RowsData = self.Trash:Add(LazyVarCreate())
-        self.RowsData:Set(function()
+        self.Data = self.Trash:Add(LazyVarCreate())
+        self.Data:Set(function()
             return {
+                Teams = CustomLobbySlotsDerivedModel.GetTeamsVar()().TeamTotals or {},
                 Observers = model.Observers() or {},
-                IsSeated = FindLocalSlot() ~= nil,
                 IsHost = localModel.IsHost(),
                 LocalId = localModel.LocalPeerId(),
                 Benchmarks = localModel.CpuBenchmarks() or {},
                 Pings = localModel.Pings() or {},
             }
         end)
-        self.RowsObserver = self.Trash:Add(
-            LazyVarDerive(self.RowsData, function(dataLazy)
-                self:OnRowsChanged(dataLazy())
-            end))
     end,
 
     ---@param self UICustomLobbyObserversPanel
-    __post_init = function(self, parent)
-        Layouter(self):Fill(parent):End()
-        Layouter(self.Empty):AtLeftTopIn(self, Style.Space.Lg, Style.Space.Lg):End()
-        self:LayoutRows()
+    __post_init = function(self)
+        Layouter(self.Grid):AtLeftIn(self, 4):AtRightIn(self, ScrollGap):AtTopIn(self, 2):AtBottomIn(self, 2):End()
     end,
 
-    --- Rebuilds the rows: name, rating, CPU, and a Remove button for the host (not on its own row).
+    --- Builds the scrollbar and the first rows. The owner calls it once the panel has its size.
+    ---@param self UICustomLobbyObserversPanel
+    Initialize = function(self)
+        self.Scrollbar = UIUtil.CreateVertScrollbarFor(self.Grid)
+        UIUtil.ForwardWheelToScroll(self.Grid, self.Grid)
+        self.DataObserver = self.Trash:Add(LazyVarDerive(self.Data, function(dataLazy)
+            self:Render(dataLazy())
+        end))
+    end,
+
+    --- Rebuilds the rows, staying where the list was scrolled to.
     ---@param self UICustomLobbyObserversPanel
     ---@param data table
-    OnRowsChanged = function(self, data)
-        for _, row in self.Rows do
-            row:Destroy()
-        end
-        self.Rows = {}
-
-        local observers = data.Observers
-        local count = table.getn(observers)
-        if count == 0 then
-            self.Empty:Show()
-        else
-            self.Empty:Hide()
-        end
-        if data.IsSeated then
-            self.ObserveButton:Show()
-        else
-            self.ObserveButton:Hide()
-        end
-
-        for i = 1, count do
-            local observer = observers[i]
-            local ownerId = observer.OwnerID
-            local row = Group(self)
-            row.Name = UIUtil.CreateText(row, observer.PlayerName or "?", Style.Size.Small, Style.Font.Body)
-            row.Name:SetColor(ownerId == data.LocalId and Style.Color.Accent or Style.Color.TextBody)
-            row.Rating = UIUtil.CreateText(row, observer.PL and tostring(observer.PL) or "—", Style.Size.Small, Style.Font.Body)
-            row.Rating:SetColor(Style.Color.TextSecondary)
-            -- CPU, then our own ping to the observer when the engine knows it (Story L64)
-            local cpuText = CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId])
-            local ping = data.Pings[ownerId]
-            if ping and ownerId ~= data.LocalId then
-                cpuText = cpuText .. " · " .. math.floor(ping) .. " ms"
+    Render = function(self, data)
+        local rows = {}
+        if not table.empty(data.Teams) then
+            table.insert(rows, self:CreateTextRow("<LOC lobui_0702>Team Ratings:", Style.Color.TextSecondary))
+            for _, team in data.Teams do
+                table.insert(rows, self:CreateTextRow(team.Label .. ": " .. tostring(team.Total), Style.Color.TextBody))
             end
-            row.Cpu = UIUtil.CreateText(row, cpuText, Style.Size.Small, Style.Font.Body)
-            row.Cpu:SetColor((ping and ping >= CustomLobbySlotsDerivedModel.PoorPing) and Style.Color.Warning or Style.Color.TextSecondary)
-            if data.IsHost and ownerId ~= data.LocalId then
-                row.Remove = Controls.CreateTextButton(row, "Remove", function()
-                    -- confirm first, with an optional message (Stories L36, L161)
-                    import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(observer.PlayerName, function(message)
-                        CustomLobbyController.RequestEjectObserver(ownerId, message)
-                    end)
-                end)
-                Tooltip.AddControlTooltipManual(row.Remove.Bg, "Remove observer",
-                    "Remove " .. tostring(observer.PlayerName) .. " from the lobby (host only).")
-            end
-            self.Rows[i] = row
         end
-        self:LayoutRows()
+        local count = table.getn(data.Observers)
+        if count > 0 then
+            table.insert(rows, self:CreateTextRow(LOC("<LOC lobui_0275>Observers") .. " (" .. count .. ")", Style.Color.TextSecondary))
+            for _, observer in data.Observers do
+                table.insert(rows, self:CreateObserverRow(observer, data))
+            end
+        elseif table.empty(rows) then
+            table.insert(rows, self:CreateTextRow("No observers", Style.Color.TextFaint))
+        end
+
+        local _, _, top = self.Grid:GetScrollValues("Vert")
+        self.Grid:DeleteAndDestroyAll(true)
+        self.Grid:AppendCols(1, true)
+        self.Grid:AppendRows(table.getn(rows), true)
+        for index, row in ipairs(rows) do
+            self.Grid:SetItem(row, 1, index, true)
+        end
+        self.Grid:EndBatch()
+        if self.Grid:IsScrollable("Vert") then
+            self.Scrollbar:Show()
+            self.Grid:ScrollSetTop("Vert", top)
+        else
+            self.Scrollbar:Hide()
+        end
     end,
 
-    --- Stacks the rows from the top and puts the Observe button under the last one. Binds to the
-    --- panel's LazyVars, so it may run (from the first render in `__init`) before the panel itself is
-    --- laid out.
     ---@param self UICustomLobbyObserversPanel
-    LayoutRows = function(self)
-        local above = self.Empty
-        for index, row in self.Rows do
-            local layouter = Layouter(row):AtLeftIn(self, Style.Space.Lg):AtRightIn(self, Style.Space.Lg):Height(RowHeight)
-            if index == 1 then
-                layouter:AtTopIn(self, Style.Space.Lg)
-            else
-                layouter:AnchorToBottom(above, Style.Space.Sm)
-            end
-            layouter:End()
-            Layouter(row.Name):AtLeftIn(row):AtVerticalCenterIn(row):End()
-            -- the columns end at the same place whether or not the row has a Remove button
-            Layouter(row.Cpu):AtRightIn(row, RemoveWidth + Style.Space.Lg):AtVerticalCenterIn(row):Width(CpuWidth):End()
-            if row.Remove then
-                Layouter(row.Remove):AtRightIn(row):AtVerticalCenterIn(row):Width(RemoveWidth):Height(RowHeight - 2):End()
-            end
-            Layouter(row.Rating):AnchorToLeft(row.Cpu, Style.Space.Lg):AtVerticalCenterIn(row):Width(RatingWidth):End()
-            above = row
+    ---@return Group
+    CreateRow = function(self)
+        local row = Group(self.Grid)
+        LayoutHelpers.SetHeight(row, RowHeight)
+        row.Width:Set(function() return self.Grid.Right() - self.Grid.Left() end)
+        return row
+    end,
+
+    ---@param self UICustomLobbyObserversPanel
+    ---@param text UnlocalizedString
+    ---@param color Color
+    ---@return Group
+    CreateTextRow = function(self, text, color)
+        local row = self:CreateRow()
+        local label = UIUtil.CreateText(row, text, Style.Size.Body, Style.Font.Body)
+        label:SetColor(color)
+        label:DisableHitTest()
+        Layouter(label):AtLeftIn(row):AtVerticalCenterIn(row):End()
+        return row
+    end,
+
+    --- One observer: name, rating, CPU and ping, and for the host an "x" that removes them.
+    ---@param self UICustomLobbyObserversPanel
+    ---@param observer UICustomLobbyPlayer
+    ---@param data table
+    ---@return Group
+    CreateObserverRow = function(self, observer, data)
+        local ownerId = observer.OwnerID
+        local row = self:CreateRow()
+        local name = UIUtil.CreateText(row, observer.PlayerName or "?", Style.Size.Body, Style.Font.Label)
+        name:SetColor(ownerId == data.LocalId and Style.Color.NameOwn or Style.Color.NamePlayer)
+        name:DisableHitTest()
+
+        -- CPU, then our own ping to the observer when the engine knows it (Story L64)
+        local cpuText = CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId])
+        local ping = data.Pings[ownerId]
+        if ping and ownerId ~= data.LocalId then
+            cpuText = cpuText .. " · " .. math.floor(ping) .. " ms"
         end
-        -- left-aligned: the panel is a solid-colour Bitmap whose Width stays 0 (Fill sets only its
-        -- edges), so centring on its Width put the button half outside the panel
-        Layouter(self.ObserveButton):AtLeftIn(self, Style.Space.Lg):AnchorToBottom(above, Style.Space.Lg):Width(ObserveWidth):Height(RowHeight + 4):End()
+        local cpu = UIUtil.CreateText(row, cpuText, Style.Size.Small, Style.Font.Body)
+        cpu:SetColor((ping and ping >= CustomLobbySlotsDerivedModel.PoorPing) and Style.Color.Warning or Style.Color.TextSecondary)
+        cpu:DisableHitTest()
+        local rating = UIUtil.CreateText(row, observer.PL and tostring(observer.PL) or "", Style.Size.Small, Style.Font.Body)
+        rating:SetColor(Style.Color.White)
+        rating:DisableHitTest()
+
+        -- the columns end at the same place whether or not the row can be removed
+        Layouter(cpu):AtRightIn(row, RemoveWidth + Style.Space.Sm):AtVerticalCenterIn(row):Width(CpuWidth):End()
+        Layouter(rating):AnchorToLeft(cpu, Style.Space.Sm):AtVerticalCenterIn(row):Width(RatingWidth):End()
+        Layouter(name):AtLeftIn(row):AnchorToLeft(rating, Style.Space.Sm):AtVerticalCenterIn(row):End()
+        name:SetClipToWidth(true)
+
+        if data.IsHost and ownerId ~= data.LocalId then
+            local remove = Controls.CreateTextButton(row, "x", function()
+                -- confirm first, with an optional message (Stories L36, L161)
+                import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(observer.PlayerName, function(message)
+                    CustomLobbyController.RequestEjectObserver(ownerId, message)
+                end)
+            end)
+            Layouter(remove):AtRightIn(row):AtVerticalCenterIn(row):Width(RemoveWidth):Height(RowHeight - 2):End()
+            Tooltip.AddControlTooltipManual(remove.Bg, "Remove observer",
+                "Remove " .. tostring(observer.PlayerName) .. " from the lobby (host only).")
+        end
+        return row
     end,
 
     ---@param self UICustomLobbyObserversPanel

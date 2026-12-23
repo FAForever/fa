@@ -34,8 +34,7 @@
 --
 -- It is a *layout body* under CustomLobbySlotsInterface: that selector owns the "Players" header and
 -- is the rows' drag coordinator, so this body just builds the cards, places them by side, reveals
--- the active ones, and (with the module HeightForCount) reports how tall the taller column is. The
--- selector passes itself as the cards' coordinator.
+-- the active ones. The selector passes itself as the cards' coordinator.
 
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
@@ -49,10 +48,10 @@ local CustomLobbySlotCard = import("/lua/ui/lobby/customlobby/slots/twocolumn/cu
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local CardHeight = 48
+local CardHeight = 41
 local CardGap = 2
 local ColumnGap = 8               -- the gutter between the two columns
-local ScoreHeight = 26            -- the team-score strip across the top (the side indicator)
+local ScoreHeight = 22            -- the team-score strip across the top (the side indicator)
 
 --- Assigns the visible slots (1..count) to the two team columns, in slot order. Each seat's side is
 --- read straight from the slots derived model (`entry.Side`, resolved once there); an unresolved seat
@@ -157,7 +156,6 @@ local CustomLobbyTwoColumnSlots = Class(Group) {
                 builder:End()
                 card:SetMirrored(column == 2)   -- the right column faces inward (mirrored)
                 card:Show()
-                card:OnShown()
                 prev = card
             end
         end
@@ -173,20 +171,6 @@ local CustomLobbyTwoColumnSlots = Class(Group) {
         self.Trash:Destroy()
     end,
 }
-
---- The (scaled) height of the score strip plus the taller team column for `count` slots — the
---- selector adds the "Players" header. Mirrors Relayout's split so the area fits what's drawn.
----@param count number
----@return number
-HeightForCount = function(count)
-    local cols = ComputeColumns(count)
-    local rows = math.max(table.getn(cols[1]), table.getn(cols[2]))
-    local height = LayoutHelpers.ScaleNumber(ScoreHeight) + rows * LayoutHelpers.ScaleNumber(CardHeight)
-    if rows > 1 then
-        height = height + (rows - 1) * LayoutHelpers.ScaleNumber(CardGap)
-    end
-    return height
-end
 
 ---@param parent Control
 ---@param coordinator UICustomLobbySlotCoordinator

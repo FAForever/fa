@@ -107,12 +107,12 @@ local SlotMenu = {
     },
     {
         -- adaptive maps: nobody plays this seat, the map spawns extra mass there instead
-        label = "Close (spawn mex)",
+        label = "<LOC lobui_0431>Close - spawn mex",
         when = function(ctx) return ctx.isHost and ctx.adaptive and ctx.isOpen and not ctx.spawnMex end,
         action = function(ctx) CustomLobbyController.RequestSetSlotSpawnMex(ctx.slot) end,
     },
     {
-        label = "Close",
+        label = "<LOC lobui_0220>Close",
         when = function(ctx) return ctx.isHost and ctx.isOpen and not ctx.closed end,
         action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, true) end,
     },
@@ -123,7 +123,7 @@ local SlotMenu = {
         action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, true) end,
     },
     {
-        label = "Open",
+        label = "<LOC lobui_0219>Open",
         when = function(ctx) return ctx.isHost and ctx.closed end,
         action = function(ctx) CustomLobbyController.RequestSetSlotClosed(ctx.slot, false) end,
     },
@@ -279,26 +279,6 @@ function BuildSlotMenu(slot)
             table.insert(items, item)
         end
     end
-    return items
-end
-
---- The items of the slots header's AI menu (host only): fill every open, empty seat with one AI
---- personality, or remove every seated AI.
----@return UICustomLobbyContextMenuItem[]
-function BuildAIFillMenu()
-    local items = {}
-    for _, aiType in import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua").GetAITypes() do
-        local key = aiType.Key
-        table.insert(items, {
-            label = "Fill empty slots with " .. aiType.Name,
-            action = function() CustomLobbyController.RequestFillEmptySlotsWithAI(key) end,
-        })
-    end
-    table.insert(items, {
-        label = "Remove all AIs",
-        enabled = CustomLobbyController.HasSeatedAI(),
-        action = function() CustomLobbyController.RequestRemoveAllAIs() end,
-    })
     return items
 end
 

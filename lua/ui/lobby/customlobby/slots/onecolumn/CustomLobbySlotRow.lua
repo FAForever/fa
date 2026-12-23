@@ -22,7 +22,7 @@
 
 -- The thin slot presentation: one full-width, single-line row used by the one-column layout —
 --
---   1  de  1200  340  PlayerName        ▣  Cybran  T1  ▢ 1.4k  ready
+--   1  de  1200  340  PlayerName      ▾   ▣ ▾  Cybran ▾  1 ▾  ▢ 1.4k  ☑
 --
 -- It is pure arrangement over CustomLobbySlotBase: it builds the widgets, lays them out in a row,
 -- and assigns the base's normalised player / CPU views to them. All behaviour (subscriptions, CPU
@@ -50,7 +50,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 ---@field Cpu Text
 ---@field CpuIndicator Bitmap
 ---@field Team Text
----@field Ready Text
+---@field Ready Bitmap
 ---@field CpuHover Bitmap
 ---@field ColorZone Bitmap
 ---@field FactionZone Bitmap
@@ -74,12 +74,12 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
 
         self.ColorSwatch = Bitmap(self)
         self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
-        self.Name = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Label)
 
         -- rating (PL) + games played, dim, in the right cluster
         self.Rating = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
-        self.Rating:SetColor(Style.Color.TextBody)
-        self.Games = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Rating:SetColor(Style.Color.White)
+        self.Games = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
         self.Games:SetColor(Style.Color.TextSecondary)
 
         -- the selected factions as a small icon strip (Random icon when the full set is allowed)
@@ -93,7 +93,9 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         self.CpuIndicator:SetAlpha(0.0)
         self.CpuIndicator:DisableHitTest()
         self.Team = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
-        self.Ready = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+        self.Ready = Bitmap(self)
+        self.Ready:SetAlpha(0.0)
+        self.Ready:DisableHitTest()
 
         -- a hover zone over the CPU score; the base routes enter/exit/press
         self.CpuHover = Bitmap(self)
@@ -107,9 +109,6 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         self.ColorZone = self:CreateEditZone("color")
         self.FactionZone = self:CreateEditZone("faction")
         self.TeamZone = self:CreateEditZone("team")
-
-        -- the host-only close/open button (shown only on an empty / closed seat)
-        self:CreateSlotButton()
     end,
 
     ---@param self UICustomLobbySlotRow
@@ -125,20 +124,26 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
 
         -- right group: avatar · color · faction · team · cpu(+indicator) · ready
         Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(16):AtVerticalCenterIn(self):End()
-        Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color')):AtVerticalCenterIn(self):Width(14):Height(14):End()
-        Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction')):Width(Columns.Width('faction')):AtVerticalCenterIn(self):End()
+        Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color', 6)):AtVerticalCenterIn(self):Width(30):Height(12):End()
+        Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction', 6)):AtVerticalCenterIn(self):End()
         self:LayoutFactionIcons()
-        Layouter(self.Team):Left(Columns.LeftEdge(self, 'team')):Width(Columns.Width('team')):AtVerticalCenterIn(self):End()
+        Layouter(self.Team):Left(Columns.LeftEdge(self, 'team', 8)):AtVerticalCenterIn(self):End()
         Layouter(self.CpuIndicator):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self):Width(8):Height(12):End()
         Layouter(self.Cpu):AnchorToRight(self.CpuIndicator, 4):AtVerticalCenterIn(self):End()
-        Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):Width(Columns.Width('ready')):AtVerticalCenterIn(self):End()
+        Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):AtVerticalCenterIn(self):Width(28):Height(28):End()
+
+        Layouter(self.Fields.name)
+            :Left(Columns.NameLeftEdge(self, -6)):Right(Columns.NameFieldRightEdge(self)):AtVerticalCenterIn(self):Height(20)
+            :End()
+        for _, kind in { 'color', 'faction', 'team' } do
+            Layouter(self.Fields[kind]):Left(Columns.LeftEdge(self, kind)):Width(Columns.Width(kind)):AtVerticalCenterIn(self):Height(20):End()
+        end
+        Layouter(self.MenuZone):AtRightIn(self.Fields.name):AtTopIn(self.Fields.name):Width(26):Height(20):Over(self, 20):End()
 
         Layouter(self.CpuHover):Fill(self.Cpu):Over(self, 20):End()
-        Layouter(self.ColorZone):Fill(self.ColorSwatch):Over(self, 20):End()
-        Layouter(self.FactionZone):Fill(self.FactionIcons):Over(self, 20):End()
-        Layouter(self.TeamZone):Fill(self.Team):Over(self, 20):End()
-
-        Layouter(self.SlotButton):AtRightIn(self, 8):AtVerticalCenterIn(self):Width(54):Height(18):Over(self, 20):End()
+        Layouter(self.ColorZone):Fill(self.Fields.color):Over(self, 20):End()
+        Layouter(self.FactionZone):Fill(self.Fields.faction):Over(self, 20):End()
+        Layouter(self.TeamZone):Fill(self.Fields.team):Over(self, 20):End()
     end,
 
     --- A status ("connecting…", "no map") has no bar and is wider than a score, so it takes the bar's place.

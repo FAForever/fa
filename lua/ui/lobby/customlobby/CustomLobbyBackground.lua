@@ -33,10 +33,7 @@
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local MapPreview = import("/lua/ui/controls/mappreview.lua").MapPreview
-local Factions = import("/lua/factions.lua").Factions
-local Prefs = import("/lua/user/prefs.lua")
-local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
-local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local Backgrounds = import("/lua/ui/lobby/customlobby/customlobbybackgrounds.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -46,21 +43,10 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
---- The painting of the faction we picked, or of the last one we played while we have no seat. Several
---- picked factions count as random.
+--- The painting of our faction.
 ---@return FileName
 local function FactionPainting()
-    local launch = CustomLobbyLaunchModel.GetSingleton()
-    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
-    local faction = Prefs.GetFromCurrentProfile('LastFaction')
-    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-        local player = launch.Players[slot]()
-        if player and player.OwnerID == localId then
-            faction = player.Faction
-        end
-    end
-    local key = Factions[faction] and Factions[faction].Key or 'random'
-    return '/textures/ui/common/BACKGROUND/faction/faction-background-paint_' .. key .. '_bmp.dds'
+    return '/textures/ui/common/BACKGROUND/faction/faction-background-paint_' .. CustomLobbyOwnSeat.FactionKey() .. '_bmp.dds'
 end
 
 --- The backdrop shown when no image is selected, or a selected file can't be read.

@@ -62,6 +62,7 @@ local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models
 local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyoptionsderivedmodel.lua")
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
+local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -74,6 +75,11 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local Inset = 6
 local NameMaxChars = 30
 local FactsColor = Style.Color.TextSecondary
+local NameColor = Style.Color.TextSecondary
+local HeadHeight = 44            -- the map's name and the match quality, over the preview
+local ButtonHeight = 44
+local ButtonWidth = 108          -- with the art's margin; three of them span the column
+local ButtonStep = 80
 local AuthorMaxChars = 24
 local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
@@ -108,6 +114,14 @@ end
 ---@field Trash TrashBag
 ---@field Preview UICustomLobbyMapPreview
 ---@field Name Text
+---@field Quality Text          # the match quality, "" without two teams
+---@field QualityObserver LazyVar
+---@field PreviewFrame Border
+---@field TabsFrame Border
+---@field OptionsButton Button
+---@field ModsButton Button
+---@field UnitsButton Button
+---@field EditObserver LazyVar
 ---@field Info Text
 ---@field Meta Group             # "by <author>" + the map's reclaim (mass / energy), under the facts
 ---@field MetaAuthor Text
@@ -137,8 +151,12 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
 
-        self.Name = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
-        self.Name:SetColor(Style.Color.TextBright)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Title, Style.Font.Label, true)
+        self.Name:SetColor(NameColor)
+        self.Quality = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Label, true)
+        self.Quality:SetColor(Style.Color.TextBody)
+        Tooltip.AddControlTooltipManual(self.Quality, "Match quality",
+            "How likely an even game is, by the players' ratings (Trueskill). It shows for two teams only, and not when a spawn mode moves players at launch.")
         self.Info = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         self.Info:SetColor(FactsColor)
         self.Info:DisableHitTest()
@@ -175,39 +193,38 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end)
 
         -- the read-only config tabs below the preview (created-on-select / destroyed-on-switch),
-        -- each with a config gear (inside the tab, left of the label) opening that tab's editor.
-        -- Options + Restrictions are host-only — their gears hide for clients (the host gate is the
-        -- IsHost LazyVar); Mods is open to everyone (UI mods are local, the sim portion is host-gated
-        -- in the dialog).
+        -- each with a button under it that opens its editor. Options + units are host-only; mods are
+        -- open to everyone (UI mods are local, the sim portion is host-gated in the dialog).
         -- the host edits the setup only while it isn't locked (everyone ready, Story 72); the function
         -- reads model LazyVars only, so it follows host status, readiness and observers on its own
         self.CanEditSetup = self.Trash:Add(LazyVarCreate())
         self.CanEditSetup:Set(function()
             return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
         end)
-        local isHost = self.CanEditSetup
         self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview.Surface, self.CanEditSetup)
         self.Tabs = CustomLobbyTabs.Create(self, {
             Tabs = {
                 {
-                    Label = "Options", Create = CustomLobbyOptionsPanel.Create, Badge = self.OptionsBadge,
-                    Action = Controls.GearAction(function() CustomLobbyOptionSelect.Open(GetFrame(0)) end,
-                        "Edit options", "Open the game options editor (host only).", isHost),
+                    Label = "<LOC _Options>Options", Create = CustomLobbyOptionsPanel.Create, Badge = self.OptionsBadge,
                 },
                 {
                     Label = "Mods", Create = CustomLobbyModsPanel.Create, Badge = self.ModsBadge,
-                    Action = Controls.GearAction(function() CustomLobbyModSelect.Open(GetFrame(0)) end,
-                        "Manage mods", "Pick the game's sim mods (host) and your own UI mods."),
                 },
                 {
-                    Label = "Restrictions", Create = CustomLobbyUnitsPanel.Create, Badge = self.RestrictionsBadge,
-                    -- the longest label (+ gear + badge); give it more of the strip than Options/Mods
-                    Weight = 1.4,
-                    Action = Controls.GearAction(function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
-                        "Edit restrictions", "Pick the units and presets to restrict (host only).", isHost),
+                    Label = "<LOC tooltipui0211>Units", Create = CustomLobbyUnitsPanel.Create, Badge = self.RestrictionsBadge,
                 },
             },
         })
+
+        self.TabsFrame = Style.Frame(self.Tabs)
+        self.PreviewFrame = Style.Frame(self.Preview)
+        self:CreateButtons()
+
+        self.QualityObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbySlotsDerivedModel.GetTeamsVar(), function(teamsLazy)
+                local quality = teamsLazy().Quality
+                self.Quality:SetText(quality and LOCF("<LOC lobui_0418>Game quality: %s%%", string.format("%.2f", quality)) or "")
+            end))
 
         -- the derived scenario model already loaded + deduped the map; we just re-render the facts
         -- when the resolved scenario actually changes (a same-map rebroadcast won't re-fire this)
@@ -232,24 +249,36 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
     ---@param self UICustomLobbyConfigInterface
     __post_init = function(self)
-        -- the square preview fills the column from the left inset up to the tool strip
-        Layouter(self.Tools)
-            :AtRightIn(self, Inset):AtTopIn(self, Inset)
-            :Width(CustomLobbyPreviewTools.Width):AtBottomIn(self.Preview)
-            :End()
-        Layouter(self.Preview):AtLeftIn(self, Inset):AtTopIn(self, Inset):AnchorToLeft(self.Tools, Inset):End()
+        -- the map's name and the quality stand over the preview, right-aligned as in the FAF lobby
+        Layouter(self.Name):AtLeftIn(self):AtRightIn(self, 2):AtTopIn(self):End()
+        self.Name:SetClipToWidth(true)
+        self.Name.Left:Set(function()
+            return math.max(self.Left(), self.Right() - LayoutHelpers.ScaleNumber(2) - self.Name.TextAdvance())
+        end)
+        Layouter(self.Quality):AtRightIn(self, 2):AtTopIn(self, 21):End()
+
+        -- the square preview fills the column up to the tool strip
+        Layouter(self.Preview):AtLeftIn(self):AtTopIn(self, HeadHeight):AnchorToLeft(self.Tools, Inset + 4):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
+        Layouter(self.Tools)
+            :AtRightIn(self):Width(CustomLobbyPreviewTools.Width):AtTopIn(self.Preview):AtBottomIn(self.Preview)
+            :End()
 
-        Layouter(self.Name):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Preview, 8):End()
-        Layouter(self.Info):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Name, 2):End()
+        Layouter(self.Info):AtHorizontalCenterIn(self):AnchorToBottom(self.Preview, 8):End()
         self:LayoutMeta()
-        Layouter(self.Ranked):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Meta, 2):End()
+        Layouter(self.Ranked):AtHorizontalCenterIn(self):AnchorToBottom(self.Meta, 1):End()
 
-        -- the tabs fill the rest of the column below the facts line (+ the unranked note's reserved row)
+        -- the tabs fill the rest of the column, down to the buttons
         Layouter(self.Tabs)
             :AtLeftIn(self):AtRightIn(self)
-            :AnchorToBottom(self.Ranked, 6):AtBottomIn(self)
+            :AnchorToBottom(self.Ranked, 8):AtBottomIn(self, ButtonHeight + 6)
             :End()
+        for index, button in { self.OptionsButton, self.ModsButton, self.UnitsButton } do
+            Layouter(button)
+                :AtLeftIn(self, (index - 1) * ButtonStep - (ButtonWidth - ButtonStep) / 2):AtBottomIn(self)
+                :Width(ButtonWidth):Height(ButtonHeight)
+                :End()
+        end
     end,
 
     --- Three-phase init: the interface calls this after sizing the column. Forwards to the tabs
@@ -284,6 +313,27 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             self.Info:SetText("")
         end
         self:RefreshMeta(scenario and scenario.Info or false)
+    end,
+
+    --- Creates the buttons that open the editors.
+    ---@param self UICustomLobbyConfigInterface
+    CreateButtons = function(self)
+        self.OptionsButton = Controls.CreateDialogButton(self, "<LOC _Options>Options",
+            function() CustomLobbyOptionSelect.Open(GetFrame(0)) end, "Change the game options (host only).")
+        self.ModsButton = Controls.CreateDialogButton(self, "Mods",
+            function() CustomLobbyModSelect.Open(GetFrame(0)) end, "Pick the game's sim mods (host) and your own UI mods.")
+        self.UnitsButton = Controls.CreateDialogButton(self, "<LOC tooltipui0211>Units",
+            function() CustomLobbyUnitSelect.Open(GetFrame(0)) end, "Pick the units and presets to restrict (host only).")
+        self.EditObserver = self.Trash:Add(LazyVarDerive(self.CanEditSetup, function(canEditLazy)
+            local canEdit = canEditLazy()
+            for _, button in { self.OptionsButton, self.UnitsButton } do
+                if canEdit then
+                    button:Enable()
+                else
+                    button:Disable()
+                end
+            end
+        end))
     end,
 
     --- Creates the map meta row (author + reclaim) and makes the map name open the map's page. Kept
@@ -321,7 +371,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 Tooltip.CreateMouseoverDisplay(control,
                     { text = "Map page", body = "Open the map's web page in your browser." }, nil, true)
             elseif event.Type == 'MouseExit' then
-                control:SetColor(Style.Color.TextBright)
+                control:SetColor(NameColor)
                 Tooltip.DestroyMouseoverDisplay()
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 CustomLobbyLinks.Open(self.MapUrl)
@@ -335,7 +385,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     ---@param self UICustomLobbyConfigInterface
     LayoutMeta = function(self)
         -- the meta row: [by author] [mass + icon] [energy + icon], centred as one group
-        Layouter(self.Meta):AtHorizontalCenterIn(self.Preview):AnchorToBottom(self.Info, 2):End()
+        Layouter(self.Meta):AtHorizontalCenterIn(self):AnchorToBottom(self.Info, 1):End()
         self.Meta.Height:Set(function() return LayoutHelpers.ScaleNumber(MetaIconSize + 4) end)
         self.Meta.Width:Set(function() return self:MetaWidth() end)
         Layouter(self.MetaAuthor):AtLeftIn(self.Meta):AtVerticalCenterIn(self.Meta):End()
@@ -382,7 +432,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end
 
         self.MapUrl = CustomLobbyLinks.IsAllowed(info.url) and info.url or false
-        self.Name:SetColor(Style.Color.TextBright)
+        self.Name:SetColor(NameColor)
     end,
 
     --- The meta row's width: the author text plus, when the map declares reclaim, the two amounts

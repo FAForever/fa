@@ -86,15 +86,14 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 -------------------------------------------------------------------------------
 --#region Shape
 
---- The seated player's resolved presentation (false on an empty seat — the view paints "- open -").
+--- The seated player's resolved presentation (false on an empty seat — the view paints "Open").
 ---@class UICustomLobbySlotPlayerView
 ---@field colorHex   string
 ---@field name       string
 ---@field nameColor  string
----@field faction    string
 ---@field team       string
----@field ready      string
----@field readyColor string
+---@field ready      boolean
+---@field human      boolean
 ---@field rating       string              # the player's displayed rating (PL), "" when unrated
 ---@field games        string              # number of games played, "" when none / unknown
 ---@field flag         FileName | false    # country flag texture, false when no country
@@ -143,15 +142,19 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 -------------------------------------------------------------------------------
 --#region Formatting (single-sourced here; the slot presentations are pure arrangement)
 
---- Short faction label for a faction index (5 = Random has no factions.lua entry).
----@param faction number
----@return string
-local function FactionLabel(faction)
-    local data = Factions[faction]
-    if data then
-        return data.DisplayName or data.Key or tostring(faction)
+--- A name's colour says who it is: us, the host, another player or an AI.
+---@param player UICustomLobbyPlayer
+---@return Color
+local function NameColor(player)
+    local localModel = CustomLobbyLocalModel.GetSingleton()
+    if not player.Human then
+        return Style.Color.NameAI
+    elseif player.OwnerID == localModel.HostID() then
+        return Style.Color.NameHost
+    elseif player.OwnerID == localModel.LocalPeerId() then
+        return Style.Color.NameOwn
     end
-    return "Random"
+    return Style.Color.NamePlayer
 end
 
 --- The small "any faction" icon, shown when the whole faction set is allowed (pure random).
@@ -236,26 +239,24 @@ end
 ---@param player UICustomLobbyPlayer
 ---@return UICustomLobbySlotPlayerView
 local function BuildPlayerView(player)
-    -- rating: the displayed (conservative) rating PL; blank for unrated / AI with no rating
+    -- rating: the displayed (conservative) rating PL. A newcomer's 0 shows for a human; an AI without a
+    -- rating stays blank, as do an AI's games
     local rating = ""
-    if player.PL and player.PL > 0 then
+    if player.PL and (player.Human or player.PL > 0) then
         rating = tostring(math.floor(player.PL + 0.5))
     end
-    -- games played; blank when none / unknown (e.g. AI)
     local games = ""
-    if player.NG and player.NG > 0 then
+    if player.NG and (player.Human or player.NG > 0) then
         games = tostring(player.NG)
     end
 
     return {
         colorHex = GameColors.PlayerColors[player.PlayerColor] or Style.Color.White,
         name = player.PlayerName or "?",
-        nameColor = player.Human and Style.Color.White or Style.Color.Gold,
-        faction = FactionLabel(player.Faction),
-        team = (player.Team and player.Team > 1) and ("T" .. (player.Team - 1)) or "-",
-        -- an AI is always ready, so its ready column says what it is instead
-        ready = (not player.Human and "AI") or (player.Ready and "ready") or "",
-        readyColor = (not player.Human and Style.Color.Gold) or (player.Ready and Style.Color.Positive) or Style.Color.TextMuted,
+        nameColor = NameColor(player),
+        team = (player.Team and player.Team > 1) and tostring(player.Team - 1) or "-",
+        ready = player.Ready and true or false,
+        human = player.Human and true or false,
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
@@ -409,7 +410,7 @@ local function Signature(slots)
             .. "|" .. (entry.Closed and "C" or "_")
             .. (entry.SpawnMex and "M" or "_")
             .. (entry.Locked and "L" or "_")
-            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.faction .. pv.team .. pv.ready .. pv.readyColor .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
+            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.team .. (pv.ready and "R" or "_") .. (pv.human and "H" or "_") .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
             .. "|" .. (cv and (cv.text .. cv.textColor .. (cv.showIndicator and tostring(cv.indicatorColor) or "0")) or "-")
             .. (entry.Connecting and "~" or "")
             .. (entry.BadMap and "!" or "")

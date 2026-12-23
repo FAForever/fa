@@ -217,7 +217,7 @@ local CustomLobbyMapPanel = ClassUI(Group) {
         --#endregion
 
         --#region Description section
-        self.DescriptionLabel = self:CreateSectionLabel("Description")
+        self.DescriptionLabel = self:CreateSectionLabel("<LOC uvd_0003>Description")
         self.Description = TextArea(self, 200, 80)
         self.Description:SetFont(Style.Font.Body, Style.Size.Small)
         self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)

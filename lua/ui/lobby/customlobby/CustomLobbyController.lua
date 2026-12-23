@@ -1367,6 +1367,7 @@ function ProcessSetSessionState(instance, data)
     session.LockedSlots:Set(data.LockedSlots or {})
     session.SlotsPinned:Set(data.SlotsPinned and true or false)
     session.Title:Set(data.Title or "")
+    session.Rules:Set(data.Rules or "")
 end
 
 --- Host flips a peer's ready flag and re-broadcasts.
@@ -1599,6 +1600,7 @@ function BroadcastSessionState(instance)
         LockedSlots = session.LockedSlots(),
         SlotsPinned = session.SlotsPinned(),
         Title = session.Title(),
+        Rules = session.Rules(),
     })
 end
 
@@ -2861,6 +2863,35 @@ local function RandomMapPool(official)
     return pool
 end
 
+--- The host switches to a random installed map that has a seat for every player. Host-only — backs the
+--- "random map" tool. Unlike the "Random Map" option it picks right away, so everyone sees the map.
+function RequestRandomMap()
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can change the map")
+        return
+    end
+    if RefuseWhileLocked(instance) then
+        return
+    end
+
+    instance.Trash:Add(ForkThread(function()
+        local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+        CustomLobbyMapCatalog.EnsureLoaded()
+        while not CustomLobbyMapCatalog.IsLoaded() do
+            WaitSeconds(0.1)
+        end
+        local file = RandomMapPool(false)[1]
+        if file then
+            RequestSetScenario(file)
+        end
+    end))
+end
+
 --- Everyone in the lobby but us.
 ---@return UILobbyPeerId[]
 local function OtherPeople()
@@ -3014,8 +3045,8 @@ function RequestLaunch(observersConfirmed, mapPicked)
             TrackDialog(CustomLobbyDialog.Ask(
                 "Observers are not allowed in this game. Launching removes the " .. table.getn(observers)
                     .. " observer(s) from the lobby. Continue?",
-                "Launch", function() RequestLaunch(true) end,
-                "Cancel"))
+                "<LOC tooltipui0173>Launch Game", function() RequestLaunch(true) end,
+                "<LOC _Cancel>Cancel"))
             return
         end
         for _, observer in table.copy(observers) do
@@ -3399,6 +3430,39 @@ function RequestSetTitle(title)
     BroadcastSystemNotice(instance, "Host renamed the game to \"" .. clean .. "\".")
 end
 
+--- The longest rules text the header has room for.
+MaxRulesLength = 100
+
+--- The host sets the game's rules: one line of text under the title that everyone sees ("" for none).
+--- Host-only — backs a click on that line (lobby-old.lua `ShowRuleDialog`).
+---@param rules string
+function RequestSetRules(rules)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can set the rules")
+        return
+    end
+
+    rules = string.gsub(tostring(rules or ""), "%s+", " ")
+    rules = string.gsub(rules, "^ ", "")
+    rules = string.gsub(rules, " $", "")
+    if STR_Utf8Len(rules) > MaxRulesLength then
+        rules = STR_Utf8SubString(rules, 1, MaxRulesLength)
+    end
+
+    local session = CustomLobbySessionModel.GetSingleton()
+    if session.Rules() == rules then
+        return
+    end
+    session.Rules:Set(rules)
+    BroadcastSessionState(instance)
+    BroadcastSystemNotice(instance, rules ~= "" and ("Rules: " .. rules) or "Host removed the rules.")
+end
+
 --- The host locks or unlocks a single seat. Host-only — backs the slot context menu's "Lock in
 --- slot" toggle. A locked seat's player is held in place by auto-balance (only the unlocked players
 --- are rearranged); see CustomLobbyBalancer. Synced via the session-state snapshot.
@@ -3691,7 +3755,7 @@ function RequestSetPlayerNotReady(slot)
     BroadcastSystemNotice(instance, "Host marked " .. (player.PlayerName or "a player") .. " as not ready.")
 end
 
---- The host closes every currently-open empty slot in one go (the header "close empty slots" button).
+--- The host closes every currently-open empty slot in one go (the "open/close" tool).
 --- Occupied and already-closed slots are left as-is; one broadcast for the batch.
 function RequestCloseEmptySlots()
     local instance = LobbyInstance
@@ -3719,6 +3783,61 @@ function RequestCloseEmptySlots()
     end
     session.ClosedSlots:Set(closedSlots)
     BroadcastSessionState(instance)
+end
+
+--- The host closes the empty seats, or opens the closed ones when no seat is open any more. Host-only —
+--- the legacy lobby's "open/close" tool.
+function RequestToggleEmptySlots()
+    for slot = 1, CustomLobbySessionModel.GetSingleton().SlotCount() do
+        if IsOpenSlot(slot) then
+            RequestCloseEmptySlots()
+            return
+        end
+    end
+    RequestReopenClosedSlots()
+end
+
+--- The host turns every open seat of an adaptive map into extra mass. Host-only — a right click on the
+--- "open/close" tool, as in the legacy lobby.
+function RequestSpawnMexOnEmptySlots()
+    if not IsAdaptiveMap() then
+        return
+    end
+    for slot = 1, CustomLobbySessionModel.GetSingleton().SlotCount() do
+        if IsOpenSlot(slot) then
+            RequestSetSlotSpawnMex(slot)
+        end
+    end
+end
+
+--- The host splits the seated players into `count` teams of the same size, in seat order; whoever is
+--- left over gets no team, as does everyone for a count of 0. Host-only — the legacy lobby's team count.
+---@param count number
+function RequestSplitIntoTeams(count)
+    local instance = LobbyInstance
+    if not instance then
+        return
+    end
+
+    if not CustomLobbyLocalModel.GetSingleton().IsHost() then
+        WARN("CustomLobby: only the host can set the teams")
+        return
+    end
+
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local seats = {}
+    for slot = 1, CustomLobbySessionModel.GetSingleton().SlotCount() do
+        if launch.Players[slot]() then
+            table.insert(seats, slot)
+        end
+    end
+    local size = count > 0 and math.max(1, math.floor(table.getn(seats) / count)) or 0
+    for index, slot in ipairs(seats) do
+        local team = size > 0 and math.floor((index - 1) / size) + 1 or 0
+        -- backend numbering: 1 = no team, 2 = team 1, ...
+        CustomLobbyLaunchModel.SetPlayerField(launch, slot, 'Team', team <= count and team + 1 or 1)
+    end
+    BroadcastPlayers(instance)
 end
 
 --- Ejects the player in `slot`: a human is dropped from the network (the resulting
@@ -3826,7 +3945,7 @@ function RequestSetAIPersonality(slot, key)
 end
 
 --- The host fills every open, empty seat with an AI of personality `key` — the legacy lobby's "Fill
---- Slots". Host-only — backs the slots header's AI button. Closed seats stay closed; one broadcast.
+--- Slots". Host-only — backs the tools' AI box. Closed seats stay closed; one broadcast.
 ---@param key string
 function RequestFillEmptySlotsWithAI(key)
     local instance = LobbyInstance
@@ -3865,7 +3984,7 @@ function RequestFillEmptySlotsWithAI(key)
 end
 
 --- The host removes every seated AI at once (the legacy lobby's "Clear Slots"). Host-only — backs the
---- slots header's AI button. The seats are left open and their auto-balance locks dropped.
+--- tools' AI box. The seats are left open and their auto-balance locks dropped.
 function RequestRemoveAllAIs()
     local instance = LobbyInstance
     if not instance then
@@ -3898,19 +4017,6 @@ function RequestRemoveAllAIs()
         BroadcastSessionState(instance)
     end
     BroadcastSystemNotice(instance, "Host removed " .. removed .. " AI" .. (removed == 1 and "" or "s") .. ".")
-end
-
---- Whether any seat holds an AI (gates the "remove all AIs" entry).
----@return boolean
-function HasSeatedAI()
-    local launch = CustomLobbyLaunchModel.GetSingleton()
-    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-        local player = launch.Players[slot]()
-        if player and not player.Human then
-            return true
-        end
-    end
-    return false
 end
 
 --- Moves the player in `slot` into the observer list, then re-broadcasts. Host-side. Slot-keyed for

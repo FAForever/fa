@@ -65,17 +65,17 @@ local CustomLobbyTeamScore = ClassUI(Group) {
         self.Trash = TrashBag()
         self.Ready = false
 
-        self.LabelA = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Title)
+        self.LabelA = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Label)
         self.LabelA:SetColor(Style.Color.TextSecondary)
         self.LabelA:DisableHitTest()
-        self.ScoreA = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
+        self.ScoreA = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Label)
         self.ScoreA:DisableHitTest()
-        self.Sep = UIUtil.CreateText(self, "·", Style.Size.Subtitle, Style.Font.Title)
+        self.Sep = UIUtil.CreateText(self, "·", Style.Size.Subtitle, Style.Font.Label)
         self.Sep:SetColor(Style.Color.TextFaint)
         self.Sep:DisableHitTest()
-        self.ScoreB = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Title)
+        self.ScoreB = UIUtil.CreateText(self, "", Style.Size.Subtitle, Style.Font.Label)
         self.ScoreB:DisableHitTest()
-        self.LabelB = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Title)
+        self.LabelB = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Label)
         self.LabelB:SetColor(Style.Color.TextSecondary)
         self.LabelB:DisableHitTest()
 

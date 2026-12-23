@@ -49,9 +49,9 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 -- taller rows than a plain text list so each mod's icon reads clearly (like the Restrictions panel)
 local RowHeight = 34
 local IconSize = 26
-local ScrollGap = 32       -- standard lobby scrollbar gutter (see ModSelect)
-local GridContentWidth = 360 - 6 - ScrollGap
-local LabelMaxChars = 28
+local ScrollGap = 28       -- the scrollbar's gutter
+local GridContentWidth = 240 - ScrollGap
+local LabelMaxChars = 60
 local NormalColor = Style.Color.TextBody
 local DescriptionMaxChars = 400     -- the hover shows a long description cut to this
 
@@ -103,8 +103,8 @@ local CustomLobbyModsPanel = ClassUI(Group) {
     ---@param self UICustomLobbyModsPanel
     __post_init = function(self)
         Layouter(self.ModsGrid)
-            :AtLeftIn(self, 6):Width(GridContentWidth)
-            :AtTopIn(self, 6):AtBottomIn(self, 4)
+            :AtLeftIn(self):Width(GridContentWidth)
+            :AtTopIn(self):AtBottomIn(self)
             :End()
         Layouter(self.Empty):AtHorizontalCenterIn(self.ModsGrid):AtTopIn(self.ModsGrid, 8):End()
     end,
@@ -192,7 +192,8 @@ local CustomLobbyModsPanel = ClassUI(Group) {
         local label = UIUtil.CreateText(row, Truncate(mod.Name, LabelMaxChars), Style.Size.Body, Style.Font.Body)
         label:SetColor(NormalColor)
         label:DisableHitTest()
-        Layouter(label):AtLeftIn(row, 4 + IconSize + 8):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, 4 + IconSize + 6):AtRightIn(row):AtVerticalCenterIn(row):End()
+        label:SetClipToWidth(true)
 
         -- the whole row is the hover / click target (a transparent fill over icon + name)
         local hit = Bitmap(row)

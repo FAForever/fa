@@ -20,7 +20,7 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The map preview, as one whole: the chrome (a glow border + dark backdrop) wrapped around the
+-- The map preview, as one whole: a dark backdrop behind the
 -- shared CustomLobbyScenarioPreview surface, plus the faction spawn icon (the local
 -- `MapPreviewSpawn`). Both preview consumers use this one component, so they look identical:
 --
@@ -33,12 +33,9 @@
 --   * In the map-select dialog — created unbound (the default). No model wiring, numbered-dot spawns
 --     (the surface default); the owner drives the preview itself through `self.Surface`
 --     (`SetScenario` / `SetSpawnData` / `SetOverlayVisible` / `Clear`) to show the browse candidate,
---     and anchors its own overlays (name bar, info, …) to `self.Surface` — the inner map rect.
+--     and anchors its own overlays (name bar, info, …) to `self.Surface`.
 --
--- Layout: this group is the OUTER rect (the glow fills it); the backdrop and the surface are inset
--- by `Padding`, so the map sits within and the glow frames it. The glow renders ON TOP of the map
--- (its depth is lifted above the surface), so the ring overlays the map's edges rather than hiding
--- behind them — the texture's centre is transparent, so the map shows through.
+-- Layout: the backdrop and the surface fill this group; the owner frames it (`Style.Frame`).
 --
 -- The texture / overlay / positioning work all lives in the surface — see CustomLobbyScenarioPreview.lua.
 
@@ -58,9 +55,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local GlowTexture = '/scx_menu/gameselect/map-panel-glow_bmp.dds'
 local BackdropColor = Style.Color.Black
-local Padding = 14                  -- map inset from the outer edge; the glow ring lives in this margin
 local SpawnIconSize = 32
 local SpawnDotSize = 18
 
@@ -274,7 +269,6 @@ local MapPreviewSpawn = ClassUI(Group) {
 ---@class UICustomLobbyMapPreview : Group
 ---@field Trash TrashBag
 ---@field Bound boolean
----@field Glow Bitmap
 ---@field Backdrop Bitmap
 ---@field Surface UICustomLobbyScenarioPreview
 ---@field ScenarioObserver? LazyVar
@@ -293,8 +287,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         self.Trash = TrashBag()
         self.Bound = options.Bound or false
 
-        -- chrome: a dark backdrop behind the map (shows through letterboxing / before the texture
-        -- loads); the glow ring is lifted on top of the map in __post_init to frame its edges
+        -- a dark backdrop behind the map (shows through letterboxing / before the texture loads)
         self.Backdrop = Bitmap(self)
         self.Backdrop:SetSolidColor(BackdropColor)
         self.Backdrop:DisableHitTest()
@@ -305,9 +298,6 @@ local CustomLobbyMapPreview = ClassUI(Group) {
                 return MapPreviewSpawn(surface, index, self)
             end or nil,
         })
-
-        self.Glow = UIUtil.CreateBitmap(self, GlowTexture)
-        self.Glow:DisableHitTest()
 
         -- bound: the derived scenario model drives the preview. The resolved scenario renders the whole
         -- map; each slot drives only the spawn icons (against the already-loaded scenario, so take/swap/
@@ -347,13 +337,8 @@ local CustomLobbyMapPreview = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapPreview
     __post_init = function(self)
-        Layouter(self.Glow):Fill(self):End()
-        Layouter(self.Backdrop):FillFixedBorder(self.Glow, Padding):End()
-        Layouter(self.Surface):FillFixedBorder(self.Glow, Padding):End()
-
-        -- render the glow above the surface and all its overlays (spawn icons sit at
-        -- Preview.Depth()+10), so the ring frames the map's edges instead of hiding behind them
-        self.Glow.Depth:Set(function() return self.Surface.Depth() + 100 end)
+        Layouter(self.Backdrop):Fill(self):End()
+        Layouter(self.Surface):Fill(self):End()
     end,
 
     ---@param self UICustomLobbyMapPreview

@@ -23,14 +23,11 @@
 -- The fat slot presentation: a half-width, double-height card used by the two-column team layout.
 -- The same data as the thin row, reflowed onto two lines so it reads in a narrow column —
 --
---   left column                 right column (mirrored, via SetMirrored)
---   ┌──────────────────────────┐ ┌──────────────────────────┐
---   │ ▣  PlayerName       ready │ │ ready       PlayerName  ▣ │   line 1: swatch · name · ready
---   │ Cybran · T1       1.4k ▢  │ │  ▢ 1.4k       T1 · Cybran │   line 2: faction · team · cpu
---   └──────────────────────────┘ └──────────────────────────┘
---
--- The right column is laid out mirrored so the two teams face each other (the leading edge —
--- swatch + name, faction — sits on the inner side).
+--   left column                          right column (blocks in the opposite order, via SetMirrored)
+--   ┌──────────────────────────────────┐ ┌──────────────────────────────────┐
+--   │ [▣ ▾] [PlayerName          ▾]  ☑ │ │ ☑  [PlayerName          ▾] [▣ ▾] │   line 1: colour · name · ready
+--   │  de   [Cybran ▾][1 ▾]  1200 ▢1.4k│ │ ▢1.4k 1200  [1 ▾][Cybran ▾]  de  │   line 2: flag · faction · team · rating · cpu
+--   └──────────────────────────────────┘ └──────────────────────────────────┘
 --
 -- It is pure arrangement over CustomLobbySlotBase: it builds the standard named controls and lays
 -- them out; the base paints them and owns all behaviour (subscriptions, CPU math, drag-to-swap,
@@ -44,6 +41,12 @@ local CustomLobbySlotBase = import("/lua/ui/lobby/customlobby/slots/customlobbys
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
+
+-- the blocks' sizes
+local FieldHeight = 19
+local ColorWidth = 46
+local FactionWidth = 92
+local TeamWidth = 48
 
 --- Restores a control's Left/Right to the default circular relationship, clearing whichever edge a
 --- previous layout pass pinned. Re-mirroring re-anchors the *opposite* horizontal edge, so without
@@ -60,7 +63,7 @@ end
 ---@field ColorSwatch Bitmap
 ---@field Name Text
 ---@field Flag Bitmap
----@field Ready Text
+---@field Ready Bitmap
 ---@field FactionIcons Group
 ---@field Team Text
 ---@field Rating Text
@@ -84,14 +87,16 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
 
         self.ColorSwatch = Bitmap(self)
         self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
-        self.Name = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Label)
 
         -- the player's country flag (hidden until a country resolves)
         self.Flag = Bitmap(self)
         self.Flag:SetAlpha(0.0)
         self.Flag:DisableHitTest()
 
-        self.Ready = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        self.Ready = Bitmap(self)
+        self.Ready:SetAlpha(0.0)
+        self.Ready:DisableHitTest()
         -- the selected factions as a small icon strip (Random icon when the full set is allowed)
         self:CreateFactionIcons()
         self.Team = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
@@ -117,60 +122,82 @@ local CustomLobbySlotCard = Class(CustomLobbySlotBase) {
         self.ColorZone = self:CreateEditZone("color")
         self.FactionZone = self:CreateEditZone("faction")
         self.TeamZone = self:CreateEditZone("team")
-
-        -- the host-only close/open button (shown only on an empty / closed seat)
-        self:CreateSlotButton()
     end,
 
-    --- Lays the card out, mirrored for a right-column card so the leading edge (swatch + name,
-    --- faction) is on the *inner* side and the two teams face each other. Texts auto-size their
-    --- width, so anchoring the opposite edge right-aligns them — no manual measuring needed.
+    --- Lays the card out in blocks on two lines. The blocks of a right-column card come in the opposite
+    --- order, so the colour and the flag are on the outer side of both teams; within a block everything
+    --- reads left to right, with the arrow at its right end.
     ---@param self UICustomLobbySlotCard
     LayoutContents = function(self)
-        -- clear any horizontal edge a previous (opposite-orientation) pass pinned, so only the new
-        -- anchor binds each control (the vertical anchors don't change between orientations)
-        for _, control in { self.Avatar, self.ColorSwatch, self.Name, self.Flag, self.Ready, self.FactionIcons, self.Team, self.Rating, self.Cpu, self.CpuIndicator } do
+        local fields = self.Fields
+        for _, control in { fields.color, fields.name, fields.faction, fields.team, self.Ready, self.Flag, self.Rating, self.CpuIndicator, self.Cpu } do
             ResetHorizontalEdges(control)
         end
 
-        if self.Mirrored then
-            -- line 1 (top): ready … avatar · name · swatch
-            Layouter(self.ColorSwatch):AtRightIn(self, 6):AtTopIn(self, 6):Width(14):Height(14):End()
-            Layouter(self.Name):AnchorToLeft(self.ColorSwatch, 6):AtVerticalCenterIn(self.ColorSwatch):End()
-            Layouter(self.Avatar):AnchorToLeft(self.Name, 6):AtVerticalCenterIn(self.ColorSwatch):Width(32):Height(16):End()
-            Layouter(self.Ready):AtLeftIn(self, 6):AtVerticalCenterIn(self.ColorSwatch):End()
-
-            -- line 2 (bottom): cpu [indicator] · rating … team · faction · flag
-            Layouter(self.Flag):AtRightIn(self, 6):AtBottomIn(self, 8):Width(18):Height(12):End()
-            Layouter(self.FactionIcons):AnchorToLeft(self.Flag, 6):AtVerticalCenterIn(self.Flag):End()
-            Layouter(self.Team):AnchorToLeft(self.FactionIcons, 8):AtVerticalCenterIn(self.Flag):End()
-            Layouter(self.Cpu):AtLeftIn(self, 6):AtVerticalCenterIn(self.Flag):End()
-            Layouter(self.CpuIndicator):AnchorToRight(self.Cpu, 5):AtVerticalCenterIn(self.Flag):Width(8):Height(12):End()
-            Layouter(self.Rating):AnchorToRight(self.CpuIndicator, 8):AtVerticalCenterIn(self.Flag):End()
-        else
-            -- line 1 (top): swatch · name · avatar … ready
-            Layouter(self.ColorSwatch):AtLeftIn(self, 6):AtTopIn(self, 6):Width(14):Height(14):End()
-            Layouter(self.Name):AnchorToRight(self.ColorSwatch, 6):AtVerticalCenterIn(self.ColorSwatch):End()
-            Layouter(self.Avatar):AnchorToRight(self.Name, 6):AtVerticalCenterIn(self.ColorSwatch):Width(32):Height(16):End()
-            Layouter(self.Ready):AtRightIn(self, 6):AtVerticalCenterIn(self.ColorSwatch):End()
-
-            -- line 2 (bottom): flag · faction · team … rating · [indicator] cpu
-            Layouter(self.Flag):AtLeftIn(self, 6):AtBottomIn(self, 8):Width(18):Height(12):End()
-            Layouter(self.FactionIcons):AnchorToRight(self.Flag, 6):AtVerticalCenterIn(self.Flag):End()
-            Layouter(self.Team):AnchorToRight(self.FactionIcons, 8):AtVerticalCenterIn(self.Flag):End()
-            Layouter(self.Cpu):AtRightIn(self, 6):AtVerticalCenterIn(self.Flag):End()
-            Layouter(self.CpuIndicator):AnchorToLeft(self.Cpu, 5):AtVerticalCenterIn(self.Flag):Width(8):Height(12):End()
-            Layouter(self.Rating):AnchorToLeft(self.CpuIndicator, 8):AtVerticalCenterIn(self.Flag):End()
+        for _, field in { fields.color, fields.name } do
+            Layouter(field):AtTopIn(self, 1):Height(FieldHeight):End()
         end
+        for _, field in { fields.faction, fields.team } do
+            Layouter(field):AtBottomIn(self, 2):Height(FieldHeight):End()
+        end
+        Layouter(fields.color):Width(ColorWidth):End()
+        Layouter(fields.faction):Width(FactionWidth):End()
+        Layouter(fields.team):Width(TeamWidth):End()
+        Layouter(self.Ready):AtVerticalCenterIn(fields.color):Width(28):Height(28):End()
+        Layouter(self.Flag):AtVerticalCenterIn(fields.faction):Width(20):Height(12):End()
+
+        if self.Mirrored then
+            Layouter(fields.color):AtRightIn(self, 2):End()
+            Layouter(self.Ready):AtLeftIn(self):End()
+            self:SpanName(self.Ready, fields.color)
+
+            Layouter(self.Flag):AtRightIn(self, 14):End()
+            Layouter(fields.faction):AtRightIn(self, ColorWidth + 4):End()
+            Layouter(fields.team):AnchorToLeft(fields.faction, 2):End()
+            Layouter(self.CpuIndicator):AtLeftIn(self, 6):End()
+            Layouter(self.Cpu):AnchorToRight(self.CpuIndicator, 4):End()
+            Layouter(self.Rating):AtLeftIn(self, 66):End()
+        else
+            Layouter(fields.color):AtLeftIn(self, 2):End()
+            Layouter(self.Ready):AtRightIn(self):End()
+            self:SpanName(fields.color, self.Ready)
+
+            Layouter(self.Flag):AtLeftIn(self, 14):End()
+            Layouter(fields.faction):AtLeftIn(self, ColorWidth + 4):End()
+            Layouter(fields.team):AnchorToRight(fields.faction, 2):End()
+            Layouter(self.CpuIndicator):AtRightIn(self, 48):End()
+            Layouter(self.Cpu):AnchorToRight(self.CpuIndicator, 4):End()
+            Layouter(self.Rating):AnchorToLeft(self.CpuIndicator, 12):End()
+        end
+        Layouter(self.CpuIndicator):AtVerticalCenterIn(fields.faction):Width(8):Height(12):End()
+        Layouter(self.Cpu):AtVerticalCenterIn(fields.faction):End()
+        Layouter(self.Rating):AtVerticalCenterIn(fields.faction):End()
+
+        -- inside the blocks
+        Layouter(self.ColorSwatch):AtLeftIn(fields.color, 5):AtVerticalCenterIn(fields.color):Width(16):Height(12):End()
+        Layouter(self.Name):AtLeftIn(fields.name, 6):AtRightIn(fields.name, 62):AtVerticalCenterIn(fields.name):End()
+        self.Name:SetClipToWidth(true)
+        Layouter(self.Avatar):AtRightIn(fields.name, 26):AtVerticalCenterIn(fields.name):Width(32):Height(16):End()
+        Layouter(self.FactionIcons):AtLeftIn(fields.faction, 6):AtVerticalCenterIn(fields.faction):End()
         self:LayoutFactionIcons()
+        Layouter(self.Team):AtLeftIn(fields.team, 8):AtVerticalCenterIn(fields.team):End()
 
+        Layouter(self.MenuZone):AtRightIn(fields.name):AtTopIn(fields.name):Width(26):Height(FieldHeight):Over(self, 20):End()
         Layouter(self.CpuHover):Fill(self.Cpu):Over(self, 20):End()
-        Layouter(self.ColorZone):Fill(self.ColorSwatch):Over(self, 20):End()
-        Layouter(self.FactionZone):Fill(self.FactionIcons):Over(self, 20):End()
-        Layouter(self.TeamZone):Fill(self.Team):Over(self, 20):End()
+        Layouter(self.ColorZone):Fill(fields.color):Over(self, 20):End()
+        Layouter(self.FactionZone):Fill(fields.faction):Over(self, 20):End()
+        Layouter(self.TeamZone):Fill(fields.team):Over(self, 20):End()
+    end,
 
-        -- centred so it reads cleanly on an empty / closed card, regardless of mirror
-        Layouter(self.SlotButton):AtCenterIn(self):Width(60):Height(18):Over(self, 20):End()
+    --- Stretches the name's strip between two blocks. Its width follows from its edges, and
+    --- `ResetHorizontalEdges` works the edges out from the width, so it must not keep one of its own.
+    ---@param self UICustomLobbySlotCard
+    ---@param left Control
+    ---@param right Control
+    SpanName = function(self, left, right)
+        local name = self.Fields.name
+        Layouter(name):AnchorToRight(left, 2):AnchorToLeft(right, 2):End()
+        name.Width:Set(function() return name.Right() - name.Left() end)
     end,
 
     --- Sets the mirror state (the two-column layout calls this per the card's column) and re-lays the

@@ -51,22 +51,25 @@ local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 22
-local ScrollGap = 32       -- standard lobby scrollbar gutter (see ModSelect)
-local GridContentWidth = 360 - 6 - ScrollGap
-local LabelMaxChars = 22
-local ValueMaxChars = 22
+local RowHeight = 36
+local ScrollGap = 28       -- the scrollbar's gutter
+local GridContentWidth = 240 - ScrollGap
+local LabelMaxChars = 28
 
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local SpecialColor = Style.Color.Warning      -- marker + label tint for a map/mod option
 local NormalColor = Style.Color.TextBody
-local ValueColor = Style.Color.TextSecondary
+local ValueColor = Style.Color.White
 
 --- The collapsed categories, by category key (Story 178). Module-level so it survives the panel
 --- being destroyed and rebuilt on every tab switch; per player, never synced.
 ---@type table<string, boolean>
 local Collapsed = {}
+
+--- Whether only changed options show. Module-level like `Collapsed`; everything shows at first, as in the
+--- FAF lobby.
+local HideDefaults = false
 
 --- Truncates `text` to `maxChars`, appending "…" when it had to cut.
 ---@param text string
@@ -101,16 +104,17 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
         self.Trash = TrashBag()
         self.Ready = false
-        self.HideDefaults = true
+        self.HideDefaults = HideDefaults
         self.Scrollbar = false
 
-        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "Hide defaults", true, 13)
+        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC lobui_0422>Hide default options", true, 11)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
         self.HideDefaultsToggle.OnCheck = function(control, checked)
             self.HideDefaults = checked
+            HideDefaults = checked
             self:Refresh()
         end
-        Tooltip.AddControlTooltipManual(self.HideDefaultsToggle, "Hide defaults",
+        Tooltip.AddControlTooltipManual(self.HideDefaultsToggle, "<LOC lobui_0422>Hide default options",
             "Show only the options that have been changed from their default value.")
 
         self.OptionsGrid = Grid(self, GridContentWidth, RowHeight)
@@ -129,10 +133,10 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyOptionsPanel
     __post_init = function(self, parent)
         Layouter(self):Fill(parent):End()
-        Layouter(self.HideDefaultsToggle):AtLeftIn(self, 6):AtTopIn(self, 4):End()
+        Layouter(self.HideDefaultsToggle):AtLeftIn(self, 2):AtTopIn(self):End()
         Layouter(self.OptionsGrid)
-            :AtLeftIn(self, 6):Width(GridContentWidth)
-            :AnchorToBottom(self.HideDefaultsToggle, 6):AtBottomIn(self, 4)
+            :AtLeftIn(self):Width(GridContentWidth)
+            :AnchorToBottom(self.HideDefaultsToggle, 2):AtBottomIn(self)
             :End()
         Layouter(self.Empty):AtHorizontalCenterIn(self.OptionsGrid):AtTopIn(self.OptionsGrid, 8):End()
     end,
@@ -251,17 +255,27 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         local row = Group(self.OptionsGrid)
         LayoutHelpers.SetDimensions(row, GridContentWidth, RowHeight)
 
-        local labelLeft = 4
+        -- a grey bar with the option, and its value on black below
+        local bar = Bitmap(row)
+        bar:SetSolidColor(Style.Color.Bar)
+        bar:DisableHitTest()
+        Layouter(bar):AtLeftIn(row):AtRightIn(row):AtTopIn(row):AtBottomIn(row, 1):End()
+        local well = Bitmap(row)
+        well:SetSolidColor(Style.Color.Black)
+        well:DisableHitTest()
+        Layouter(well):AtLeftIn(row, 1):AtRightIn(row, 1):AtTopIn(row, 17):AtBottomIn(row, 2):End()
+
+        local labelLeft = 5
         if option.Origin then
             local marker = Bitmap(row)
             marker:SetSolidColor(SpecialColor)
-            Layouter(marker):AtLeftIn(row, 4):AtVerticalCenterIn(row):Width(8):Height(8):End()
+            Layouter(marker):AtLeftIn(row, 5):AtTopIn(row, 5):Width(8):Height(8):End()
             local prefix = (option.Origin.Kind == 'scenario') and "Map: " or "Mod: "
             Tooltip.AddControlTooltipManual(marker, "Source", prefix .. option.Origin.Name)
             labelLeft = 18
         end
 
-        local label = UIUtil.CreateText(row, Truncate(option.Label, LabelMaxChars), Style.Size.Body, Style.Font.Body)
+        local label = UIUtil.CreateText(row, option.Label, Style.Size.Label, Style.Font.Body)
         label:SetColor(option.Origin and SpecialColor or NormalColor)
         -- the option's help reads as a tooltip on its label (hit-test stays on for that); no help → inert
         if option.Help then
@@ -269,18 +283,21 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         else
             label:DisableHitTest()
         end
-        Layouter(label):AtLeftIn(row, labelLeft):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row, 4):AtTopIn(row, 1):End()
+        label:SetClipToWidth(true)
 
-        local value = UIUtil.CreateText(row, Truncate(option.ValueText, ValueMaxChars), Style.Size.Body, Style.Font.Body)
+        local value = UIUtil.CreateText(row, option.ValueText, Style.Size.Label, Style.Font.Body)
         value:SetColor(ValueColor)
-        -- the chosen value's help reads as a tooltip (titled with the full value text, in case it was
-        -- truncated); no help → inert
         if option.ValueHelp then
             Tooltip.AddControlTooltipManual(value, option.ValueText, option.ValueHelp)
         else
             value:DisableHitTest()
         end
-        Layouter(value):AtRightIn(row, 4):AtVerticalCenterIn(row):End()
+        Layouter(value):AtRightIn(row, 5):AtTopIn(row, 17):End()
+        value:SetClipToWidth(true)
+        value.Left:Set(function()
+            return math.max(row.Left() + LayoutHelpers.ScaleNumber(5), value.Right() - value.TextAdvance())
+        end)
 
         return row
     end,

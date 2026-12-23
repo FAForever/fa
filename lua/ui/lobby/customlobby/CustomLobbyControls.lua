@@ -22,7 +22,8 @@
 
 -- The lobby's small shared controls, so every tool strip, tab gear and in-row button looks and reacts
 -- the same: a square icon button (`ToolButton`), a small text button (`TextButton`), a dialog's button
--- (`DialogButton`) and search box (`SearchBox`), and the config gear a tab carries (`GearAction`).
+-- (`DialogButton`) and search box (`SearchBox`), the FAF lobby's tool buttons (`ArtButton`) and the strip
+-- of a drop-down (`Field`).
 -- Colours, sizes and fonts come from CustomLobbyStyle.
 --
 -- They hold no lobby state: the owner sets the callbacks (`OnPress` / `OnToggle`) and drives
@@ -34,7 +35,6 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Button = import("/lua/maui/button.lua").Button
 local Edit = import("/lua/maui/edit.lua").Edit
 local AddUnicodeCharToEditText = import("/lua/utf.lua").AddUnicodeCharToEditText
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
@@ -279,7 +279,7 @@ function CreateSearchBox(parent, text, body, onChange, onEnter)
     box:SetFont(Style.Font.Body, Style.Size.Label)
     box:SetForegroundColor(Style.Color.TextBright)
     box:ShowBackground(true)
-    box:SetBackgroundColor(Style.Color.Row)
+    box:SetBackgroundColor(Style.Color.SurfaceRaised)
     box:SetText(text)
     box.OnTextChanged = function()
         onChange()
@@ -314,33 +314,116 @@ end
 --#endregion
 
 -------------------------------------------------------------------------------
---#region Tab gear
+--#region Art button
 
-local GearTextures = {
-    up = UIUtil.SkinnableFile('/dialogs/config_btn/config_btn_up.dds'),
-    down = UIUtil.SkinnableFile('/dialogs/config_btn/config_btn_down.dds'),
-    over = UIUtil.SkinnableFile('/dialogs/config_btn/config_btn_over.dds'),
-    dis = UIUtil.SkinnableFile('/dialogs/config_btn/config_btn_dis.dds'),
+---@class UICustomLobbyArtButtonOptions
+---@field Art FileName            # a folder of button art with the glyph on it, e.g. '/BUTTON/observer/'
+---@field Icon? FileName          # a glyph to lay over plain art
+---@field Title string            # tooltip title
+---@field Body string             # tooltip text
+---@field OnClick fun(modifiers: KeyModifiers)
+
+---@class UICustomLobbyArtButton : Button
+---@field Glyph? Bitmap
+---@field SetArt fun(self: UICustomLobbyArtButton, art: FileName)
+---@field SetEnabled fun(self: UICustomLobbyArtButton, enabled: boolean)
+
+--- The size of the FAF lobby's small tool buttons. The visible button is 64 wide, so neighbours overlap.
+ArtButtonWidth = 100
+ArtButtonHeight = 44
+
+--- One of the FAF lobby's small tool buttons, whose art carries the glyph. Pass `Icon` for a tool that
+--- has no art of its own. The owner places it.
+---@param parent Control
+---@param options UICustomLobbyArtButtonOptions
+---@return UICustomLobbyArtButton
+function CreateArtButton(parent, options)
+    local button = UIUtil.CreateButtonStd(parent, options.Art) --[[@as UICustomLobbyArtButton]]
+    LayoutHelpers.SetDimensions(button, ArtButtonWidth, ArtButtonHeight)
+    if options.Icon then
+        button.Glyph = UIUtil.CreateBitmap(button, options.Icon)
+        button.Glyph:DisableHitTest()
+        Layouter(button.Glyph):AtCenterIn(button, -1):Width(22):Height(22):End()
+    end
+    button.OnClick = function(_, modifiers)
+        options.OnClick(modifiers)
+    end
+    button.SetArt = function(self, art)
+        self:SetNewTextures(
+            UIUtil.SkinnableFile(art .. '_btn_up.dds'), UIUtil.SkinnableFile(art .. '_btn_down.dds'),
+            UIUtil.SkinnableFile(art .. '_btn_over.dds'), UIUtil.SkinnableFile(art .. '_btn_dis.dds'))
+        self:ApplyTextures()
+    end
+    button.SetEnabled = function(self, enabled)
+        if enabled then
+            self:Enable()
+        else
+            self:Disable()
+        end
+    end
+    Tooltip.AddControlTooltipManual(button, options.Title, options.Body)
+    return button
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Field
+
+---@alias UICustomLobbyFieldState 'up' | 'over' | 'dis'
+
+--- The dark strip of a drop-down behind a value: with an arrow while the value can be changed ('up',
+--- 'over'), without it otherwise ('dis'). Only the look; the owner handles the clicks.
+---@class UICustomLobbyField : Group
+---@field Parts table<string, Bitmap>
+---@field State UICustomLobbyFieldState | false
+local Field = Class(Group) {
+
+    ---@param self UICustomLobbyField
+    ---@param parent Control
+    __init = function(self, parent)
+        Group.__init(self, parent, "CustomLobbyField")
+        self.Parts = { l = Bitmap(self), m = Bitmap(self), r = Bitmap(self) }
+        self.State = false
+        self:SetState('dis')
+        self:DisableHitTest(true)
+    end,
+
+    ---@param self UICustomLobbyField
+    __post_init = function(self)
+        Layouter(self.Parts.l):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):Width(20):End()
+        Layouter(self.Parts.r):AtRightIn(self):AtTopIn(self):AtBottomIn(self):Width(24):End()
+        Layouter(self.Parts.m)
+            :AnchorToRight(self.Parts.l):AnchorToLeft(self.Parts.r):AtTopIn(self):AtBottomIn(self)
+            :End()
+    end,
+
+    --- Shows or hides the strip through its opacity: `Show()` of the row would bring back a hidden one.
+    ---@param self UICustomLobbyField
+    ---@param shown boolean
+    SetShown = function(self, shown)
+        for _, part in self.Parts do
+            part:SetAlpha(shown and 1.0 or 0.0)
+        end
+    end,
+
+    ---@param self UICustomLobbyField
+    ---@param state UICustomLobbyFieldState
+    SetState = function(self, state)
+        if self.State == state then
+            return
+        end
+        self.State = state
+        for side, part in self.Parts do
+            part:SetTexture(UIUtil.UIFile('/widgets/drop-down/drop_btn_' .. state .. '_' .. side .. '.dds'))
+        end
+    end,
 }
 
---- A tab's config gear (a `CustomLobbyTabs` action): a skinned button that opens that tab's editor.
----@param onOpen fun()
----@param title string
----@param body string
----@param visible? LazyVar    # false hides the gear, e.g. a host-only editor for a client
----@return UICustomLobbyTabAction
-function GearAction(onOpen, title, body, visible)
-    return {
-        Create = function(parent)
-            local gear = Button(parent, GearTextures.up, GearTextures.down, GearTextures.over, GearTextures.dis)
-            gear.OnClick = function()
-                onOpen()
-            end
-            Tooltip.AddControlTooltipManual(gear, title, body)
-            return gear
-        end,
-        Visible = visible,
-    }
+---@param parent Control
+---@return UICustomLobbyField
+function CreateField(parent)
+    return Field(parent)
 end
 
 --#endregion

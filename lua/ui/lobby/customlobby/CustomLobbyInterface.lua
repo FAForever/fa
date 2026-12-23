@@ -25,30 +25,23 @@
 -- only model it reads directly is IsHost (for the action-bar buttons) and SlotCount (to size the
 -- slot area); the slot rows + their drag coordination live in CustomLobbySlotsInterface.
 --
--- Layout is organised into named *areas* (Group containers), like the dialogs; each panel area carries
--- one `panel` surface. Targeted at the 1024x768 minimum resolution:
+-- The arrangement is the FAF lobby's, on its 1024x768 frame art (`Frame`, continued to the window's
+-- edges by `FrameLeft` / `FrameRight`):
 --
---   ┌ TitleArea ─ title · settings ──────────────────────────────────────────────┐
---   ├──────────────────────────────────────┬─────────────────────────────────────┤
---   │ SlotsArea (slots — one or two team    │ RightArea (the map preview + facts  │
---   │   columns, top-left, up to 16)        │   line + read-only options summary) │
---   ├──────────────────────────────────────┤                                     │
---   │ BottomLeftArea (Chat / Observers      │                                     │
---   │   — tabs)                             │                                     │
---   ├──────────────────────────────────────┴─────────────────────────────────────┤
---   │ ActionArea (status line; Leave · … · Launch below it) ─ full width          │
---   └────────────────────────────────────────────────────────────────────────────┘
+--   ┌ Header ─ version · title · rules ── factions ───────────── settings ─┐
+--   ├──────────────────────────────────────────────────┬───────────────────┤
+--   │ SlotsArea (up to 16 rows, or two columns of       │ RightArea          │
+--   │   cards for a two-sided team mode)                │   map name, quality│
+--   │                                                   │   preview + tools  │
+--   ├───────────────────────────┬──────────────────────┤   facts            │
+--   │ ChatArea (chat, logs,      │ Tools (host) and     │   options / mods / │
+--   │   tabs of mods)            │ observers            │   units            │
+--   ├───────────────────────────┴──────────────────────┴───────────────────┤
+--   │ status line                                                           │
+--   │ Exit  Load            Launch              Rehost  Presets  Patchnotes  │
+--   └──────────────────────────────────────────────────────────────────────┘
 --
--- The LEFT column splits vertically: the slots on top (CustomLobbySlotsInterface — one column, or
--- two team columns for the binary auto-team modes, with the team-rating indicator atop the cards),
--- the chat/observers tabs (CustomLobbyTabs) below. The RIGHT column is the map + options
--- (CustomLobbyConfigInterface — a bound map preview, a name/size/players/version facts line, and the
--- read-only options summary). A full-width action bar at the bottom holds the status line and, under it,
--- the global actions: Leave on the left, the host-only Launch on the right. The title bar holds the
--- game's title and the player's own lobby settings.
---
--- Options/mods are edited from the per-tab config gears in the right column; the action bar's old
--- generic Settings button (and the per-domain change-map / mod-select buttons) are gone.
+-- Every area is a component of its own; this one only places them and owns the bottom row.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -57,13 +50,15 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local CustomLobbyHeader = import("/lua/ui/lobby/customlobby/customlobbyheader.lua")
+local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
+local CustomLobbyTools = import("/lua/ui/lobby/customlobby/customlobbytools.lua")
 local CustomLobbyBackground = import("/lua/ui/lobby/customlobby/customlobbybackground.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
-local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbySlotsInterface = import("/lua/ui/lobby/customlobby/slots/customlobbyslotsinterface.lua")
@@ -78,51 +73,56 @@ local CustomLobbyPresetSelect = import("/lua/ui/lobby/customlobby/presetselect/c
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
+local Skins = import("/lua/skins/skins.lua").skins
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- the icon for the compact Logs tab (the game's "log" button glyph)
 local LogsIcon = '/BUTTON/log/_btn_up.dds'
 
--- the lobby content is designed for the 1024x768 floor; the root fills the frame (full-screen
--- backdrop) but the content is centered and capped to this size, so it never stretches on a
--- larger screen
+-- the lobby is designed for the 1024x768 floor: the root fills the window, the content is centred and
+-- keeps this size
 local LobbyWidth = 1024
 local LobbyHeight = 768
 
-local Pad = 8
-local PanelInset = Style.Space.Md      -- between a panel's surface and its content
-local TitleHeight = 36
-local SettingsSize = 28
-local SettingsIcon = '/dialogs/config_btn/config_btn_up.dds'
-local DefaultTitle = "Custom game"      -- shown until the host renames the game
-local TitleColor = Style.Color.TextBright
-local TitleHoverColor = Style.Color.Accent
-local RightWidth = 360           -- the right column (map preview + options summary); the left fills the rest
-local ActionHeight = 68          -- the full-width action bar at the very bottom (status line over the buttons)
+-- where the areas lie on the 1024x768 frame art (left, top, width, height)
+local HeaderHeight = 70
+local SlotsRect = { 6, 70, 754, 374 }
+local ChatRect = { 11, 459, 423, 230 }
+local SideRect = { 457, 459, 298, 230 }
+local RightRect = { 771, 44, 240, 667 }
+local StatusTop = 698
+local SideGap = 14               -- between the tools and the observers under them
+
+-- the centres of the bottom row's buttons
+local ButtonsTop = 721
+local LeaveX, LoadX, RehostX, PresetsX, PatchnotesX = 80, 190, 710, 820, 930
 
 ---@class UICustomLobbyInterface : Group
 ---@field Trash TrashBag
 ---@field Background UICustomLobbyBackground
 ---@field Content Group
----@field TitleArea Group
----@field Title Text
----@field TitleObserver LazyVar
----@field SettingsButton UICustomLobbyToolButton   # the player's own lobby settings (look, background, chat)
----@field Panels Bitmap[]        # one surface behind each panel area
----@field LeaveButton Button
+---@field Frame Bitmap                         # the metal frame art, centred
+---@field FrameLeft Bitmap                     # its continuation on a wide window
+---@field FrameRight Bitmap
+---@field Header UICustomLobbyHeader
 ---@field SlotsArea Group
 ---@field Slots UICustomLobbySlotsInterface
----@field BottomLeftArea Group
----@field BottomLeftTabs UICustomLobbyTabs
+---@field ChatArea Group
+---@field ChatFrame Border
+---@field ChatTabs UICustomLobbyTabs
 ---@field ChatBadge LazyVar        # unread chat lines, for the Chat tab's pill
----@field ObserversBadge LazyVar   # observer count pill for the Observers tab
+---@field Tools UICustomLobbyTools
+---@field Observers UICustomLobbyObserversPanel
+---@field ObserversFrame Border
 ---@field RightArea Group
 ---@field Config UICustomLobbyConfigInterface
----@field ActionArea Group
+---@field SkinKey LazyVar
+---@field SkinObserver LazyVar      # the skin follows our faction
 ---@field StatusLabel Text
 ---@field LaunchButton Button
 ---@field PresetsButton Button   # opens the setup-presets dialog (host loads/saves; a client may save only)
 ---@field LoadButton Button      # host-only: open the engine's save/load dialog to load a skirmish save
+---@field PatchnotesButton Button
 ---@field RehostButton Button    # the host restores the last launched game, a client copies this lobby
 ---@field IsHostObserver LazyVar
 ---@field HostIDObserver LazyVar
@@ -151,68 +151,37 @@ local CustomLobbyInterface = Class(Group) {
         -- everything below lives in a centered, size-capped content group (see __post_init)
         self.Content = Group(self, "CustomLobbyContent")
 
-        --#region areas
-        self.TitleArea = Group(self.Content, "TitleArea")
+        -- the frame art under everything
+        self.Frame = Bitmap(self.Content, UIUtil.SkinnableFile('/scx_menu/lan-game-lobby/lobby.dds'))
+        self.FrameLeft = Bitmap(self.Content, UIUtil.SkinnableFile('/scx_menu/lan-game-lobby/wide.dds'))
+        self.FrameRight = Bitmap(self.Content, UIUtil.SkinnableFile('/scx_menu/lan-game-lobby/wide.dds'))
+        for _, art in { self.Frame, self.FrameLeft, self.FrameRight } do
+            art:DisableHitTest()
+        end
+
+        self.Header = CustomLobbyHeader.Create(self.Content)
         self.SlotsArea = Group(self.Content, "SlotsArea")
-        self.BottomLeftArea = Group(self.Content, "BottomLeftArea")
+        self.ChatArea = Group(self.Content, "ChatArea")
         self.RightArea = Group(self.Content, "RightArea")
-        self.ActionArea = Group(self.Content, "ActionArea")
 
-        -- created before the panels' content, so the content draws on top
-        self.Panels = {}
-        for index, area in { self.SlotsArea, self.BottomLeftArea, self.RightArea } do
-            local surface = Style.Surface(area, 'panel')
-            surface:DisableHitTest()
-            self.Panels[index] = surface
-        end
-        --#endregion
-
-        --#region title bar (title + lobby settings)
-        -- the game's title (session model; "Custom game" until the host renames it). The host renames
-        -- the game by clicking it — legacy lobby-old.lua `ShowTitleDialog`.
-        self.Title = UIUtil.CreateText(self.TitleArea, DefaultTitle, Style.Size.Hero, Style.Font.Title)
-        self.Title:SetColor(TitleColor)
-        self.Title.HandleEvent = function(control, event)
-            if not CustomLobbyLocalModel.GetSingleton().IsHost() then
-                return false
+        -- the skin of the frames and buttons follows our faction, as the background does
+        self.SkinKey = self.Trash:Add(LazyVarCreate('random'))
+        self.SkinKey:Set(function() return CustomLobbyOwnSeat.FactionKey() end)
+        self.SkinObserver = self.Trash:Add(LazyVarDerive(self.SkinKey, function(keyLazy)
+            local key = keyLazy()
+            if UIUtil.GetCurrentSkinName() ~= key and Skins[key] then
+                UIUtil.SetCurrentSkin(key)
             end
-            if event.Type == 'MouseEnter' then
-                control:SetColor(TitleHoverColor)
-            elseif event.Type == 'MouseExit' then
-                control:SetColor(TitleColor)
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-                self:OpenRenameDialog()
-                return true
-            end
-            return false
-        end
-        Tooltip.AddControlTooltipManual(self.Title, "Game title",
-            "The game's name, as the FAF game list shows it. The host can click it to rename the game.")
+        end))
 
-        self.SettingsButton = Controls.CreateToolButton(self.TitleArea, {
-            Texture = SettingsIcon, IconSize = 24,
-            Title = "Lobby settings",
-            Body = "Background, chat font size and colours, snowflakes and the windowed lobby — your own look, applied at once.",
-        })
-        self.SettingsButton.OnPress = function()
-            import("/lua/ui/lobby/customlobby/settings/customlobbysettingsdialog.lua").Open(GetFrame(0))
-        end
-        --#endregion
+        -- leaving disconnects and returns to the menu via the escape handler lobby.lua registered (one
+        -- teardown, shared with the Esc key)
+        self.LeaveButton = Controls.CreateDialogButton(self.Content, "<LOC tooltipui0285>Exit",
+            function() EscapeHandler.HandleEsc(false) end, "Leave the lobby.")
 
-        -- Leave lives in the action bar (bottom-left, beside the status text); created here so it's
-        -- always available regardless of host status
-        self.LeaveButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Leave")
-        self.LeaveButton.OnClick = function(button, modifiers)
-            -- leaving disconnects + returns to the menu via the escape handler lobby.lua
-            -- registered (one teardown, shared with the Esc key)
-            EscapeHandler.HandleEsc(false)
-        end
-
-        --#region slots (top-left region — a single column of rows, owns its own drag coordination)
         self.Slots = CustomLobbySlotsInterface.Create(self.SlotsArea)
-        --#endregion
 
-        --#region bottom-left: chat / observers tabs
+        --#region chat, tools and observers
         -- unread chat count (lines since the Chat tab was last viewed; the panel marks the feed seen
         -- while it's open). Empty when nothing is unread or while the Chat tab is active.
         self.ChatBadge = self.Trash:Add(LazyVarCreate())
@@ -221,39 +190,39 @@ local CustomLobbyInterface = Class(Group) {
             local unread = model.TotalCount() - model.SeenTotal()
             return unread > 0 and tostring(unread) or ""
         end)
-        self.ObserversBadge = self.Trash:Add(LazyVarCreate())
-        self.ObserversBadge:Set(function()
-            return tostring(table.getn(CustomLobbyLaunchModel.GetSingleton().Observers()))
-        end)
+        self.ChatTabs = CustomLobbyTabs.Create(self.ChatArea, { Tabs = self:SocialTabs() })
+        self.ChatFrame = Style.Frame(self.ChatArea)
 
-        self.BottomLeftTabs = CustomLobbyTabs.Create(self.BottomLeftArea, { Tabs = self:SocialTabs() })
+        self.Tools = CustomLobbyTools.Create(self.Content)
+        self.Observers = CustomLobbyObserversPanel.Create(self.Content)
+        self.ObserversFrame = Style.Frame(self.Observers)
         --#endregion
 
         --#region right column: the map preview + facts line + read-only options summary
         self.Config = CustomLobbyConfigInterface.Create(self.RightArea)
         --#endregion
 
-        --#region action bar (full-width, bottom): status + launch
-        self.StatusLabel = UIUtil.CreateText(self.ActionArea, "", Style.Size.Body, Style.Font.Body)
+        --#region bottom row: status + launch
+        self.StatusLabel = UIUtil.CreateText(self.Content, "", Style.Size.Small, Style.Font.Label, true)
         self.StatusLabel:SetColor(Style.Color.TextSecondary)
         self.StatusLabel:DisableHitTest()
 
-        self.LaunchButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/large/', "Launch")
+        self.LaunchButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/large/', "<LOC tooltipui0173>Launch Game")
         self.LaunchButton.OnClick = function(button, modifiers)
             CustomLobbyController.RequestLaunch()
         end
 
         -- host-only: save / load named setup presets (map, options, mods, restrictions)
-        self.PresetsButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Presets")
+        self.PresetsButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/medium/', "<LOC lobui_0424>Presets")
         self.PresetsButton.OnClick = function(button, modifiers)
             CustomLobbyPresetSelect.Open(GetFrame(0))
         end
-        Tooltip.AddControlTooltipManual(self.PresetsButton, "Presets",
+        Tooltip.AddControlTooltipManual(self.PresetsButton, "<LOC lobui_0424>Presets",
             "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.")
 
         -- the host restores the last launched game (setup, AIs and seats); a client keeps this lobby as
         -- its last game, to host a copy of it
-        self.RehostButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Rehost")
+        self.RehostButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/medium/', "<LOC tooltipui0696>Rehost")
         self.RehostButton.OnClick = function(button, modifiers)
             if CustomLobbyLocalModel.GetSingleton().IsHost() then
                 CustomLobbyController.RequestRehost()
@@ -267,7 +236,7 @@ local CustomLobbyInterface = Class(Group) {
 
         -- host-only: load a saved skirmish game (the engine's save/load dialog relaunches into it,
         -- as the legacy lobby's single-player Load button did — Story L160)
-        self.LoadButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Load")
+        self.LoadButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/medium/', "<LOC lobui_0176>Load")
         self.LoadButton.OnClick = function(button, modifiers)
             -- loading a save relaunches into it, which would drop any connected peer — so, like the
             -- legacy lobby's single-player-only Load button, only offer it when hosting alone
@@ -279,13 +248,11 @@ local CustomLobbyInterface = Class(Group) {
         end
         Tooltip.AddControlTooltipManual(self.LoadButton, "Load game",
             "Load a saved skirmish game (host only, when alone). The game relaunches into the save.")
-        --#endregion
 
-        self.TitleObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbySessionModel.GetSingleton().Title, function(titleLazy)
-                local title = titleLazy()
-                self.Title:SetText(title ~= "" and title or DefaultTitle)
-            end))
+        self.PatchnotesButton = Controls.CreateDialogButton(self.Content, "<LOC tooltipui2000>Patchnotes",
+            function() import("/lua/ui/lobby/changelog/changelogdialog.lua").CreateChangelogDialog(GetFrame(0)) end,
+            "What the last game versions changed.")
+        --#endregion
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
         self.HostIDObserver = self.Trash:Add(
@@ -345,7 +312,7 @@ local CustomLobbyInterface = Class(Group) {
             end))
     end,
 
-    --- The tabs under the slots: the lobby's own, then those mods added.
+    --- The tabs of the chat panel: the lobby's own, then those mods added.
     ---@param self UICustomLobbyInterface
     ---@return UICustomLobbyTab[]
     SocialTabs = function(self)
@@ -354,7 +321,6 @@ local CustomLobbyInterface = Class(Group) {
             -- clients each see their own broadcasts / sends / receives)
             { Label = "Logs", Create = CustomLobbyLogsPanel.Create, Icon = LogsIcon, Compact = true },
             { Label = "Chat", Create = CustomLobbyChatPanel.Create, Badge = self.ChatBadge },
-            { Label = "Observers", Create = CustomLobbyObserversPanel.Create, Badge = self.ObserversBadge },
         }
         for _, extension in CustomLobbyExtensions.GetSocialTabs() do
             local tab = extension
@@ -381,84 +347,60 @@ local CustomLobbyInterface = Class(Group) {
         self.Content.Height:Set(function() return math.min(self.Height(), LayoutHelpers.ScaleNumber(LobbyHeight)) end)
         Layouter(self.Content):AtCenterIn(self):End()
 
-        --#region areas
-        -- the title and the action bar span the full width, top and bottom
-        Layouter(self.TitleArea):AtLeftIn(self.Content, Pad):AtRightIn(self.Content, Pad):AtTopIn(self.Content, Pad):Height(TitleHeight):End()
-        Layouter(self.ActionArea)
-            :AtLeftIn(self.Content, Pad):AtRightIn(self.Content, Pad):AtBottomIn(self.Content, Pad)
-            :Height(ActionHeight)
-            :End()
-
-        -- the right column (map + options) is a fixed width filling the height between them
-        Layouter(self.RightArea)
-            :AtRightIn(self.Content, Pad):Width(RightWidth)
-            :AnchorToBottom(self.TitleArea, Pad):AnchorToTop(self.ActionArea, Pad)
-            :End()
-
-        -- the left column splits vertically: slots on top, chat/observers below. The slots region
-        -- is sized to its visible rows (one column) so chat/observers grows for smaller games; both
-        -- stop at the left edge of the right column
-        Layouter(self.SlotsArea):AtLeftIn(self.Content, Pad):AnchorToBottom(self.TitleArea, Pad):End()
-        self.SlotsArea.Right:Set(function() return self.RightArea.Left() - LayoutHelpers.ScaleNumber(Pad) end)
-        self.SlotsArea.Height:Set(function()
-            return self.Slots:PreferredHeight() + 2 * LayoutHelpers.ScaleNumber(PanelInset)
-        end)
-
-        Layouter(self.BottomLeftArea)
-            :AtLeftIn(self.Content, Pad):AnchorToBottom(self.SlotsArea, Pad):AnchorToTop(self.ActionArea, Pad)
-            :End()
-        self.BottomLeftArea.Right:Set(function() return self.RightArea.Left() - LayoutHelpers.ScaleNumber(Pad) end)
-        --#endregion
-
-        --#region title bar (title + lobby settings)
-        Layouter(self.Title):AtLeftIn(self.TitleArea, 8):AtVerticalCenterIn(self.TitleArea):End()
-        Layouter(self.SettingsButton)
-            :AtRightIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):Width(SettingsSize):Height(SettingsSize)
-            :End()
-        --#endregion
-
-        for _, surface in self.Panels do
-            Layouter(surface):Fill(surface:GetParent()):End()
+        LayoutHelpers.SetDimensions(self.Frame, LobbyWidth, LobbyHeight)
+        Layouter(self.Frame):AtCenterIn(self):End()
+        for _, side in { self.FrameLeft, self.FrameRight } do
+            Layouter(side):AtTopIn(self.Frame):AtBottomIn(self.Frame):End()
         end
+        Layouter(self.FrameLeft):AtLeftIn(self):AnchorToLeft(self.Frame):End()
+        Layouter(self.FrameRight):AtRightIn(self):AnchorToRight(self.Frame):End()
 
-        --#region slots fill their area (the component stacks the rows + coordinates dragging)
-        Layouter(self.Slots)
-            :AtLeftIn(self.SlotsArea, PanelInset):AtRightIn(self.SlotsArea, PanelInset)
-            :AtTopIn(self.SlotsArea, PanelInset):AtBottomIn(self.SlotsArea, PanelInset)
-            :End()
-        --#endregion
-
-        --#region bottom-left tabs (chat / observers)
-        Layouter(self.BottomLeftTabs):Fill(self.BottomLeftArea):End()
-        --#endregion
-
-        --#region right column: map preview + options summary fill the panel
+        --- Places a control on the frame art.
+        local function place(control, rect)
+            Layouter(control)
+                :AtLeftIn(self.Content, rect[1]):AtTopIn(self.Content, rect[2]):Width(rect[3]):Height(rect[4])
+                :End()
+        end
+        Layouter(self.Header):AtLeftIn(self.Content):AtRightIn(self.Content):AtTopIn(self.Content):Height(HeaderHeight):End()
+        place(self.SlotsArea, SlotsRect)
+        place(self.ChatArea, ChatRect)
+        place(self.RightArea, RightRect)
+        Layouter(self.Slots):Fill(self.SlotsArea):End()
+        Layouter(self.ChatTabs):Fill(self.ChatArea):End()
         Layouter(self.Config):Fill(self.RightArea):End()
-        --#endregion
 
-        --#region action bar: the status line on top; Leave on the left and launch on the right below it
-        Layouter(self.StatusLabel):AtLeftIn(self.ActionArea, Style.Space.Md):AtRightIn(self.ActionArea, Style.Space.Md):AtTopIn(self.ActionArea):End()
-        Layouter(self.LeaveButton):AtLeftIn(self.ActionArea):AtBottomIn(self.ActionArea):End()
-        self.StatusLabel:SetClipToWidth(true)
-        Layouter(self.LaunchButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.LeaveButton):End()
-        Layouter(self.PresetsButton):AtVerticalCenterIn(self.LaunchButton):End()
-        -- a client has no Launch button, so its Presets button takes the right end
-        self.PresetsButton.Right:Set(function()
-            if CustomLobbyLocalModel.GetSingleton().IsHost() then
-                return self.LaunchButton.Left() - LayoutHelpers.ScaleNumber(8)
-            end
-            return self.ActionArea.Right()
+        -- the host has more tools, the others more room for the observers
+        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
+        place(self.Tools, SideRect)
+        self.Tools.Height:Set(function()
+            return LayoutHelpers.ScaleNumber(isHost() and CustomLobbyTools.HostHeight or CustomLobbyTools.GuestHeight)
         end)
-        Layouter(self.RehostButton):AnchorToLeft(self.PresetsButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
-        Layouter(self.LoadButton):AnchorToLeft(self.RehostButton, 8):AtVerticalCenterIn(self.LaunchButton):End()
-        --#endregion
+        place(self.Observers, SideRect)
+        self.Observers.Top:Set(function() return self.Tools.Bottom() + LayoutHelpers.ScaleNumber(SideGap) end)
+        self.Observers.Height:Set(function()
+            return self.Content.Top() + LayoutHelpers.ScaleNumber(SideRect[2] + SideRect[4]) - self.Observers.Top()
+        end)
+
+        Layouter(self.StatusLabel):AtLeftIn(self.Content, ChatRect[1]):AtRightIn(self.Content, 1024 - ChatRect[1] - ChatRect[3]):AtTopIn(self.Content, StatusTop):End()
+        self.StatusLabel:SetClipToWidth(true)
+        for x, button in {
+            [LeaveX] = self.LeaveButton, [LoadX] = self.LoadButton, [RehostX] = self.RehostButton,
+            [PresetsX] = self.PresetsButton, [PatchnotesX] = self.PatchnotesButton,
+        } do
+            -- Lua 5.0 shares the loop's variables between its rounds
+            local centre, control = x, button
+            Layouter(button):AtTopIn(self.Content, ButtonsTop):End()
+            control.Left:Set(function() return self.Content.Left() + LayoutHelpers.ScaleNumber(centre) - control.Width() / 2 end)
+        end
+        Layouter(self.LaunchButton):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, 696):End()
 
         -- size-dependent children build their scrollbars / first render now that they're sized
         -- (three-phase init)
         -- the lobby holds the keyboard whenever neither a dialog nor the chat box does
         CustomLobbyDialog.AddHome(self, CustomLobbyDialog.CatchKeys(self))
 
-        self.BottomLeftTabs:Initialize()
+        self.ChatTabs:Initialize()
+        self.Observers:Initialize()
         self.Config:Initialize()
     end,
 
@@ -482,9 +424,6 @@ local CustomLobbyInterface = Class(Group) {
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
         self:OnHostChanged(CustomLobbyLocalModel.GetSingleton().HostID())
-        if not isHost then
-            self.Title:SetColor(TitleColor)
-        end
         -- Presets shows for everyone: a client can Save the host's current setup as a local preset for
         -- when it hosts later (Story L175). Loading a preset is still host-only (gated in the dialog).
         self.PresetsButton:Show()
@@ -501,15 +440,6 @@ local CustomLobbyInterface = Class(Group) {
             self.LaunchButton:Hide()
             self.LoadButton:Hide()
         end
-    end,
-
-    --- Opens the host's rename dialog, prefilled with the current title.
-    ---@param self UICustomLobbyInterface
-    OpenRenameDialog = function(self)
-        local current = CustomLobbySessionModel.GetSingleton().Title()
-        CustomLobbyDialog.Prompt("Game title", current, function(title)
-            CustomLobbyController.RequestSetTitle(title)
-        end)
     end,
 
     --- Whether anyone other than the local (host) peer is in the lobby — a seated human elsewhere or

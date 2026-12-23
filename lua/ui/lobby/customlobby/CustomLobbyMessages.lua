@@ -253,6 +253,8 @@ CustomLobbyMessages = {
         ---@field ClosedSlots table<number, boolean>
         ---@field LockedSlots table<number, boolean>
         ---@field SlotsPinned boolean
+        ---@field Title string
+        ---@field Rules string
 
         ---@param data UICustomLobbySetSessionStateMessage
         Validate = function(lobby, data)

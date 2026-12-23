@@ -45,7 +45,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 -- taller rows than a plain text list so each restriction's preset icon reads clearly
 local RowHeight = 34
 local IconSize = 26
-local ScrollbarGap = 32
+local ScrollbarGap = 28
 local LabelColor = Style.Color.TextBody
 local DimColor = Style.Color.TextSecondary
 
@@ -89,7 +89,7 @@ local CustomLobbyUnitsPanel = ClassUI(Group) {
 
     ---@param self UICustomLobbyUnitsPanel
     __post_init = function(self)
-        Layouter(self.Grid):AtLeftIn(self, 6):AtTopIn(self, 6):AtBottomIn(self, 6):End()
+        Layouter(self.Grid):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):End()
         self.Grid.Right:Set(function() return self.Right() - LayoutHelpers.ScaleNumber(ScrollbarGap) end)
         Layouter(self.Empty):AtHorizontalCenterIn(self):AtTopIn(self, 16):End()
     end,
@@ -156,7 +156,8 @@ local CustomLobbyUnitsPanel = ClassUI(Group) {
         local label = UIUtil.CreateText(row, item.Name, Style.Size.Body, Style.Font.Body)
         label:SetColor(LabelColor)
         label:DisableHitTest()
-        Layouter(label):AtLeftIn(row, labelLeft):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row):AtVerticalCenterIn(row):End()
+        label:SetClipToWidth(true)
         return row
     end,
 

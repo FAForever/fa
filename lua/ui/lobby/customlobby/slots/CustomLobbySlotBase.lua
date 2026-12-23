@@ -67,6 +67,15 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local scaled = LayoutHelpers.ScaleNumber
 
+-- the row art of the FAF lobby: an empty seat, a seated player, our own seat
+RowTexture = '/SLOT/slot-dis.dds'
+local PlayerRowTexture = '/SLOT/slot-player_other.dds'
+local OwnRowTexture = '/SLOT/slot-player.dds'
+
+-- the box in the ready column
+local ReadyTexture = '/CHECKBOX/s_up.dds'
+local NotReadyTexture = '/CHECKBOX/d_up.dds'
+
 -- cursor travel (screen px) before a press becomes a drag instead of a click
 local DragThreshold = 5
 
@@ -89,10 +98,9 @@ local FactionIconGap = 2
 ---@field colorHex string
 ---@field name string
 ---@field nameColor string
----@field faction string
 ---@field team string
----@field ready string
----@field readyColor string
+---@field ready boolean
+---@field human boolean
 ---@field rating string
 ---@field games string
 ---@field flag FileName | false
@@ -120,19 +128,19 @@ local FactionIconGap = 2
 ---@field ColorSwatch Bitmap
 ---@field Name Text
 ---@field Team Text
----@field Ready Text
+---@field Ready Bitmap                             # the ready box
 ---@field Cpu Text
 ---@field CpuIndicator Bitmap
 -- optional controls a presentation may provide (the base paints these when present):
----@field Faction? Text                  # legacy text faction label (presentations now use FactionIcons)
 ---@field FactionIcons? Group            # the selected factions as a strip of small icons
 ---@field FactionIconBitmaps? Bitmap[]   # the icon slots inside FactionIcons
 ---@field Rating? Text
 ---@field Games? Text
 ---@field Flag? Bitmap
 ---@field Avatar? Bitmap
----@field SlotButton? UICustomLobbyTextButton    # host-only per-seat close/open button
----@field SlotButtonMode? "close" | "open" | false
+---@field Fields table<string, UICustomLobbyField>   # the drop-down strips: name, color, faction, team
+---@field MenuZone Bitmap                           # over the name strip's arrow
+---@field HoverOverlay UICustomLobbyHoverOverlay
 local CustomLobbySlotBase = Class(Group) {
 
     ---@param self UICustomLobbySlotBase
@@ -149,8 +157,10 @@ local CustomLobbySlotBase = Class(Group) {
         self.Hovered = false
 
         self.Background = Bitmap(self)
-        self.Background:SetSolidColor(Style.Color.Row)
+        self.Background:SetTexture(UIUtil.UIFile(RowTexture))
         self.Background:DisableHitTest()
+
+        self.HoverOverlay = Style.HoverOverlay(self)
 
         -- drop-target highlight during a drag (sits above the background, below text)
         self.DropHighlight = Bitmap(self)
@@ -186,6 +196,7 @@ local CustomLobbySlotBase = Class(Group) {
         end
 
         -- the presentation builds its visible widgets (+ the CPU hover zone)
+        self:CreateFields()
         self:CreateContents()
 
         -- one subscription to the derived slots table: it already merged this seat's player,
@@ -203,12 +214,18 @@ local CustomLobbySlotBase = Class(Group) {
     __post_init = function(self, parent)
         -- a hairline between stacked seats
         Layouter(self.Background):AtLeftIn(self):AtRightIn(self):AtTopIn(self):AtBottomIn(self, 1):End()
+        Layouter(self.HoverOverlay):Fill(self.Background):End()
         Layouter(self.DropHighlight):Fill(self):End()
         Layouter(self.LockStripe):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):Width(3):Over(self, 15):End()
         Layouter(self.ClickArea):Fill(self):Over(self, 10):End()
 
         -- the presentation lays out its widgets (its CPU hover zone sits above ClickArea, Over 20)
         self:LayoutContents()
+
+        -- the values stand on their strips
+        for _, control in { self.Name, self.Avatar, self.ColorSwatch, self.FactionIcons, self.Team } do
+            LayoutHelpers.DepthOverParent(control, self, 5)
+        end
     end,
 
     ---------------------------------------------------------------------------
@@ -231,11 +248,10 @@ local CustomLobbySlotBase = Class(Group) {
     RenderPlayer = function(self, view)
         if not view then
             self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
-            self.Name:SetText("- open -")
-            self.Name:SetColor(Style.Color.TextMuted)
-            if self.Faction then self.Faction:SetText("") end
+            self.Name:SetText(LOC("<LOC lobui_0219>Open"))
+            self.Name:SetColor(Style.Color.TextSecondary)
             self.Team:SetText("")
-            self.Ready:SetText("")
+            self.Ready:SetAlpha(0.0)
             self:RenderExtras(nil)
             return
         end
@@ -243,10 +259,10 @@ local CustomLobbySlotBase = Class(Group) {
         self.ColorSwatch:SetSolidColor(view.colorHex)
         self.Name:SetText(view.name)
         self.Name:SetColor(view.nameColor)
-        if self.Faction then self.Faction:SetText(view.faction) end
         self.Team:SetText(view.team)
-        self.Ready:SetText(view.ready)
-        self.Ready:SetColor(view.readyColor)
+        -- an AI is always ready and has no box
+        self.Ready:SetTexture(UIUtil.UIFile(view.ready and ReadyTexture or NotReadyTexture))
+        self.Ready:SetAlpha(view.human and 1.0 or 0.0)
         self:RenderExtras(view)
     end,
 
@@ -350,28 +366,26 @@ local CustomLobbySlotBase = Class(Group) {
         -- feature: highlight the seat of the local peer
         self:RenderBackground()
 
-        -- a closed empty seat reads "- closed -" instead of "- open -"
         if entry.Closed and not entry.Player then
-            self.Name:SetText(entry.SpawnMex and "- closed, spawns mex -" or "- closed -")
-            self.Name:SetColor(Style.Color.TextMuted)
+            self.Name:SetText(entry.SpawnMex and LOC("<LOC lobui_0432>Closed - spawn mex") or LOC("<LOC lobui_0221>Closed"))
+            self.Name:SetColor(entry.SpawnMex and Style.Color.SeatSpawnMex or Style.Color.SeatClosed)
         end
         -- a locked seat (only meaningful when occupied) shows the gold left-edge accent
         self.LockStripe:SetAlpha((entry.Locked and entry.Player) and 1.0 or 0.0)
-        -- the host-only per-seat close/open button (shown only on an empty or closed seat)
-        self:RenderSlotButton(entry)
+        self:RenderFields(entry)
     end,
 
-    --- The row's fill: the local player's own seat stands out, any other seat lights up under the cursor.
+    --- The row's art: a seated player's row is brighter than an empty one and our own the brightest; any
+    --- row lights up under the cursor.
     ---@param self UICustomLobbySlotBase
     RenderBackground = function(self)
         local entry = self.CurrentEntry
-        local color = Style.Color.Row
-        if entry and entry.IsLocalPeer then
-            color = Style.Color.RowOwn
-        elseif self.Hovered then
-            color = Style.Color.RowHover
+        local texture = RowTexture
+        if entry and entry.Player then
+            texture = entry.IsLocalPeer and OwnRowTexture or PlayerRowTexture
         end
-        self.Background:SetSolidColor(color)
+        self.Background:SetTexture(UIUtil.UIFile(texture))
+        self.HoverOverlay:SetHovered(self.Hovered)
     end,
 
     --#endregion
@@ -557,6 +571,9 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param event KeyEvent
     ---@return boolean
     HandleEditZoneEvent = function(self, kind, event)
+        if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+            self:HoverField(kind, event.Type == 'MouseEnter')
+        end
         if event.Type ~= 'ButtonPress' then
             return false
         end
@@ -619,68 +636,48 @@ local CustomLobbySlotBase = Class(Group) {
         end
     end,
 
-    --- Builds the host-only per-seat close/open button (hidden until `RenderSlotButton` shows it on an
-    --- empty / closed seat). A small labelled surface; the presentation positions it.
+    --- Creates the drop-down strips behind the name, the colour, the factions and the team, and the hit
+    --- zone over the name's arrow, which opens the seat's menu on a left click too. The presentation
+    --- places them.
     ---@param self UICustomLobbySlotBase
-    ---@return UICustomLobbyTextButton
-    CreateSlotButton = function(self)
-        local btn = Controls.CreateTextButton(self, "", function() self:OnSlotButtonPress() end)
-        btn:Hide()
-        self.SlotButton = btn
-        return btn
+    CreateFields = function(self)
+        self.Fields = {
+            name = Controls.CreateField(self),
+            color = Controls.CreateField(self),
+            faction = Controls.CreateField(self),
+            team = Controls.CreateField(self),
+        }
+        self.MenuZone = Bitmap(self)
+        self.MenuZone:SetSolidColor(Style.Color.Transparent)
+        self.MenuZone.HandleEvent = function(_, event)
+            if event.Type == 'ButtonPress' then
+                self:OnRowContext(event)
+                return true
+            end
+            return false
+        end
     end,
 
-    --- Updates the close/open button for the resolved entry: the host sees "Close" on an empty open
-    --- seat and "Open" on a closed seat; it is hidden otherwise (occupied seat, or a non-host peer).
+    --- Shows the strips a seat has a value for, with an arrow where we may change it.
     ---@param self UICustomLobbySlotBase
     ---@param entry UICustomLobbySlot
-    RenderSlotButton = function(self, entry)
-        local btn = self.SlotButton
-        if not btn then
-            return
-        end
-
-        btn:Hide()
-        -- a seat past the slot count is hidden as a whole, but Show() on a child of a hidden control
-        -- still draws it: keep the button off until the seat itself is shown (`OnShown` re-renders)
-        if self:IsHidden() then
-            self.SlotButtonMode = false
-            return
-        end
+    RenderFields = function(self, entry)
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
-        if isHost and not entry.Player and not entry.Closed then
-            self.SlotButtonMode = "close"
-            btn:SetLabel("Close")
-            btn:Show()
-        elseif isHost and entry.Closed then
-            self.SlotButtonMode = "open"
-            btn:SetLabel("Open")
-            btn:Show()
-        else
-            self.SlotButtonMode = false
-            btn:Hide()
+        local hasMenu = isHost or entry.IsLocalPeer or not (entry.Player or entry.Closed)
+        self.Fields.name:SetState(hasMenu and 'up' or 'dis')
+        for _, kind in { 'color', 'faction', 'team' } do
+            local field = self.Fields[kind]
+            field:SetState(self:CanEdit(kind) and 'up' or 'dis')
+            field:SetShown(entry.Player and true or false)
         end
     end,
 
-    --- Call after showing the seat. `Show()` shows every child, the close/open button included, so the
-    --- button is put back to what the seat's entry says (hidden on an occupied seat).
+    --- Lights a strip while the cursor is over it.
     ---@param self UICustomLobbySlotBase
-    OnShown = function(self)
-        if self.CurrentEntry then
-            self:RenderSlotButton(self.CurrentEntry)
-        elseif self.SlotButton then
-            self.SlotButton:Hide()
-        end
-    end,
-
-    --- Click on the close/open button: opens or closes this seat (host-authoritative).
-    ---@param self UICustomLobbySlotBase
-    OnSlotButtonPress = function(self)
-        if self.SlotButtonMode == "close" then
-            CustomLobbyController.RequestSetSlotClosed(self.SlotIndex, true)
-        elseif self.SlotButtonMode == "open" then
-            CustomLobbyController.RequestSetSlotClosed(self.SlotIndex, false)
-        end
+    ---@param kind "color" | "faction" | "team"
+    ---@param hovered boolean
+    HoverField = function(self, kind, hovered)
+        self.Fields[kind]:SetState(self:CanEdit(kind) and (hovered and 'over' or 'up') or 'dis')
     end,
 
     --#endregion

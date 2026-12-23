@@ -164,8 +164,8 @@ function Leave(confirmed)
         if LeavePrompt and not IsDestroyed(LeavePrompt) then
             return
         end
-        local text = HasCommandLineArg("/gpgnet") and "Leave the lobby and quit the game?" or "Leave the lobby?"
-        LeavePrompt = CustomLobbyDialog.Ask(text, "Leave", function() Leave(true) end, "Stay")
+        local text = HasCommandLineArg("/gpgnet") and "Leave the lobby and quit the game?" or "<LOC lobby_0000>Exit game lobby?"
+        LeavePrompt = CustomLobbyDialog.Ask(text, "<LOC _Yes>Yes", function() Leave(true) end, "<LOC _No>No")
         return
     end
     CloseLeavePrompt()

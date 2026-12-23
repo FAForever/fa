@@ -22,8 +22,8 @@
 
 -- A reusable map-preview *surface*: the scenario's map texture plus its overlays — start
 -- spots, resource deposits (mass / hydrocarbon), prebuilt wrecks, civilians, and the terrain masks a
--- map ships (water / cliffs / buildable) — placed at the right spots with aspect-correct maths. It is deliberately chrome-free: no title, border or glow.
--- Owners wrap it and add their own decoration — `CustomLobbyMapPreview` adds the glow + backdrop
+-- map ships (water / cliffs / buildable) — placed at the right spots with aspect-correct maths. It is deliberately chrome-free: no title or border.
+-- Owners wrap it and add their own decoration — `CustomLobbyMapPreview` adds the backdrop
 -- frame (and the map-select dialog layers a title bar on top of that).
 --
 -- It exists so the two preview consumers share ONE implementation of the fiddly bits — the

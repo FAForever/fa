@@ -56,10 +56,10 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local TabHeight = 26
+local TabHeight = 22
 local TabGap = 2
 
-local TabIdleColor = Style.Color.Surface
+local TabIdleColor = Style.Color.Panel
 local TabHoverColor = Style.Color.SurfaceRaised
 local TabActiveColor = Style.Color.Selected
 
@@ -153,7 +153,7 @@ local CustomLobbyTabs = ClassUI(Group) {
         Layouter(self.TabStripArea):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(TabHeight):End()
         Layouter(self.TabContentArea)
             :AtLeftIn(self):AtRightIn(self)
-            :AnchorToBottom(self.TabStripArea, 6):AtBottomIn(self)
+            :AnchorToBottom(self.TabStripArea, 4):AtBottomIn(self)
             :End()
 
         -- compact tabs take a fixed narrow width; the flexible tabs share what's left of the strip
@@ -331,7 +331,7 @@ local CustomLobbyTabs = ClassUI(Group) {
             return button
         end
 
-        button.Label = UIUtil.CreateText(button, label, Style.Size.Body, Style.Font.Title)
+        button.Label = UIUtil.CreateText(button, label, Style.Size.Small, Style.Font.Label)
         button.Label:SetColor(Style.Color.TextBody)
         button.Label:DisableHitTest()
 
