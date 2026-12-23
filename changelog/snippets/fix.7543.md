@@ -1,0 +1,1 @@
+- Fix named map markers catching clicks after somebody moved them (#7543).
