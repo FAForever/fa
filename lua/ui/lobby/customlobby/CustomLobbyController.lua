@@ -895,6 +895,9 @@ end
 -------------------------------------------------------------------------------
 --#region Connection events
 
+--- The name the engine hosts every game under that the FAF client starts; the real one it doesn't know.
+local EngineGameName = 'GPGNetGame'
+
 --- Called when we become the host.
 ---@param instance UICustomLobbyInstance
 function OnHosting(instance)
@@ -917,8 +920,8 @@ function OnHosting(instance)
     CustomLobbyLaunchModel.SetPlayer(launch, 1, player)
 
     -- the name the game was hosted with, shown to everyone until the host renames it. The server already
-    -- has it, so it is not sent back (see SyncTitleToServer).
-    local hostedTitle = CleanTitle(instance.GameName)
+    -- has it, so it is not sent back (see SyncTitleToServer). Under the FAF client the engine makes one up.
+    local hostedTitle = instance.GameName ~= EngineGameName and CleanTitle(instance.GameName)
     if hostedTitle then
         instance.HostedTitle = hostedTitle
         CustomLobbySessionModel.SetTitle(CustomLobbySessionModel.GetSingleton(), hostedTitle)
@@ -1822,18 +1825,19 @@ end
 --#region Server sync (GpgNet)
 --
 -- The host keeps the FAF server's view of the lobby current, as the legacy lobby did: every game
--- option, the map and its slot count, the sim mods, and vacated slots. The launch model is the
+-- option, the map and its slot count, the sim mods, and who sits where. The launch model is the
 -- source; these functions diff it against what was last sent, so one call after any host-side
 -- change (they hang off BroadcastLaunchInfo / BroadcastPlayers) sends only what moved. Off the
 -- GpgNet path the instance just logs the messages. Wire reference: FAForever/server
--- `server/gameconnection.py` (handle_game_option, handle_game_mods, handle_clear_slot).
+-- `server/gameconnection.py` (handle_game_option, handle_game_mods, handle_player_option,
+-- handle_ai_option, handle_clear_slot).
 
 --- What the server was last told; reset by `ResetServerSync` when a lobby is hosted.
-local ServerSync = { Options = {}, Mods = false, Occupied = {}, Full = false }
+local ServerSync = { Options = {}, Mods = false, Seats = {}, Full = false }
 
 --- Forgets what the server was told, so the next sync sends everything.
 function ResetServerSync()
-    ServerSync = { Options = {}, Mods = false, Occupied = {}, Full = false }
+    ServerSync = { Options = {}, Mods = false, Seats = {}, Full = false }
 end
 
 --- Sends one game option if its value changed since the last send (or always, when `force`).
@@ -1926,29 +1930,76 @@ function SyncTitleToServer(instance, force)
     end
 end
 
---- Host-side: tells the server which slots were vacated since the last sync (`ClearSlot`), and
---- `GameFull` once every open seat is taken.
+--- The settings of a seat the server is told about. `StartSpot` comes first: the server's
+--- `clear_slot` expects every AI it knows to have one.
+local ServerSeatKeys = { 'StartSpot', 'Team', 'Faction', 'Color' }
+
+--- Host-side: tells the server who sits where: a slot that lost its player (`ClearSlot`), the
+--- settings of everyone seated (`PlayerOption` / `AIOption`), and `GameFull` once every open seat is
+--- taken. The server only counts players it has options of, so without them the game list shows an
+--- empty game.
 ---@param instance UICustomLobbyInstance
 function SyncSlotsToServer(instance)
     if not CustomLobbyLocalModel.GetSingleton().IsHost() then
         return
     end
     local launch = CustomLobbyLaunchModel.GetSingleton()
-    local occupied = {}
+    local seats = {}
     for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-        if launch.Players[slot]() then
-            occupied[slot] = true
-        elseif ServerSync.Occupied[slot] then
+        local player = launch.Players[slot]()
+        if player then
+            seats[slot] = {
+                Owner = player.OwnerID,
+                Human = player.Human,
+                StartSpot = slot,
+                Team = player.Team,
+                Faction = player.Faction,
+                Color = player.PlayerColor,
+            }
+        end
+        -- all slots are cleared before anyone is seated: clearing also wipes what the server knows of
+        -- the player it had there, who may have moved to another slot
+        local known = ServerSync.Seats[slot]
+        if known and not (player and player.OwnerID == known.Owner) then
             instance:SendClearSlotToServer(slot)
+            ServerSync.Seats[slot] = nil
         end
     end
-    ServerSync.Occupied = occupied
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local seat = seats[slot]
+        if seat then
+            local player = launch.Players[slot]()
+            local known = ServerSync.Seats[slot] or {}
+            for _, key in ServerSeatKeys do
+                if seat[key] ~= nil and seat[key] ~= known[key] then
+                    if player.Human then
+                        instance:SendPlayerOptionToServer(player.OwnerID, key, seat[key])
+                    else
+                        instance:SendAIOptionToServer(player.PlayerName, key, seat[key])
+                    end
+                end
+            end
+        end
+    end
+    ServerSync.Seats = seats
 
     local full = FindFreeSlot() == nil
     if full and not ServerSync.Full then
         instance:SendGameFullToServer()
     end
     ServerSync.Full = full
+end
+
+--- Host-side: makes the server forget the seated AIs. They get their own names at the launch, and the
+--- server, which knows an AI by its name, would count each of them twice.
+---@param instance UICustomLobbyInstance
+local function ClearServerAIs(instance)
+    for slot, seat in table.copy(ServerSync.Seats) do
+        if not seat.Human then
+            instance:SendClearSlotToServer(slot)
+            ServerSync.Seats[slot] = nil
+        end
+    end
 end
 
 --- What the engine hands the discovery service on `GameConfigRequested`, in the legacy lobby's
@@ -2739,6 +2790,7 @@ local function BuildGameConfiguration(instance)
     gameOptions.ClanTags = clanTags
 
     -- army numbers are assigned in slot order; tell the server each seated player's army settings
+    ClearServerAIs(instance)
     local slots = {}
     for slot, _ in playerOptions do
         table.insert(slots, slot)

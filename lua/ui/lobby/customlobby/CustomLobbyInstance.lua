@@ -109,11 +109,11 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
         return MohoLobbyMethods.SendData(self, peerId, data)
     end,
 
-    --- Tells the server a seated player's army setting at launch (host-only). No-op unless we're
+    --- Tells the server a seated player's setting (host-only). No-op unless we're
     --- on the GPGNet path (the FAF client); a local test launch just skips it.
     ---@param self UICustomLobbyInstance
     ---@param peerId UILobbyPeerId
-    ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction'
+    ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction' | 'Color'
     ---@param value any
     SendPlayerOptionToServer = function(self, peerId, key, value)
         if self:IsHost() then
@@ -121,11 +121,11 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
         end
     end,
 
-    --- Tells the server a seated AI's army setting at launch (host-only). The server knows an AI by
+    --- Tells the server a seated AI's setting (host-only). The server knows an AI by
     --- its name, not a peer id — mirrors the legacy lobby's `AIOption`. No-op off the GPGNet path.
     ---@param self UICustomLobbyInstance
     ---@param aiName string
-    ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction'
+    ---@param key 'Team' | 'Army' | 'StartSpot' | 'Faction' | 'Color'
     ---@param value any
     SendAIOptionToServer = function(self, aiName, key, value)
         if self:IsHost() then
