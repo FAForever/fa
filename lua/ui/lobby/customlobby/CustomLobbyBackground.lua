@@ -52,6 +52,9 @@ end
 --- The backdrop shown when no image is selected, or a selected file can't be read.
 local FallbackColor = Style.Color.Bar
 
+--- The images that are dark already.
+local Unshaded = { [Backgrounds.FactionBackground] = true, [Backgrounds.FafBackground] = true }
+
 --- What lies over an image that may be bright.
 local ShadeColor = 'a0000000'
 
@@ -62,6 +65,7 @@ local ShadeColor = 'a0000000'
 ---@field ImageObserver LazyVar
 ---@field Image FileName | UICustomLobbyScenario | false | nil           # what is shown now
 ---@field MapPreview MapPreview       # paints the map when that is the choice
+---@field Mark Bitmap                 # paints the FAF image, over black
 ---@field Shade Bitmap                # darkens a bright image, so the title and the buttons stay readable
 local CustomLobbyBackground = ClassUI(Bitmap) {
 
@@ -72,10 +76,13 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         self:DisableHitTest()
         self:SetSolidColor(FallbackColor)
 
-        -- both lie in our own layer, below the panels, in the order they are made
+        -- these lie in our own layer, below the panels, in the order they are made
         self.MapPreview = MapPreview(self)
         self.MapPreview:DisableHitTest()
         self.MapPreview:Hide()
+        self.Mark = Bitmap(self)
+        self.Mark:DisableHitTest()
+        self.Mark:Hide()
         self.Shade = Bitmap(self)
         self.Shade:DisableHitTest()
         self.Shade:SetSolidColor(ShadeColor)
@@ -101,8 +108,8 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
             local image = imageLazy()
             if image ~= self.Image then
                 self.Image = image
-                -- the faction paintings are dark already, and the plain colour is the theme's
-                self.Shade:SetAlpha((not image or selected() == Backgrounds.FactionBackground) and 0 or 1)
+                -- the plain colour is the theme's
+                self.Shade:SetAlpha((not image or Unshaded[selected()]) and 0 or 1)
                 self:SetBackground(image)
             end
         end))
@@ -139,7 +146,7 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         end)
         -- AtCenterIn only sets Left/Top (reading the Width/Height bound above) — no conflict.
         Layouter(self):AtCenterIn(parent):End()
-        for _, control in { self.MapPreview, self.Shade } do
+        for _, control in { self.MapPreview, self.Mark, self.Shade } do
             LayoutHelpers.FillParent(control, self)
             control.Depth:Set(self.Depth)
         end
@@ -162,6 +169,7 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
     ---@param self UICustomLobbyBackground
     ---@param path FileName | UICustomLobbyScenario | false
     SetBackground = function(self, path)
+        self.Mark:Hide()
         if type(path) == 'table' then
             self:SetMapBackground(path.Info)
             return
@@ -171,8 +179,14 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
             local width, height = GetTextureDimensions(path)
             if width and height and width > 0 and height > 0 then
                 -- off the theme's colour first, which would paint over the image when it changes
-                self:SetSolidColor('00000000')
-                self:SetTexture(path)
+                if path == Backgrounds.FafBackground then
+                    self:SetSolidColor('ff000000')
+                    self.Mark:SetTexture(path)
+                    self.Mark:Show()
+                else
+                    self:SetSolidColor('00000000')
+                    self:SetTexture(path)
+                end
                 self.AspectLazy:Set({ Width = width, Height = height })
                 return
             end

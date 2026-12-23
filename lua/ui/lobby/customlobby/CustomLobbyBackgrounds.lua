@@ -74,6 +74,10 @@ local function ScanDir(dir)
     return backgrounds
 end
 
+--- The FAF mark on the ground the client's sign-in page has. It is white with the brightness as its
+--- opacity, to lie on black: the engine compresses every image, which tints a gradient as dark as this one.
+FafBackground = '/textures/ui/common/lobby/faf-background.png'
+
 --- The two choices that aren't a file: the painting of the faction we play, and the lobby's map.
 FactionBackground = 'faction'
 MapBackground = 'map'
@@ -98,6 +102,7 @@ function Discover()
     if table.empty(backgrounds) then
         backgrounds = ScanDir(BackgroundsDir)
     end
+    table.insert(backgrounds, 1, { Path = FafBackground, Name = "FAF" })
     table.insert(backgrounds, { Path = FactionBackground, Name = "Your faction" })
     table.insert(backgrounds, { Path = MapBackground, Name = "The map" })
     for _, image in GameImages('art', "Concept art") do table.insert(backgrounds, image) end
