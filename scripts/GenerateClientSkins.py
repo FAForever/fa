@@ -300,6 +300,8 @@ def build(name, t):
         'IconGround': clear if sum(surface[:3]) < 384 else (*muted[:3], 255),
         # a list's rows that are switched on
         'RowOn': mix(get('ok'), 7, surface), 'RowOnHover': mix(get('ok'), 13, surface), 'RowOnEdge': get('ok'),
+        # an option that is not at its default, the same in the warning's colour
+        'RowChanged': mix(get('warn-text'), 7, surface), 'RowChangedEdge': get('warn-text'),
         # a game patch among the hotfixes
         'Patch': get('event-patch'),
         # overlays and the numbers on a map

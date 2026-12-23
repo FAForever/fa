@@ -24,8 +24,8 @@
 -- list, with a heading over each kind when there is more than one. The tabs show all of them or only the
 -- changed ones. Under the list are the buttons for the unit restrictions and to reset the options.
 --
--- A row is `[marker] label … [value]`; the marker and the colour of the label stand out on an option that is
--- not at its default. The column doesn't own the values: it reads and writes the table the dialog hands it.
+-- A row is `label … [value]`; the row of an option that is not at its default has a bar at its start and a
+-- tinted ground, like a mod that is on but in another colour. The column doesn't own the values: it reads and writes the table the dialog hands it.
 --
 -- The list is the native `Grid`, which hides the rows outside of it, so the drop-downs are made once and stay.
 -- The rows are built anew only when the filter or the options change, never for a changed value: that would
@@ -50,7 +50,8 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 30
 local ScrollGap = 18
-local MarkerWidth = 14
+local EdgeWidth = 3            -- the bar at the start of a changed option's row
+local LabelLeft = 14
 local ComboShare = 0.46        -- of a row's width
 
 local AllTab, ChangedTab = 1, 2
@@ -222,9 +223,12 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
         local row = Group(self.Grid)
         LayoutHelpers.SetDimensions(row, self.ContentWidth, RowHeight)
 
-        local marker = Bitmap(row)
-        marker:SetSolidColor(Style.Color.Warning)
-        marker:DisableHitTest()
+        local ground = Bitmap(row)
+        ground:SetSolidColor(Style.Color.RowChanged)
+        ground:DisableHitTest()
+        local edge = Bitmap(row)
+        edge:SetSolidColor(Style.Color.RowChangedEdge)
+        edge:DisableHitTest()
         local label = UIUtil.CreateText(row, LOC(option.label) or option.key, Style.Size.Label, Style.Font.Body)
 
         local line = Style.Divider(row)
@@ -234,31 +238,33 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
             OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values)))
         combo.OnClick = function(_, index)
             self.Values[option.key] = OptionUtil.ValueKeyOf(option.values[index])
-            self:PaintRow(marker, label, option)
+            self:PaintRow(ground, edge, option)
             self:PaintCounts()
         end
 
-        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
-        Layouter(marker):AtLeftIn(row, 4):AtVerticalCenterIn(row):Width(5):Height(5):End()
-        Layouter(combo):AtRightIn(row, 2):AtVerticalCenterIn(row):Width(math.floor(self.ContentWidth * ComboShare)):End()
-        Layouter(label):AtLeftIn(row, MarkerWidth):AnchorToLeft(combo, 6):AtVerticalCenterIn(row):End()
+        Layouter(ground):Fill(row):End()
+        Layouter(edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
+        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
+        Layouter(combo):AtRightIn(row, 2):AtVerticalCenterIn(row):Width(math.floor(self.ContentWidth * ComboShare)):Over(row, 3):End()
+        Layouter(label):AtLeftIn(row, LabelLeft):AnchorToLeft(combo, 6):AtVerticalCenterIn(row):Over(row, 3):End()
         label:SetClipToWidth(true)
+        label:SetColor(Style.Color.TextBody)
 
         Tooltip.AddControlTooltipManual(label, LOC(option.label) or option.key, LOC(option.help) or "")
-        self:PaintRow(marker, label, option)
+        self:PaintRow(ground, edge, option)
         return row
     end,
 
-    --- Makes a changed option stand out. By alpha: the grid shows whole rows, which would show a hidden
-    --- marker again.
+    --- Makes a changed option stand out. By alpha: the grid shows whole rows, which would show
+    --- hidden parts again.
     ---@param self UICustomLobbyOptionColumn
-    ---@param marker Bitmap
-    ---@param label Text
+    ---@param ground Bitmap
+    ---@param edge Bitmap
     ---@param option ScenarioOption
-    PaintRow = function(self, marker, label, option)
-        local default = OptionUtil.IsDefault(option, self.Values)
-        marker:SetAlpha(default and 0.0 or 1.0)
-        label:SetColor(default and Style.Color.TextBody or Style.Color.Warning)
+    PaintRow = function(self, ground, edge, option)
+        local alpha = OptionUtil.IsDefault(option, self.Values) and 0.0 or 1.0
+        ground:SetAlpha(alpha)
+        edge:SetAlpha(alpha)
     end,
 }
 
