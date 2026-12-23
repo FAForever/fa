@@ -46,6 +46,8 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
 
+local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
+local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
 local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyoptionsderivedmodel.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -84,6 +86,32 @@ local function Truncate(text, maxChars)
     return text
 end
 
+--- Opens the mod manager. Anyone may: the game's mods are up to the host, the UI mods to each player.
+local function OpenMods()
+    CustomLobbyModSelect.Open(GetFrame(0))
+end
+
+--- The entry for the mods, in the shape of an option: how many there are, and their names as the tooltip.
+---@return { Label: string, ValueText: string, Help: string, ValueHelp: string }
+local function ModsEntry()
+    local mods = CustomLobbyModsDerivedModel.GetMods()
+    local names = {}
+    for _, group in mods.Groups do
+        for _, mod in group.Mods do
+            table.insert(names, mod.Name)
+        end
+    end
+    local help = "Click to open the mod manager. The game's mods are up to the host, your own UI mods are up to you."
+    if table.getn(names) > 0 then
+        help = help .. "\n\n" .. table.concat(names, "\n")
+    end
+    return {
+        Label = "Mods",
+        ValueText = mods.GameCount .. " Game, " .. mods.UiCount .. " UI",
+        Help = help, ValueHelp = help,
+    }
+end
+
 ---@class UICustomLobbyOptionsPanel : Bitmap
 ---@field Trash TrashBag
 ---@field Ready boolean
@@ -93,6 +121,7 @@ end
 ---@field Scrollbar Scrollbar | false
 ---@field Empty Text
 ---@field OptionsObserver LazyVar
+---@field ModsObserver LazyVar
 local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyOptionsPanel
@@ -128,6 +157,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         -- subscription: the derived model already joins scenario + mods + values into the bundle.
         self.OptionsObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyOptionsDerivedModel.GetOptionsVar(), function(lazy) lazy(); self:Refresh() end))
+        self.ModsObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyModsDerivedModel.GetModsVar(), function(lazy) lazy(); self:Refresh() end))
     end,
 
     ---@param self UICustomLobbyOptionsPanel
@@ -160,7 +191,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         end
         local options = CustomLobbyOptionsDerivedModel.GetOptions()
 
-        local rows = {}
+        -- the mods come first, as in the FAF lobby
+        local rows = { { Option = ModsEntry(), Click = OpenMods }, { Option = ModsEntry(), Value = true, Click = OpenMods } }
         for _, category in options.Categories do
             local visible = {}
             for _, option in category.Options do
@@ -189,6 +221,9 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
                 local control = row.Header and self:CreateSectionHeader(row)
                     or row.Value and self:CreateValueRow(row.Option)
                     or self:CreateLabelRow(row.Option)
+                if row.Click then
+                    self:MakeClickable(control, row.Click)
+                end
                 self.OptionsGrid:SetItem(control, 1, index, true)
             end
             self.OptionsGrid:EndBatch()
@@ -280,7 +315,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         else
             label:DisableHitTest()
         end
-        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row, 4):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row, 4):AtVerticalCenterIn(row, Style.TextDrop):End()
         label:SetClipToWidth(true)
         return row
     end,
@@ -315,6 +350,27 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             return math.max(row.Left() + LayoutHelpers.ScaleNumber(5), value.Right() - value.TextAdvance())
         end)
         return row
+    end,
+
+    --- Makes a row of the list a button: it lights up under the cursor.
+    ---@param self UICustomLobbyOptionsPanel
+    ---@param row Group
+    ---@param onClick fun()
+    MakeClickable = function(self, row, onClick)
+        local hover = Style.HoverOverlay(row)
+        Layouter(hover):Fill(row):Over(row, 20):End()
+        row:EnableHitTest()
+        row.HandleEvent = function(_, event)
+            if event.Type == 'MouseEnter' then
+                hover:SetHovered(true)
+            elseif event.Type == 'MouseExit' then
+                hover:SetHovered(false)
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                onClick()
+                return true
+            end
+            return false
+        end
     end,
 
     --- Shows the scrollbar only when the grid overflows.

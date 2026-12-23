@@ -28,10 +28,10 @@
 --   └──────────────────────────────┘
 --   [    o     ][     o     ]    icons (CustomLobbyPreviewTools)
 --   by <author>  1.2M  300k             only for a map that declares them
---   ┌ the options, mods or units ──┐
+--   ┌ the options or units ────────┐
 --   │ …                            │
 --   └──────────────────────────────┘
---   [ Options ][  Mods  ][  Units  ]    show their list and open its editor
+--   [   Options   ][    Units    ]    show their list and open its editor
 --
 -- The preview is the shared bound `CustomLobbyMapPreview` (subscribes to `ScenarioFile`, renders
 -- faction spawns; the engine caches the single current map's texture, so churn is free).
@@ -47,10 +47,8 @@ local CustomLobbyEnlargeButton = import("/lua/ui/lobby/customlobby/config/custom
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
 local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
-local CustomLobbyModsPanel = import("/lua/ui/lobby/customlobby/config/customlobbymodspanel.lua")
 local CustomLobbyUnitsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyunitspanel.lua")
 local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
-local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
@@ -79,11 +77,9 @@ local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 
---- The buttons under the list. Everyone may pick mods: the UI mods are their own, and the dialog keeps the
---- sim mods to the host.
+--- The buttons under the list.
 local Lists = {
-    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, Body = "Show the game options. The host changes them and the map here." },
-    { Label = "Mods", Open = CustomLobbyModSelect.Open, Everyone = true, Body = "Show the mods, and pick them: the game's are up to the host, your own UI mods are up to you." },
+    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, Body = "Show the game options and the mods. The host changes them and the map here." },
     { Label = "<LOC tooltipui0211>Units", Open = CustomLobbyUnitSelect.Open, Body = "Show the restricted units. The host changes them here." },
 }
 
@@ -175,7 +171,6 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             NoStrip = true,
             Tabs = {
                 { Label = "Options", Create = CustomLobbyOptionsPanel.Create },
-                { Label = "Mods", Create = CustomLobbyModsPanel.Create },
                 { Label = "Units", Create = CustomLobbyUnitsPanel.Create },
             },
             OnSelect = function(index) self:OnListSelected(index) end,
@@ -275,7 +270,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 Label = entry.Label, Title = entry.Label, Body = entry.Body .. " A right click only shows the list.",
                 OnClick = function(modifiers)
                     self.Tabs:SelectTab(shown)
-                    if not modifiers.Right and (entry.Everyone or self.CanEditSetup()) then
+                    if not modifiers.Right and self.CanEditSetup() then
                         entry.Open(GetFrame(0))
                     end
                 end,
@@ -291,14 +286,9 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 local changed = optionsLazy().NonDefaultCount
                 count(1, changed > 0 and tostring(changed) or "")
             end)),
-            -- the game's mods and this player's UI mods
-            self.Trash:Add(LazyVarDerive(CustomLobbyModsDerivedModel.GetModsVar(), function(modsLazy)
-                local mods = modsLazy()
-                count(2, mods.GameCount + mods.UiCount > 0 and mods.GameCount .. "/" .. mods.UiCount or "")
-            end)),
             self.Trash:Add(LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(restrictionsLazy)
                 local restricted = restrictionsLazy().Count
-                count(3, restricted > 0 and tostring(restricted) or "")
+                count(2, restricted > 0 and tostring(restricted) or "")
             end)),
         }
     end,

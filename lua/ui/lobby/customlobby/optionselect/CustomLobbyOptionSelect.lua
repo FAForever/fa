@@ -49,6 +49,7 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
+local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyOptionColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptioncolumn.lua")
@@ -100,6 +101,7 @@ end
 ---@field OnConfirmCb fun(values: table<string, any>)
 ---@field OnCancelCb fun()
 ---@field ScenarioFile FileName | false      # the map whose options are shown
+---@field GameMods table<string, true>     # the mods whose options are shown
 ---@field HideDefaults boolean
 ---@field TitleArea Group
 ---@field ActionArea Group
@@ -112,6 +114,8 @@ end
 ---@field ModColumn UICustomLobbyOptionColumn
 ---@field ScenarioObserver LazyVar
 ---@field MapButton Button
+---@field ModsButton Button
+---@field ModsObserver LazyVar
 ---@field ResetButton Button
 ---@field SelectButton Button
 ---@field CancelButton Button
@@ -128,6 +132,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.OnConfirmCb = options.onConfirm
         self.OnCancelCb = options.onCancel
         self.ScenarioFile = options.scenarioFile
+        self.GameMods = options.gameMods
         self.Ready = false
 
         -- working copy of the values; the columns read + write this same table
@@ -153,7 +158,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.Search = Controls.CreateSearchBox(self, saved.search or "", "Filter options by name across all three columns.",
             function() self:RefreshColumns() end)
 
-        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC lobui_0422>Hide default options", true, 13)
+        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC lobui_0422>Hide default options", true, 12)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
         self.HideDefaultsToggle.OnCheck = function(control, checked)
             self.HideDefaults = checked
@@ -182,6 +187,10 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
             function(modifiers) CustomLobbyMapSelect.Open(GetFrame(0)) end,
             "Pick a different map. What you changed here stays.")
 
+        self.ModsButton = Controls.CreateDialogButton(self.ActionArea, "Mods",
+            function(modifiers) CustomLobbyModSelect.Open(GetFrame(0)) end,
+            "Pick the mods. What you changed here stays.")
+
         self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
             function(modifiers) self:Confirm() end)
 
@@ -192,6 +201,10 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.ScenarioObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyLaunchModel.GetSingleton().ScenarioFile, function(fileLazy)
                 self:OnScenarioChanged(fileLazy())
+            end))
+        self.ModsObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyLaunchModel.GetSingleton().GameMods, function(modsLazy)
+                self:OnGameModsChanged(modsLazy())
             end))
     end,
 
@@ -206,7 +219,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
         --#region top filter bar
         Layouter(self.SearchLabel):AtLeftIn(self, Pad):AnchorToBottom(self.TitleArea, 10):End()
-        Layouter(self.Search):AnchorToRight(self.SearchLabel, 8):AtVerticalCenterIn(self.SearchLabel):Width(220):Height(FilterHeight - 6):End()
+        Layouter(self.Search):AnchorToRight(self.SearchLabel, 12):AtVerticalCenterIn(self.SearchLabel):Width(216):Height(Controls.SearchHeight):End()
         Layouter(self.HideDefaultsToggle):AnchorToRight(self.Search, 24):AtVerticalCenterIn(self.Search):End()
         --#endregion
 
@@ -228,7 +241,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         Layouter(self.SelectButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.CancelButton):AnchorToLeft(self.SelectButton, 12):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.MapButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.ResetButton):AnchorToRight(self.MapButton, 12):AtVerticalCenterIn(self.ActionArea):End()
+        Layouter(self.ModsButton):AnchorToRight(self.MapButton, 12):AtVerticalCenterIn(self.ActionArea):End()
+        Layouter(self.ResetButton):AnchorToRight(self.ModsButton, 12):AtVerticalCenterIn(self.ActionArea):End()
         --#endregion
     end,
 
@@ -256,6 +270,30 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         end
         self.ScenarioOptions = CustomLobbyMapCatalog.LoadOptions(scenarioFile)
         self.ScenarioColumn:SetData(self.ScenarioOptions, self.Values)
+        self:RefreshColumns()
+    end,
+
+    --- Swaps the options of the previous mods for those of the newly picked ones. What a mod that stays was
+    --- set to is kept.
+    ---@param self UICustomLobbyOptionSelect
+    ---@param gameMods table<string, true>
+    OnGameModsChanged = function(self, gameMods)
+        if gameMods == self.GameMods then
+            return
+        end
+        self.GameMods = gameMods
+        local kept = {}
+        local options = OptionUtil.GetModOptions(gameMods)
+        for _, option in options do
+            kept[option.key] = true
+        end
+        for _, option in self.ModOptions do
+            if not kept[option.key] then
+                self.Values[option.key] = nil
+            end
+        end
+        self.ModOptions = options
+        self.ModColumn:SetData(self.ModOptions, self.Values)
         self:RefreshColumns()
     end,
 
