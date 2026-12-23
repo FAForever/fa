@@ -495,6 +495,9 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true)
         end
 
+        -- the health that does not fit in until the enhancements are back
+        local missingHealth = 0
+
         if activeEnhancements then
             local thread = newUnit.OnStopBeingBuiltEnhancementsThread
             if thread then KillThread(thread) end
@@ -504,8 +507,15 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
                 newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(function()
                     WaitTicks(1)
                     if newUnit and not newUnit.Dead and not IsDestroyed(newUnit) then
+                        -- the unit already has the health of the enhancements, prevent them from adding it once more
+                        newUnit.IsBeingTransferred = true
                         for _, enh in activeEnhancements do
                             newUnit:CreateEnhancement(enh)
+                        end
+                        newUnit.IsBeingTransferred = nil
+
+                        if missingHealth > 0 then
+                            newUnit:AdjustHealth(newUnit, missingHealth)
                         end
                     end
                     newUnit.OnStopBeingBuiltEnhancementsThread = nil
@@ -515,6 +525,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         local maxHealth = newUnit:GetMaxHealth()
         if unitHealth > maxHealth then
+            missingHealth = unitHealth - maxHealth
             unitHealth = maxHealth
         end
         newUnit:SetHealth(newUnit, unitHealth)
