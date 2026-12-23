@@ -1435,6 +1435,15 @@ end
 ---@param instance UICustomLobbyInstance
 ---@param gameConfiguration table
 local function LaunchWith(instance, gameConfiguration)
+    -- the loading screen takes the skin of the faction we play, an observer's that of the UEF
+    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local skin = 'uef'
+    for _, player in gameConfiguration.PlayerOptions do
+        if player.Human and player.OwnerID == localId then
+            skin = import("/lua/factions.lua").Factions[player.Faction].DefaultSkin
+        end
+    end
+    import("/lua/ui/uiutil.lua").SetCurrentSkin(skin)
     import("/lua/ui/lobby/customlobby/customlobbypregamedata.lua").Write(
         gameConfiguration.GameOptions.ScenarioFile, CustomLobbyLaunchModel.GetSingleton().GameMods())
     instance:LaunchGame(gameConfiguration)
