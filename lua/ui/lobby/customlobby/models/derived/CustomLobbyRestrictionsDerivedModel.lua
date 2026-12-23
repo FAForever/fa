@@ -36,11 +36,9 @@
 -- preset and exposes the enriched item — so consumers (the Restrictions panel, the tab badge) just
 -- read `Name` / `Icon` / `Tooltip` instead of looking the preset up themselves.
 --
--- NOTE: a restriction key can also be a **specific unit blueprint id** (not just a preset). Its **icon**
--- is resolved here from the build-icon on disk (a sync `DiskGetFileInfo`, no blueprint load), so a
--- specific-unit restriction shows its icon + id. Its human-readable **name** is still parked — the only
--- front-end source is a loaded blueprint, and loading the whole set for a few labels isn't worth it (see
--- /lua/ui/lobby/customlobby/TODO.md) — so the id itself is the label.
+-- NOTE: a restriction key can also be a **specific unit blueprint id** or the name of an upgrade. A
+-- unit's name comes from its own blueprint file, read by itself: loading all blueprints for a few labels
+-- takes seconds.
 --
 -- LIFETIME. It is a `ClassSimple` singleton implementing `Destroyable`, registered in the session
 -- trash bag (see CustomLobbySession) on first access, so one `CustomLobbySession.Teardown()` frees its
@@ -51,6 +49,7 @@ local Create = import("/lua/lazyvar.lua").Create
 local Derive = import("/lua/lazyvar.lua").Derive
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
+local Mods = import("/lua/mods.lua")
 local UnitsRestrictions = import("/lua/ui/lobby/unitsrestrictions.lua")
 
 -------------------------------------------------------------------------------
@@ -96,8 +95,47 @@ local function ResolveUnitIcon(id)
     return false
 end
 
+--- What a unit's blueprint file says about its name, by unit id. False for a unit without a file.
+---@type table<string, { Name: string, Description: string | false } | false>
+local UnitNames = {}
+
+--- Reads a unit's name and description from its blueprint file, without the blueprint loader.
+---@param id string
+---@return string | nil name
+---@return string | nil description
+local function ResolveUnitName(id)
+    if UnitNames[id] == nil then
+        UnitNames[id] = false
+        local file = '/units/' .. id .. '/' .. id .. '_unit.bp'
+        if not DiskGetFileInfo(file) then
+            file = false
+            for _, mod in Mods.GetGameMods(CustomLobbyLaunchModel.GetSingleton().GameMods()) do
+                file = file or DiskFindFiles(mod.location, id .. '_unit.bp')[1]
+            end
+        end
+        if file then
+            -- a blueprint file calls `UnitBlueprint`, `Sound` and the like on tables; only the first matters
+            local blueprint = false
+            local environment = setmetatable(
+                { UnitBlueprint = function(bp) blueprint = blueprint or bp end },
+                { __index = function() return function(value) return value end end })
+            pcall(doscript, file, environment)
+            local description = blueprint and blueprint.Description and LOC(blueprint.Description)
+            local name = blueprint and blueprint.General and blueprint.General.UnitName
+            name = name and LOC(name) or description
+            if name then
+                UnitNames[id] = { Name = name, Description = description or false }
+            end
+        end
+    end
+    local known = UnitNames[id]
+    if known then
+        return known.Name, known.Description or nil
+    end
+end
+
 --- Resolves one restriction key into an enriched item — a preset (the common case), else a specific
---- unit blueprint id (its build icon + the id as the label), else an unknown key shown as-is.
+--- unit (its build icon and name), else an upgrade.
 ---@param key string
 ---@param presets table<string, table>   # UnitsRestrictions.GetPresetsData()
 ---@return UICustomLobbyRestriction
@@ -112,13 +150,17 @@ local function EnrichKey(key, presets)
         }
     end
 
-    -- a non-preset key is a specific unit blueprint id: resolve its build icon from disk (sync) and show
-    -- the id as the label. The human-readable name stays parked (needs a loaded blueprint — see TODO.md).
+    local name, description = ResolveUnitName(key)
+    if name then
+        return { Key = key, Name = name, Icon = ResolveUnitIcon(key), Tooltip = description or false }
+    end
+
+    -- an upgrade, by its blueprint name: "AdvancedEngineering" reads "Advanced Engineering"
     return {
         Key = key,
-        Name = key,
+        Name = string.gsub(key, "(%l)(%u)", "%1 %2"),
         Icon = ResolveUnitIcon(key),
-        Tooltip = "Restricted unit: " .. key,
+        Tooltip = false,
     }
 end
 
