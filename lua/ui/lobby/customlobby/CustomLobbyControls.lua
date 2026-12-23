@@ -324,15 +324,10 @@ local PlateSide = 24
 --- The usual unscaled height of a plate button.
 PlateHeight = 32
 
--- the lobby's own icons, all drawn for the plate
-local IconWidth, IconHeight = 28, 24
-local function IconFile(name)
-    return '/lobby/icons/' .. name .. '.dds'
-end
-
 ---@class UICustomLobbyPlateButtonOptions
 ---@field Label? UnlocalizedString
----@field Icon? string                                   # one of textures/ui/common/lobby/icons, instead of a label
+---@field Icon? FileName                                 # one of the game's icons, instead of a label
+---@field IconSize? number                               # unscaled (default 20)
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
 ---@field Title UnlocalizedString                        # tooltip title
 ---@field Body UnlocalizedString                         # tooltip text
@@ -368,7 +363,7 @@ local PlateButton = Class(Group) {
         for _, part in self.Parts do
             part:DisableHitTest()
         end
-        self.Icon = options.Icon and UIUtil.CreateBitmap(self, IconFile(options.Icon)) or false
+        self.Icon = options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
         if self.Icon then
             self.Icon:DisableHitTest()
         end
@@ -408,7 +403,8 @@ local PlateButton = Class(Group) {
             LayoutHelpers.DepthOverParent(part, self, 1)
         end
         if self.Icon then
-            Layouter(self.Icon):AtCenterIn(self):Width(IconWidth):Height(IconHeight):Over(self, 2):End()
+            local size = self.Options.IconSize or 20
+            Layouter(self.Icon):AtCenterIn(self):Width(size):Height(size):Over(self, 2):End()
         end
         Layouter(self.Label):AtCenterIn(self):Over(self, 2):End()
         Layouter(self.Lamp):AtLeftIn(self, 14):AtRightIn(self, 14):AtBottomIn(self, 3):Height(1):Over(self, 2):End()
@@ -465,13 +461,7 @@ local PlateButton = Class(Group) {
         end
     end,
 
-    --- Swaps the icon, for a button that shows the current mode.
-    ---@param self UICustomLobbyPlateButton
-    ---@param icon string
-    SetIcon = function(self, icon)
-        self.Icon:SetTexture(UIUtil.UIFile(IconFile(icon)))
-    end,
-
+    --- Sets the label.
     ---@param self UICustomLobbyPlateButton
     ---@param label UnlocalizedString
     SetLabel = function(self, label)
@@ -522,6 +512,53 @@ function LayoutPlateGrid(area, buttons, columns, top, height, gap)
             return math.floor(area.Left() + column * (area.Width() + LayoutHelpers.ScaleNumber(gap)) / columns)
         end)
     end
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Art button
+
+---@class UICustomLobbyArtButtonOptions
+---@field Art FileName            # a folder of button art with the glyph on it, e.g. '/BUTTON/observer/'
+---@field Title string            # tooltip title
+---@field Body string             # tooltip text
+---@field OnClick fun(modifiers: KeyModifiers)
+
+---@class UICustomLobbyArtButton : Button
+---@field SetArt fun(self: UICustomLobbyArtButton, art: FileName)
+---@field SetEnabled fun(self: UICustomLobbyArtButton, enabled: boolean)
+
+--- The size of the FAF lobby's small tool buttons. The visible button is 64 wide, so neighbours overlap.
+ArtButtonWidth = 100
+ArtButtonHeight = 44
+
+--- One of the FAF lobby's small tool buttons, whose art carries the glyph. A tool
+--- that has none gets a plate button with a label. The owner places it.
+---@param parent Control
+---@param options UICustomLobbyArtButtonOptions
+---@return UICustomLobbyArtButton
+function CreateArtButton(parent, options)
+    local button = UIUtil.CreateButtonStd(parent, options.Art) --[[@as UICustomLobbyArtButton]]
+    LayoutHelpers.SetDimensions(button, ArtButtonWidth, ArtButtonHeight)
+    button.OnClick = function(_, modifiers)
+        options.OnClick(modifiers)
+    end
+    button.SetArt = function(self, art)
+        self:SetNewTextures(
+            UIUtil.SkinnableFile(art .. '_btn_up.dds'), UIUtil.SkinnableFile(art .. '_btn_down.dds'),
+            UIUtil.SkinnableFile(art .. '_btn_over.dds'), UIUtil.SkinnableFile(art .. '_btn_dis.dds'))
+        self:ApplyTextures()
+    end
+    button.SetEnabled = function(self, enabled)
+        if enabled then
+            self:Enable()
+        else
+            self:Disable()
+        end
+    end
+    Tooltip.AddControlTooltipManual(button, options.Title, options.Body)
+    return button
 end
 
 --#endregion

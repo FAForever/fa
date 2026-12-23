@@ -94,24 +94,24 @@ local StatusTop = 703
 local LaunchTop = 700
 local SideGap = 14               -- between the tools and the observers under them
 
--- the bottom row: the centres of its icon buttons, each in a notch of the frame. TO ADD A BUTTON: give it
+-- the bottom row: the centres of its buttons, each in a notch of the frame. TO ADD A BUTTON: give it
 -- a centre here and a notch in `BottomNotches`.
-local IconButtonTop = 727
-local IconButtonWidth = 64
-local LeaveX, RehostX, LoadX, PresetsX, PatchnotesX = 66, 176, 286, 848, 958
+local BottomButtonTop = 727
+local BottomButtonWidth = 84
+local LeaveX, RehostX, LoadX, PresetsX, PatchnotesX = 60, 178, 296, 846, 964
 
 local TopNotches = {
     { Centre = 112, Width = 96 },     -- the game's version
     { Centre = 512, Width = 262 },    -- the factions
-    { Centre = 958, Width = IconButtonWidth },
+    { Centre = 958, Width = 96 },     -- the settings
 }
 local BottomNotches = {
-    { Centre = LeaveX, Width = IconButtonWidth },
-    { Centre = RehostX, Width = IconButtonWidth },
-    { Centre = LoadX, Width = IconButtonWidth },
+    { Centre = LeaveX, Width = BottomButtonWidth },
+    { Centre = RehostX, Width = BottomButtonWidth },
+    { Centre = LoadX, Width = BottomButtonWidth },
     { Centre = 512, Width = 262 },
-    { Centre = PresetsX, Width = IconButtonWidth },
-    { Centre = PatchnotesX, Width = IconButtonWidth },
+    { Centre = PresetsX, Width = BottomButtonWidth },
+    { Centre = PatchnotesX, Width = BottomButtonWidth },
 }
 
 ---@class UICustomLobbyInterface : Group
@@ -191,7 +191,7 @@ local CustomLobbyInterface = Class(Group) {
         -- leaving disconnects and returns to the menu via the escape handler lobby.lua registered (one
         -- teardown, shared with the Esc key)
         self.LeaveButton = Controls.CreatePlateButton(self.Content, {
-            Icon = 'exit', Title = "<LOC tooltipui0285>Exit", Body = "Leave the lobby.",
+            Label = "<LOC tooltipui0285>Exit", Title = "<LOC tooltipui0285>Exit", Body = "Leave the lobby.",
             OnClick = function() EscapeHandler.HandleEsc(false) end,
         })
 
@@ -236,7 +236,7 @@ local CustomLobbyInterface = Class(Group) {
         Tooltip.AddControlTooltipManual(self.ReadyButton, "<LOC lobui_0218>Ready",
             "Tell the host that you are ready to start. Your seat is locked until you take it back.")
         Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the button says what is still missing.")
-        self:CreateBottomIcons()
+        self:CreateBottomButtons()
         --#endregion
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
@@ -314,13 +314,13 @@ local CustomLobbyInterface = Class(Group) {
             end))
     end,
 
-    --- The icon buttons of the bottom row, but for the exit.
+    --- The buttons of the bottom row, but for the exit.
     ---@param self UICustomLobbyInterface
-    CreateBottomIcons = function(self)
+    CreateBottomButtons = function(self)
         -- the host restores the last launched game (setup, AIs and seats); a client keeps this lobby as
         -- its last game, to host a copy of it
         self.RehostButton = Controls.CreatePlateButton(self.Content, {
-            Icon = 'rehost', Title = "<LOC tooltipui0696>Rehost",
+            Label = "<LOC tooltipui0696>Rehost", Title = "<LOC tooltipui0696>Rehost",
             Body = "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join. A client keeps this lobby with it, to host the same game after leaving.",
             OnClick = function()
                 if CustomLobbyLocalModel.GetSingleton().IsHost() then
@@ -332,7 +332,7 @@ local CustomLobbyInterface = Class(Group) {
         })
         -- loading a save relaunches into it, which would drop any connected peer
         self.LoadButton = Controls.CreatePlateButton(self.Content, {
-            Icon = 'load', Title = "<LOC lobui_0176>Load",
+            Label = "<LOC lobui_0176>Load", Title = "<LOC lobui_0176>Load",
             Body = "Load a saved skirmish game (host only, when alone). The game relaunches into the save.",
             OnClick = function()
                 if self:HasOtherPeers() then
@@ -344,12 +344,12 @@ local CustomLobbyInterface = Class(Group) {
         })
         -- a client can save the host's setup for when it hosts itself; the dialog keeps loading to the host
         self.PresetsButton = Controls.CreatePlateButton(self.Content, {
-            Icon = 'presets', Title = "<LOC lobui_0424>Presets",
+            Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets",
             Body = "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.",
             OnClick = function() CustomLobbyPresetSelect.Open(GetFrame(0)) end,
         })
         self.PatchnotesButton = Controls.CreatePlateButton(self.Content, {
-            Icon = 'patchnotes', Title = "<LOC tooltipui2000>Patchnotes", Body = "What the last game versions changed.",
+            Label = "<LOC tooltipui2000>Patchnotes", Title = "<LOC tooltipui2000>Patchnotes", Body = "What the last game versions changed.",
             OnClick = function() import("/lua/ui/lobby/changelog/changelogdialog.lua").CreateChangelogDialog(GetFrame(0)) end,
         })
     end,
@@ -430,7 +430,7 @@ local CustomLobbyInterface = Class(Group) {
             [LeaveX] = self.LeaveButton, [RehostX] = self.RehostButton, [LoadX] = self.LoadButton,
             [PresetsX] = self.PresetsButton, [PatchnotesX] = self.PatchnotesButton,
         } do
-            place(button, { x - IconButtonWidth / 2, IconButtonTop, IconButtonWidth, Controls.PlateHeight })
+            place(button, { x - BottomButtonWidth / 2, BottomButtonTop, BottomButtonWidth, Controls.PlateHeight })
         end
         for _, button in { self.LaunchButton, self.ReadyButton } do
             Layouter(button):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, LaunchTop):End()

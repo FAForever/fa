@@ -80,7 +80,7 @@ local Pad = 22
 local ColumnGap = 32      -- between the list and the preview column (their frames stand out by 6)
 local PreviewSize = 316   -- square, and the width of its column
 local TitleHeight = 30
-local ButtonHeight = Controls.PlateHeight
+local ButtonHeight = 30
 local ButtonGap = 6
 local FilterRow = 28      -- from one filter to the next
 local FilterHeight = 3 * FilterRow + 8
@@ -131,10 +131,10 @@ local AiFilters = {
 
 --- The map overlays that can be toggled on the preview.
 local Overlays = {
-    { Kind = 'spawns', Icon = 'armies', Label = "<LOC customlobby_0034>Spawns", On = true, Body = "Show the start positions." },
-    { Kind = 'resources', Icon = 'resources', Label = "<LOC customlobby_0023>Mass", On = false, Body = "Show mass and hydrocarbon deposits." },
-    { Kind = 'wrecks', Icon = 'wrecks', Label = "<LOC customlobby_0035>Wrecks", On = false, Body = "Show prebuilt wreckage (if the map defines any)." },
-    { Kind = 'civilians', Icon = 'civilians', Label = "<LOC lobui_0291>Civilians", On = false, Body = "Show where civilian buildings and units stand (if the map defines any)." },
+    { Kind = 'spawns', Label = "<LOC customlobby_0034>Spawns", On = true, Body = "Show the start positions." },
+    { Kind = 'resources', Label = "<LOC customlobby_0023>Mass", On = false, Body = "Show mass and hydrocarbon deposits." },
+    { Kind = 'wrecks', Label = "<LOC customlobby_0035>Wrecks", On = false, Body = "Show prebuilt wreckage (if the map defines any)." },
+    { Kind = 'civilians', Label = "<LOC lobui_0291>Civilians", On = false, Body = "Show where civilian buildings and units stand (if the map defines any)." },
 }
 
 -- scenario.save (lowercased) -> has-AI-markers boolean. CheckMapHasMarkers loads the whole save, so
@@ -421,7 +421,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         for index, overlay in ipairs(Overlays) do
             local kind = overlay.Kind
             local toggle = Controls.CreatePlateButton(self.PreviewArea, {
-                Icon = overlay.Icon, Toggle = true, Title = overlay.Label, Body = overlay.Body,
+                Label = overlay.Label, Toggle = true, Title = overlay.Label, Body = overlay.Body,
                 OnClick = function(_, active) self.Surface:SetOverlayVisible(kind, active) end,
             })
             toggle:SetActive(overlay.On)
@@ -482,7 +482,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
 
         --#region actions
         self.RandomButton = Controls.CreatePlateButton(self.ActionArea, {
-            Icon = 'random-map',
+            Label = "<LOC lobui_0501>Random",
             Title = "<LOC lobui_0501>Random", Body = "Pick a random map from the current filtered list.",
             OnClick = function() self:PickRandom() end,
         })
@@ -565,7 +565,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self:LayoutPreview()
 
         --#region actions
-        Layouter(self.RandomButton):AtLeftIn(self.LeftArea):AtTopIn(self.ActionArea):Width(64):Height(ButtonHeight):End()
+        Layouter(self.RandomButton):AtLeftIn(self.LeftArea):AtTopIn(self.ActionArea):Width(150):Height(ButtonHeight):End()
         local buttons = Group(self.ActionArea)
         buttons:DisableHitTest()
         Layouter(buttons):AtLeftIn(self.PreviewArea):AtRightIn(self.PreviewArea):AtTopIn(self.ActionArea):AtBottomIn(self.ActionArea):End()
@@ -608,7 +608,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         local area = self.PreviewArea
         Layouter(self.Preview):AtLeftIn(area):AtTopIn(area):Width(PreviewSize):Height(PreviewSize):End()
         Style.Frame(self.Preview)
-        Controls.LayoutPlateGrid(area, self.Toggles, table.getn(self.Toggles), PreviewSize + 10, Controls.PlateHeight, 4)
+        Controls.LayoutPlateGrid(area, self.Toggles, table.getn(self.Toggles), PreviewSize + 10, 26, 4)
 
         Layouter(self.PreviewTitle):AtLeftIn(area):AtRightIn(area):AnchorToBottom(self.Toggles[1], 12):End()
         self.PreviewTitle:SetClipToWidth(true)

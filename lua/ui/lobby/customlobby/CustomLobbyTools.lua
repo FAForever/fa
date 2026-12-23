@@ -20,14 +20,15 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The tools between the chat and the options, for the host a grid of icon buttons in one frame:
+-- The tools between the chat and the options. For the host, in one frame:
 --
---   [ AI to seat        v ][ fill ][ clear ]
---   [ Teams             v ][ auto ][balance]
---   [ defaults ][ pin ][ close ][ mass ][ observe ]
+--   [ AI to seat            v ]  Teams [ - v ]
+--   [ Fill with AI      ][ Remove AIs        ]
+--   [defaults][auto teams][ balance ][ seats ]     the FAF lobby's own buttons
+--   [ Pin seats  ][  Mass seats  ][ observe  ]
 --
--- Everyone else gets the observe button only. Every button calls a controller intent; the panel holds no
--- state of its own.
+-- Everyone else gets the observe button only. A tool with a button of the game's shows that, the others
+-- have a label. Every button calls a controller intent; the panel holds no state of its own.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -55,11 +56,15 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local ButtonHeight = Controls.PlateHeight
 local Gap = 4
-local Columns = 5
-local ComboColumns = 3     -- how many columns a drop-down spans
+local ComboHeight = 26
+local RowStep = ButtonHeight + Gap
+local WordsTop = ComboHeight + 2
+local ArtTop = WordsTop + RowStep
+local LastTop = ArtTop + RowStep + 2
+local ArtColumns = 4
 
 --- The panel's unscaled height, for the host and for everyone else.
-HostHeight = 3 * ButtonHeight + 2 * Gap
+HostHeight = LastTop + ButtonHeight
 GuestHeight = ButtonHeight
 
 --- What the team count offers. The index is the number of teams plus one, "-" being none.
@@ -67,6 +72,13 @@ local TeamCounts = { "-", "1", "2", "3", "4", "5", "6" }
 
 --- The auto-teams button steps through these modes; `pvsai` is reached through the options only.
 local AutoTeamOrder = { 'tvsb', 'lvsr', 'pvsi', 'manual', 'none' }
+
+--- The button of an auto-teams mode. `pvsai` has none and shows the one for off.
+---@param mode string
+---@return FileName
+local function AutoTeamArt(mode)
+    return '/BUTTON/autoteam/' .. (table.find(AutoTeamOrder, mode) and mode or 'none') .. '/'
+end
 
 --- The mode after `current`.
 ---@param current string
@@ -85,13 +97,13 @@ end
 ---@field ClearButton UICustomLobbyPlateButton
 ---@field TeamLabel Text
 ---@field TeamCount Combo
----@field DefaultsButton UICustomLobbyPlateButton
----@field AutoTeamsButton UICustomLobbyPlateButton
+---@field DefaultsButton UICustomLobbyArtButton
+---@field AutoTeamsButton UICustomLobbyArtButton
 ---@field SpawnMexButton UICustomLobbyPlateButton
----@field SeatsButton UICustomLobbyPlateButton
+---@field SeatsButton UICustomLobbyArtButton
 ---@field PinButton UICustomLobbyPlateButton
----@field BalanceButton UICustomLobbyPlateButton
----@field ObserveButton UICustomLobbyPlateButton
+---@field BalanceButton UICustomLobbyArtButton
+---@field ObserveButton UICustomLobbyArtButton
 ---@field IsHostObserver LazyVar
 ---@field AutoTeamsObserver LazyVar
 ---@field PinnedObserver LazyVar
@@ -111,8 +123,8 @@ local CustomLobbyTools = Class(Group) {
         self:CreateCombos()
         self:CreateHostButtons()
 
-        self.ObserveButton = Controls.CreatePlateButton(self, {
-            Icon = 'observe',
+        self.ObserveButton = Controls.CreateArtButton(self, {
+            Art = '/BUTTON/observer/',
             Title = "<LOC lobui_0288>Become observer", Body = "Leave your seat and watch the game.",
             OnClick = function()
                 local slot = CustomLobbyOwnSeat.Get()
@@ -128,35 +140,35 @@ local CustomLobbyTools = Class(Group) {
         Layouter(self.Host):Fill(self):End()
         self.HostFrame = Style.Frame(self.Host)
 
-        -- a cell of its own under everything that is no button
-        local function cell()
-            local group = Group(self.Host, "CustomLobbyToolCell")
-            group:DisableHitTest()
-            return group
-        end
-        local ai, teams, observe = cell(), cell(), cell()
-        Controls.LayoutPlateGrid(self.Host, {
-            ai, cell(), cell(), self.FillButton, self.ClearButton,
-            teams, cell(), cell(), self.AutoTeamsButton, self.BalanceButton,
-            self.DefaultsButton, self.PinButton, self.SeatsButton, self.SpawnMexButton, observe,
-        }, Columns, 0, ButtonHeight, Gap)
+        Layouter(self.TeamCount):AtRightIn(self.Host, 6):AtTopIn(self.Host, 2):Width(52):End()
+        Layouter(self.TeamLabel):AnchorToLeft(self.TeamCount, 6):AtVerticalCenterIn(self.TeamCount):End()
+        Layouter(self.AICombo):AtLeftIn(self.Host, 6):AnchorToLeft(self.TeamLabel, 12):AtTopIn(self.Host, 2):End()
+        Controls.LayoutPlateGrid(self.Host, { self.FillButton, self.ClearButton }, 2, WordsTop, ButtonHeight, Gap)
 
-        -- the drop-downs start at the grid's edge and end with their last column
-        local function comboRight()
-            return math.floor(self.Host.Left() + ComboColumns * (self.Host.Width() + LayoutHelpers.ScaleNumber(Gap)) / Columns)
-                - LayoutHelpers.ScaleNumber(Gap + 4)
+        -- the game's buttons have an empty margin, so each is centred on a cell of the grid
+        local cells = {}
+        for index = 1, 2 * ArtColumns do
+            cells[index] = Group(self.Host, "CustomLobbyToolCell")
+            cells[index]:DisableHitTest()
         end
-        Layouter(self.AICombo):AtLeftIn(self.Host, 4):AtVerticalCenterIn(ai):End()
-        self.AICombo.Width:Set(function() return comboRight() - self.AICombo.Left() end)
-        Layouter(self.TeamLabel):AtLeftIn(self.Host, 8):AtVerticalCenterIn(teams):End()
-        Layouter(self.TeamCount):AtVerticalCenterIn(teams):Width(60):End()
-        self.TeamCount.Left:Set(function() return comboRight() - self.TeamCount.Width() end)
+        Controls.LayoutPlateGrid(self.Host, cells, ArtColumns, ArtTop, ButtonHeight, Gap + 2)
+        for index, button in ipairs({ self.DefaultsButton, self.AutoTeamsButton, self.BalanceButton, self.SeatsButton }) do
+            Layouter(button):AtCenterIn(cells[index]):End()
+        end
 
         -- the observe button is everyone's: the grid's last cell, which is all the others get
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
-        Layouter(self.ObserveButton):AtRightIn(self):Height(ButtonHeight):End()
-        self.ObserveButton.Left:Set(function() return observe.Left() end)
-        self.ObserveButton.Top:Set(function() return isHost() and observe.Top() or self.Top() end)
+        local observe = cells[2 * ArtColumns]
+        Layouter(self.ObserveButton):AtHorizontalCenterIn(observe):End()
+        self.ObserveButton.Top:Set(function()
+            local top = isHost() and observe.Top() or self.Top()
+            return math.floor(top + (LayoutHelpers.ScaleNumber(ButtonHeight) - self.ObserveButton.Height()) / 2)
+        end)
+
+        local words = Group(self.Host, "CustomLobbyToolWords")
+        words:DisableHitTest()
+        Layouter(words):AtLeftIn(self.Host):AnchorToLeft(observe, Gap):AtTopIn(observe):AtBottomIn(observe):End()
+        Controls.LayoutPlateGrid(words, { self.PinButton, self.SpawnMexButton }, 2, 0, ButtonHeight, Gap)
 
         self:Observe()
     end,
@@ -177,7 +189,7 @@ local CustomLobbyTools = Class(Group) {
             "The AI that Fill Slots seats. To seat a single AI, use the menu of an empty seat.")
 
         self.FillButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'ai-fill',
+            Label = "<LOC customlobby_0008>Fill with AI",
             Title = "<LOC customlobby_0008>Fill with AI", Body = "Put the chosen AI on every open, empty seat.",
             OnClick = function()
                 local aiType = aiTypes[self.AICombo:GetItem()]
@@ -187,7 +199,7 @@ local CustomLobbyTools = Class(Group) {
             end,
         })
         self.ClearButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'ai-clear',
+            Label = "<LOC customlobby_0009>Remove AIs",
             Title = "<LOC customlobby_0009>Remove AIs", Body = "Remove every AI.",
             OnClick = function() CustomLobbyController.RequestRemoveAllAIs() end,
         })
@@ -205,16 +217,16 @@ local CustomLobbyTools = Class(Group) {
 
     ---@param self UICustomLobbyTools
     CreateHostButtons = function(self)
-        self.DefaultsButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'defaults',
+        self.DefaultsButton = Controls.CreateArtButton(self.Host, {
+            Art = '/BUTTON/defaultoption/',
             Title = "<LOC customlobby_0007>Defaults", Body = "Set every game option back to its default. Everyone is set to not ready.",
             OnClick = function()
                 CustomLobbyDialog.Ask("<LOC options_0002>Are you sure you want to reset to default values?",
                     "<LOC _Yes>Yes", function() CustomLobbyController.RequestResetGameOptions() end, "<LOC _Cancel>Cancel")
             end,
         })
-        self.AutoTeamsButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'teams-none',
+        self.AutoTeamsButton = Controls.CreateArtButton(self.Host, {
+            Art = AutoTeamArt('none'),
             Title = "<LOC lobui_0609>Auto Teams",
             Body = "How the start positions form teams. Click to step through top against bottom, left against right, odd against even, manual and off.",
             OnClick = function()
@@ -223,26 +235,26 @@ local CustomLobbyTools = Class(Group) {
                 CustomLobbyController.RequestSetGameOptions(options)
             end,
         })
-        self.BalanceButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'balance',
+        self.BalanceButton = Controls.CreateArtButton(self.Host, {
+            Art = '/BUTTON/autobalance/',
             Title = "<LOC lobui_0444>Autobalance",
             Body = "Preview a balanced split into two teams before you apply it; locked players stay put. Needs auto teams by position.",
             OnClick = function() CustomLobbyBalancePreview.Open() end,
         })
         self.SpawnMexButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'mass',
+            Label = "<LOC customlobby_0021>Mass seats",
             Title = "<LOC customlobby_0021>Mass seats",
             Body = "Close the empty seats and let them spawn mass, on an adaptive map.",
             OnClick = function() CustomLobbyController.RequestSpawnMexOnEmptySlots() end,
         })
         self.PinButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'pin',
+            Label = "<LOC customlobby_0017>Pin seats",
             Title = "<LOC customlobby_0017>Pin seats", Body = "While the seats are pinned, only you can move players between them.",
             Toggle = true,
             OnClick = function(_, pinned) CustomLobbyController.RequestSetSlotsPinned(pinned) end,
         })
-        self.SeatsButton = Controls.CreatePlateButton(self.Host, {
-            Icon = 'seats',
+        self.SeatsButton = Controls.CreateArtButton(self.Host, {
+            Art = '/BUTTON/closeslots/',
             Title = "Open or close seats",
             Body = "Close every empty seat, or open them again when none is open. Ctrl-click opens all closed seats.",
             OnClick = function(modifiers)
@@ -270,8 +282,7 @@ local CustomLobbyTools = Class(Group) {
         end))
         self.AutoTeamsObserver = self.Trash:Add(LazyVarDerive(launch.GameOptions, function(optionsLazy)
             local mode = optionsLazy().AutoTeams or 'none'
-            self.AutoTeamsButton:SetIcon('teams-' .. mode)
-            self.AutoTeamsButton:SetActive(mode ~= 'none')
+            self.AutoTeamsButton:SetArt(AutoTeamArt(mode))
         end))
         self.PinnedObserver = self.Trash:Add(LazyVarDerive(CustomLobbySessionModel.GetSingleton().SlotsPinned, function(pinnedLazy)
             self.PinButton:SetActive(pinnedLazy())

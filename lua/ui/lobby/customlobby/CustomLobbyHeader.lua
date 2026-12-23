@@ -86,7 +86,7 @@ local CustomLobbyHeader = Class(Group) {
         self.Factions = CustomLobbyFactionBar.Create(self)
 
         self.SettingsButton = Controls.CreatePlateButton(self, {
-            Icon = 'settings', Title = "<LOC tooltipui0705>Settings", Body = "Your own lobby settings.",
+            Label = "<LOC tooltipui0705>Settings", Title = "<LOC tooltipui0705>Settings", Body = "Your own lobby settings.",
             OnClick = function()
                 import("/lua/ui/lobby/customlobby/settings/customlobbysettingsdialog.lua").Open(GetFrame(0))
             end,
@@ -115,7 +115,7 @@ local CustomLobbyHeader = Class(Group) {
         Layouter(self.Rules):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 45):End()
         self.Rules:SetClipToWidth(true)
         Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 16):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
-        Layouter(self.SettingsButton):AtRightIn(self, 34):AtTopIn(self, 6):Width(64):Height(Controls.PlateHeight):End()
+        Layouter(self.SettingsButton):AtRightIn(self, 18):AtTopIn(self, 6):Width(96):Height(Controls.PlateHeight):End()
     end,
 
     --- A line of text the host can click; it lights up under the host's cursor.
