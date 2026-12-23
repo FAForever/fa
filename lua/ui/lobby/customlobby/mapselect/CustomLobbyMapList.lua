@@ -163,8 +163,9 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Meta:DisableHitTest()
 
         Layouter(row.Background):Fill(row):End()
-        Layouter(row.Name):AtLeftIn(row, 10):AtVerticalCenterIn(row):End()
         Layouter(row.Meta):AtRightIn(row, 10):AtVerticalCenterIn(row):End()
+        Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
+        row.Name:SetClipToWidth(true)
 
         -- the background catches the mouse; children are hit-test-disabled so they don't block it
         row.Background.HandleEvent = function(control, event)

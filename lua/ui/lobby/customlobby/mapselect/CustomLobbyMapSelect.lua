@@ -348,7 +348,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.Search = Controls.CreateSearchBox(self.FilterArea, saved.search or "", "Filter the list by map name or author.",
             function() self:Populate() end, function() self:Confirm() end)
 
-        self.SizeLabel = UIUtil.CreateText(self.FilterArea, "Size", Style.Size.Body, Style.Font.Body)
+        self.SizeLabel = UIUtil.CreateText(self.FilterArea, "<LOC lobui_0342>Size", Style.Size.Body, Style.Font.Body)
         self.SizeLabel:SetColor(Style.Color.TextSecondary)
         self.SizeCombo, self.SizeOpCombo = self:CreateFilterRow(
             SizeFilters, self.SizeIndex, self.SizeOpIndex,
@@ -356,7 +356,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             function(index) self.SizeOpIndex = index; self.SizeOp = Operators[index] end,
             "Map size", "Filter by map dimensions, with a comparison operator.")
 
-        self.PlayersLabel = UIUtil.CreateText(self.FilterArea, "Players", Style.Size.Body, Style.Font.Body)
+        self.PlayersLabel = UIUtil.CreateText(self.FilterArea, "<LOC _Players>Players", Style.Size.Body, Style.Font.Body)
         self.PlayersLabel:SetColor(Style.Color.TextSecondary)
         self.PlayersCombo, self.PlayersOpCombo = self:CreateFilterRow(
             PlayerFilters, self.PlayerIndex, self.PlayerOpIndex,
@@ -420,15 +420,15 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.SpawnsToggle = self:CreateToggle("Spawns", true,
             function(checked) self.Surface:SetOverlayVisible('spawns', checked) end,
             "Spawns", "Show the start positions.")
-        self.ResourcesToggle = self:CreateToggle("Resources", false,
+        self.ResourcesToggle = self:CreateToggle("<LOC map_options_0002>Resources", false,
             function(checked) self.Surface:SetOverlayVisible('resources', checked) end,
-            "Resources", "Show mass and hydrocarbon deposits.")
+            "<LOC map_options_0002>Resources", "Show mass and hydrocarbon deposits.")
         self.WrecksToggle = self:CreateToggle("Wrecks", false,
             function(checked) self.Surface:SetOverlayVisible('wrecks', checked) end,
             "Wrecks", "Show prebuilt wreckage (if the map defines any).")
-        self.CiviliansToggle = self:CreateToggle("Civilians", false,
+        self.CiviliansToggle = self:CreateToggle("<LOC lobui_0291>Civilians", false,
             function(checked) self.Surface:SetOverlayVisible('civilians', checked) end,
-            "Civilians", "Show where civilian buildings and units stand (if the map defines any).")
+            "<LOC lobui_0291>Civilians", "Show where civilian buildings and units stand (if the map defines any).")
 
         -- map title + info line, centred below the preview (mirrors the in-lobby Map header)
         self.PreviewTitle = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Subtitle, Style.Font.Title)
@@ -464,7 +464,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         --#endregion
 
         --#region Description section
-        self.DescriptionLabel = self:CreateSectionLabel("Description")
+        self.DescriptionLabel = self:CreateSectionLabel("<LOC uvd_0003>Description")
         self.Description = TextArea(self.PreviewArea, 200, 80)
         self.Description:SetFont(Style.Font.Body, Style.Size.Small)
         self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
@@ -604,16 +604,15 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         Layouter(self.WrecksToggle):AnchorToRight(self.ResourcesToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
         Layouter(self.CiviliansToggle):AnchorToRight(self.WrecksToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
 
-        -- size the preview (glow + backdrop); the surface (the map) is inset within it. Overlays
-        -- below anchor to self.Surface, so they land on the map, not the glow margin.
         Layouter(self.Preview)
             :AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.ResourcesToggle, 10)
             :Width(PreviewSize):Height(PreviewSize)
             :End()
+        Style.Frame(self.Preview)
 
         -- title + info line, centred under the preview (the labelled sections below are placed
         -- dynamically by LayoutSections so empty ones collapse)
-        Layouter(self.PreviewTitle):AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.Preview, 8):End()
+        Layouter(self.PreviewTitle):AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.Preview, 12):End()
         Layouter(self.InfoMeta):AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.PreviewTitle, 2):End()
 
         -- the reclaim value row: amount + mass icon, amount + energy icon (fixed internal layout;

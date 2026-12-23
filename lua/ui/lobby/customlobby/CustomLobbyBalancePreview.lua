@@ -354,7 +354,7 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         self.NavLabel:DisableHitTest()
         self.NavNext = self:CreateNavArrow(">", function() self:ShowCandidate(self.CandidateIndex + 1) end)
 
-        self.ApplyButton = Controls.CreateDialogButton(self.ActionArea, "Apply",
+        self.ApplyButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Apply>Apply",
             function(modifiers) self:ApplyAndClose() end)
 
         self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",

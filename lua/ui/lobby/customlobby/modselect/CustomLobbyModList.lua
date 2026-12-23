@@ -50,22 +50,6 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 26
 
--- mod names are single-line Text (which doesn't clip), so cap them with an ellipsis to stop a
--- long name running under the type badge. Char-based (the engine's Text has no width-measure).
-local NameMaxChars = 28
-
---- Truncates `text` to `maxChars`, appending "…" when it had to cut.
----@param text string
----@param maxChars number
----@return string
-local function Truncate(text, maxChars)
-    text = text or ""
-    if string.len(text) > maxChars then
-        return string.sub(text, 1, maxChars - 1) .. "…"
-    end
-    return text
-end
-
 local SelectedColor = Style.Color.Selected
 local HoverColor = Style.Color.SurfaceRaised
 local IdleColor = Style.Color.Transparent
@@ -197,8 +181,9 @@ local CustomLobbyModList = ClassUI(Group) {
 
         Layouter(row.Background):Fill(row):End()
         Layouter(row.Check):AtLeftIn(row, 6):AtVerticalCenterIn(row):End()
-        Layouter(row.Name):AnchorToRight(row.Check, 8):AtVerticalCenterIn(row):End()
         Layouter(row.Badge):AtRightIn(row, 10):AtVerticalCenterIn(row):End()
+        Layouter(row.Name):AnchorToRight(row.Check, 8):AnchorToLeft(row.Badge, 8):AtVerticalCenterIn(row):End()
+        row.Name:SetClipToWidth(true)
 
         -- the background catches selection / confirm; the checkbox handles its own clicks, and
         -- the text labels are hit-test-disabled so they don't block the background
@@ -329,7 +314,7 @@ local CustomLobbyModList = ClassUI(Group) {
             row.Check:Disable()
         end
 
-        row.Name:SetText(Truncate(mod.title or mod.name or "?", NameMaxChars))
+        row.Name:SetText(mod.title or mod.name or "?")
         row.Name:SetColor(canToggle and EnabledNameColor or DisabledNameColor)
 
         local badge = TypeBadges[mod.type] or TypeBadges.GAME

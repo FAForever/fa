@@ -130,7 +130,7 @@ local SettingsContent = ClassUI(Group) {
         Group.__init(self, parent, "CustomLobbySettingsDialog")
         LayoutHelpers.SetDimensions(self, DialogWidth, DialogHeight)
 
-        self.Title = UIUtil.CreateText(self, "Lobby settings", Style.Size.Title, Style.Font.Title)
+        self.Title = UIUtil.CreateText(self, "<LOC lobui_0611>Lobby Settings", Style.Size.Title, Style.Font.Title)
         self.Title:SetColor(Style.Color.TextBright)
 
         self.BackgroundLabel = UIUtil.CreateText(self, "Background", Style.Size.Label, Style.Font.Body)
@@ -142,7 +142,7 @@ local SettingsContent = ClassUI(Group) {
 
         self.PlayerColor = CheckRow(self, "Player colour in chat", 'ChatPlayerColor',
             "Show a seated player's chat lines in their army colour.")
-        self.Stretch = CheckRow(self, "Stretch background", 'BackgroundStretch',
+        self.Stretch = CheckRow(self, "<LOC lobui_0400>Stretch Background", 'BackgroundStretch',
             "Stretch the background image to the window instead of covering it at its own proportions.")
         self.Windowed = CheckRow(self, "Windowed lobby", 'WindowedLobby',
             "Show the lobby in a window; the game goes back to your display setting at launch.")
@@ -151,7 +151,7 @@ local SettingsContent = ClassUI(Group) {
             self.Windowed:Disable()
         end
 
-        self.CloseButton = Controls.CreateDialogButton(self, "Close",
+        self.CloseButton = Controls.CreateDialogButton(self, "<LOC _Close>Close",
             function(modifiers) onClose() end)
     end,
 

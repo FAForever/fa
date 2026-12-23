@@ -1,6 +1,6 @@
 # Option select
 
-The custom lobby's **options dialog** — three columns (lobby / scenario / mod options) over the
+The custom lobby's **options dialog** — the lobby options, and next to them those of the map and the mods, over the
 selected scenario + mods. The third sibling of [`../mapselect/`](../mapselect/CLAUDE.md) and
 [`../modselect/`](../modselect/CLAUDE.md), built to the same shape. Opened by the host-only
 "Options" button in [`../CustomLobbyInterface.lua`](../CustomLobbyInterface.lua).
@@ -12,7 +12,7 @@ selected scenario + mods. The third sibling of [`../mapselect/`](../mapselect/CL
 
 | File | Role |
 |------|------|
-| [CustomLobbyOptionSelect.lua](CustomLobbyOptionSelect.lua) | the dialog (transient `Popup`). Three fixed columns + a top filter bar (search by label + a **Hide defaults** toggle) + Reset / OK / Cancel. Owns a *working copy* of the option values; on OK it seeds defaults for every untouched option and hands the complete set to `onConfirm`. The in-lobby opener routes that through the host-authoritative `RequestSetGameOptions` intent. Owns no synced state. |
+| [CustomLobbyOptionSelect.lua](CustomLobbyOptionSelect.lua) | the dialog (transient `Popup`). The lobby options in one column, scenario over mod options in the other + a top filter bar (search by label + a **Hide defaults** toggle) + Reset / OK / Cancel. Owns a *working copy* of the option values; on OK it seeds defaults for every untouched option and hands the complete set to `onConfirm`. The in-lobby opener routes that through the host-authoritative `RequestSetGameOptions` intent. Owns no synced state. |
 | [CustomLobbyOptionColumn.lua](CustomLobbyOptionColumn.lua) | one column: header (title + shown count), a native **`Grid`** of option rows, an auto-hiding scrollbar, and an **empty state**. Each row is `[marker] label … [value dropdown]`; the marker + a tinted label flag an option that's **not at its default**. Reads/writes the shared values table and reads the schema via `optionutil`. |
 
 The option domain logic lives one level up in [`/lua/ui/optionutil.lua`](/lua/ui/optionutil.lua) —
@@ -47,7 +47,7 @@ value edit — so editing never disturbs an open dropdown.
 ## Known gaps (deliberate, for a later pass)
 
 - **No per-column show/hide toggles.** The `Grid` destroys its items on `SetDimensions`, so
-  reflowing to fewer/wider columns means a rebuild; the three columns are fixed for now. The top
+  reflowing to fewer/wider columns means a rebuild; the columns are fixed for now. The top
   bar is search + hide-defaults only.
 - **Host-only.** Options are all host-dictated + synced, so the dialog is host-only (the button
   hides for clients; the intent is host-gated regardless). No read-only client view yet.

@@ -50,25 +50,11 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local HeaderHeight = 24
 local RowHeight = 30
 local ScrollbarGap = 32      -- space reserved on the column's right for the scrollbar (standard lobby gutter)
-local ComboWidth = 116
+local ComboWidth = 200
 local MarkerWidth = 14
 
 local ModifiedColor = Style.Color.Warning   -- label + marker colour for a non-default option
 local DefaultColor = Style.Color.TextBody
-
-local LabelMaxChars = 22           -- single-line Text doesn't clip; cap with an ellipsis
-
---- Truncates `text` to `maxChars`, appending "…" when it had to cut.
----@param text string
----@param maxChars number
----@return string
-local function Truncate(text, maxChars)
-    text = text or ""
-    if string.len(text) > maxChars then
-        return string.sub(text, 1, maxChars - 1) .. "…"
-    end
-    return text
-end
 
 ---@class UICustomLobbyOptionColumn : Group
 ---@field Trash TrashBag
@@ -209,7 +195,7 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
         marker:SetSolidColor(ModifiedColor)
         marker:DisableHitTest()
 
-        local label = UIUtil.CreateText(row, Truncate(LOC(option.label) or option.key, LabelMaxChars), Style.Size.Label, Style.Font.Body)
+        local label = UIUtil.CreateText(row, LOC(option.label) or option.key, Style.Size.Label, Style.Font.Body)
         label:DisableHitTest()
 
         local combo = Combo(row, 14, 10, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
@@ -224,7 +210,8 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
 
         Layouter(marker):AtLeftIn(row):AtVerticalCenterIn(row):Width(6):Height(6):End()
         Layouter(combo):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(ComboWidth):End()
-        Layouter(label):AtLeftIn(row, MarkerWidth):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, MarkerWidth):AnchorToLeft(combo, 8):AtVerticalCenterIn(row):End()
+        label:SetClipToWidth(true)
 
         Tooltip.AddControlTooltipManual(label, LOC(option.label) or option.key, LOC(option.help) or "")
         self:PaintMarker(marker, label, option)

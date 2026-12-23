@@ -40,6 +40,7 @@
 --     function Close() Handle:Close() end
 
 local UIUtil = import("/lua/ui/uiutil.lua")
+local Tooltip = import("/lua/ui/game/tooltip.lua")
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 
@@ -129,6 +130,8 @@ end
 local function Track(popup, takeFocus, onClosed, onKey)
     local entry = { Popup = popup, TakeFocus = takeFocus, OnKey = onKey }
     table.insert(Stack, entry)
+    -- the button that opened the dialog lies under it now and no longer clears its tooltip
+    Tooltip.DestroyMouseoverDisplay()
     local baseOnClosed = popup.OnClosed
     popup.OnClosed = function(self)
         -- `IsDestroyed` still says no right after a dialog closed itself from its own key or button, so a

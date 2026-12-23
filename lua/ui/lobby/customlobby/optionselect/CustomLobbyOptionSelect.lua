@@ -20,8 +20,8 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The options dialog: three columns — lobby, scenario and mod options — over the currently
--- selected scenario + mods. The third sibling of the map- and mod-select dialogs.
+-- The options dialog: the lobby options in a column of their own and next to it, one above the other,
+-- those of the selected scenario and mods. The third sibling of the map- and mod-select dialogs.
 --
 -- It is a transient picker, NOT a model component: it owns no synced state. Its inputs are the
 -- selected `ScenarioFile`, the selected sim mods (`GameMods`) and the existing option *values*;
@@ -34,7 +34,7 @@
 -- the host-authoritative `RequestSetGameOptions` intent (game options are synced). An option that
 -- is *not* at its default is marked per row (a dot + tinted label) by the column.
 --
--- Top bar: a search filter (by option label) and a "Hide defaults" toggle. (Per-column show/hide
+-- Top bar: a search filter (by option label) and a "<LOC lobui_0422>Hide default options" toggle. (Per-column show/hide
 -- toggles would need the columns to reflow, which the Grid can't do without rebuilding — left for
 -- later; the three columns are fixed for now.)
 
@@ -66,7 +66,7 @@ local FilterHeight = 28
 local ActionHeight = 48
 
 -- three equal columns spanning the inner width, each reserving room on its right for a scrollbar
-local ColTotalWidth = math.floor((DialogWidth - 2 * Pad - 2 * ColGap) / 3)
+local ColTotalWidth = math.floor((DialogWidth - 2 * Pad - ColGap) / 2)
 local ColContentWidth = ColTotalWidth - 32   -- reserve the standard 32px scrollbar gutter
 
 local PrefsKey = "customlobby_optionselect"
@@ -135,7 +135,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.TitleArea = Group(self, "TitleArea")
         self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Game options", Style.Size.Hero, Style.Font.Title)
+        self.Title = UIUtil.CreateText(self.TitleArea, "<LOC map_sel_0000>Game Options", Style.Size.Hero, Style.Font.Title)
 
         --#region top filter bar
         self.SearchLabel = UIUtil.CreateText(self, "Search", Style.Size.Body, Style.Font.Body)
@@ -144,13 +144,13 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.Search = Controls.CreateSearchBox(self, saved.search or "", "Filter options by name across all three columns.",
             function() self:RefreshColumns() end)
 
-        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "Hide defaults", true, 13)
+        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC lobui_0422>Hide default options", true, 13)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
         self.HideDefaultsToggle.OnCheck = function(control, checked)
             self.HideDefaults = checked
             self:RefreshColumns()
         end
-        Tooltip.AddControlTooltipManual(self.HideDefaultsToggle, "Hide defaults",
+        Tooltip.AddControlTooltipManual(self.HideDefaultsToggle, "<LOC lobui_0422>Hide default options",
             "Show only the options that have been changed from their default value.")
         --#endregion
 
@@ -165,7 +165,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         --#endregion
 
         --#region actions
-        self.ResetButton = Controls.CreateDialogButton(self.ActionArea, "Reset",
+        self.ResetButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Reset>Reset",
             function(modifiers) self:ResetToDefaults() end,
             "Reset every option to its default value.")
 
@@ -192,19 +192,18 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         Layouter(self.HideDefaultsToggle):AnchorToRight(self.Search, 24):AtVerticalCenterIn(self.Search):End()
         --#endregion
 
-        --#region columns (three fixed equal columns between the filter bar and the actions)
+        --#region columns
         Layouter(self.LobbyColumn)
             :AtLeftIn(self, Pad):Width(ColTotalWidth)
             :AnchorToBottom(self.Search, 12):AnchorToTop(self.ActionArea, 10)
             :End()
-        Layouter(self.ScenarioColumn)
-            :AnchorToRight(self.LobbyColumn, ColGap):Width(ColTotalWidth)
-            :AnchorToBottom(self.Search, 12):AnchorToTop(self.ActionArea, 10)
-            :End()
-        Layouter(self.ModColumn)
-            :AnchorToRight(self.ScenarioColumn, ColGap):Width(ColTotalWidth)
-            :AnchorToBottom(self.Search, 12):AnchorToTop(self.ActionArea, 10)
-            :End()
+        local function halfHeight()
+            return math.floor((self.LobbyColumn.Height() - LayoutHelpers.ScaleNumber(ColGap)) / 2)
+        end
+        Layouter(self.ScenarioColumn):AnchorToRight(self.LobbyColumn, ColGap):Width(ColTotalWidth):AtTopIn(self.LobbyColumn):End()
+        self.ScenarioColumn.Height:Set(halfHeight)
+        Layouter(self.ModColumn):AnchorToRight(self.LobbyColumn, ColGap):Width(ColTotalWidth):AtBottomIn(self.LobbyColumn):End()
+        self.ModColumn.Height:Set(halfHeight)
         --#endregion
 
         --#region actions

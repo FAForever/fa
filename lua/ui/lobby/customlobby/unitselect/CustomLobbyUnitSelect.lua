@@ -442,13 +442,13 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.UnitArea = Group(self, "UnitArea")
         self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Unit restrictions", Style.Size.Hero, Style.Font.Title)
+        self.Title = UIUtil.CreateText(self.TitleArea, "<LOC lobui_0332>Unit Manager", Style.Size.Hero, Style.Font.Title)
         self.Title:DisableHitTest()
         self.Stats = UIUtil.CreateText(self.TitleArea, "", Style.Size.Label, Style.Font.Body)
         self.Stats:SetColor(DimColor)
         self.Stats:DisableHitTest()
 
-        self.PresetLabel = UIUtil.CreateText(self.PresetArea, "Presets", Style.Size.Body, Style.Font.Title)
+        self.PresetLabel = UIUtil.CreateText(self.PresetArea, "<LOC lobui_0424>Presets", Style.Size.Body, Style.Font.Title)
         self.PresetLabel:SetColor(DimColor)
         self.PresetLabel:DisableHitTest()
 
@@ -945,7 +945,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
                 count = count + 1
             end
         end
-        self.PresetLabel:SetText(count > 0 and ("Presets (" .. count .. ")") or "Presets")
+        self.PresetLabel:SetText(LOC("<LOC lobui_0424>Presets") .. (count > 0 and " (" .. count .. ")" or ""))
     end,
 
     --- Shows a grid's scrollbar only when it actually overflows.

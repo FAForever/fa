@@ -272,7 +272,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.PreviewArea = Group(self, "PreviewArea")
         self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Select mods", Style.Size.Hero, Style.Font.Title)
+        self.Title = UIUtil.CreateText(self.TitleArea, "<LOC _Mod_Manager>Mod Manager", Style.Size.Hero, Style.Font.Title)
 
         --#region filters (in FilterArea)
         self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", Style.Size.Label, Style.Font.Title)
@@ -355,7 +355,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.AuthorValue:SetColor(ValueColor)
         self.AuthorValue:DisableHitTest()
 
-        self.DescriptionLabel = self:CreateSectionLabel("Description")
+        self.DescriptionLabel = self:CreateSectionLabel("<LOC uvd_0003>Description")
         self.Description = TextArea(self.PreviewArea, 200, 80)
         self.Description:SetFont(Style.Font.Body, Style.Size.Small)
         self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
@@ -383,13 +383,13 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.PresetCombo.OnClick = function(combo, index, text)
             self:LoadPreset(text)
         end
-        Tooltip.AddControlTooltipManual(self.PresetCombo, "Presets", "Load a saved selection of mods.")
+        Tooltip.AddControlTooltipManual(self.PresetCombo, "<LOC lobui_0424>Presets", "Load a saved selection of mods.")
 
-        self.SavePresetButton = Controls.CreateDialogButton(self.ActionArea, "Save",
+        self.SavePresetButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Save>Save",
             function(modifiers) self:PromptSavePreset() end,
             "Save the current selection as a named preset.")
 
-        self.DeletePresetButton = Controls.CreateDialogButton(self.ActionArea, "Delete",
+        self.DeletePresetButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Delete>Delete",
             function(modifiers) self:DeleteSelectedPreset() end,
             "Delete the selected preset.")
 
@@ -490,7 +490,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         -- Details (copyright / uid / location): a fixed block pinned above the note
         Layouter(self.DetailsText)
             :AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 32)
-            :AnchorToTop(self.Note, 10):Height(52)
+            :AnchorToTop(self.Note, 10):Height(66)
             :End()
         Layouter(self.DetailsLabel):AtLeftIn(self.PreviewArea, 6):AnchorToTop(self.DetailsText, 2):End()
         self.DetailsScrollbar = UIUtil.CreateVertScrollbarFor(self.DetailsText)
