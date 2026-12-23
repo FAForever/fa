@@ -596,6 +596,16 @@ Shield = ClassShield(moho.shield_methods, Entity) {
             local instigatorId = (instigator and instigator.EntityId) or false
             if instigatorId then
 
+                -- the records only matter within a tick, otherwise we'd keep them for every unit that ever hit us
+                if self.DamagedRecordsTick ~= tick then
+                    self.DamagedRecordsTick = tick
+                    for id in self.DamagedTick do
+                        self.DamagedTick[id] = nil
+                        self.DamagedRegular[id] = nil
+                        self.DamagedOverspill[id] = nil
+                    end
+                end
+
                 -- reset our status quo for this instigator
                 if self.DamagedTick[instigatorId] ~= tick then
                     self.DamagedTick[instigatorId] = tick
@@ -1310,7 +1320,7 @@ PersonalShield = ClassShield(Shield) {
         self.ShieldType = 'Personal'
 
         -- cache our shield effect entity
-        self.ShieldEffectEntity = Entity(self.ImpactEntitySpecs)
+        self.ShieldEffectEntity = TrashAdd(self.Trash, Entity(self.ImpactEntitySpecs))
     end,
 
     ApplyDamage = function(self, instigator, amount, vector, dmgType, doOverspill)
