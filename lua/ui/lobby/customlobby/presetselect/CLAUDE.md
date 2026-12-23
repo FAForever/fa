@@ -32,7 +32,8 @@ intents.
   option values against the now-current scenario+mods schema (drop stale keys, seed defaults — same
   path as the options dialog / reset), then **one** `BroadcastLaunchInfo`. Mirrors the legacy
   `ApplyGameSettings` → single `UpdateGame`.
-- **Delete / Rename** → straight to `CustomLobbyPresets` (host-local prefs; no sync).
+- **Delete / Rename** → straight to `CustomLobbyPresets` (prefs; no sync with the peers). With a FAF client on the link
+  its list and this one are kept the same ([`../client/CustomLobbyClientPresets.lua`](../client/CustomLobbyClientPresets.lua)).
 
 ## Setup-only — no players (§ O)
 

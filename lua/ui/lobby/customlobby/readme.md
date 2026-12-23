@@ -207,10 +207,17 @@ An old client never sets the argument and an old lobby never says `Hello`, so ne
 | `State` | lobby | `title`, `scenario`, `slots`, `host`, `players` (`slot`, `id`, `name`, `human`, `team`, `faction`, `rating`, `ready`), `observers` (`id`, `name`); half a second after a change |
 | `Favorites` | client | `maps`: the folders of the favourite maps; the whole list again on every change |
 | `SetFavorite` | lobby | `map` (a folder), `favorite`: the client changes its list, which comes back as `Favorites` |
+| `Presets` | client | `presets` (`name`, `setup`); the whole list again on every change |
+| `SavePreset` | lobby | `name`, `setup`: the client keeps the preset, in place of one of that name |
+| `DeletePreset` | lobby | `name` |
+| `UsePreset` | client | `name`, `setup`: the game was hosted with this preset. The host's lobby takes its options, mods and restrictions; the map is the one it was hosted on |
 | `OpenProfile` | lobby | `id`, `name`: the client shows the player's profile |
 | `OpenPatchnotes` | lobby | `version`: the client shows the notes of that game version |
 
-The favourites are one list on both sides, and the client's counts. What changed in a lobby without a client
+A `setup` is `{ map, options, mods, restrictions }`: a scenario file, the values by option key, mod uids and
+restriction keys.
+
+Favourites and presets are one list on both sides, and the client's counts. What changed in a lobby without a client
 is kept as such and handed to the client the next time there is one.
 
 ### Adding a feature

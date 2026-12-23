@@ -896,6 +896,10 @@ end
 -------------------------------------------------------------------------------
 --#region Connection events
 
+--- The setup the FAF client wants this game to start with, until we host it.
+---@type { Setup: UICustomLobbySetupSnapshot, Name: string } | false
+StartingSetup = false
+
 --- The name the engine hosts every game under that the FAF client starts; the real one it doesn't know.
 local EngineGameName = 'GPGNetGame'
 
@@ -948,6 +952,13 @@ function OnHosting(instance)
     -- the FAF client passes /rehost when the player rehosts their last game (legacy argv.isRehost)
     if HasCommandLineArg("/rehost") then
         RequestRehost()
+    end
+
+    -- the preset picked in the client may have come before we were the host
+    if StartingSetup then
+        local starting = StartingSetup
+        StartingSetup = false
+        RequestStartingSetup(starting.Setup, starting.Name)
     end
 end
 
@@ -3116,6 +3127,26 @@ function BuildSetupSnapshot()
     }
 end
 
+--- The mods of a preset that are still installed here, telling the lobby which are not.
+---@param instance UICustomLobbyInstance
+---@param gameMods table<string, true> | nil
+---@return table<string, true>
+local function InstalledModsOf(instance, gameMods)
+    local all = import("/lua/mods.lua").AllMods()
+    local kept, missing = {}, {}
+    for uid in gameMods or {} do
+        if all[uid] then
+            kept[uid] = true
+        else
+            table.insert(missing, uid)
+        end
+    end
+    if table.getn(missing) > 0 then
+        BroadcastSystemNotice(instance, "Not enabled, the host lacks it: " .. table.concat(missing, ", ") .. ".")
+    end
+    return kept
+end
+
 --- Host-side: applies a setup snapshot to the launch model and broadcasts it. Sets the scenario
 --- (re-sizing the lobby room), sim mods and restrictions, then reconciles the game options against
 --- the now-current scenario+mods (drop stale keys, seed defaults) — the same reconcile the options
@@ -3170,7 +3201,7 @@ function ApplySetup(setup, keepMap)
     end
 
     -- a preset's mods meet the same rule as the mod dialog's: none a connected peer lacks
-    CustomLobbyLaunchModel.SetGameMods(launch, FilterModsToPeers(instance, setup.GameMods))
+    CustomLobbyLaunchModel.SetGameMods(launch, FilterModsToPeers(instance, InstalledModsOf(instance, setup.GameMods)))
     CustomLobbyLaunchModel.SetRestrictions(launch, setup.Restrictions or {})
 
     -- reconcile the saved option values against the current scenario+mods schema
@@ -3329,6 +3360,19 @@ function RequestSaveSetupPreset(name)
     end
     CustomLobbyPresets.SavePreset(name, BuildSetupSnapshot())
     LOG("CustomLobby: setup preset saved (" .. name .. ")")
+end
+
+--- Starts the lobby with the preset picked in the FAF client when hosting: its options, mods and restrictions, on the
+--- map picked there. Waits for the lobby to be hosted.
+---@param setup UICustomLobbySetupSnapshot
+---@param name string
+function RequestStartingSetup(setup, name)
+    if not (LobbyInstance and CustomLobbyLocalModel.GetSingleton().IsHost()) then
+        StartingSetup = { Setup = setup, Name = name }
+        return
+    end
+    ApplySetup(setup, true)
+    ProcessSystemNotice(LobbyInstance, { Text = LOCF("<LOC customlobby_0080>The lobby starts with the preset \"%s\".", name) })
 end
 
 --- Loads the named setup preset and applies it. Host-only (enforced in `ApplySetup`).

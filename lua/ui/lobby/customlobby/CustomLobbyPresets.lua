@@ -31,7 +31,11 @@
 -- `/lua/ui/modutilities.lua`. A reserved `LastGamePresetName` entry is auto-saved at launch so a
 -- rehost can restore the last game (see USER_STORIES.md § O).
 
+-- With a FAF client that knows them the presets are the client's own as well (`client/CustomLobbyClientPresets.lua`).
+-- `Shared` on a preset and the names of `GetDeleted` say what the client hasn't heard yet; the last game stays here.
+
 local Prefs = import("/lua/user/prefs.lua")
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
 
 --- The prefs key holding the ordered array of setup presets (the host's machine only).
 local PrefsKey = "customlobby_setup_presets"
@@ -39,6 +43,13 @@ local PrefsKey = "customlobby_setup_presets"
 --- The reserved preset name auto-saved at launch (the rehost source). Shown to the user as a
 --- pinned "Last game" entry rather than a normal named preset.
 LastGamePresetName = "lastGame"
+
+--- The prefs key holding the names of presets the client still has although they were deleted here.
+local DeletedKey = "customlobby_setup_presets_deleted"
+
+--- Goes up with every change of the presets, to derive from.
+---@type LazyVar<number>
+Revision = LazyVarCreate(0)
 
 --- A serializable snapshot of the launch setup (written to disk). **Setup-only** — players,
 --- observers and auto-teams / spawn-mex are deliberately not stored (a preset reconfigures a lobby,
@@ -49,8 +60,34 @@ LastGamePresetName = "lastGame"
 ---@field GameMods      table<string, true>   # sim-mod uid set
 ---@field Restrictions  string[]              # unit-restriction preset keys
 
+---@class UICustomLobbyPreset
+---@field Name string
+---@field Setup UICustomLobbySetupSnapshot
+---@field Shared? true | string     # true: the client has it like this; a text: it was offered to the client of that lobby
+
+--- Stores the presets and tells whoever derives from `Revision`.
+---@param presets UICustomLobbyPreset[]
+---@param deleted? table<string, true>
+---@param quiet? boolean     # nothing changed that anybody shows
+function Store(presets, deleted, quiet)
+    Prefs.SetToCurrentProfile(PrefsKey, presets)
+    if deleted then
+        Prefs.SetToCurrentProfile(DeletedKey, deleted)
+    end
+    SavePreferences()
+    if not quiet then
+        Revision:Set(Revision() + 1)
+    end
+end
+
+--- The names of deleted presets the client hasn't heard of yet.
+---@return table<string, true>
+function GetDeleted()
+    return table.copy(Prefs.GetFromCurrentProfile(DeletedKey) or {})
+end
+
 --- All saved presets, in creation order (the `lastGame` entry included).
----@return { Name: string, Setup: UICustomLobbySetupSnapshot }[]
+---@return UICustomLobbyPreset[]
 function GetPresets()
     return Prefs.GetFromCurrentProfile(PrefsKey) or {}
 end
@@ -72,32 +109,32 @@ end
 ---@param name string
 ---@param setup UICustomLobbySetupSnapshot
 function SavePreset(name, setup)
-    local presets = GetPresets()
+    local presets, deleted = GetPresets(), GetDeleted()
+    deleted[name] = nil
     for _, preset in presets do
         if preset.Name == name then
             preset.Setup = setup
-            Prefs.SetToCurrentProfile(PrefsKey, presets)
-            SavePreferences()
+            preset.Shared = nil
+            Store(presets, deleted)
             return
         end
     end
     table.insert(presets, { Name = name, Setup = setup })
-    Prefs.SetToCurrentProfile(PrefsKey, presets)
-    SavePreferences()
+    Store(presets, deleted)
 end
 
 --- Removes the preset with the given name (no-op if absent).
 ---@param name string
 function DeletePreset(name)
-    local presets = GetPresets()
-    local kept = {}
-    for _, preset in presets do
+    local kept, deleted = {}, GetDeleted()
+    for _, preset in GetPresets() do
         if preset.Name ~= name then
             table.insert(kept, preset)
+        elseif preset.Shared then
+            deleted[name] = true
         end
     end
-    Prefs.SetToCurrentProfile(PrefsKey, kept)
-    SavePreferences()
+    Store(kept, deleted)
 end
 
 --- The prefs key holding the last launched game's seating (the rehost roster). Kept apart from the
@@ -184,8 +221,13 @@ function RenamePreset(oldName, newName)
     if not target then
         return false
     end
+    local deleted = GetDeleted()
+    deleted[newName] = nil
+    if target.Shared then
+        deleted[oldName] = true
+    end
     target.Name = newName
-    Prefs.SetToCurrentProfile(PrefsKey, presets)
-    SavePreferences()
+    target.Shared = nil
+    Store(presets, deleted)
     return true
 end

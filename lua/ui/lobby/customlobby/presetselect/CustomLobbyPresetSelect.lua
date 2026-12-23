@@ -50,6 +50,7 @@ local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestio
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
@@ -127,6 +128,7 @@ end
 ---@field CloseButton Button
 ---@field OrderedNames string[]    # actual preset names, parallel to the list rows (0-based +1)
 ---@field Ready boolean
+---@field PresetsObserver LazyVar
 local CustomLobbyPresetSelect = ClassUI(Group) {
 
     ---@param self UICustomLobbyPresetSelect
@@ -247,7 +249,11 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
     ---@param self UICustomLobbyPresetSelect
     Initialize = function(self)
         self.Ready = true
-        self:RefreshList()
+        -- also when the client changes them
+        self.PresetsObserver = self.Trash:Add(LazyVarDerive(CustomLobbyPresets.Revision, function(revisionLazy)
+            revisionLazy()
+            self:RefreshList(self:NameForRow(self.PresetList:GetSelection()))
+        end))
     end,
 
     --- Rebuilds the preset list from prefs, preserving the selection by name where possible.

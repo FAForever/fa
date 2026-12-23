@@ -30,6 +30,7 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
+local CustomLobbyClientPresets = import("/lua/ui/lobby/customlobby/client/customlobbyclientpresets.lua")
 local CustomLobbyMapFavorites = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfavorites.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
@@ -106,6 +107,17 @@ local function Favorites(trash)
     end))
 end
 
+--- `UsePreset { name, setup }`: the preset the player hosted this game with. The map is the one picked in the client.
+local function UsePreset()
+    Link.On('UsePreset', function(payload)
+        local setup = CustomLobbyClientPresets.FromLink(payload.setup)
+        if setup then
+            -- looked up late: the controller comes after the interface that sets this up
+            import("/lua/ui/lobby/customlobby/customlobbycontroller.lua").RequestStartingSetup(setup, tostring(payload.name))
+        end
+    end)
+end
+
 --- What the client gets to know of the lobby.
 ---@return table
 local function BuildState()
@@ -172,7 +184,7 @@ function OpenPatchnotes(version)
 end
 
 ---@type (fun(trash: TrashBag))[]
-local Features = { Theme, Friends, Notice, State, Favorites }
+local Features = { Theme, Friends, Notice, State, Favorites, CustomLobbyClientPresets.Setup, UsePreset }
 
 --- Sets all features up and opens the link. The interface calls it once the models are there.
 ---@param trash TrashBag
