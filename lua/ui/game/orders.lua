@@ -1416,7 +1416,8 @@ end
 ---@param availableOrders CommandCap[]
 ---@param init? boolean true when there is no selection to initialize the buttons for, defaults to `false`
 local function CreateCommonOrders(availableOrders, init)
-    -- enable each button at most once: a reused button that stays enabled keeps its hover state
+    -- enable each button at most once, and a reused one only when it is disabled: it then keeps its hover state. A new
+    -- button always gets its OnEnable, which an order can use to show an icon
     local enabled = {}
     for _, availOrder in availableOrders do
         enabled[availOrder] = true
@@ -1453,7 +1454,7 @@ local function CreateCommonOrders(availableOrders, init)
 
         if not enabled[key] then
             orderCheckbox:Disable()
-        elseif orderCheckbox:IsDisabled() then
+        elseif not orderCheckbox._reusable or orderCheckbox:IsDisabled() then
             orderCheckbox:Enable()
         end
 
