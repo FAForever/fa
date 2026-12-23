@@ -2049,7 +2049,7 @@ end
 
 --- The current values of the map's own options, to save at launch.
 ---@return table<string, any>
-local function CurrentMapOptions()
+function CurrentMapOptions()
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local values = {}
     local options = launch.GameOptions() or {}
@@ -2061,13 +2061,76 @@ local function CurrentMapOptions()
     return values
 end
 
+--- Every option the lobby has with this map and these mods: its own, the map's and the mods'.
+---@param scenarioFile FileName | false
+---@param gameMods table<string, true>
+---@return ScenarioOption[]
+local function OptionSchema(scenarioFile, gameMods)
+    local OptionUtil = import("/lua/ui/optionutil.lua")
+    local schema = {}
+    for _, option in OptionUtil.GetLobbyOptions() do table.insert(schema, option) end
+    for _, option in import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua").LoadOptions(scenarioFile) do
+        table.insert(schema, option)
+    end
+    for _, option in OptionUtil.GetModOptions(gameMods) do table.insert(schema, option) end
+    return schema
+end
+
+--- Host-side: fits the game options to the current map and mods. Options of the previous map or of a
+--- mod that was switched off go, new ones start at their default. Writes the launch model only; the
+--- caller broadcasts.
+local function ReconcileOptions()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local schema = OptionSchema(launch.ScenarioFile(), launch.GameMods())
+    local current = launch.GameOptions() or {}
+    local options = {}
+    for _, option in schema do
+        options[option.key] = current[option.key]
+    end
+    options = import("/lua/ui/optionutil.lua").SeedDefaults(schema, options)
+    if not table.equal(options, current) then
+        CustomLobbyLaunchModel.SetGameOptions(launch, options)
+    end
+end
+
+--- Host-side: makes `scenarioFile` the lobby's map and tells everyone.
+---@param instance UICustomLobbyInstance
+---@param scenarioFile FileName
+local function SetMap(instance, scenarioFile)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local changed = scenarioFile ~= launch.ScenarioFile()
+    CustomLobbyLaunchModel.SetScenario(launch, scenarioFile)
+    if changed then
+        -- this map's own options as they were at its last launch (BroadcastLaunchInfo below sends them)
+        RestoreMapOptions(scenarioFile)
+        ReconcileOptions()
+        -- the old map's "missing map" flags no longer apply; peers re-report for the new map (L141)
+        if ClearBadMapFlags() then
+            BroadcastPlayers(instance)
+        end
+    end
+
+    -- size the lobby room to the map's start spots, so all of its slots show (capped at MaxSlots)
+    if SizeSlotsToScenario() then
+        BroadcastSessionState(instance)
+    end
+
+    BroadcastLaunchInfo(instance)
+
+    -- an AI's rating depends on the map size
+    RefreshAIRatingsAndBroadcast(instance)
+
+    -- announce only a real map change (re-selecting the same map is a no-op for the derived state)
+    if changed then
+        -- the scenario derived model resolved the new map synchronously (its observer fired on the Set)
+        local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
+        BroadcastSystemNotice(instance, "Host changed the map to " .. ((scenario and scenario.Name) or "a new map") .. ".")
+    end
+end
+
 --- The host picks the scenario (map). Host-only — backs the map-select dialog and a
 --- `/map <name>` chat command. Sets the scenario in the launch model, sizes the lobby room to the
 --- map's start spots, and broadcasts both; the map preview / unit-cap react to the new `ScenarioFile`.
----
---- TODO (options slice): when the scenario changes, the game-options *schema* changes too
---- (the map contributes its own options). Reconcile `GameOptions` here — drop values whose
---- keys no longer exist, seed defaults for new keys — before broadcasting. See CLAUDE.md.
 ---@param scenarioFile FileName
 function RequestSetScenario(scenarioFile)
     local instance = LobbyInstance
@@ -2083,37 +2146,7 @@ function RequestSetScenario(scenarioFile)
         return
     end
 
-    local launch = CustomLobbyLaunchModel.GetSingleton()
-    local changed = scenarioFile ~= launch.ScenarioFile()
-    CustomLobbyLaunchModel.SetScenario(launch, scenarioFile)
-    if changed then
-        -- this map's own options as they were at its last launch (BroadcastLaunchInfo below sends them)
-        RestoreMapOptions(scenarioFile)
-        -- the old map's "missing map" flags no longer apply; peers re-report for the new map (L141)
-        if ClearBadMapFlags() then
-            BroadcastPlayers(instance)
-        end
-    end
-
-    -- size the lobby room to the map's start spots, so all of its slots show (capped at MaxSlots)
-    local count = ScenarioSlotCount(scenarioFile)
-    if count > 0 then
-        local session = CustomLobbySessionModel.GetSingleton()
-        session.SlotCount:Set(math.min(count, CustomLobbyLaunchModel.MaxSlots))
-        BroadcastSessionState(instance)
-    end
-
-    BroadcastLaunchInfo(instance)
-
-    -- an AI's rating depends on the map size
-    RefreshAIRatingsAndBroadcast(instance)
-
-    -- announce only a real map change (re-selecting the same map is a no-op for the derived state)
-    if changed then
-        -- the scenario derived model resolved the new map synchronously (its observer fired on the Set)
-        local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
-        BroadcastSystemNotice(instance, "Host changed the map to " .. ((scenario and scenario.Name) or "a new map") .. ".")
-    end
+    SetMap(instance, scenarioFile)
 end
 
 --- The host sets the active sim mods. Host-only — backs the mod-select dialog. Sets `GameMods`
@@ -2140,6 +2173,9 @@ function RequestSetGameMods(gameMods)
     -- a set (uuid -> true): table.equal is order-independent, matching the mods derived model's dedup
     local changed = not table.equal(gameMods, launch.GameMods())
     CustomLobbyLaunchModel.SetGameMods(launch, gameMods)
+    if changed then
+        ReconcileOptions()
+    end
     BroadcastLaunchInfo(instance)
     if changed then
         BroadcastSystemNotice(instance, "Host changed the game mods (" .. table.getsize(gameMods) .. " active).")
@@ -2577,10 +2613,7 @@ local function BuildGameConfiguration(instance)
     local scenarioInfo = launchScenario and launchScenario.Info or false
 
     -- the full option set: the host's chosen values, with defaults seeded for anything unset
-    local schema = {}
-    for _, option in OptionUtil.GetLobbyOptions() do table.insert(schema, option) end
-    for _, option in CustomLobbyMapCatalog.LoadOptions(launch.ScenarioFile()) do table.insert(schema, option) end
-    for _, option in OptionUtil.GetModOptions(launch.GameMods()) do table.insert(schema, option) end
+    local schema = OptionSchema(launch.ScenarioFile(), launch.GameMods())
     local gameOptions = OptionUtil.SeedDefaults(schema, launch.GameOptions())
     gameOptions.ScenarioFile = launch.ScenarioFile()
     -- the unit restrictions live in their own launch-model field (so the options dialog can't wipe
@@ -2870,10 +2903,7 @@ function ApplySetup(setup, keepMap)
 
     -- reconcile the saved option values against the current scenario+mods schema
     local OptionUtil = import("/lua/ui/optionutil.lua")
-    local schema = {}
-    for _, option in OptionUtil.GetLobbyOptions() do table.insert(schema, option) end
-    for _, option in CustomLobbyMapCatalog.LoadOptions(scenario) do table.insert(schema, option) end
-    for _, option in OptionUtil.GetModOptions(launch.GameMods()) do table.insert(schema, option) end
+    local schema = OptionSchema(scenario, launch.GameMods())
     CustomLobbyLaunchModel.SetGameOptions(launch, OptionUtil.SeedDefaults(schema, setup.GameOptions or {}))
 
     BroadcastLaunchInfo(instance)
