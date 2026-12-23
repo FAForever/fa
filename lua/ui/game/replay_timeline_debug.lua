@@ -20,13 +20,6 @@ function ViewState()
         return nil
     end
 
-    local frame = {}
-    for _, cell in (bar.mFrame and bar.mFrame.cells or {}) do
-        local b = cell.bitmap
-        table.insert(frame, string.format('%d%d:%d,%d,%dx%d%s', cell.row, cell.column, b.Left(), b.Top(), b.Width(),
-            b.Height(), b:IsHidden() and ' hidden' or ''))
-    end
-
     local grid = {}
     for _, g in bar.mGrid do
         table.insert(grid, string.format('%d@%d%s', g.tick, g.line.Left(), g.line:IsHidden() and ' hidden' or ''))
@@ -50,7 +43,6 @@ function ViewState()
         Bar = Edges(bar),
         TotalEdges = Edges(bar.mTotal),
         Pin = Edges(bar.mPin),
-        Frame = frame,
         Grid = grid,
         Scrubber = ScrubberState(),
     }
