@@ -142,6 +142,12 @@ function OpenProfile(player)
     Link.Send('OpenProfile', { id = tonumber(player.OwnerID), name = player.PlayerName })
 end
 
+--- `OpenPatchnotes { version }`: the client shows the notes of a game version. The patchnotes dialog offers it.
+---@param version number
+function OpenPatchnotes(version)
+    Link.Send('OpenPatchnotes', { version = version })
+end
+
 ---@type (fun(trash: TrashBag))[]
 local Features = { Theme, Friends, Notice, State }
 

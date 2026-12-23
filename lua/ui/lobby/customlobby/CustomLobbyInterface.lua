@@ -315,7 +315,7 @@ local CustomLobbyInterface = Class(Group) {
         })
         self.PatchnotesButton = Controls.CreatePlateButton(self.Content, {
             Label = "<LOC tooltipui2000>Patchnotes", Title = "<LOC tooltipui2000>Patchnotes", Body = "What the last game versions changed.",
-            OnClick = function() import("/lua/ui/lobby/changelog/changelogdialog.lua").CreateChangelogDialog(GetFrame(0)) end,
+            OnClick = function() import("/lua/ui/lobby/customlobby/customlobbypatchnotes.lua").Open(GetFrame(0)) end,
         })
     end,
 

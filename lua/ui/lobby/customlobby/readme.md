@@ -206,6 +206,7 @@ An old client never sets the argument and an old lobby never says `Hello`, so ne
 | `Notice` | client | `text`: a line in the player's own chat |
 | `State` | lobby | `title`, `scenario`, `slots`, `host`, `players` (`slot`, `id`, `name`, `human`, `team`, `faction`, `rating`, `ready`), `observers` (`id`, `name`); half a second after a change |
 | `OpenProfile` | lobby | `id`, `name`: the client shows the player's profile |
+| `OpenPatchnotes` | lobby | `version`: the client shows the notes of that game version |
 
 ### Adding a feature
 
