@@ -234,7 +234,7 @@ function Prompt(title, text, onInput)
     local dialog = UIUtil.CreateInputDialog(GetFrame(0), title, function(_, input)
         return onInput(input or "")
     end, nil, text)
-    dialog.inputBox:SetFont(UIUtil.bodyFont, 14)
+    dialog.inputBox:SetFont(UIUtil.bodyFont, 12)
     -- the text box would only clear itself on Esc
     dialog.inputBox.OnEscPressed = function()
         EscapeHandler.HandleEsc(false)

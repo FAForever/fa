@@ -115,21 +115,21 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
     LayoutContents = function(self)
         -- fixed production columns (the header row lines up over these); see CustomLobbySlotColumns.
         -- left group: # · flag · rating · games · Nickname(flex)
-        Layouter(self.SlotNumber):Left(Columns.LeftEdge(self, 'number')):Width(Columns.Width('number')):AtVerticalCenterIn(self):End()
+        Layouter(self.SlotNumber):Left(Columns.LeftEdge(self, 'number')):Width(Columns.Width('number')):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.Flag):Left(Columns.LeftEdge(self, 'flag')):Width(Columns.Width('flag')):Height(12):AtVerticalCenterIn(self):End()
-        Layouter(self.Rating):Left(Columns.LeftEdge(self, 'rating')):Width(Columns.Width('rating')):AtVerticalCenterIn(self):End()
-        Layouter(self.Games):Left(Columns.LeftEdge(self, 'games')):Width(Columns.Width('games')):AtVerticalCenterIn(self):End()
-        Layouter(self.Name):Left(Columns.NameLeftEdge(self)):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self):End()
+        Layouter(self.Rating):Left(Columns.LeftEdge(self, 'rating')):Width(Columns.Width('rating')):AtVerticalCenterIn(self, Style.TextDrop):End()
+        Layouter(self.Games):Left(Columns.LeftEdge(self, 'games')):Width(Columns.Width('games')):AtVerticalCenterIn(self, Style.TextDrop):End()
+        Layouter(self.Name):Left(Columns.NameLeftEdge(self)):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self, Style.TextDrop):End()
         self.Name:SetClipToWidth(true)
 
         -- right group: avatar · color · faction · team · cpu · ready
         Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(16):AtVerticalCenterIn(self):End()
-        Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color', 6)):AtVerticalCenterIn(self):Width(30):Height(12):End()
+        Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color', 6)):AtVerticalCenterIn(self):Width(30):Height(11):End()
         Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction', 6)):AtVerticalCenterIn(self):End()
         self:LayoutFactionIcons()
-        Layouter(self.Team):Left(Columns.LeftEdge(self, 'team', 8)):AtVerticalCenterIn(self):End()
+        Layouter(self.Team):Left(Columns.LeftEdge(self, 'team', 8)):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.CpuBar):Left(Columns.LeftEdge(self, 'cpu')):Width(Columns.Width('cpu')):AtVerticalCenterIn(self):End()
-        Layouter(self.Cpu):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self):End()
+        Layouter(self.Cpu):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):AtVerticalCenterIn(self):Width(28):Height(28):End()
 
         Layouter(self.Fields.name)

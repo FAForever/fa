@@ -48,7 +48,6 @@ local Prefs = import("/lua/user/prefs.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Combo = import("/lua/ui/controls/combo.lua").Combo
 local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 
 local ModUtilities = import("/lua/ui/modutilities.lua")
@@ -295,7 +294,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
 
         self.SortLabel = UIUtil.CreateText(self.FilterArea, "Sort", Style.Size.Body, Style.Font.Body)
         self.SortLabel:SetColor(Style.Color.TextSecondary)
-        self.SortCombo = Combo(self.FilterArea, 14, table.getn(SortModes), nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        self.SortCombo = Controls.CreateCombo(self.FilterArea, table.getn(SortModes))
         self.SortCombo:AddItems(SortLabels(), self.SortIndex)
         self.SortCombo.OnClick = function(combo, index, text)
             self.SortIndex = index
@@ -379,7 +378,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         self.PresetLabel = UIUtil.CreateText(self.ActionArea, "Preset", Style.Size.Body, Style.Font.Body)
         self.PresetLabel:SetColor(Style.Color.TextSecondary)
 
-        self.PresetCombo = Combo(self.ActionArea, 14, 8, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        self.PresetCombo = Controls.CreateCombo(self.ActionArea, 8)
         self.PresetCombo.OnClick = function(combo, index, text)
             self:LoadPreset(text)
         end
@@ -459,7 +458,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         --#region filters
         Layouter(self.FilterTitle):AtLeftIn(self.FilterArea):AtTopIn(self.FilterArea):End()
         Layouter(self.SearchLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.Search):End()
-        Layouter(self.Search):AnchorToRight(self.SearchLabel, 8):AtRightIn(self.FilterArea):AnchorToBottom(self.FilterTitle, 8):Height(22):End()
+        Layouter(self.Search):AnchorToRight(self.SearchLabel, 12):AtRightIn(self.FilterArea):AnchorToBottom(self.FilterTitle, 8 + Controls.SearchMargin):Height(Controls.SearchHeight):End()
         Layouter(self.GameToggle):AtLeftIn(self.FilterArea):AnchorToBottom(self.Search, 12):End()
         Layouter(self.UIToggle):AnchorToRight(self.GameToggle, 16):AtVerticalCenterIn(self.GameToggle):End()
         Layouter(self.UnavailableToggle):AnchorToRight(self.UIToggle, 16):AtVerticalCenterIn(self.UIToggle):End()
@@ -538,7 +537,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
     ---@param tooltipBody string
     ---@return Checkbox
     CreateToggle = function(self, label, initial, onChange, tooltipTitle, tooltipBody)
-        local checkbox = UIUtil.CreateCheckbox(self.FilterArea, '/CHECKBOX/', label, true, 13)
+        local checkbox = UIUtil.CreateCheckbox(self.FilterArea, '/CHECKBOX/', label, true, 12)
         checkbox:SetCheck(initial, true)
         checkbox.OnCheck = function(control, checked)
             onChange(checked)

@@ -139,15 +139,19 @@ Font = {
     Fixed = UIUtil.fixedFont,
 }
 
---- The type-size scale (point sizes passed to `UIUtil.CreateText`).
+--- The font has more room under its letters than over them: a text centred beside something goes down this much.
+TextDrop = 1
+
+--- The type-size scale (point sizes passed to `UIUtil.CreateText`). The game's font has lines of one pixel
+--- up to 12 points and of two from 13 on, which looks bold in anything but a title. So all text is 12 at most.
 Size = {
     Tiny     = 11,   -- timestamps, tiny meta
     Small    = 12,   -- dense secondary text
-    Body     = 13,   -- normal body text
-    Label    = 14,   -- control labels, list rows
-    Subtitle = 16,   -- section / tab headers
-    Title    = 18,   -- panel titles
-    Hero     = 22,   -- the lobby title
+    Body     = 12,   -- normal body text
+    Label    = 12,   -- control labels, list rows
+    Subtitle = 12,   -- section / tab headers
+    Title    = 18,   -- the lobby's and the map's name, panel titles
+    Hero     = 18,   -- dialog titles
 }
 
 --#endregion

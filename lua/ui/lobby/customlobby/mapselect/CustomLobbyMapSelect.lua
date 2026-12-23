@@ -56,7 +56,6 @@ local Prefs = import("/lua/user/prefs.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Combo = import("/lua/ui/controls/combo.lua").Combo
 local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
@@ -577,7 +576,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
     ---@param self UICustomLobbyMapSelect
     LayoutFilters = function(self)
         local area = self.FilterArea
-        Layouter(self.Search):AtLeftIn(area, LabelWidth):AtRightIn(area):AtTopIn(area):Height(22):End()
+        Layouter(self.Search):AtLeftIn(area, LabelWidth + 4):AtRightIn(area):AtTopIn(area, Controls.SearchMargin):Height(Controls.SearchHeight):End()
         Layouter(self.SearchLabel):AtLeftIn(area):AtVerticalCenterIn(self.Search):End()
 
         local function middle()
@@ -667,7 +666,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
     ---@return Combo valueCombo
     ---@return Combo opCombo
     CreateFilterRow = function(self, values, valueIndex, opIndex, onValue, onOp, tooltipTitle, tooltipBody)
-        local valueCombo = Combo(self.FilterArea, 14, 8, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        local valueCombo = Controls.CreateCombo(self.FilterArea, 8)
         valueCombo:AddItems(FilterLabels(values), valueIndex)
         valueCombo.OnClick = function(combo, index, text)
             onValue(index)
@@ -675,7 +674,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         end
         Tooltip.AddControlTooltipManual(valueCombo, tooltipTitle, tooltipBody)
 
-        local opCombo = Combo(self.FilterArea, 14, 3, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        local opCombo = Controls.CreateCombo(self.FilterArea, 3)
         opCombo:AddItems(Operators, opIndex)
         opCombo.OnClick = function(combo, index, text)
             onOp(index)
@@ -696,7 +695,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
     ---@param tooltipBody string
     ---@return Combo
     CreateChoiceCombo = function(self, values, index, onValue, tooltipTitle, tooltipBody)
-        local combo = Combo(self.FilterArea, 14, table.getn(values), nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        local combo = Controls.CreateCombo(self.FilterArea, table.getn(values))
         combo:AddItems(FilterLabels(values), index)
         combo.OnClick = function(c, i, text)
             onValue(i)

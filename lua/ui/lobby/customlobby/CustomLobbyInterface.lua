@@ -187,6 +187,7 @@ local CustomLobbyInterface = Class(Group) {
             end
             -- the shared controls (drop-downs, tooltips, input boxes) take this one; a skin sets it anew
             UIUtil.bodyFont:Set(UIUtil.buttonFont())
+            Tooltip.SetTitleSize(Style.Size.Label)
         end))
 
         -- leaving disconnects and returns to the menu via the escape handler lobby.lua registered (one
@@ -507,6 +508,7 @@ local CustomLobbyInterface = Class(Group) {
     OnDestroy = function(self)
         -- the menus keep the skin's own font
         UIUtil.bodyFont:Set(Skins[UIUtil.GetCurrentSkinName()].bodyFont)
+        Tooltip.SetTitleSize(nil)
         self.Trash:Destroy()
         -- the lobby is over (launch or leave): no snow on the next screen, and the window goes back
         -- to the player's display setting

@@ -46,6 +46,9 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local DefaultTitle = "Custom game"      -- shown until the host renames the game
 
+--- The middle of the frame's notch for the version.
+local VersionCentre = 110
+
 --- What the title and the rules leave free on the right, for the emblems.
 local TextRight = 626
 
@@ -109,7 +112,10 @@ local CustomLobbyHeader = Class(Group) {
 
     ---@param self UICustomLobbyHeader
     __post_init = function(self)
-        Layouter(self.Version):AtLeftIn(self, 70):AtTopIn(self, 3):End()
+        Layouter(self.Version):AtTopIn(self, 3):End()
+        self.Version.Left:Set(function()
+            return math.floor(self.Left() + LayoutHelpers.ScaleNumber(VersionCentre) - self.Version.Width() / 2)
+        end)
         Layouter(self.Title):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 19):End()
         self.Title:SetClipToWidth(true)
         Layouter(self.Rules):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 45):End()

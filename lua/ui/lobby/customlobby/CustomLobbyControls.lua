@@ -36,6 +36,7 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Edit = import("/lua/maui/edit.lua").Edit
+local Combo = import("/lua/ui/controls/combo.lua").Combo
 local AddUnicodeCharToEditText = import("/lua/utf.lua").AddUnicodeCharToEditText
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
@@ -265,8 +266,12 @@ function CreateDialogButton(parent, label, onClick, body)
     return button
 end
 
+--- The height of a search box, and what its field adds over and under it.
+SearchHeight, SearchMargin = 16, 3
+
 --- A search field: `onChange` runs on every edit, `onEnter` on Enter. Esc empties it, and closes the
---- dialog when it is empty already. The owner places it.
+--- dialog when it is empty already. The owner places it; its field reaches `SearchMargin` over and under it,
+--- as the engine writes at the top of an edit box.
 ---@param parent Control
 ---@param text string
 ---@param body string         # tooltip text
@@ -275,11 +280,21 @@ end
 ---@return Edit
 function CreateSearchBox(parent, text, body, onChange, onEnter)
     local box = Edit(parent)
-    Layouter(box):Left(0):Top(0):Width(96):Height(22):End()
+    Layouter(box):Left(0):Top(0):Width(96):Height(SearchHeight):Over(parent, 6):End()
     box:SetFont(Style.Font.Body, Style.Size.Label)
     box:SetForegroundColor(Style.Color.TextBright)
-    box:ShowBackground(true)
-    box:SetBackgroundColor(Style.Color.SurfaceRaised)
+    box:ShowBackground(false)
+    local field = Bitmap(box)
+    field:SetSolidColor(Style.Color.SurfaceRaised)
+    field.HandleEvent = function(_, event)
+        if event.Type == 'ButtonPress' then
+            box:AcquireFocus()
+            return true
+        end
+        return false
+    end
+    Layouter(field):AtLeftIn(box, -4):AtRightIn(box):AtTopIn(box, -SearchMargin):AtBottomIn(box, -SearchMargin)
+        :Under(box):End()
     box:SetText(text)
     box.OnTextChanged = function()
         onChange()
@@ -572,6 +587,21 @@ function CreateArtButton(parent, options)
     end
     Tooltip.AddControlTooltipManual(button, options.Title, options.Body)
     return button
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Drop-down
+
+--- A drop-down whose text stands in the middle of its strip. The owner places it and fills it in.
+---@param parent Control
+---@param rows number     # shown at once when it is open
+---@return Combo
+function CreateCombo(parent, rows)
+    local combo = Combo(parent, Style.Size.Label, rows, nil, nil, "UI_Tab_Rollover_01", "UI_Tab_Click_01")
+    LayoutHelpers.AtVerticalCenterIn(combo._text, combo._btnMid, Style.TextDrop)
+    return combo
 end
 
 --#endregion

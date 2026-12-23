@@ -31,7 +31,6 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Slider = import("/lua/maui/slider.lua").Slider
-local Combo = import("/lua/ui/controls/combo.lua").Combo
 
 local CustomLobbyBackgrounds = import("/lua/ui/lobby/customlobby/customlobbybackgrounds.lua")
 local Settings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
@@ -86,7 +85,7 @@ end
 ---@param tooltip string
 ---@return Checkbox
 local function CheckRow(parent, label, name, tooltip)
-    local box = UIUtil.CreateCheckbox(parent, '/CHECKBOX/', label)
+    local box = UIUtil.CreateCheckbox(parent, '/CHECKBOX/', label, false, 12)
     box:SetCheck(Settings.Get(name)() and true or false, true)
     box.OnCheck = function(_, checked)
         Settings.Set(name, checked)
@@ -111,7 +110,7 @@ local function BackgroundCombo(parent)
             selectedIndex = table.getn(paths)
         end
     end
-    local combo = Combo(parent, Style.Size.Label, 8, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+    local combo = Controls.CreateCombo(parent, 8)
     combo:AddItems(labels, selectedIndex)
     combo.OnClick = function(_, index)
         CustomLobbyBackgrounds.Select(paths[index] or false)

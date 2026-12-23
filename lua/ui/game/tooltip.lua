@@ -20,6 +20,14 @@ local Keymapping = import("/lua/keymap/defaultkeymap.lua").defaultKeyMap
 local mouseoverDisplay = false
 local createThread = false
 
+--- The point size of a tooltip's title, unless the caller gives one.
+local TitleSize = 14
+
+---@param size number | nil     # nil for the usual one
+function SetTitleSize(size)
+    TitleSize = size or 14
+end
+
 -- creates a tooltip box from ID table and with optional parameters
 ---@param ID table | string e.g. { text = 'tooltip header', body = 'tooltip description' } 
 ---@param delay? number minimum delay compared against the prefs `tooltip_delay` option
@@ -207,7 +215,7 @@ function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize,
     end
     -- using passed font size or falling back to default values which should be the same but kept original values
     descFontSize = descFontSize or 12
-    textFontSize = textFontSize or 14
+    textFontSize = textFontSize or TitleSize
     -- calculating an offset for lower letters: p, j so they are not clipped by header background
     local textFillOffset = LayoutHelpers.ScaleNumber(textFontSize / 4)
      

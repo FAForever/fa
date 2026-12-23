@@ -40,9 +40,9 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
-local Combo = import("/lua/ui/controls/combo.lua").Combo
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -198,7 +198,7 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
         local label = UIUtil.CreateText(row, LOC(option.label) or option.key, Style.Size.Label, Style.Font.Body)
         label:DisableHitTest()
 
-        local combo = Combo(row, 14, 10, nil, nil, "UI_Tab_Click_01", "UI_Tab_Rollover_01")
+        local combo = Controls.CreateCombo(row, 10)
         combo:AddItems(OptionUtil.ValueLabels(option), OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values)))
         combo.OnClick = function(control, index, text)
             self.Values[option.key] = OptionUtil.ValueKeyOf(option.values[index])
