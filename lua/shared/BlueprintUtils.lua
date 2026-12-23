@@ -247,7 +247,9 @@ end
 --- fire rate countdown reaches 0 and restarts the countdown, even when `RackSalvoFireReadyState`
 --- ignores the call while the weapon is still charging (`CFireWeaponTask::Execute` in faf-re),
 --- so the next salvo comes at the first call after the charge. When both happen in the same
---- tick, the attempt comes first. Checked in game with charges of 0.1 to 3 seconds.
+--- tick, the attempt comes first. Checked in game with charges of 0.1 to 3 seconds. A 2 second charge
+--- with a 0.3 second cooldown took one attempt more than this, which can only happen when the charge
+--- is at least as long as the cooldown.
 ---@param segment number # seconds from the start of the salvo to the next one without the charge
 ---@param ready number # seconds from the start of the salvo until the charge is done
 ---@param firingCooldown number
@@ -364,6 +366,7 @@ function GetWeaponFiringCycle(weaponBp)
     -- seconds apart, and the next 6 after 0.6 seconds.
     -- Counted projectile weapons only pack up after the last rack without a salvo reload or charge
     local busyTime = subCycleTime + chargeTime + reloadTime
+    local energyReadyTime = subCycleTime + chargeTime + energyCharge
     local segment
     if packTime > 0 and reloadTime == 0 and chargeTime == 0 then
         segment = MathMax(firingCooldown, GetPackingSegment(weaponBp, busyTime, packTime))
@@ -371,6 +374,8 @@ function GetWeaponFiringCycle(weaponBp)
         and not weaponBp.RackSalvoFiresAfterCharge
     then
         segment = MathMax(firingCooldown, subCycleTime + 0.1) + MathMax(firingCooldown, chargeTime + 0.1)
+        -- the energy charge starts when the last rack has fired, before this charge
+        energyReadyTime = subCycleTime + energyCharge
     else
         if countedProjectile and reloadTime == 0 and chargeTime > 0 then
             busyTime = busyTime + 0.1
@@ -382,7 +387,7 @@ function GetWeaponFiringCycle(weaponBp)
         end
     end
     if energyCharge > 0 then
-        segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
+        segment = DelayForEnergyCharge(segment, energyReadyTime, firingCooldown)
     end
     cycleTime = cycleTime + segment
     if firstSegment and MATH_IRound(10 * segment) ~= MATH_IRound(10 * firstSegment) then
