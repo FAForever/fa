@@ -20,7 +20,7 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The box under the tools, as in the FAF lobby: the summed rating of the teams (of the two sides,
+-- The box under the tools, as in the FAF lobby: the summed rating of each team (of the two sides,
 -- or of the teams the players chose) and below it everyone who observes,
 -- with rating, CPU and ping. The host's rows have an "x" that removes the observer.
 --
@@ -104,11 +104,8 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
     ---@param data table
     Render = function(self, data)
         local rows = {}
-        if not table.empty(data.Teams) then
-            table.insert(rows, self:CreateTextRow("<LOC lobui_0702>Team Ratings:", Style.Color.TextSecondary))
-            for _, team in data.Teams do
-                table.insert(rows, self:CreateTextRow(team.Label .. ": " .. tostring(team.Total), Style.Color.TextBody))
-            end
+        for _, team in data.Teams do
+            table.insert(rows, self:CreateTextRow(team.Label .. ": " .. tostring(team.Total), Style.Color.TextBody))
         end
         local count = table.getn(data.Observers)
         if count > 0 then
