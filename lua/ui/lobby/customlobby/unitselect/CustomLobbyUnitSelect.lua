@@ -48,8 +48,10 @@ local Grid = import("/lua/maui/grid.lua").Grid
 
 local UnitsRestrictions = import("/lua/ui/lobby/unitsrestrictions.lua")
 local UnitsAnalyzer = import("/lua/ui/lobby/unitsanalyzer.lua")
-local UnitsTooltip = import("/lua/ui/lobby/unitstooltip.lua")
 local CustomLobbyUnitCatalog = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcatalog.lua")
+local CustomLobbyUnitStats = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitstats.lua")
+local CustomLobbyUnitHover = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunithover.lua")
+local CustomLobbyUnitCompare = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcompare.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
@@ -125,7 +127,10 @@ end
 ---@field Selected boolean
 ---@field Hovered boolean
 ---@field DimWhenSelected boolean
+---@field UnitId? string
 ---@field OnToggle? fun(selected: boolean)
+---@field OnCompare? fun()
+---@field Marker Bitmap
 ---@field OnHover? fun()
 ---@field OnHoverEnd? fun()
 ---@field Bg Bitmap
@@ -155,6 +160,12 @@ local IconTile = ClassUI(Group) {
         end
         self.Icon:DisableHitTest()
 
+        -- a corner that marks a unit picked for the comparison
+        self.Marker = Bitmap(self)
+        self.Marker:SetSolidColor(Style.Color.Accent)
+        self.Marker:DisableHitTest()
+        self.Marker:SetAlpha(0)
+
         self.Bg.HandleEvent = function(control, event)
             if event.Type == 'MouseEnter' then
                 self.Hovered = true
@@ -165,6 +176,9 @@ local IconTile = ClassUI(Group) {
                 self.Hovered = false
                 self:ApplyVisual()
                 if self.OnHoverEnd then self.OnHoverEnd() end
+                return true
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Right then
+                if self.OnCompare then self.OnCompare() end
                 return true
             elseif event.Type == 'ButtonPress' and self.Editable then
                 self.Selected = not self.Selected
@@ -180,7 +194,14 @@ local IconTile = ClassUI(Group) {
     __post_init = function(self)
         Layouter(self.Bg):Fill(self):End()
         Layouter(self.Icon):AtCenterIn(self):Width(TileSize - 2 * TileIconInset):Height(TileSize - 2 * TileIconInset):End()
+        Layouter(self.Marker):AtRightTopIn(self):Width(8):Height(8):Over(self.Icon, 1):End()
         self:ApplyVisual()
+    end,
+
+    ---@param self UICustomLobbyIconTile
+    ---@param marked boolean
+    SetMarked = function(self, marked)
+        self.Marker:SetAlpha(marked and 1 or 0)
     end,
 
     ---@param self UICustomLobbyIconTile
@@ -356,6 +377,8 @@ local FactionTab = ClassUI(Group) {
 ---@field Ready boolean
 ---@field PresetTiles table<string, UICustomLobbyIconTile>
 ---@field UnitTiles table<string, UICustomLobbyIconTile>
+---@field Compared UICustomLobbyComparedUnit[]
+---@field CompareButton Button
 ---@field Factions UICustomLobbyFaction[]
 ---@field FactionIds table<string, table<string, true>>   # faction name -> set of its unit ids
 ---@field ActiveFaction string | false
@@ -396,6 +419,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.Ready = false
         self.PresetTiles = {}
         self.UnitTiles = {}
+        self.Compared = {}
         self.Factions = {}
         self.FactionIds = {}
         self.ActiveFaction = false
@@ -445,6 +469,9 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.ClearButton = Controls.CreateDialogButton(self.ActionArea, "Clear",
             function() self:ClearSelection() end,
             "Remove every unit restriction.")
+        self.CompareButton = Controls.CreateDialogButton(self.ActionArea, "Compare",
+            function() self:OpenComparison() end,
+            "Show the units you marked with a right-click next to each other.")
 
         if not self.Editable then
             self.SelectButton:Hide()
@@ -497,6 +524,11 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
         -- one row: Clear on the left, the Cancel / OK pair on the right
         Layouter(self.ClearButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
+        if self.Editable then
+            Layouter(self.CompareButton):AnchorToRight(self.ClearButton, 12):AtVerticalCenterIn(self.ActionArea):End()
+        else
+            Layouter(self.CompareButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
+        end
         Layouter(self.SelectButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.CancelButton):AnchorToLeft(self.SelectButton, 12):AtVerticalCenterIn(self.SelectButton):End()
     end,
@@ -530,6 +562,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
         self:UpdateStats()
         self:UpdatePresetLabel()
+        self:UpdateCompareButton()
         self:UpdateScrollbar(self.PresetGrid, self.PresetScrollbar)
     end,
 
@@ -767,19 +800,85 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     ---@param factionName string
     ---@return Group
     CreateUnitTile = function(self, bp, factionName)
+        -- an upgrade is restricted by its name, which several units may share; `key` is its own
         local id = bp.ID
+        local key = bp.Key or id
         local cell = Group(self.UnitGrid)
         LayoutHelpers.SetDimensions(cell, TileStride, TileStride)
 
         local texture = UnitsAnalyzer.GetImagePath(bp, factionName)
         local tile = IconTile(cell, texture, self.Selection[id] == true, self.Editable, true)
         tile.OnToggle = function(selected) self:ToggleKey(id, selected) end
-        tile.OnHover = function() UnitsTooltip.Create(tile, bp) end
-        tile.OnHoverEnd = function() UnitsTooltip.Destroy() end
+        local function describe()
+            return CustomLobbyUnitStats.Describe(bp, CustomLobbyUnitCatalog.GetProjectiles())
+        end
+        tile.OnHover = function() CustomLobbyUnitHover.Show(tile, texture, describe) end
+        tile.OnHoverEnd = function() CustomLobbyUnitHover.Hide() end
+        tile.OnCompare = function()
+            if not self:RemoveCompared(key) then
+                table.insert(self.Compared, { Id = key, Icon = texture, Description = describe() })
+                tile:SetMarked(true)
+                self:UpdateCompareButton()
+            end
+        end
+        tile:SetMarked(self:IsCompared(key))
         Layouter(tile):AtLeftIn(cell):AtTopIn(cell):Width(TileSize):Height(TileSize):End()
 
-        self.UnitTiles[id] = tile
+        tile.UnitId = id
+        self.UnitTiles[key] = tile
         return cell
+    end,
+
+    --#endregion
+
+    ---------------------------------------------------------------------------
+    --#region Comparison
+
+    ---@param self UICustomLobbyUnitSelect
+    ---@param key string
+    ---@return boolean
+    IsCompared = function(self, key)
+        for _, unit in self.Compared do
+            if unit.Id == key then
+                return true
+            end
+        end
+        return false
+    end,
+
+    --- Takes a unit out of the comparison. False if it isn't part of it.
+    ---@param self UICustomLobbyUnitSelect
+    ---@param key string
+    ---@return boolean
+    RemoveCompared = function(self, key)
+        for index, unit in self.Compared do
+            if unit.Id == key then
+                table.remove(self.Compared, index)
+                if self.UnitTiles[key] then
+                    self.UnitTiles[key]:SetMarked(false)
+                end
+                self:UpdateCompareButton()
+                return true
+            end
+        end
+        return false
+    end,
+
+    ---@param self UICustomLobbyUnitSelect
+    OpenComparison = function(self)
+        CustomLobbyUnitHover.Hide()
+        CustomLobbyUnitCompare.Open(GetFrame(0), self.Compared, function(key) self:RemoveCompared(key) end)
+    end,
+
+    ---@param self UICustomLobbyUnitSelect
+    UpdateCompareButton = function(self)
+        local count = table.getn(self.Compared)
+        self.CompareButton.label:SetText(count > 0 and ("Compare (" .. count .. ")") or "Compare")
+        if count > 0 then
+            self.CompareButton:Enable()
+        else
+            self.CompareButton:Disable()
+        end
     end,
 
     --#endregion
@@ -801,7 +900,11 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         -- a key can appear in both grids (e.g. a preset and a unit are distinct keys, but a unit id
         -- shown again after a faction switch); keep the matching tiles consistent
         if self.PresetTiles[key] then self.PresetTiles[key]:SetSelected(selected) end
-        if self.UnitTiles[key] then self.UnitTiles[key]:SetSelected(selected) end
+        for _, tile in self.UnitTiles do
+            if tile.UnitId == key then
+                tile:SetSelected(selected)
+            end
+        end
         self:UpdateStats()
         self:UpdatePresetLabel()
         self:PaintTabs()
@@ -874,7 +977,8 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
     ---@param self UICustomLobbyUnitSelect
     OnDestroy = function(self)
-        UnitsTooltip.Destroy()
+        CustomLobbyUnitHover.Hide()
+        CustomLobbyUnitCompare.Close()
         self.Trash:Destroy()
     end,
 }

@@ -188,6 +188,7 @@ local function CloseLobbyWindows()
         "mapselect/customlobbymapselect.lua",
         "modselect/customlobbymodselect.lua",
         "optionselect/customlobbyoptionselect.lua",
+        "unitselect/customlobbyunitcompare.lua",
         "unitselect/customlobbyunitselect.lua",
         "presetselect/customlobbypresetselect.lua",
         "settings/customlobbysettingsdialog.lua",

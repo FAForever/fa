@@ -55,6 +55,9 @@ local ProgressText = Create("")
 local Loading = false
 local Loaded = false
 
+--- The sim mods the blueprints were loaded with, as one string.
+local LoadedMods = ""
+
 -------------------------------------------------------------------------------
 --#region Build
 
@@ -90,14 +93,29 @@ end
 -------------------------------------------------------------------------------
 --#region Public API
 
---- Kicks off the async blueprint fetch for the given sim mods if it hasn't run yet. Idempotent —
---- safe to call on every open; once loaded it's a no-op and the cached factions stay.
----@param activeMods table[]      # resolved sim-mod list (e.g. `Mods.GetGameMods(launch.GameMods())`)
+--- The mods as one string that is the same whenever the set is.
+---@param activeMods ModInfo[]
+---@return string
+local function ModsSignature(activeMods)
+    local uids = {}
+    for _, mod in activeMods do
+        table.insert(uids, mod.uid)
+    end
+    table.sort(uids)
+    return table.concat(uids, ",")
+end
+
+--- Kicks off the async blueprint fetch for the given sim mods. Safe to call on every open: it does
+--- nothing while the blueprints for these mods are loaded or on their way.
+---@param activeMods ModInfo[]      # resolved sim-mod list (e.g. `Mods.GetGameMods(launch.GameMods())`)
 function EnsureLoaded(activeMods)
-    if Loading or Loaded then
+    local signature = ModsSignature(activeMods)
+    if (Loading or Loaded) and signature == LoadedMods then
         return
     end
+    LoadedMods = signature
     Loading = true
+    Loaded = false
     Progress:Set(0)
     ProgressText:Set("Loading blueprints…")
     Factions:Set({})
@@ -111,14 +129,14 @@ function EnsureLoaded(activeMods)
         end
     end
     notifier.OnCompleteCallback = function()
-        PublishFactions()
-        Progress:Set(1)
-        ProgressText:Set("")
         Loaded = true
         Loading = false
+        Progress:Set(1)
+        ProgressText:Set("")
+        PublishFactions()
     end
 
-    UnitsAnalyzer.FetchBlueprints(activeMods or {}, false, notifier)
+    UnitsAnalyzer.FetchBlueprints(activeMods, false, notifier)
 end
 
 --- The factions LazyVar — subscribe (via `Derive`) to react when the load completes.
@@ -131,6 +149,12 @@ end
 ---@return UICustomLobbyFaction[]
 function GetFactions()
     return Factions()
+end
+
+--- The projectile blueprints that go with the units, by lower-case path.
+---@return table<string, ProjectileBlueprint>
+function GetProjectiles()
+    return UnitsAnalyzer.GetProjectilesList()
 end
 
 --- The load-progress LazyVar in [0, 1].
