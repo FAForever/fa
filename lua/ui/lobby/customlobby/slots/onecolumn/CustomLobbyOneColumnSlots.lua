@@ -116,6 +116,7 @@ local CustomLobbyOneColumnSlots = Class(Group) {
                 :AtVerticalCenterIn(self.Header)
                 :End()
         end
+        self.HeaderLabels.ready:SetCenteredHorizontally(true)     -- wider than its column
 
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             Layouter(self.Strips[slot])

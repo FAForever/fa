@@ -130,12 +130,11 @@ Space = {
     Xxxl = 24,
 }
 
---- The type families, as the FAF lobby uses them: text is Arial, also in headings, and only the faces of the
---- buttons have the game's own font.
+--- The type families. All text has the game's own font, the one of the button faces.
 Font = {
-    Body  = UIUtil.bodyFont,
-    Label = 'Arial Gras',        -- headings of the main screen, column labels and player names
-    Title = 'Arial Gras',        -- titles and section headings of the dialogs
+    Body  = UIUtil.buttonFont,
+    Label = UIUtil.buttonFont,   -- headings of the main screen, column labels and player names
+    Title = UIUtil.buttonFont,   -- titles and section headings of the dialogs
     Button = UIUtil.buttonFont,
     Fixed = UIUtil.fixedFont,
 }
