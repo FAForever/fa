@@ -1,0 +1,1 @@
+- Fix map markers of defeated players staying on the map (#7553).
