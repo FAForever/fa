@@ -148,7 +148,6 @@ local CustomLobbySlotsInterface = Class(Group) {
 
     ---@param self UICustomLobbySlotsInterface
     __post_init = function(self)
-        Layouter(self.LockLabel):AtRightIn(self, 2):AtTopIn(self, 3):End()
         Layouter(self.LockIcon):LeftOf(self.LockLabel, 2):AtTopIn(self, -1):Width(NoticeHeight):Height(NoticeHeight):End()
         if self.DebugButton then
             Layouter(self.DebugButton):AtLeftIn(self, 240):AtTopIn(self):Width(NoticeHeight):Height(NoticeHeight):End()
@@ -188,6 +187,8 @@ local CustomLobbySlotsInterface = Class(Group) {
     --- Fills the area with the active body.
     ---@param self UICustomLobbySlotsInterface
     LayoutBody = function(self)
+        -- over the one column the right end belongs to its headings, over two the middle to the ratings
+        Layouter(self.LockLabel):AtRightIn(self, self.LayoutKind == 'one' and 345 or 2):AtTopIn(self, 3):End()
         if not self.Body then
             return
         end

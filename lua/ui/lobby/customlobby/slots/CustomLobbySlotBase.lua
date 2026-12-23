@@ -522,7 +522,8 @@ local CustomLobbySlotBase = Class(Group) {
 
     --- Whether the local peer may edit this seat's per-player settings (faction / colour / team): your
     --- own seat while you're not ready, or any AI seat if you're the host. (Another human's seat is not
-    --- editable.) A per-`kind` gate refines this — the team picker is hidden under a binary AutoTeams
+    --- editable.) A per-`kind` gate refines this — a player's own factions are picked in the header, so the
+    --- seat only shows them, and the team picker is hidden under a binary AutoTeams
     --- mode (the team is decided by start position there).
     ---@param self UICustomLobbySlotBase
     ---@param kind "color" | "faction" | "team"
@@ -537,6 +538,9 @@ local CustomLobbySlotBase = Class(Group) {
         local hostAi = localModel.IsHost() and not player.Human
         if not (mine or hostAi) then
             return false
+        end
+        if kind == "faction" and player.Human then
+            return false   -- picked with the emblems in the header
         end
         if kind == "team" and CustomLobbyRules.AutoTeamMode(CustomLobbyLaunchModel.GetSingleton().GameOptions()) then
             return false   -- binary AutoTeams decides the team from the start position

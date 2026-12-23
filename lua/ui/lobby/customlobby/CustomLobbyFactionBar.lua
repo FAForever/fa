@@ -25,7 +25,8 @@
 -- so all four together are plain random; the last one can't be removed. Greyed while we are ready or
 -- have no seat, since the pick can't change then.
 --
--- The slot's faction picker does the same for any seat; this is the shortcut for the own one.
+-- This is the only place to pick them; the seats just show the pick (the host picks an AI's at its seat).
+-- A faction that the map doesn't allow at our start position is faint and can't be picked.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -37,6 +38,8 @@ local Factions = import("/lua/factions.lua").Factions
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
+local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
+local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -50,12 +53,14 @@ local CellWidth = 56
 local IdleSize = 24
 local PickedSize = 60
 local IdleAlpha = 0.5
+local ForbiddenAlpha = 0.15
 
 ---@class UICustomLobbyFactionEmblem : Group
 ---@field Icon Bitmap
 ---@field Hit Bitmap
 ---@field Key string
 ---@field Picked boolean
+---@field Allowed boolean      # whether the map allows it at our start position
 ---@field Hovered boolean
 
 ---@class UICustomLobbyFactionBar : Group
@@ -81,8 +86,12 @@ local CustomLobbyFactionBar = Class(Group) {
         -- reads our seat and the readiness, both model LazyVars
         self.Seat = self.Trash:Add(LazyVarCreate(false))
         self.Seat:Set(function()
-            local _, player = CustomLobbyOwnSeat.Get()
-            return player or false
+            local slot, player = CustomLobbyOwnSeat.Get()
+            local scenario = CustomLobbyScenarioDerivedModel.GetScenarioVar()()
+            return {
+                Player = player or false,
+                Allowed = player and CustomLobbyRules.AllowedFactions(scenario and scenario.Info, player.StartSpot or slot) or false,
+            }
         end)
     end,
 
@@ -93,7 +102,8 @@ local CustomLobbyFactionBar = Class(Group) {
             Layouter(emblem.Hit):Fill(emblem):End()
         end
         self.SeatObserver = self.Trash:Add(LazyVarDerive(self.Seat, function(seatLazy)
-            self:Render(seatLazy())
+            local seat = seatLazy()
+            self:Render(seat.Player, seat.Allowed)
         end))
     end,
 
@@ -106,6 +116,7 @@ local CustomLobbyFactionBar = Class(Group) {
         local emblem = Group(self, "CustomLobbyFactionEmblem") --[[@as UICustomLobbyFactionEmblem]]
         emblem.Key = key
         emblem.Picked = false
+        emblem.Allowed = true
         emblem.Hovered = false
         emblem.Icon = Bitmap(emblem)
         emblem.Icon:DisableHitTest()
@@ -116,7 +127,9 @@ local CustomLobbyFactionBar = Class(Group) {
                 emblem.Hovered = event.Type == 'MouseEnter'
                 self:RenderEmblem(emblem)
             elseif event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
-                if event.Modifiers.Right then
+                if not emblem.Allowed then
+                    return true
+                elseif event.Modifiers.Right then
                     self:PickOnly(faction)
                 else
                     self:Toggle(faction)
@@ -154,7 +167,7 @@ local CustomLobbyFactionBar = Class(Group) {
             if index == faction then
                 picked = not picked
             end
-            if picked then
+            if picked and self.Emblems[index].Allowed then
                 table.insert(factions, index)
             end
         end
@@ -175,10 +188,12 @@ local CustomLobbyFactionBar = Class(Group) {
 
     ---@param self UICustomLobbyFactionBar
     ---@param player UICustomLobbyPlayer | false
-    Render = function(self, player)
+    ---@param allowed number[] | false     # false when the map allows every faction
+    Render = function(self, player, allowed)
         self.Editable = player and not player.Ready or false
         for index, emblem in ipairs(self.Emblems) do
-            emblem.Picked = player and self:IsPicked(player, index) or false
+            emblem.Allowed = not allowed or table.find(allowed, index) ~= nil
+            emblem.Picked = player and emblem.Allowed and self:IsPicked(player, index) or false
             self:RenderEmblem(emblem)
         end
     end,
@@ -187,11 +202,12 @@ local CustomLobbyFactionBar = Class(Group) {
     ---@param emblem UICustomLobbyFactionEmblem
     RenderEmblem = function(self, emblem)
         local look = emblem.Hovered and 'over' or 'up'
-        if not self.Editable then
+        if not (self.Editable and emblem.Allowed) then
             look = 'dis'
         end
         emblem.Icon:SetTexture(UIUtil.UIFile('/factionselector/' .. emblem.Key .. (emblem.Picked and '/s_' or '/d_') .. look .. '.dds'))
-        emblem.Icon:SetAlpha((emblem.Picked or emblem.Hovered) and 1.0 or IdleAlpha)
+        local alpha = (emblem.Picked or emblem.Hovered) and 1.0 or IdleAlpha
+        emblem.Icon:SetAlpha(emblem.Allowed and alpha or ForbiddenAlpha)
         local size = emblem.Picked and PickedSize or IdleSize
         Layouter(emblem.Icon):Width(size):Height(size):AtCenterIn(emblem):End()
     end,
