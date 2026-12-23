@@ -313,6 +313,7 @@ function ShowColorPicker(slot, player, x, y)
         local rowIdx = math.floor((i - 1) / SwatchesPerRow)
         local left = Pad + col * (Swatch + SwatchGap)
         local top = Pad + rowIdx * (Swatch + SwatchGap)
+        local color = i     -- Lua 5.0 shares the loop variable between closures; the handler needs its own
         local isTaken = taken[i]
         local isCurrent = player.PlayerColor == i
 
@@ -339,7 +340,7 @@ function ShowColorPicker(slot, player, x, y)
                     return true
                 elseif event.Type == 'ButtonPress' then
                     Hide()
-                    CustomLobbyController.RequestSetColor(slot, i)
+                    CustomLobbyController.RequestSetColor(slot, color)
                     return true
                 end
                 return false
