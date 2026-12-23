@@ -21,8 +21,7 @@
 --******************************************************************************************************
 
 -- The Chat tab of the lobby's bottom-left tabbed panel: a scrollable feed of chat lines (fed by
--- CustomLobbyChatModel) over an edit box. Built to the same shape as the Logs tab
--- (../social/CustomLobbyLogsPanel.lua): a `Grid` of fixed-height rows + a vertical scrollbar that
+-- CustomLobbyChatModel) over an edit box: a `Grid` of fixed-height rows + a vertical scrollbar that
 -- sticks to the newest line unless you've scrolled up. The grid is built in `Initialize` because its
 -- cell width needs the panel's concrete (post-mount) width.
 --

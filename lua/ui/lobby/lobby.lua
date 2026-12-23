@@ -207,7 +207,6 @@ local function CloseLobbyWindows()
     end
     pcall(function() import(customlobby .. "customlobbycontextmenu.lua").Hide() end)
     pcall(function() import(customlobby .. "slots/customlobbyslotpickers.lua").Hide() end)
-    pcall(function() import(customlobby .. "customlobbyperformancepopover.lua").Destroy() end)
     pcall(function() import(customlobby .. "customlobbycontroller.lua").CloseDialogs() end)
     CloseLeavePrompt()
 end
