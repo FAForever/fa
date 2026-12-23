@@ -1,0 +1,1 @@
+- Fix the chat command `/to-tick` always failing with an error (#7571).
