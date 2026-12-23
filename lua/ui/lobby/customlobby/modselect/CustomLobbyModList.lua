@@ -50,12 +50,17 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 26
 
+local EdgeWidth = 3        -- the bar at the start of a row whose mod is on
+
 local SelectedColor = Style.Color.Selected
-local HoverColor = Style.Color.SurfaceRaised
+local HoverColor = Style.Color.RowHover
+local OnColor = Style.Color.RowOn
+local OnHoverColor = Style.Color.RowOnHover
 local IdleColor = Style.Color.Transparent
 
 local EnabledNameColor = Style.Color.White
-local DisabledNameColor = Style.Color.TextMuted
+local OffNameColor = Style.Color.TextMuted
+local DisabledNameColor = Style.Color.TextFaint
 
 -- short badge text + colour per mod type
 local TypeBadges = {
@@ -71,6 +76,8 @@ local CompactScrollGap = 18
 
 ---@class UICustomLobbyModListRow : Group
 ---@field Background Bitmap
+---@field Edge Bitmap
+---@field Line Bitmap
 ---@field Check Checkbox
 ---@field Name Text
 ---@field Badge Text
@@ -173,6 +180,10 @@ local CustomLobbyModList = ClassUI(Group) {
         row.Background = Bitmap(row)
         row.Background:SetSolidColor(IdleColor)
 
+        row.Edge = Bitmap(row)
+        row.Edge:DisableHitTest()
+        row.Line = Style.Divider(row)
+
         row.Check = UIUtil.CreateCheckbox(row, '/CHECKBOX/', "", false, 11)
         row.Check.OnCheck = function(control, checked)
             local index = self.ScrollTop + poolIndex
@@ -189,6 +200,8 @@ local CustomLobbyModList = ClassUI(Group) {
         row.Badge:DisableHitTest()
 
         Layouter(row.Background):Fill(row):End()
+        Layouter(row.Edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
+        Layouter(row.Line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
         Layouter(row.Check):AtLeftIn(row, 6):AtVerticalCenterIn(row):End()
         Layouter(row.Badge):AtRightIn(row, 10):AtVerticalCenterIn(row):End()
         Layouter(row.Name):AnchorToRight(row.Check, 8):AnchorToLeft(row.Badge, 8):AtVerticalCenterIn(row):End()
@@ -306,16 +319,20 @@ local CustomLobbyModList = ClassUI(Group) {
         end
         row:Show()
 
+        local on = self.Checked[mod.uid] and true or false
         local color = IdleColor
         if index == self.Selected then
             color = SelectedColor
+        elseif on then
+            color = row._hover and OnHoverColor or OnColor
         elseif row._hover then
             color = HoverColor
         end
         row.Background:SetSolidColor(color)
+        row.Edge:SetSolidColor(on and Style.Color.RowOnEdge or Style.Color.Transparent)
 
         local canToggle = self.CanToggle(mod)
-        row.Check:SetCheck(self.Checked[mod.uid] and true or false, true)
+        row.Check:SetCheck(on, true)
         if canToggle then
             row.Check:Enable()
         else
@@ -323,7 +340,7 @@ local CustomLobbyModList = ClassUI(Group) {
         end
 
         row.Name:SetText(mod.title or mod.name or "?")
-        row.Name:SetColor(canToggle and EnabledNameColor or DisabledNameColor)
+        row.Name:SetColor(not canToggle and DisabledNameColor or on and EnabledNameColor or OffNameColor)
 
         local badge = TypeBadges[mod.type] or TypeBadges.GAME
         if self.Compact and badge.color ~= Style.Color.Negative then

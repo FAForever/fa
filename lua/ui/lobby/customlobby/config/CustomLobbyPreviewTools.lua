@@ -35,6 +35,7 @@ local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyEnlargeButton = import("/lua/ui/lobby/customlobby/config/customlobbyenlargebutton.lua")
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
+local CustomLobbyScenarioPreview = import("/lua/ui/lobby/customlobby/customlobbyscenariopreview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -45,18 +46,11 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Inset = 3
 local Gap = 2
 
---- The ACU as the map shows it: its outline over a plain colour.
+--- The ACU as the map shows it, filled.
 ---@param parent Control
 ---@return Group
 local function CreateACUIcon(parent)
-    local icon = Group(parent)
-    local fill = UIUtil.CreateBitmapColor(icon, Style.Color.TextBright)
-    fill:DisableHitTest()
-    Layouter(fill):AtCenterIn(icon):Width(8):Height(10):Over(icon, 1):End()
-    local outline = UIUtil.CreateBitmap(icon, '/dialogs/mapselect02/commander_alpha.dds')
-    outline:DisableHitTest()
-    Layouter(outline):Fill(icon):Over(icon, 2):End()
-    return icon
+    return CustomLobbyScenarioPreview.CreateACUIcon(parent, Style.Color.TextBright)
 end
 
 --- An overlay's button.

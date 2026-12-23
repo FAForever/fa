@@ -36,10 +36,10 @@
 -- control per list row.
 --
 -- Spawn appearance is the owner's choice via the `CreateSpawnIcon` option: a bound
--- `CustomLobbyMapPreview` passes faction icons, the picker passes numbered dots (the
+-- `CustomLobbyMapPreview` passes faction icons, the picker keeps the outline of the ACU (the
 -- default). A spawn icon may implement `:Update(data)` / `:Reset()`; the surface calls `Update`
 -- with `SetSpawnData()[index]` when present, else `Reset` — so faction icons hide on empty
--- spots while numbered dots (no Update/Reset) stay shown.
+-- spots while the outlines (no Update/Reset) stay shown.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -63,7 +63,7 @@ local MassSize = { 4, 10 }
 local HydroSize = { 6, 14 }
 local WreckSize = { 4, 11 }
 local CivilianSize = { 4, 11 }
-local SpawnDotSize = 18
+local SpawnSize = 14
 local SpreadSteps = 30       -- at most, to move spawn icons apart
 
 --- What can be shown over the map. The last three are terrain masks: textures of the map itself.
@@ -72,8 +72,24 @@ local SpreadSteps = 30       -- at most, to move spawn icons apart
 --- Which field of `UICustomLobbyScenarioMasks` holds each mask overlay's texture.
 local MaskFields = { water = 'Water', cliffs = 'Cliffs', buildable = 'Buildable' }
 
+--- The ACU as the game's maps show a start position: its outline, over `color` if there is one. The owner sizes it.
+---@param parent Control
+---@param color? Color | LazyVar<Color>
+---@return Group
+function CreateACUIcon(parent, color)
+    local icon = Group(parent)
+    if color then
+        local fill = UIUtil.CreateBitmapColor(icon, color)
+        Layouter(fill):AtCenterIn(icon):Width(8):Height(10):Over(icon, 1):End()
+    end
+    local outline = UIUtil.CreateBitmap(icon, '/dialogs/mapselect02/commander_alpha.dds')
+    Layouter(outline):Fill(icon):Over(icon, 2):End()
+    icon:DisableHitTest(true)
+    return icon
+end
+
 ---@class UICustomLobbyScenarioPreviewOptions
----@field CreateSpawnIcon? fun(surface: Control, index: number): Control   # defaults to a numbered dot
+---@field CreateSpawnIcon? fun(surface: Control, index: number): Control   # defaults to the ACU's outline
 
 ---@class UICustomLobbyScenarioPreview : Group
 ---@field Trash TrashBag
@@ -127,7 +143,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.Ready = false
 
         self.CreateSpawnIcon = options.CreateSpawnIcon or function(surface, index)
-            return self:CreateNumberedDot(index)
+            return self:CreateStartSpot()
         end
 
         self.Preview = MapPreview(self)
@@ -400,25 +416,13 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---------------------------------------------------------------------------
     --#region Icon factories (private)
 
-    --- The default spawn icon: a small numbered dot.
+    --- The default spawn icon: the outline of the ACU, which is what an open seat has on the lobby's map.
     ---@param self UICustomLobbyScenarioPreview
-    ---@param index number
-    ---@return Group
-    CreateNumberedDot = function(self, index)
-        local dot = Group(self)
-        dot:DisableHitTest()
-
-        local bg = Bitmap(dot)
-        bg:SetSolidColor(Style.Color.Marker)
-        bg:DisableHitTest()
-
-        local label = UIUtil.CreateText(dot, tostring(index), Style.Size.Small, Style.Font.Body)
-        label:DisableHitTest()
-
-        Layouter(dot):Width(SpawnDotSize):Height(SpawnDotSize):End()
-        Layouter(bg):Fill(dot):End()
-        Layouter(label):AtCenterIn(dot):End()
-        return dot
+    ---@return Control
+    CreateStartSpot = function(self)
+        local spot = CreateACUIcon(self)
+        Layouter(spot):Width(SpawnSize):Height(SpawnSize):End()
+        return spot
     end,
 
     --- Loads an overlay texture once into a hidden template bitmap that markers share from.

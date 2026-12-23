@@ -13,7 +13,7 @@ in [`../config/CustomLobbyConfigInterface.lua`](../config/CustomLobbyConfigInter
 | File | Role |
 |------|------|
 | [CustomLobbyOptionSelect.lua](CustomLobbyOptionSelect.lua) | the dialog (transient `Popup`), as large as the window allows up to a limit. Holds what the columns picked, swaps the map's and the mods' options as they change (a picked map starts with the values of its last game) and, on OK, applies all of it through the host-authoritative intents, the options last. Owns no synced state. |
-| [CustomLobbyPickerColumn.lua](CustomLobbyPickerColumn.lua) | the frame all four columns extend: title and count, tabs, search with a button, the framed body, buttons. The rows are at the same height in every column. |
+| [CustomLobbyPickerColumn.lua](CustomLobbyPickerColumn.lua) | the card all four columns extend: title and count, tabs, search with a button, the framed body, buttons. The rows are at the same height in every column. |
 | [CustomLobbyOptionColumn.lua](CustomLobbyOptionColumn.lua) | the options: tabs for all and for the changed ones, search, one native **`Grid`** with a heading per source (lobby / map / mods), and the buttons for the **unit restrictions** (with their count) and to reset. Each row is `[marker] label … [value dropdown]`; the marker + a tinted label flag an option that's **not at its default**. |
 
 The other columns are in [`../modselect/`](../modselect/CLAUDE.md) and [`../mapselect/`](../mapselect/CLAUDE.md). The

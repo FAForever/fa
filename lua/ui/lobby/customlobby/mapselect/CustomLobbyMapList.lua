@@ -49,13 +49,15 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 24
+local RowHeight = 26
 local StarSize = 14
 local ScrollGap = 18       -- the scrollbar's gutter, inside the list
 local StarTexture = '/MODS/mod_favorite.dds'     -- a black square with the star cut out of it
 
-local SelectedColor = Style.Color.Selected
-local HoverColor = Style.Color.SurfaceRaised
+local EdgeWidth = 3        -- the bar at the start of the picked map's row
+
+local SelectedColor = Style.Color.SurfaceRaised
+local HoverColor = Style.Color.RowHover
 local IdleColor = Style.Color.Transparent
 
 --- Number of start spots a scenario declares, or 0.
@@ -72,6 +74,8 @@ end
 
 ---@class UICustomLobbyMapListRow : Group
 ---@field Background Bitmap
+---@field Edge Bitmap
+---@field Line Bitmap
 ---@field Name Text
 ---@field Meta Text
 ---@field Star Bitmap        # the star's colour
@@ -165,6 +169,10 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Background = Bitmap(row)
         row.Background:SetSolidColor(IdleColor)
 
+        row.Edge = Bitmap(row)
+        row.Edge:DisableHitTest()
+        row.Line = Style.Divider(row)
+
         row.Name = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
         row.Name:DisableHitTest()
 
@@ -177,10 +185,12 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.StarCut:DisableHitTest()
 
         Layouter(row.Background):Fill(row):End()
+        Layouter(row.Edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
+        Layouter(row.Line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
         Layouter(row.Star):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(StarSize):Height(StarSize):Over(row, 5):End()
         Layouter(row.StarCut):Fill(row.Star):Over(row, 6):End()
         Layouter(row.Meta):AnchorToLeft(row.Star, 6):AtVerticalCenterIn(row):End()
-        Layouter(row.Name):AtLeftIn(row, 8):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
+        Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
         row.Name:SetClipToWidth(true)
 
         -- the background catches the mouse; children are hit-test-disabled so they don't block it
@@ -279,6 +289,7 @@ local CustomLobbyMapList = ClassUI(Group) {
             color = HoverColor
         end
         row.Background:SetSolidColor(color)
+        row.Edge:SetSolidColor(index == self.Selected and Style.Color.Accent or Style.Color.Transparent)
 
         row.Name:SetText(LOC(scenario.name) or "?")
 

@@ -262,7 +262,7 @@ local Popover = ClassUI(Group) {
         self.OnChange = onChange
 
         self.Fill = Bitmap(self)
-        self.Fill:SetSolidColor(Style.Color.Popup)
+        self.Fill:SetSolidColor(Style.Color.Transparent)     -- keeps the clicks from the cover
         self.Frame = Style.Frame(self)
 
         self.Combos = {}

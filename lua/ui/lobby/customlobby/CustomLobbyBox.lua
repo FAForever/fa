@@ -25,7 +25,8 @@
 -- the corners keep their shape at any size. It takes no clicks.
 --
 -- Looks: 'card' (an area of the lobby), 'well' (a list or field inside a card or dialog), 'menu' (what floats over
--- the rest), 'field' / 'field_over' (a value that can be changed), and 'ghost' / 'primary' with '_up', '_over' and
+-- the rest), 'field' (a box to search in), 'input' (one to write
+-- in, and a tool over a list), 'field_over' (a value that can be changed, under the cursor), and 'ghost' / 'primary' with '_up', '_over' and
 -- '_dis' (buttons).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
@@ -112,7 +113,8 @@ local Box = ClassUI(Group) {
         for row = 1, 3 do
             for column = 1, 3 do
                 local piece = self.Pieces[row][column]
-                piece:SetTexture(UIUtil.SkinnableFile('/client/' .. look .. '.dds'))
+                -- without a border of 0 the engine leaves out the outermost texels, which are the box's outline
+                piece:SetTexture(UIUtil.SkinnableFile('/client/' .. look .. '.dds'), 0)
                 piece:SetUV(from[column] / size, from[row] / size, to[column] / size, to[row] / size)
             end
         end

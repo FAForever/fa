@@ -91,6 +91,24 @@ Font = {
     Fixed = UIUtil.fixedFont,
 }
 
+--- `text` in capitals, also those outside of ASCII, which `string.upper` leaves alone or breaks (UTF-8).
+---@param text string
+---@return string
+function Capitals(text)
+    text = string.gsub(text, "[a-z]+", string.upper)
+    -- Latin: 'à' to 'þ' lie 32 over their capitals, but for the division sign
+    text = string.gsub(text, "\195([\160-\182\184-\190])", function(byte)
+        return "\195" .. string.char(string.byte(byte) - 32)
+    end)
+    -- Cyrillic: two rows, the second of which has its capitals in the row before
+    text = string.gsub(text, "\208([\176-\191])", function(byte)
+        return "\208" .. string.char(string.byte(byte) - 32)
+    end)
+    return (string.gsub(text, "\209([\128-\143])", function(byte)
+        return "\208" .. string.char(string.byte(byte) + 32)
+    end))
+end
+
 --- How far a text centred beside something has to go down to look centred.
 TextDrop = 0
 

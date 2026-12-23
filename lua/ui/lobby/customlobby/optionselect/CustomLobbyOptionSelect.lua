@@ -23,8 +23,8 @@
 -- The options dialog, where the host sets up the game: built like the hosting dialog of the FAF client, with
 -- the options in place of its game types.
 --
---   Game options
---   Game title [                                                            ]
+--   Game options                                                          x
+--   ( GAME TITLE [                                                        ] )
 --   Mods            Map              Selected map      Options
 --   [UI  ][Sim   ]  [All ][Favour.]  ┌────────────┐    [All ][Changed]
 --   search [Pres.]  search [Filter]  │ preview    │    search
@@ -65,11 +65,14 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- unscaled; it takes the room of the window up to this size
-local MaxWidth, MaxHeight = 1240, 800
+local MaxWidth, MaxHeight = 1300, 820
 local WindowMargin = 40
-local Pad = 22
-local ColumnGap = 22
-local TitleTop, NameTop, ColumnsTop = 16, 52, 88
+local Pad = 20
+local CardGap = 8               -- what a card stands out over its content
+local ColumnGap = 24
+local TitleTop, NameTop, ColumnsTop = 14, 56, 104
+local NameHeight = 24
+local LineBottom = 64           -- of the line over the buttons
 local ButtonWidth, ButtonHeight, ButtonGap = 130, 32, 6
 
 --- How the columns share the width: mods, map, picked map, options.
@@ -95,6 +98,8 @@ local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
 ---@field WasReset boolean
 ---@field OnConfirmCb fun(result: UICustomLobbyOptionSelectResult)
 ---@field Title Text
+---@field CloseButton Group
+---@field NameRow Group
 ---@field NameLabel Text
 ---@field NameBox Edit
 ---@field Columns UICustomLobbyPickerColumn[]
@@ -102,6 +107,7 @@ local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
 ---@field MapColumn UICustomLobbyMapSelect
 ---@field MapDetails UICustomLobbyMapDetails
 ---@field OptionColumn UICustomLobbyOptionColumn
+---@field Line Bitmap
 ---@field Warning Text
 ---@field ConfirmButton UICustomLobbyPlateButton
 ---@field CancelButton UICustomLobbyPlateButton
@@ -131,9 +137,10 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
         self.Title = UIUtil.CreateText(self, "<LOC map_sel_0000>Game Options", Style.Size.Hero, Style.Font.Title)
         self.Title:DisableHitTest()
-        self.NameLabel = UIUtil.CreateText(self, "<LOC customlobby_0052>Game title", Style.Size.Body, Style.Font.Body)
-        self.NameLabel:SetColor(Style.Color.TextSecondary)
-        self.NameLabel:DisableHitTest()
+        self.CloseButton = Controls.CreateCloseButton(self, onCancel)
+        self.NameRow = Group(self, "NameRow")
+        Style.Frame(self.NameRow)
+        self.NameLabel = Controls.CreateCaption(self.NameRow, "<LOC customlobby_0052>Game title")
         self.NameBox = Controls.CreateSearchBox(self, current.Title, "The name of the game in the game list.",
             function() end, function() self:Confirm() end, "<LOC customlobby_0052>Game title")
         self.NameBox:SetMaxChars(CustomLobbyController.MaxTitleLength)
@@ -146,6 +153,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
             function() self:ResetOptions() end)
         self.Columns = { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
 
+        self.Line = Style.Divider(self)
         self.Warning = UIUtil.CreateText(self, "", Style.Size.Body, Style.Font.Body)
         self.Warning:SetColor(Style.Color.NegativeSoft)
         self.Warning:DisableHitTest()
@@ -154,7 +162,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
             OnClick = onCancel,
         })
         self.ConfirmButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC _Ok>OK", Title = "<LOC _Ok>OK", Body = "Play with the picked mods, map and options.",
+            Label = "<LOC _Ok>OK", Primary = true, Title = "<LOC _Ok>OK", Body = "Play with the picked mods, map and options.",
             OnClick = function() self:Confirm() end,
         })
     end,
@@ -164,7 +172,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param index number
     ---@return number
     ColumnWidth = function(self, index)
-        local room = self.DialogWidth - 2 * Pad - (table.getn(ColumnShares) - 1) * ColumnGap
+        local room = self.DialogWidth - 2 * (Pad + CardGap) - (table.getn(ColumnShares) - 1) * ColumnGap
         return math.floor(room * ColumnShares[index])
     end,
 
@@ -174,20 +182,23 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.Height:Set(LayoutHelpers.ScaleNumber(self.DialogHeight))
 
         Layouter(self.Title):AtLeftIn(self, Pad):AtTopIn(self, TitleTop):End()
-        Layouter(self.NameLabel):AtLeftIn(self, Pad):AtTopIn(self, NameTop):End()
-        Layouter(self.NameBox):AnchorToRight(self.NameLabel, 14):AtRightIn(self, Pad):AtVerticalCenterIn(self.NameLabel):Height(Controls.SearchHeight):End()
+        Layouter(self.CloseButton):AtRightIn(self, Pad - 6):AtTopIn(self, TitleTop - 2):End()
+        Layouter(self.NameRow):AtLeftIn(self, Pad + CardGap):AtRightIn(self, Pad + CardGap):AtTopIn(self, NameTop):Height(NameHeight):End()
+        Layouter(self.NameLabel):AtLeftIn(self.NameRow, 4):AtVerticalCenterIn(self.NameRow):End()
+        Layouter(self.NameBox):AnchorToRight(self.NameLabel, 20):AtRightIn(self.NameRow):AtVerticalCenterIn(self.NameRow):Height(Controls.SearchHeight):End()
         self.NameBox.Width:Set(function() return self.NameBox.Right() - self.NameBox.Left() end)
 
-        local left = Pad
+        local left = Pad + CardGap
         for index, column in ipairs(self.Columns) do
             local width = self:ColumnWidth(index)
             Layouter(column)
                 :AtLeftIn(self, left):Width(width)
-                :AtTopIn(self, ColumnsTop):AtBottomIn(self, Pad + ButtonHeight + 14)
+                :AtTopIn(self, ColumnsTop):AtBottomIn(self, LineBottom + 12 + CardGap)
                 :End()
             left = left + width + ColumnGap
         end
 
+        Layouter(self.Line):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, LineBottom):Height(1):End()
         Layouter(self.ConfirmButton):AtRightIn(self, Pad):AtBottomIn(self, Pad):Width(ButtonWidth):Height(ButtonHeight):End()
         Layouter(self.CancelButton):AnchorToLeft(self.ConfirmButton, ButtonGap):AtBottomIn(self, Pad):Width(ButtonWidth):Height(ButtonHeight):End()
         Layouter(self.Warning):AtLeftIn(self, Pad):AtVerticalCenterIn(self.ConfirmButton):End()

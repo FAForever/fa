@@ -122,6 +122,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
     Initialize = function(self)
         self.Ready = true
         self.List:Initialize()
+        self:PaintPresets()
         self:Relist()
     end,
 
@@ -241,6 +242,12 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
         Tooltip.CreateMouseoverDisplay(row, { text = mod.title or "?", body = table.concat(lines, "\n") }, nil, true)
     end,
 
+    --- The button of the saved selections is lit while there are some, as in the client.
+    ---@param self UICustomLobbyModColumn
+    PaintPresets = function(self)
+        self.Tool:SetActive(not table.empty(ModUtilities.GetPresets()))
+    end,
+
     --- Opens the menu with the saved selections, which are shared with the mod dialog.
     ---@param self UICustomLobbyModColumn
     OpenPresets = function(self)
@@ -250,6 +257,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
                 CustomLobbyQuestion.Prompt("Name this preset", nil, function(name)
                     if name ~= "" then
                         ModUtilities.SavePreset(name, self.Selection)
+                        self:PaintPresets()
                     end
                 end)
             end,
@@ -269,7 +277,10 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
             local name = preset.Name
             table.insert(entries, {
                 label = LOCF("<LOC customlobby_0070>Delete %s", name),
-                action = function() ModUtilities.DeletePreset(name) end,
+                action = function()
+                    ModUtilities.DeletePreset(name)
+                    self:PaintPresets()
+                end,
             })
         end
         CustomLobbyContextMenu.Show(entries, self.Tool.Left(), self.Tool.Bottom())

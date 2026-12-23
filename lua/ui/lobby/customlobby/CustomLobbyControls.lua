@@ -270,6 +270,43 @@ function CreateDialogButton(parent, label, onClick, body)
     return button
 end
 
+--- The cross in the upper right corner of a dialog. The owner places it.
+---@param parent Control
+---@param onClick fun()
+---@return Group
+function CreateCloseButton(parent, onClick)
+    local button = Group(parent, "CustomLobbyCloseButton")
+    LayoutHelpers.SetDimensions(button, 28, 28)
+    local cross = UIUtil.CreateText(button, "×", 22, Style.Font.Body)
+    cross:SetColor(Style.Color.TextMuted)
+    cross:DisableHitTest()
+    local hit = Bitmap(button)
+    hit:SetSolidColor(Style.Color.Transparent)
+    hit.HandleEvent = function(_, event)
+        if event.Type == 'ButtonPress' then
+            onClick()
+            return true
+        elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+            cross:SetColor(event.Type == 'MouseEnter' and Style.Color.TextBright or Style.Color.TextMuted)
+        end
+        return false
+    end
+    Layouter(cross):AtCenterIn(button):End()
+    Layouter(hit):Fill(button):Over(button, 5):End()
+    return button
+end
+
+--- The small headline of a column or field, in capitals as the client has them.
+---@param parent Control
+---@param label UnlocalizedString
+---@return Text
+function CreateCaption(parent, label)
+    local caption = UIUtil.CreateText(parent, Style.Capitals(LOC(label)), Style.Size.Small, Style.Font.Title)
+    caption:SetColor(Style.Color.TextMuted)
+    caption:DisableHitTest()
+    return caption
+end
+
 --- The height of a search box, and what its field adds over and under it.
 SearchHeight, SearchMargin = 18, 3
 
@@ -308,7 +345,7 @@ function CreateSearchBox(parent, text, body, onChange, onEnter, title)
     box:SetFont(Style.Font.Body, Style.Size.Label)
     box:SetForegroundColor(Style.Color.TextBright)
     box:ShowBackground(false)
-    local look = CustomLobbyBox.Create(box, 'field')
+    local look = CustomLobbyBox.Create(box, title and 'input' or 'field')
     local field = Bitmap(box)
     field:SetSolidColor(Style.Color.Transparent)
     field.HandleEvent = function(_, event)
@@ -370,6 +407,7 @@ PlateHeight = 32
 ---@field CreateIcon? fun(parent: Control): Control    # builds the icon, for one that is no texture
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
 ---@field Primary? boolean                               # the one way forward: filled with the accent colour
+---@field Tool? boolean                                  # narrows a list: filled with the accent colour while it is active
 ---@field Title? UnlocalizedString                       # tooltip title; without one there is no tooltip
 ---@field Body? UnlocalizedString                        # tooltip text
 ---@field OnClick fun(modifiers: KeyModifiers, active: boolean)
@@ -396,7 +434,7 @@ local PlateButton = Class(Group) {
         self.Enabled = true
         self.Hovered = false
 
-        self.Plate = CustomLobbyBox.Create(self, options.Primary and 'primary_up' or 'ghost_up')
+        self.Plate = CustomLobbyBox.Create(self, options.Primary and 'primary_up' or options.Tool and 'input' or 'ghost_up')
         self.Icon = options.CreateIcon and options.CreateIcon(self)
             or options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
         if self.Icon then
@@ -453,9 +491,14 @@ local PlateButton = Class(Group) {
         local options = self.Options
         local off = options.Toggle and not self.Active
         local lit = self.Hovered or options.Toggle and self.Active
-        self.Plate:SetLook((options.Primary and 'primary_' or 'ghost_') .. (not self.Enabled and 'dis' or lit and 'over' or 'up'))
+        local filled = options.Primary or options.Tool and self.Active
+        if options.Tool and self.Enabled and not filled then
+            self.Plate:SetLook(lit and 'field_over' or 'input')
+        else
+            self.Plate:SetLook((filled and 'primary_' or 'ghost_') .. (not self.Enabled and 'dis' or lit and 'over' or 'up'))
+        end
 
-        local color = options.Primary and Style.Color.TextInverse or Style.Color.TextBright
+        local color = filled and Style.Color.TextInverse or Style.Color.TextBright
         if not self.Enabled then
             color = Style.Color.TextFaint
         elseif off then
@@ -498,6 +541,82 @@ local PlateButton = Class(Group) {
 ---@return UICustomLobbyPlateButton
 function CreatePlateButton(parent, options)
     return PlateButton(parent, options)
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Tab
+
+--- One of a list's tabs: a word with a line under it while it is the active one. The owner sizes it.
+---@class UICustomLobbyListTab : Group
+---@field Label Text
+---@field Line Bitmap
+---@field Hit Bitmap
+---@field Active boolean
+---@field Hovered boolean
+local ListTab = Class(Group) {
+
+    ---@param self UICustomLobbyListTab
+    ---@param parent Control
+    ---@param options UICustomLobbyPlateButtonOptions     # Label, Title, Body and OnClick
+    __init = function(self, parent, options)
+        Group.__init(self, parent, "CustomLobbyListTab")
+        self.Active = false
+        self.Hovered = false
+        self.Label = UIUtil.CreateText(self, options.Label, Style.Size.Small, Style.Font.Button)
+        self.Label:DisableHitTest()
+        self.Line = Bitmap(self)
+        self.Line:DisableHitTest()
+        self.Hit = Bitmap(self)
+        self.Hit:SetSolidColor(Style.Color.Transparent)
+        self.Hit.HandleEvent = function(_, event)
+            if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+                PlaySound(Sound({ Cue = "UI_Menu_MouseDown_Sml", Bank = "Interface" }))
+                options.OnClick(event.Modifiers, self.Active)
+                return true
+            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                self.Hovered = event.Type == 'MouseEnter'
+                self:ApplyVisual()
+            end
+            return false
+        end
+        Tooltip.AddControlTooltipManual(self.Hit, options.Title, options.Body)
+    end,
+
+    ---@param self UICustomLobbyListTab
+    __post_init = function(self)
+        Layouter(self.Label):AtCenterIn(self):Over(self, 2):End()
+        Layouter(self.Line):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(2):Over(self, 2):End()
+        Layouter(self.Hit):Fill(self):Over(self, 3):End()
+        self:ApplyVisual()
+    end,
+
+    ---@param self UICustomLobbyListTab
+    ApplyVisual = function(self)
+        self.Label:SetColor((self.Active or self.Hovered) and Style.Color.TextBright or Style.Color.TextMuted)
+        self.Line:SetSolidColor(self.Active and Style.Color.TextBright or Style.Color.Transparent)
+    end,
+
+    ---@param self UICustomLobbyListTab
+    ---@param label UnlocalizedString
+    SetLabel = function(self, label)
+        self.Label:SetText(LOC(label))
+    end,
+
+    ---@param self UICustomLobbyListTab
+    ---@param active boolean
+    SetActive = function(self, active)
+        self.Active = active
+        self:ApplyVisual()
+    end,
+}
+
+---@param parent Control
+---@param options UICustomLobbyPlateButtonOptions
+---@return UICustomLobbyListTab
+function CreateListTab(parent, options)
+    return ListTab(parent, options)
 end
 
 --- Lays `buttons` out in a grid of equal columns that fills `area` from `top` down.

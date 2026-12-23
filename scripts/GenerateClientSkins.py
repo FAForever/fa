@@ -156,6 +156,11 @@ TOOLS = ['autobalance', 'closeslots', 'cputest', 'defaultoption', 'observer', 'r
          'lockseats/closed'] + ['autoteam/' + mode for mode in ('tvsb', 'lvsr', 'pvsi', 'manual', 'none')]
 
 
+def mix(c, percent, ground):
+    """The client's `color-mix(in srgb, c percent%, ground)`."""
+    return over((*c[:3], round(255 * percent / 100)), ground)
+
+
 def build(name, t):
     out = os.path.join(ROOT, 'textures', 'ui', 'client-' + name.lower())
     get = lambda token: colour(t, 'color-' + token)
@@ -175,7 +180,8 @@ def build(name, t):
     box('card', surface, line, lg, 12)
     box('well', bg, line)
     box('menu', raised, strong)
-    box('field', raised, line, small)
+    box('field', surface, line, small)
+    box('input', bg, strong, small)
     box('field_over', hover, strong, small)
     box('ghost_up', raised, line)
     box('ghost_over', hover, strong)
@@ -206,14 +212,15 @@ def build(name, t):
         ticked = panel(28, 28, (6, 6, 22, 22), 4, (*accent[:3], alpha))
         save(paste(ticked, stroke(12, tick, contrast, 1.7), 8, 8), out, 'CHECKBOX', 's_%s.dds' % state)
 
-    # drop-downs: left end, middle and right end with the arrow; the list hangs under it in nine pieces
+    # drop-downs: left end, middle and right end with the arrow; the list hangs under it in nine pieces. The outline is
+    # one texel inside, as the engine leaves out a bitmap's outermost ones
     for state, fill, edge, ink in (('up', raised, line, muted), ('over', hover, strong, text),
                                    ('down', hover, strong, text), ('dis', surface, line, subtle)):
-        whole = panel(60, 24, (0, 0, 60, 24), small, fill, edge)
+        whole = panel(60, 24, (1, 1, 59, 23), small, fill, edge)
         right = paste(whole, stroke(14, down, ink, 1.4), 41, 5)
         for piece, image in (('l', whole.crop((0, 0, 20, 24))), ('m', whole.crop((26, 0, 34, 24))), ('r', right.crop((36, 0, 60, 24)))):
             save(image, out, 'widgets', 'drop-down', 'drop_btn_%s_%s.dds' % (state, piece))
-    whole = panel(36, 36, (0, 0, 36, 36), small, raised, strong)
+    whole = panel(36, 36, (1, 1, 35, 35), small, raised, strong)
     for piece, (x, y) in {'ul': (0, 0), 'horz_um': (12, 0), 'ur': (24, 0), 'vert_l': (0, 12), 'm': (12, 12), 'vert_r': (24, 12),
                           'll': (0, 24), 'lm': (12, 24), 'lr': (24, 24)}.items():
         save(whole.crop((x, y, x + 12, y + 12)), out, 'widgets', 'drop-down', 'drop-box_brd_%s.dds' % piece)
@@ -269,6 +276,10 @@ def build(name, t):
         'SeatClosed': get('error-text'), 'SeatSpawnMex': get('ok-text'),
         # what is behind the game's white icons
         'IconGround': clear if sum(surface[:3]) < 384 else (*muted[:3], 255),
+        # a list's rows that are switched on
+        'RowOn': mix(get('ok'), 7, surface), 'RowOnHover': mix(get('ok'), 13, surface), 'RowOnEdge': get('ok'),
+        # a game patch among the hotfixes
+        'Patch': get('event-patch'),
         # overlays and the numbers on a map
         'OverlayHover': (*ink, 14), 'OverlayPress': (*ink, 28), 'Marker': (*surface[:3], 225), 'MarkerMuted': (*surface[:3], 120),
         # drop-down and tooltip parts the skin has colours for

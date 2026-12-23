@@ -29,8 +29,8 @@
 --   └───────────────────────┘
 --   [ button ][ button ]
 --
--- All columns have the same rows at the same heights, so their lists and buttons line up. The frame goes
--- around the body only. A column extends this class: it calls `SetTabs`, `SetSearch` and `SetFooter` in
+-- Every column is a card, as in the client's hosting dialog. All of them have the same rows at the same heights, so
+-- their lists and buttons line up. A column extends this class: it calls `SetTabs`, `SetSearch` and `SetFooter` in
 -- its `__init` for the rows it has, and puts its content into `Body`.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
@@ -38,22 +38,24 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- unscaled, from the column's top
-local TabTop, TabHeight = 24, 26
+local TabTop, TabHeight = 20, 30
 local ToolTop, ToolHeight = 60, 24
-local BodyTop = 98
-local TallBodyTop = 30       -- of a column without tabs and search
+local BodyTop = 95
+local FrameGap = 3           -- between the body and its frame, whose corners are round
+local TallBodyTop = 26       -- of a column without tabs and search
 local FooterHeight = 30
-local BodyBottom = FooterHeight + 14
+local BodyBottom = FooterHeight + 11
 local ButtonGap = 4
 
 ---@class UICustomLobbyPickerColumnOptions
 ---@field Title UnlocalizedString
----@field Tall? boolean            # the body takes the whole column, without a frame: no tabs, search or buttons
+---@field Tall? boolean            # the body takes the whole column, without a frame of its own: no tabs, search or buttons
 
 ---@class UICustomLobbyPickerColumn : Group
 ---@field Trash TrashBag
@@ -62,7 +64,8 @@ local ButtonGap = 4
 ---@field Count Text
 ---@field Body Group
 ---@field BodyFrame? UICustomLobbyBox
----@field Tabs UICustomLobbyPlateButton[]
+---@field TabLine Bitmap
+---@field Tabs UICustomLobbyListTab[]
 ---@field ActiveTab number
 ---@field Search? Edit
 ---@field SearchHint Text
@@ -84,20 +87,19 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         self.ActiveTab = 1
         self.Footer = {}
 
-        self.Header = UIUtil.CreateText(self, options.Title, Style.Size.Subtitle, Style.Font.Title)
-        self.Header:SetColor(Style.Color.TextBright)
-        self.Header:DisableHitTest()
+        Style.Frame(self)
+        self.Header = Controls.CreateCaption(self, options.Title)
         self.Count = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Body)
         self.Count:SetColor(Style.Color.TextSecondary)
         self.Count:DisableHitTest()
 
         self.TabRow = Group(self, "TabRow")
+        self.TabLine = Style.Divider(self.TabRow)
         self.SearchRow = Group(self, "SearchRow")
         self.Body = Group(self, "Body")
         self.FooterRow = Group(self, "FooterRow")
         if not self.Tall then
-            -- as wide as the rows over and under it
-            self.BodyFrame = Style.Frame(self.Body, 'well', 0)
+            self.BodyFrame = CustomLobbyBox.Create(self, 'well')
         end
     end,
 
@@ -108,11 +110,21 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         Layouter(self.TabRow):AtLeftIn(self):AtRightIn(self):AtTopIn(self, TabTop):Height(TabHeight):End()
         Layouter(self.SearchRow):AtLeftIn(self):AtRightIn(self):AtTopIn(self, ToolTop):Height(ToolHeight):End()
         Layouter(self.FooterRow):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(FooterHeight):End()
+        local inset = self.Tall and 0 or FrameGap
         Layouter(self.Body)
-            :AtLeftIn(self):AtRightIn(self)
+            :AtLeftIn(self, inset):AtRightIn(self, inset)
             :AtTopIn(self, self.Tall and TallBodyTop or BodyTop):AtBottomIn(self, self.Tall and 0 or BodyBottom)
             :End()
+        if self.BodyFrame then
+            Layouter(self.BodyFrame)
+                :AtLeftIn(self):AtRightIn(self):AtTopIn(self.Body, -FrameGap):AtBottomIn(self.Body, -FrameGap)
+                :Under(self.Body):End()
+        end
 
+        Layouter(self.TabLine):AtLeftIn(self.TabRow):AtRightIn(self.TabRow):AtBottomIn(self.TabRow):Height(1):End()
+        if table.empty(self.Tabs) then
+            self.TabLine:SetAlpha(0.0)
+        end
         Controls.LayoutPlateGrid(self.TabRow, self.Tabs, math.max(1, table.getn(self.Tabs)), 0, TabHeight, ButtonGap)
         Controls.LayoutPlateGrid(self.FooterRow, self.Footer, math.max(1, table.getn(self.Footer)), 0, FooterHeight, ButtonGap)
         if self.Search then
@@ -135,7 +147,7 @@ CustomLobbyPickerColumn = ClassUI(Group) {
     SetTabs = function(self, tabs, onSelect)
         for index, tab in ipairs(tabs) do
             local place = index
-            self.Tabs[index] = Controls.CreatePlateButton(self.TabRow, {
+            self.Tabs[index] = Controls.CreateListTab(self.TabRow, {
                 Label = tab.Title, Title = tab.Title, Body = tab.Body,
                 OnClick = function()
                     if place ~= self.ActiveTab then
@@ -177,6 +189,7 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         self.SearchHint:DisableHitTest()
         update()
         if tool then
+            tool.Tool = true
             self.Tool = Controls.CreatePlateButton(self.SearchRow, tool)
         end
     end,

@@ -30,7 +30,7 @@
 --     map doesn't reload; the spawn markers refresh as players take/swap/recolour (no map
 --     reload).
 --
---   * In the map-select dialog — created unbound (the default). No model wiring, numbered-dot spawns
+--   * In the map-select dialog — created unbound (the default). No model wiring, the ACU's outline as spawns
 --     (the surface default); the owner drives the preview itself through `self.Surface`
 --     (`SetScenario` / `SetSpawnData` / `SetOverlayVisible` / `Clear`) to show the browse candidate,
 --     and anchors its own overlays (name bar, info, …) to `self.Surface`.
@@ -62,7 +62,7 @@ local BackdropColor = Style.Color.Black
 --#region Spawn marker
 
 -- A start-position marker on the lobby's map (bound previews only; the map-select dialog keeps the
--- surface's numbered dots). It is the ACU of the FAF lobby's map, which shows what the spot is:
+-- surface's plain outlines). It is the ACU of the FAF lobby's map, which shows what the spot is:
 --   * a seated player - in their colour, with the number of their team beside it;
 --   * an open spot    - only the outline (click it to sit there);
 --   * a closed spot   - a red X; a spawn-mex spot (adaptive maps) - a green O;
@@ -244,7 +244,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         self.Backdrop:SetSolidColor(BackdropColor)
         self.Backdrop:DisableHitTest()
 
-        -- the shared surface; ACU markers when bound, numbered dots (the default) otherwise
+        -- the shared surface; live ACU markers when bound, plain ones (the default) otherwise
         self.Surface = CustomLobbyScenarioPreview.Create(self, {
             CreateSpawnIcon = self.Bound and function(surface, index)
                 return MapPreviewSpawn(surface, index, self)

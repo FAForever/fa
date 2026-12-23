@@ -48,7 +48,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 28
+local RowHeight = 30
 local ScrollGap = 18
 local MarkerWidth = 14
 local ComboShare = 0.46        -- of a row's width
@@ -79,7 +79,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param onReset fun()
     __init = function(self, parent, width, values, onUnits, onReset)
         CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC _Options>Options" })
-        self.ContentWidth = width - ScrollGap
+        self.ContentWidth = width - ScrollGap - 6     -- the body stands in its frame by 3
         self.Sections = {}
         self.Values = values
         self.Scrollbar = false
@@ -208,9 +208,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     CreateHeading = function(self, title)
         local row = Group(self.Grid)
         LayoutHelpers.SetDimensions(row, self.ContentWidth, RowHeight)
-        local label = UIUtil.CreateText(row, title, Style.Size.Tiny, Style.Font.Body)
-        label:SetColor(Style.Color.TextMuted)
-        label:DisableHitTest()
+        local label = Controls.CreateCaption(row, title)
         Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row, 2):End()
         local line = Style.Divider(row)
         Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
@@ -229,6 +227,8 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
         marker:DisableHitTest()
         local label = UIUtil.CreateText(row, LOC(option.label) or option.key, Style.Size.Label, Style.Font.Body)
 
+        local line = Style.Divider(row)
+
         local combo = Controls.CreateCombo(row, 10)
         combo:AddItems(OptionUtil.ValueLabels(option),
             OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values)))
@@ -238,6 +238,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
             self:PaintCounts()
         end
 
+        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
         Layouter(marker):AtLeftIn(row, 4):AtVerticalCenterIn(row):Width(5):Height(5):End()
         Layouter(combo):AtRightIn(row, 2):AtVerticalCenterIn(row):Width(math.floor(self.ContentWidth * ComboShare)):End()
         Layouter(label):AtLeftIn(row, MarkerWidth):AnchorToLeft(combo, 6):AtVerticalCenterIn(row):End()
