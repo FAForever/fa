@@ -48,6 +48,7 @@ local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customl
 local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
 local CustomLobbyUnitsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyunitspanel.lua")
+local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
 local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
@@ -77,9 +78,11 @@ local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 
---- The buttons under the list.
+--- The buttons under the list. `Open` is for the host while the setup can be changed, `OpenOther` for everyone
+--- else: the options button is their way to their own UI mods, as in the FAF lobby.
 local Lists = {
-    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, Body = "Show the game options and the mods. The host changes them and the map here." },
+    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, OpenOther = CustomLobbyModSelect.Open,
+        Body = "The host changes the game options, the map and the mods here; the other players pick their own UI mods." },
     { Label = "<LOC tooltipui0211>Units", Open = CustomLobbyUnitSelect.Open, Body = "Show the restricted units. The host changes them here." },
 }
 
@@ -270,8 +273,9 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 Label = entry.Label, Title = entry.Label, Body = entry.Body .. " A right click only shows the list.",
                 OnClick = function(modifiers)
                     self.Tabs:SelectTab(shown)
-                    if not modifiers.Right and self.CanEditSetup() then
-                        entry.Open(GetFrame(0))
+                    local open = self.CanEditSetup() and entry.Open or entry.OpenOther
+                    if open and not modifiers.Right then
+                        open(GetFrame(0))
                     end
                 end,
             })
