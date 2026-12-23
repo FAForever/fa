@@ -205,8 +205,13 @@ An old client never sets the argument and an old lobby never says `Hello`, so ne
 | `Relations` | client | `friends`, `foes`: names; the whole lists again on every change |
 | `Notice` | client | `text`: a line in the player's own chat |
 | `State` | lobby | `title`, `scenario`, `slots`, `host`, `players` (`slot`, `id`, `name`, `human`, `team`, `faction`, `rating`, `ready`), `observers` (`id`, `name`); half a second after a change |
+| `Favorites` | client | `maps`: the folders of the favourite maps; the whole list again on every change |
+| `SetFavorite` | lobby | `map` (a folder), `favorite`: the client changes its list, which comes back as `Favorites` |
 | `OpenProfile` | lobby | `id`, `name`: the client shows the player's profile |
 | `OpenPatchnotes` | lobby | `version`: the client shows the notes of that game version |
+
+The favourites are one list on both sides, and the client's counts. What changed in a lobby without a client
+is kept as such and handed to the client the next time there is one.
 
 ### Adding a feature
 

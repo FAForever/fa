@@ -34,6 +34,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Prefs = import("/lua/user/prefs.lua")
 
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+local CustomLobbyMapFavorites = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfavorites.lua")
 local CustomLobbyMapFilter = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfilter.lua")
 local CustomLobbyMapList = import("/lua/ui/lobby/customlobby/mapselect/customlobbymaplist.lua")
 local CustomLobbyPickerColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbypickercolumn.lua").CustomLobbyPickerColumn
@@ -43,13 +44,11 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local PrefsKey = "customlobby_mapselect"
-local FavoritesKey = "customlobby_favoritemaps"
 
 local AllTab, FavoritesTab = 1, 2
 
 ---@class UICustomLobbyMapSelect : UICustomLobbyPickerColumn
 ---@field Filter UICustomLobbyMapFilter
----@field Favorites table<FileName, true>     # by lowercased scenario file
 ---@field List UICustomLobbyMapList
 ---@field Empty Text
 ---@field PickedFile FileName | false          # lowercased
@@ -58,6 +57,7 @@ local AllTab, FavoritesTab = 1, 2
 ---@field Ready boolean
 ---@field OnPicked fun(scenario: UILobbyScenarioInfo)
 ---@field ScenariosObserver LazyVar
+---@field FavoritesObserver LazyVar
 local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
 
     ---@param self UICustomLobbyMapSelect
@@ -74,7 +74,6 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
 
         local saved = Prefs.GetFromCurrentProfile(PrefsKey) or {}
         self.Filter = CustomLobbyMapFilter.CreateFilter(saved)
-        self.Favorites = table.copy(Prefs.GetFromCurrentProfile(FavoritesKey) or {})
 
         self:SetTabs({
             { Title = "<LOC customlobby_0024>Any", Body = "Every installed map that passes the filter." },
@@ -95,8 +94,8 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
 
         self.List = CustomLobbyMapList.Create(self.Body)
         self.List.OnSelect = function(scenario) self:Pick(scenario) end
-        self.List.IsFavorite = function(scenario) return self.Favorites[string.lower(scenario.file)] end
-        self.List.OnFavorite = function(scenario) self:ToggleFavorite(scenario) end
+        self.List.IsFavorite = function(scenario) return CustomLobbyMapFavorites.IsFavorite(scenario.file) end
+        self.List.OnFavorite = function(scenario) CustomLobbyMapFavorites.Toggle(scenario.file) end
 
         self.Empty = UIUtil.CreateText(self.Body, "<LOC customlobby_0038>No maps match", Style.Size.Label, Style.Font.Body)
         self.Empty:SetColor(Style.Color.TextSecondary)
@@ -108,6 +107,14 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
             LazyVarDerive(CustomLobbyMapCatalog.GetScenariosVar(), function(scenariosLazy)
                 self.Scenarios = scenariosLazy()
                 self:Populate()
+            end))
+        -- also when the client changes them
+        self.FavoritesObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyMapFavorites.GetFavoritesVar(), function(favoritesLazy)
+                favoritesLazy()
+                local top = self.List.ScrollTop
+                self:Populate()
+                self.List:ScrollSetTop(nil, top)
             end))
         CustomLobbyMapCatalog.EnsureLoaded()
     end,
@@ -148,7 +155,7 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
             local text = string.lower((scenario.name or "") .. " " .. (scenario.author or ""))
             if (search == "" or string.find(text, search, 1, true)) and self.Filter:Passes(scenario, latest) then
                 table.insert(all, scenario)
-                if self.Favorites[string.lower(scenario.file)] then
+                if CustomLobbyMapFavorites.IsFavorite(scenario.file) then
                     table.insert(favorites, scenario)
                 end
             end
@@ -220,17 +227,6 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
         if scenario then
             self:Pick(scenario)
         end
-    end,
-
-    ---@param self UICustomLobbyMapSelect
-    ---@param scenario UILobbyScenarioInfo
-    ToggleFavorite = function(self, scenario)
-        local file = string.lower(scenario.file)
-        self.Favorites[file] = not self.Favorites[file] and true or nil
-        Prefs.SetToCurrentProfile(FavoritesKey, self.Favorites)
-        local top = self.List.ScrollTop
-        self:Populate()
-        self.List:ScrollSetTop(nil, top)
     end,
 
     ---@param self UICustomLobbyMapSelect

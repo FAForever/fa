@@ -30,6 +30,7 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
+local CustomLobbyMapFavorites = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfavorites.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
@@ -81,6 +82,28 @@ local function Notice()
             CustomLobbyChatModel.AppendSystem(CustomLobbyChatModel.GetSingleton(), string.sub(payload.text, 1, MaxNoticeLength))
         end
     end)
+end
+
+--- What tells the client of a favourite. The trash bag alone doesn't keep it alive.
+local FavoritesObserver
+
+--- `Favorites { maps }`: the folders of the favourite maps, the whole list each time. `SetFavorite { map, favorite }`
+--- changes one, for the client to keep; its list follows.
+---@param trash TrashBag
+local function Favorites(trash)
+    local heard = false
+    Link.On('Favorites', function(payload)
+        heard = true
+        CustomLobbyMapFavorites.TakeOver(type(payload.maps) == 'table' and payload.maps or {})
+    end)
+    FavoritesObserver = trash:Add(LazyVarDerive(CustomLobbyMapFavorites.GetFavoritesVar(), function(favoritesLazy)
+        local unshared = favoritesLazy().Unshared
+        if heard then
+            for map, favorite in unshared do
+                Link.Send('SetFavorite', { map = map, favorite = favorite })
+            end
+        end
+    end))
 end
 
 --- What the client gets to know of the lobby.
@@ -149,7 +172,7 @@ function OpenPatchnotes(version)
 end
 
 ---@type (fun(trash: TrashBag))[]
-local Features = { Theme, Friends, Notice, State }
+local Features = { Theme, Friends, Notice, State, Favorites }
 
 --- Sets all features up and opens the link. The interface calls it once the models are there.
 ---@param trash TrashBag
