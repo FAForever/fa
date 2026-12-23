@@ -23,14 +23,22 @@
 -- The map-select dialog: a searchable, filterable list of scenarios with a preview + info, and
 -- Random / Select / Cancel.
 --
--- Layout is organised into labelled *areas* (Group containers) — title, left (filters +
--- selection + stats), preview (right), and actions (bottom).
+--   ┌──────────────────── Select map ───────────────────────┐
+--   │ Search  [                    ]    ┌ preview ────────┐ │
+--   │ Size [=][Any ]   Type [Any   ]    │                 │ │
+--   │ Players [=][Any] AI   [Any   ]    └─────────────────┘ │
+--   │ ┌ list ───────────────────────┐   [ overlay toggles ] │
+--   │ │ name             20km · 8p  │   Name                │
+--   │ └─────────────────────────────┘   author      reclaim │
+--   │ 553 of 574 maps   [x] hide old    description         │
+--   │ [ Random map ]                    [ Select ][ Cancel ]│
+--   └───────────────────────────────────────────────────────┘
 --
 -- It is a transient picker, NOT a persistent model component:
 --   * it subscribes to the catalog (CustomLobbyMapCatalog), which streams maps in across frames,
 --   * it previews the *highlighted candidate* (decoupled from the launch model) via the shared
 --     CustomLobbyMapPreview, created unbound so this dialog drives it (vs. the in-lobby preview's
---     model binding), here with numbered-dot spawns + a title bar / url link layered on top, and
+--     model binding), here with numbered-dot spawns + its name (a link to the map's page) below, and
 --   * on Select it calls the controller intent `RequestSetScenario(file)` — the same path a
 --     `/map <name>` chat command would use. It owns no synced state.
 --
@@ -66,21 +74,21 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
-local DialogWidth = 720
-local DialogHeight = 620
-local Pad = 12
-local ColumnGap = 30      -- whitespace separating the left column from the preview column
-local LeftWidth = 300
-local PreviewSize = 220   -- square; kept small enough that the title + sections + description fit
-                          -- under it in the preview column (DialogHeight) without overflowing
-local TitleHeight = 32
-local ActionHeight = 48
-local FilterHeight = 220
-local StatsHeight = 22
+local DialogWidth = 820
+local DialogHeight = 660
+local Pad = 22
+local ColumnGap = 32      -- between the list and the preview column (their frames stand out by 6)
+local PreviewSize = 316   -- square, and the width of its column
+local TitleHeight = 30
+local ButtonHeight = 30
+local ButtonGap = 6
+local FilterRow = 28      -- from one filter to the next
+local FilterHeight = 3 * FilterRow + 8
+local StatsHeight = 20
+local LabelWidth = 58     -- the filters' labels, so their fields line up
+local OperatorWidth = 46
 
--- map-detail presentation (mirrors the in-lobby Map tab — see config/CustomLobbyMapPanel.lua)
 local IconSize = 14
-local LabelColor = Style.Color.TextSecondary        -- the section labels (Author / Reclaim / Description)
 local ValueColor = Style.Color.TextBody
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
@@ -90,7 +98,7 @@ local PrefsKey = "customlobby_mapselect"
 -- Filter dropdowns. The first entry is the "no filter" option; `value` matches the scenario
 -- (size = `scenarioInfo.size[1]` ogrids; players = number of start spots).
 local SizeFilters = {
-    { label = "Any size", value = false },
+    { label = "<LOC customlobby_0024>Any", value = false },
     { label = "5 km",  value = 256 },
     { label = "10 km", value = 512 },
     { label = "20 km", value = 1024 },
@@ -98,7 +106,7 @@ local SizeFilters = {
     { label = "81 km", value = 4096 },
 }
 
-local PlayerFilters = { { label = "Any", value = false } }
+local PlayerFilters = { { label = "<LOC customlobby_0024>Any", value = false } }
 for n = 2, 16 do
     table.insert(PlayerFilters, { label = tostring(n), value = n })
 end
@@ -108,17 +116,25 @@ local Operators = { "=", ">=", "<=" }
 
 -- Map-type filter (official / custom). `value` is matched in PassesFilters.
 local TypeFilters = {
-    { label = "Any type", value = 'any' },
-    { label = "Official", value = 'official' },
-    { label = "Custom", value = 'custom' },
+    { label = "<LOC customlobby_0025>Any type", value = 'any' },
+    { label = "<LOC customlobby_0026>Official", value = 'official' },
+    { label = "<LOC customlobby_0027>Custom", value = 'custom' },
 }
 
 -- AI-markers filter (does the map carry AI pathing markers). Evaluated last and only when active,
 -- because it loads each map's save (memoised in MarkerCache).
 local AiFilters = {
-    { label = "AI: any", value = 'any' },
-    { label = "AI markers", value = 'yes' },
-    { label = "No AI markers", value = 'no' },
+    { label = "<LOC customlobby_0024>Any", value = 'any' },
+    { label = "<LOC customlobby_0028>AI markers", value = 'yes' },
+    { label = "<LOC customlobby_0029>No AI markers", value = 'no' },
+}
+
+--- The map overlays that can be toggled on the preview.
+local Overlays = {
+    { Kind = 'spawns', Label = "<LOC customlobby_0034>Spawns", On = true, Body = "Show the start positions." },
+    { Kind = 'resources', Label = "<LOC customlobby_0023>Mass", On = false, Body = "Show mass and hydrocarbon deposits." },
+    { Kind = 'wrecks', Label = "<LOC customlobby_0035>Wrecks", On = false, Body = "Show prebuilt wreckage (if the map defines any)." },
+    { Kind = 'civilians', Label = "<LOC lobui_0291>Civilians", On = false, Body = "Show where civilian buildings and units stand (if the map defines any)." },
 }
 
 -- scenario.save (lowercased) -> has-AI-markers boolean. CheckMapHasMarkers loads the whole save, so
@@ -160,7 +176,7 @@ end
 local function FilterLabels(filters)
     local labels = {}
     for i, filter in filters do
-        labels[i] = filter.label
+        labels[i] = LOC(filter.label)
     end
     return labels
 end
@@ -227,7 +243,6 @@ end
 ---@field PreviewArea Group
 ---@field ActionArea Group
 ---@field Title Text
----@field FilterTitle Text
 ---@field SearchLabel Text
 ---@field Search Edit
 ---@field SizeLabel Text
@@ -257,31 +272,23 @@ end
 ---@field AiIndex number
 ---@field MapList UICustomLobbyMapList
 ---@field EmptyLabel Text
----@field SpawnsToggle Checkbox
----@field ResourcesToggle Checkbox
----@field WrecksToggle Checkbox
----@field CiviliansToggle Checkbox
+---@field Toggles UICustomLobbyPlateButton[]     # one per map overlay
 ---@field Preview UICustomLobbyMapPreview
 ---@field Surface UICustomLobbyScenarioPreview
 ---@field PreviewTitle Text
----@field InfoMeta Text
----@field AuthorLabel Text
 ---@field AuthorValue Text
----@field ReclaimLabel Text
 ---@field ReclaimValue Group
 ---@field ReclaimMass Text
 ---@field ReclaimMassIcon Bitmap
 ---@field ReclaimEnergy Text
 ---@field ReclaimEnergyIcon Bitmap
----@field DescriptionLabel Text
 ---@field Description TextArea
 ---@field DescriptionScrollbar Scrollbar | false
 ---@field Warning Text
----@field UrlButton Text
 ---@field CurrentUrl string | false
----@field RandomButton Button
----@field SelectButton Button
----@field CancelButton Button
+---@field RandomButton UICustomLobbyPlateButton
+---@field SelectButton UICustomLobbyPlateButton
+---@field CancelButton UICustomLobbyPlateButton
 ---@field CountLabel Text
 ---@field Spinner Text
 ---@field OnConfirmCb fun(scenarioFile: FileName)
@@ -337,12 +344,10 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.PreviewArea = Group(self, "PreviewArea")
         self.ActionArea = Group(self, "ActionArea")
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "Select scenario", Style.Size.Hero, Style.Font.Title)
+        self.Title = UIUtil.CreateText(self.TitleArea, "<LOC customlobby_0022>Select map", Style.Size.Hero, Style.Font.Title)
 
         --#region filters (in FilterArea)
-        self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", Style.Size.Label, Style.Font.Title)
-
-        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "Search", Style.Size.Body, Style.Font.Body)
+        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "<LOC customlobby_0033>Search", Style.Size.Body, Style.Font.Body)
         self.SearchLabel:SetColor(Style.Color.TextSecondary)
 
         self.Search = Controls.CreateSearchBox(self.FilterArea, saved.search or "", "Filter the list by map name or author.",
@@ -364,25 +369,25 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             function(index) self.PlayerOpIndex = index; self.PlayerOp = Operators[index] end,
             "Player count", "Filter by number of start positions, with a comparison operator.")
 
-        self.TypeLabel = UIUtil.CreateText(self.FilterArea, "Type", Style.Size.Body, Style.Font.Body)
+        self.TypeLabel = UIUtil.CreateText(self.FilterArea, "<LOC customlobby_0030>Type", Style.Size.Body, Style.Font.Body)
         self.TypeLabel:SetColor(Style.Color.TextSecondary)
         self.TypeCombo = self:CreateChoiceCombo(TypeFilters, self.TypeIndex,
             function(index) self.TypeIndex = index; self.TypeFilter = TypeFilters[index].value end,
             "Map type", "Show only official (stock) maps or only custom maps.")
 
-        self.AiLabel = UIUtil.CreateText(self.FilterArea, "AI", Style.Size.Body, Style.Font.Body)
+        self.AiLabel = UIUtil.CreateText(self.FilterArea, "<LOC customlobby_0031>AI", Style.Size.Body, Style.Font.Body)
         self.AiLabel:SetColor(Style.Color.TextSecondary)
         self.AiCombo = self:CreateChoiceCombo(AiFilters, self.AiIndex,
             function(index) self.AiIndex = index; self.AiFilter = AiFilters[index].value end,
             "AI markers", "Filter by whether the map carries AI pathing markers (reads the map file).")
 
-        self.ObsoleteCheck = UIUtil.CreateCheckbox(self.FilterArea, '/CHECKBOX/', "Hide obsolete", true, 13)
+        self.ObsoleteCheck = UIUtil.CreateCheckbox(self.StatsArea, '/CHECKBOX/', "<LOC customlobby_0032>Hide old versions", true, 12)
         self.ObsoleteCheck:SetCheck(self.HideObsolete, true)
         self.ObsoleteCheck.OnCheck = function(control, checked)
             self.HideObsolete = checked
             self:Populate()
         end
-        Tooltip.AddControlTooltipManual(self.ObsoleteCheck, "Hide obsolete",
+        Tooltip.AddControlTooltipManual(self.ObsoleteCheck, "<LOC customlobby_0032>Hide old versions",
             "Hide an older version of a custom map when a newer one is installed.")
         --#endregion
 
@@ -396,7 +401,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             self:Confirm()
         end
 
-        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "No maps match", Style.Size.Label, Style.Font.Body)
+        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "<LOC customlobby_0038>No maps match", Style.Size.Label, Style.Font.Body)
         self.EmptyLabel:SetColor(Style.Color.TextSecondary)
         self.EmptyLabel:DisableHitTest()
         self.EmptyLabel:Hide()
@@ -407,107 +412,90 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.Spinner:SetColor(Style.Color.TextSecondary)
         --#endregion
 
-        --#region preview area (toggles, preview, info, description)
+        --#region preview area (preview, toggles, info, description)
         -- the candidate preview — the same component as the in-lobby preview, created unbound so we
         -- drive it ourselves (no model wiring); spawns render as numbered dots (the surface default).
-        -- Resources/wrecks start hidden — the toggles flip them; spawns start shown.
         self.Preview = CustomLobbyMapPreview.Create(self.PreviewArea)
         self.Surface = self.Preview.Surface
-        self.Surface:SetOverlayVisible('resources', false)
-        self.Surface:SetOverlayVisible('wrecks', false)
-        self.Surface:SetOverlayVisible('civilians', false)
+        self.Toggles = {}
+        for index, overlay in ipairs(Overlays) do
+            local kind = overlay.Kind
+            local toggle = Controls.CreatePlateButton(self.PreviewArea, {
+                Label = overlay.Label, Toggle = true, Title = overlay.Label, Body = overlay.Body,
+                OnClick = function(_, active) self.Surface:SetOverlayVisible(kind, active) end,
+            })
+            toggle:SetActive(overlay.On)
+            self.Surface:SetOverlayVisible(kind, overlay.On)
+            self.Toggles[index] = toggle
+        end
 
-        self.SpawnsToggle = self:CreateToggle("Spawns", true,
-            function(checked) self.Surface:SetOverlayVisible('spawns', checked) end,
-            "Spawns", "Show the start positions.")
-        self.ResourcesToggle = self:CreateToggle("<LOC map_options_0002>Resources", false,
-            function(checked) self.Surface:SetOverlayVisible('resources', checked) end,
-            "<LOC map_options_0002>Resources", "Show mass and hydrocarbon deposits.")
-        self.WrecksToggle = self:CreateToggle("Wrecks", false,
-            function(checked) self.Surface:SetOverlayVisible('wrecks', checked) end,
-            "Wrecks", "Show prebuilt wreckage (if the map defines any).")
-        self.CiviliansToggle = self:CreateToggle("<LOC lobui_0291>Civilians", false,
-            function(checked) self.Surface:SetOverlayVisible('civilians', checked) end,
-            "<LOC lobui_0291>Civilians", "Show where civilian buildings and units stand (if the map defines any).")
-
-        -- map title + info line, centred below the preview (mirrors the in-lobby Map header)
+        -- the name opens the map's page when it has an allowed one (lit on hover), as in the lobby
+        self.CurrentUrl = false
         self.PreviewTitle = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Subtitle, Style.Font.Title)
-        self.PreviewTitle:DisableHitTest()
-        self.InfoMeta = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
-        self.InfoMeta:SetColor(Style.Color.TextSecondary)
-        self.InfoMeta:DisableHitTest()
+        self.PreviewTitle.HandleEvent = function(control, event)
+            if not self.CurrentUrl then
+                return false
+            end
+            if event.Type == 'MouseEnter' then
+                control:SetColor(Style.Color.Accent)
+                Tooltip.CreateMouseoverDisplay(control,
+                    { text = "Map page", body = "Open the map's web page in your browser." }, nil, true)
+            elseif event.Type == 'MouseExit' then
+                control:SetColor(Style.Color.TextBright)
+                Tooltip.DestroyMouseoverDisplay()
+            elseif event.Type == 'ButtonPress' then
+                CustomLobbyLinks.Open(self.CurrentUrl)
+                return true
+            end
+            return false
+        end
 
-        -- labelled detail sections below, exactly as the Map tab (config/CustomLobbyMapPanel.lua):
-        --#region Author section
-        self.AuthorLabel = self:CreateSectionLabel("Author")
-        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
-        self.AuthorValue:SetColor(ValueColor)
+        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Small, Style.Font.Body)
+        self.AuthorValue:SetColor(Style.Color.TextSecondary)
         self.AuthorValue:DisableHitTest()
-        --#endregion
 
-        --#region Reclaim section (amount + mass icon, amount + energy icon)
-        self.ReclaimLabel = self:CreateSectionLabel("Reclaim")
+        -- the reclaim, right-aligned beside the author: amount + mass icon, amount + energy icon
         self.ReclaimValue = Group(self.PreviewArea, "CustomLobbyMapSelectReclaim")
         self.ReclaimValue:DisableHitTest()
-        self.ReclaimMass = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Body, Style.Font.Body)
+        self.ReclaimMass = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Small, Style.Font.Body)
         self.ReclaimMass:SetColor(ValueColor)
         self.ReclaimMass:DisableHitTest()
         self.ReclaimMassIcon = Bitmap(self.ReclaimValue)
         self.ReclaimMassIcon:SetTexture(UIUtil.UIFile(MassIcon))
         self.ReclaimMassIcon:DisableHitTest()
-        self.ReclaimEnergy = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Body, Style.Font.Body)
+        self.ReclaimEnergy = UIUtil.CreateText(self.ReclaimValue, "", Style.Size.Small, Style.Font.Body)
         self.ReclaimEnergy:SetColor(ValueColor)
         self.ReclaimEnergy:DisableHitTest()
         self.ReclaimEnergyIcon = Bitmap(self.ReclaimValue)
         self.ReclaimEnergyIcon:SetTexture(UIUtil.UIFile(EnergyIcon))
         self.ReclaimEnergyIcon:DisableHitTest()
-        --#endregion
 
-        --#region Description section
-        self.DescriptionLabel = self:CreateSectionLabel("<LOC uvd_0003>Description")
         self.Description = TextArea(self.PreviewArea, 200, 80)
         self.Description:SetFont(Style.Font.Body, Style.Size.Small)
         self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
-        --#endregion
 
         -- file-health warning (dialog-only); pinned to the bottom of the preview column
         self.Warning = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
         self.Warning:SetColor(Style.Color.NegativeSoft)
         self.Warning:DisableHitTest()
-
-        -- "Open page" link → opens an allowed map url; secondary action, bottom-left (like the tab)
-        self.CurrentUrl = false
-        self.UrlButton = UIUtil.CreateText(self.ActionArea, "Open page", Style.Size.Small, Style.Font.Body)
-        self.UrlButton:SetColor(Style.Color.Accent)
-        self.UrlButton:Hide()
-        self.UrlButton.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' then
-                if self.CurrentUrl then
-                    CustomLobbyLinks.Open(self.CurrentUrl)
-                end
-                return true
-            elseif event.Type == 'MouseEnter' then
-                control:SetColor(Style.Color.AccentSoft)
-                return true
-            elseif event.Type == 'MouseExit' then
-                control:SetColor(Style.Color.Accent)
-                return true
-            end
-            return false
-        end
-        Tooltip.AddControlTooltipManual(self.UrlButton, "Map page", "Open the map's web page in your browser.")
         --#endregion
 
         --#region actions
-        self.RandomButton = Controls.CreateDialogButton(self.ActionArea, "<LOC lobui_0501>Random",
-            function(modifiers) self:PickRandom() end,
-            "Pick a random map from the current filtered list.")
-
-        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Select>Select",
-            function(modifiers) self:Confirm() end)
-
-        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
-            function(modifiers) self.OnCancelCb() end)
+        self.RandomButton = Controls.CreatePlateButton(self.ActionArea, {
+            Label = "<LOC lobui_0501>Random",
+            Title = "<LOC lobui_0501>Random", Body = "Pick a random map from the current filtered list.",
+            OnClick = function() self:PickRandom() end,
+        })
+        self.SelectButton = Controls.CreatePlateButton(self.ActionArea, {
+            Label = "<LOC _Select>Select",
+            Title = "<LOC _Select>Select", Body = "Play the highlighted map.",
+            OnClick = function() self:Confirm() end,
+        })
+        self.CancelButton = Controls.CreatePlateButton(self.ActionArea, {
+            Label = "<LOC _Cancel>Cancel",
+            Title = "<LOC _Cancel>Cancel", Body = "Keep the current map.",
+            OnClick = function() self.OnCancelCb() end,
+        })
         --#endregion
 
         self.ScenariosObserver = self.Trash:Add(
@@ -541,106 +529,105 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.Height:Set(LayoutHelpers.ScaleNumber(DialogHeight))
 
         --#region areas
-        Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, Pad):Height(TitleHeight):End()
-        Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ActionHeight):End()
-        Layouter(self.LeftArea)
-            :AtLeftIn(self, Pad):Width(LeftWidth)
-            :AnchorToBottom(self.TitleArea, Pad):AnchorToTop(self.ActionArea, Pad)
-            :End()
+        Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, 14):Height(TitleHeight):End()
+        Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ButtonHeight):End()
         Layouter(self.PreviewArea)
-            :AnchorToRight(self.LeftArea, ColumnGap):AtRightIn(self, Pad)
-            :AnchorToBottom(self.TitleArea, Pad):AnchorToTop(self.ActionArea, Pad)
+            :AtRightIn(self, Pad):Width(PreviewSize)
+            :AnchorToBottom(self.TitleArea, 14):AnchorToTop(self.ActionArea, 14)
+            :End()
+        Layouter(self.LeftArea)
+            :AtLeftIn(self, Pad):AnchorToLeft(self.PreviewArea, ColumnGap)
+            :AtTopIn(self.PreviewArea):AtBottomIn(self.PreviewArea)
             :End()
 
         Layouter(self.FilterArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtTopIn(self.LeftArea):Height(FilterHeight):End()
         Layouter(self.StatsArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtBottomIn(self.LeftArea):Height(StatsHeight):End()
         Layouter(self.SelectionArea)
             :AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea)
-            :AnchorToBottom(self.FilterArea, Pad):AnchorToTop(self.StatsArea, Pad)
+            :AnchorToBottom(self.FilterArea, 6):AnchorToTop(self.StatsArea, 10)
             :End()
+        Style.Frame(self.SelectionArea)
         --#endregion
 
-        Layouter(self.Title):AtHorizontalCenterIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):End()
+        Layouter(self.Title):AtCenterIn(self.TitleArea):End()
 
-        --#region filters
-        Layouter(self.FilterTitle):AtLeftIn(self.FilterArea):AtTopIn(self.FilterArea):End()
-        Layouter(self.SearchLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.Search):End()
-        Layouter(self.Search):AnchorToRight(self.SearchLabel, 8):AtRightIn(self.FilterArea):AnchorToBottom(self.FilterTitle, 8):Height(22):End()
-
-        Layouter(self.SizeCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.Search, 12):Width(110):End()
-        Layouter(self.SizeLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.SizeCombo):End()
-        Layouter(self.SizeOpCombo):AnchorToRight(self.SizeCombo, 8):AtVerticalCenterIn(self.SizeCombo):Width(56):End()
-
-        Layouter(self.PlayersCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.SizeCombo, 10):Width(110):End()
-        Layouter(self.PlayersLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.PlayersCombo):End()
-        Layouter(self.PlayersOpCombo):AnchorToRight(self.PlayersCombo, 8):AtVerticalCenterIn(self.PlayersCombo):Width(56):End()
-
-        Layouter(self.TypeCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.PlayersCombo, 10):Width(110):End()
-        Layouter(self.TypeLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.TypeCombo):End()
-        Layouter(self.AiCombo):AtLeftIn(self.FilterArea, 56):AnchorToBottom(self.TypeCombo, 10):Width(110):End()
-        Layouter(self.AiLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.AiCombo):End()
-        Layouter(self.ObsoleteCheck):AtLeftIn(self.FilterArea):AnchorToBottom(self.AiCombo, 10):End()
-        --#endregion
+        self:LayoutFilters()
 
         --#region selection list + stats
         Layouter(self.MapList):AtLeftIn(self.SelectionArea):AtTopIn(self.SelectionArea):AtBottomIn(self.SelectionArea):End()
         self.MapList.Right:Set(function() return self.SelectionArea.Right() - LayoutHelpers.ScaleNumber(32) end)
-        Layouter(self.EmptyLabel):AtHorizontalCenterIn(self.SelectionArea):AtVerticalCenterIn(self.SelectionArea):End()
-
-        Layouter(self.CountLabel):AtLeftIn(self.StatsArea):AtVerticalCenterIn(self.StatsArea):End()
-        Layouter(self.Spinner):AnchorToRight(self.CountLabel, 8):AtVerticalCenterIn(self.StatsArea):End()
+        Layouter(self.EmptyLabel):AtCenterIn(self.SelectionArea):End()
+        Layouter(self.CountLabel):AtLeftIn(self.StatsArea):AtBottomIn(self.StatsArea):End()
+        Layouter(self.Spinner):AnchorToRight(self.CountLabel, 8):AtVerticalCenterIn(self.CountLabel):End()
+        Layouter(self.ObsoleteCheck):AtRightIn(self.StatsArea):AtVerticalCenterIn(self.CountLabel):End()
         --#endregion
 
-        --#region preview area
-        -- overlay toggles centred above the preview
-        -- one row of toggles, centred over the preview
-        Layouter(self.SpawnsToggle):AtTopIn(self.PreviewArea):End()
-        self.SpawnsToggle.Left:Set(function()
-            local width = self.SpawnsToggle.Width() + self.ResourcesToggle.Width() + self.WrecksToggle.Width()
-                + self.CiviliansToggle.Width() + LayoutHelpers.ScaleNumber(3 * 12)
-            return self.PreviewArea.Left() + (self.PreviewArea.Width() - width) / 2
-        end)
-        Layouter(self.ResourcesToggle):AnchorToRight(self.SpawnsToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
-        Layouter(self.WrecksToggle):AnchorToRight(self.ResourcesToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
-        Layouter(self.CiviliansToggle):AnchorToRight(self.WrecksToggle, 12):AtVerticalCenterIn(self.SpawnsToggle):End()
-
-        Layouter(self.Preview)
-            :AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.ResourcesToggle, 10)
-            :Width(PreviewSize):Height(PreviewSize)
-            :End()
-        Style.Frame(self.Preview)
-
-        -- title + info line, centred under the preview (the labelled sections below are placed
-        -- dynamically by LayoutSections so empty ones collapse)
-        Layouter(self.PreviewTitle):AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.Preview, 12):End()
-        Layouter(self.InfoMeta):AtHorizontalCenterIn(self.PreviewArea):AnchorToBottom(self.PreviewTitle, 2):End()
-
-        -- the reclaim value row: amount + mass icon, amount + energy icon (fixed internal layout;
-        -- the group's position is set by LayoutSections)
-        LayoutHelpers.SetHeight(self.ReclaimValue, IconSize + 4)
-        Layouter(self.ReclaimMass):AtLeftIn(self.ReclaimValue):AtVerticalCenterIn(self.ReclaimValue):End()
-        Layouter(self.ReclaimMassIcon):AnchorToRight(self.ReclaimMass, 3):AtVerticalCenterIn(self.ReclaimValue):Width(IconSize):Height(IconSize):End()
-        Layouter(self.ReclaimEnergy):AnchorToRight(self.ReclaimMassIcon, 10):AtVerticalCenterIn(self.ReclaimValue):End()
-        Layouter(self.ReclaimEnergyIcon):AnchorToRight(self.ReclaimEnergy, 3):AtVerticalCenterIn(self.ReclaimValue):Width(IconSize):Height(IconSize):End()
-
-        -- file-health warning pinned to the bottom-left; the description floats above it
-        Layouter(self.Warning):AtLeftIn(self.PreviewArea, 6):AtBottomIn(self.PreviewArea):End()
-
-        -- the description's left/right are fixed here so its Width can be bound in Initialize (the
-        -- TextArea reflows on the Width bind, which reads Left/Right); top/bottom set by LayoutSections
-        Layouter(self.Description):AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 32):End()
-        self.DescriptionScrollbar = UIUtil.CreateVertScrollbarFor(self.Description)
-        UIUtil.ForwardWheelToScroll(self.Description, self.Description)
-        --#endregion
+        self:LayoutPreview()
 
         --#region actions
-        Layouter(self.CancelButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.SelectButton):AnchorToLeft(self.CancelButton, 12):AtVerticalCenterIn(self.ActionArea):End()
-        -- Random: horizontally centred under the left area, vertically centred in the actions
-        Layouter(self.RandomButton):AtHorizontalCenterIn(self.LeftArea):AtVerticalCenterIn(self.ActionArea):End()
-        -- "Open page" link: secondary action, bottom-left
-        Layouter(self.UrlButton):AtLeftIn(self.ActionArea, 6):AtVerticalCenterIn(self.ActionArea):End()
+        Layouter(self.RandomButton):AtLeftIn(self.LeftArea):AtTopIn(self.ActionArea):Width(150):Height(ButtonHeight):End()
+        local buttons = Group(self.ActionArea)
+        buttons:DisableHitTest()
+        Layouter(buttons):AtLeftIn(self.PreviewArea):AtRightIn(self.PreviewArea):AtTopIn(self.ActionArea):AtBottomIn(self.ActionArea):End()
+        Controls.LayoutPlateGrid(buttons, { self.SelectButton, self.CancelButton }, 2, 0, ButtonHeight, ButtonGap)
         --#endregion
+    end,
+
+    --- The search over the filters, which stand in two columns with their fields lined up.
+    ---@param self UICustomLobbyMapSelect
+    LayoutFilters = function(self)
+        local area = self.FilterArea
+        Layouter(self.Search):AtLeftIn(area, LabelWidth):AtRightIn(area):AtTopIn(area):Height(22):End()
+        Layouter(self.SearchLabel):AtLeftIn(area):AtVerticalCenterIn(self.Search):End()
+
+        local function middle()
+            return math.floor(area.Left() + area.Width() / 2)
+        end
+        --- Places a filter in a row of the left or right half. `operator` is its comparison, if it has one.
+        local function place(label, combo, operator, row, right)
+            Layouter(combo):AtTopIn(area, row * FilterRow + 4):End()
+            local gap = LayoutHelpers.ScaleNumber(ColumnGap / 2)
+            local fieldLeft = LayoutHelpers.ScaleNumber(LabelWidth + (operator and OperatorWidth + 4 or 0))
+            combo.Left:Set(function() return (right and middle() + gap or area.Left()) + fieldLeft end)
+            combo.Width:Set(function() return (right and area.Right() or middle() - gap) - combo.Left() end)
+            Layouter(label):AtVerticalCenterIn(combo):End()
+            label.Left:Set(function() return right and middle() + gap or area.Left() end)
+            if operator then
+                Layouter(operator):AnchorToLeft(combo, 4):AtTopIn(combo):Width(OperatorWidth):End()
+            end
+        end
+        place(self.SizeLabel, self.SizeCombo, self.SizeOpCombo, 1, false)
+        place(self.PlayersLabel, self.PlayersCombo, self.PlayersOpCombo, 2, false)
+        place(self.TypeLabel, self.TypeCombo, nil, 1, true)
+        place(self.AiLabel, self.AiCombo, nil, 2, true)
+    end,
+
+    --- The preview, its toggles, and the name, author + reclaim and description under them.
+    ---@param self UICustomLobbyMapSelect
+    LayoutPreview = function(self)
+        local area = self.PreviewArea
+        Layouter(self.Preview):AtLeftIn(area):AtTopIn(area):Width(PreviewSize):Height(PreviewSize):End()
+        Style.Frame(self.Preview)
+        Controls.LayoutPlateGrid(area, self.Toggles, table.getn(self.Toggles), PreviewSize + 10, 26, 4)
+
+        Layouter(self.PreviewTitle):AtLeftIn(area):AtRightIn(area):AnchorToBottom(self.Toggles[1], 12):End()
+        self.PreviewTitle:SetClipToWidth(true)
+        Layouter(self.ReclaimValue):AtRightIn(area):AnchorToBottom(self.PreviewTitle, 2):Height(IconSize + 4):End()
+        self.ReclaimValue.Left:Set(function() return self.ReclaimMass.Left() end)
+        Layouter(self.ReclaimEnergyIcon):AtRightIn(self.ReclaimValue):AtVerticalCenterIn(self.ReclaimValue):Width(IconSize):Height(IconSize):End()
+        Layouter(self.ReclaimEnergy):AnchorToLeft(self.ReclaimEnergyIcon, 3):AtVerticalCenterIn(self.ReclaimValue):End()
+        Layouter(self.ReclaimMassIcon):AnchorToLeft(self.ReclaimEnergy, 10):AtVerticalCenterIn(self.ReclaimValue):Width(IconSize):Height(IconSize):End()
+        Layouter(self.ReclaimMass):AnchorToLeft(self.ReclaimMassIcon, 3):AtVerticalCenterIn(self.ReclaimValue):End()
+        Layouter(self.AuthorValue):AtLeftIn(area):AnchorToLeft(self.ReclaimMass, 8):AtVerticalCenterIn(self.ReclaimValue):End()
+        self.AuthorValue:SetClipToWidth(true)
+
+        Layouter(self.Warning):AtLeftIn(area):AtBottomIn(area):End()
+
+        -- the sides are fixed here so its Width can be bound in Initialize (the TextArea reflows on the
+        -- Width bind, which reads Left/Right); PlaceDescription sets the top and bottom
+        Layouter(self.Description):AtLeftIn(area):AtRightIn(area, 32):End()
+        self.DescriptionScrollbar = UIUtil.CreateVertScrollbarFor(self.Description)
+        UIUtil.ForwardWheelToScroll(self.Description, self.Description)
     end,
 
     --- The arrow keys walk the list, Enter picks the highlighted map.
@@ -719,24 +706,6 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         return combo
     end,
 
-    --- Builds a labelled checkbox "switch" wired to `onChange(checked)`, with a tooltip.
-    ---@param self UICustomLobbyMapSelect
-    ---@param label string
-    ---@param initial boolean
-    ---@param onChange fun(checked: boolean)
-    ---@param tooltipTitle string
-    ---@param tooltipBody string
-    ---@return Checkbox
-    CreateToggle = function(self, label, initial, onChange, tooltipTitle, tooltipBody)
-        local checkbox = UIUtil.CreateCheckbox(self.PreviewArea, '/CHECKBOX/', label, true, 13)
-        checkbox:SetCheck(initial, true)
-        checkbox.OnCheck = function(control, checked)
-            onChange(checked)
-        end
-        Tooltip.AddControlTooltipManual(checkbox, tooltipTitle, tooltipBody)
-        return checkbox
-    end,
-
     --- Builds the list pool + populates. Called by the opener after the dialog is mounted +
     --- centred by Popup (three-phase init, /lua/ui/CLAUDE.md § 1).
     ---@param self UICustomLobbyMapSelect
@@ -771,9 +740,9 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         local total = table.getn(self.Scenarios)
         local shown = table.getn(self.Filtered)
         if self.Ready and shown < total then
-            self.CountLabel:SetText(LOCF("%d of %d maps", shown, total))
+            self.CountLabel:SetText(LOCF("<LOC customlobby_0037>%d of %d maps", shown, total))
         else
-            self.CountLabel:SetText(LOCF("%d maps", total))
+            self.CountLabel:SetText(LOCF("<LOC customlobby_0036>%d maps", total))
         end
     end,
 
@@ -842,8 +811,8 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             self.EmptyLabel:Show()
             self.Selected = nil
             self:ClearDetails()
-            self.SelectButton:Disable()
-            self.RandomButton:Disable()
+            self.SelectButton:SetEnabled(false)
+            self.RandomButton:SetEnabled(false)
         end
 
         self:UpdateCount()
@@ -939,105 +908,60 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         -- re-inspect the same maps as you browse); it also extracts the markers the surface renders
         self.Surface:SetScenario(scenario, CustomLobbyMapCatalog.LoadMarkers(scenario))
         self:UpdateInfo(scenario)
-        self.RandomButton:Enable()
+        self.RandomButton:SetEnabled(true)
 
         if table.getn(problems) > 0 then
             self.Warning:SetText("! " .. table.concat(problems, ", "))
-            self.SelectButton:Disable()
+            self.SelectButton:SetEnabled(false)
         else
             self.Warning:SetText("")
-            self.SelectButton:Enable()
+            self.SelectButton:SetEnabled(true)
         end
     end,
 
-    --- Builds a dim section label (Author / Reclaim / Description). Private.
+    --- Puts the description under the author line, or right under the name of a map without one.
     ---@param self UICustomLobbyMapSelect
-    ---@param text string
-    ---@return Text
-    CreateSectionLabel = function(self, text)
-        local label = UIUtil.CreateText(self.PreviewArea, text, Style.Size.Small, Style.Font.Title)
-        label:SetColor(LabelColor)
-        label:DisableHitTest()
-        return label
-    end,
-
-    --- Stacks the visible sections under the info line (collapsing absent ones) and floats the
-    --- description into the space above the warning. Mirrors the Map tab's LayoutSections.
-    ---@param self UICustomLobbyMapSelect
-    ---@param hasAuthor boolean
-    ---@param hasReclaim boolean
-    LayoutSections = function(self, hasAuthor, hasReclaim)
-        local prev = self.InfoMeta   -- the sections begin under the info line
-
-        -- places a label + value pair under `prev`, or hides both
-        local function place(label, value, visible)
-            if visible then
-                label:Show()
-                value:Show()
-                Layouter(label):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(prev, 8):End()
-                Layouter(value):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(label, 2):End()
-                prev = value
-            else
-                label:Hide()
-                value:Hide()
-            end
-        end
-
-        place(self.AuthorLabel, self.AuthorValue, hasAuthor)
-        place(self.ReclaimLabel, self.ReclaimValue, hasReclaim)
-
-        -- description always shows; its label sits under the last visible section
-        Layouter(self.DescriptionLabel):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(prev, 8):End()
+    ---@param hasDetails boolean
+    PlaceDescription = function(self, hasDetails)
         Layouter(self.Description)
-            :AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 24)
-            :AnchorToBottom(self.DescriptionLabel, 4):AnchorToTop(self.Warning, 8)
+            :AnchorToBottom(hasDetails and self.ReclaimValue or self.PreviewTitle, 6):AnchorToTop(self.Warning, 4)
             :End()
+        UpdateTextAreaScrollbar(self.Description, self.DescriptionScrollbar)
     end,
 
-    --- Fills the title + info line (size · players · version), the labelled sections (author /
-    --- reclaim / description) and the url link — collapsing sections the map doesn't provide.
+    --- Fills the name (a link when the map has an allowed `url`), the author, the reclaim and the
+    --- description. Size and players stand in the list.
     ---@param self UICustomLobbyMapSelect
     ---@param scenario UILobbyScenarioInfo
     UpdateInfo = function(self, scenario)
         self.PreviewTitle:SetText(LOC(scenario.name) or "?")
 
-        local parts = {}
-        if scenario.size then
-            table.insert(parts, string.format("%dkm", math.floor(scenario.size[1] / 50)))
-        end
-        local players = ArmyCount(scenario)
-        if players > 0 then
-            table.insert(parts, players .. " players")
-        end
-        if scenario.map_version then
-            table.insert(parts, "v" .. scenario.map_version)
-        end
-        self.InfoMeta:SetText(table.concat(parts, "   ·   "))
-
         local author = scenario.author
         local reclaim = scenario.reclaim
         local hasAuthor = type(author) == "string" and author ~= ""
-        local hasReclaim = type(reclaim) == "table" and reclaim[1] ~= nil and reclaim[2] ~= nil
+        local hasReclaim = type(reclaim) == "table" and (reclaim[1] or 0) + (reclaim[2] or 0) > 0
+        local details = {}
         if hasAuthor then
-            self.AuthorValue:SetText(author)
+            table.insert(details, LOCF("<LOC customlobby_0039>by %s", author))
         end
+        if scenario.map_version then
+            table.insert(details, "v" .. scenario.map_version)
+        end
+        self.AuthorValue:SetText(table.concat(details, "  ·  "))
         if hasReclaim then
-            self.ReclaimMass:SetText(FormatAmount(reclaim[1]))
-            self.ReclaimEnergy:SetText(FormatAmount(reclaim[2]))
+            self.ReclaimMass:SetText(FormatAmount(reclaim[1] or 0))
+            self.ReclaimEnergy:SetText(FormatAmount(reclaim[2] or 0))
+            self.ReclaimValue:Show()
+        else
+            self.ReclaimMass:SetText("")
+            self.ReclaimEnergy:SetText("")
+            self.ReclaimValue:Hide()
         end
         self.Description:SetText(scenario.description and LOC(scenario.description) or "")
+        self.CurrentUrl = scenario.url and CustomLobbyLinks.IsAllowed(scenario.url) and scenario.url or false
+        self.PreviewTitle:SetColor(Style.Color.TextBright)
 
-        -- some scenarios carry a `url` to their source/page; offer to open allowed ones
-        if scenario.url and CustomLobbyLinks.IsAllowed(scenario.url) then
-            self.CurrentUrl = scenario.url
-            self.UrlButton:Show()
-        else
-            self.CurrentUrl = false
-            self.UrlButton:Hide()
-        end
-
-        self:LayoutSections(hasAuthor, hasReclaim)
-        UpdateTextAreaScrollbar(self.Description, self.DescriptionScrollbar)
+        self:PlaceDescription(hasReclaim or not table.empty(details))
     end,
 
     --- Clears the preview + info (no candidate / empty list).
@@ -1046,13 +970,14 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.LastInspected = nil
         self.Surface:Clear()
         self.PreviewTitle:SetText("")
-        self.InfoMeta:SetText("")
+        self.AuthorValue:SetText("")
+        self.ReclaimMass:SetText("")
+        self.ReclaimEnergy:SetText("")
+        self.ReclaimValue:Hide()
         self.Warning:SetText("")
         self.Description:SetText("")
         self.CurrentUrl = false
-        self.UrlButton:Hide()
-        self:LayoutSections(false, false)
-        UpdateTextAreaScrollbar(self.Description, self.DescriptionScrollbar)
+        self:PlaceDescription(false)
     end,
 
     --- Commits the highlighted candidate via the controller intent.

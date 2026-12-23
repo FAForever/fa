@@ -1,8 +1,8 @@
 # Map select
 
 The custom lobby's **map-select dialog** and its supporting pieces, split into their own folder
-because the dialog is a self-contained sub-MVC and grew large. Opened by the host's "Change Map"
-button in [`../CustomLobbyInterface.lua`](../CustomLobbyInterface.lua).
+because the dialog is a self-contained sub-MVC and grew large. Opened by the host's "Change map"
+button under the preview ([`../config/CustomLobbyPreviewTools.lua`](../config/CustomLobbyPreviewTools.lua)).
 
 > Read [`../CLAUDE.md`](../CLAUDE.md) first (the lobby's MVC + the layout/init gotchas). This doc
 > is map-select-specific.
@@ -11,7 +11,7 @@ button in [`../CustomLobbyInterface.lua`](../CustomLobbyInterface.lua).
 
 | File | Role |
 |------|------|
-| [CustomLobbyMapSelect.lua](CustomLobbyMapSelect.lua) | the dialog (transient `Popup`, host-only). Laid out in **areas** (Group containers: title / left {filter, selection, stats} / preview / actions — flip the module `Debug` flag to tint them). Searchable list + size & player filters with comparison operators (`=`/`>=`/`<=`, persisted to Prefs); candidate preview (the shared `../CustomLobbyScenarioPreview` surface with numbered-dot spawns) with name overlay, an "Open page" link (allowlisted `url` → `OpenURL`), and toggle-able overlays (spawns / resources / wrecks); scrollable description; file-health check that disables Select for broken maps; Random / Select / Cancel. On Select → `CustomLobbyController.RequestSetScenario(file)`. Owns no synced state. |
+| [CustomLobbyMapSelect.lua](CustomLobbyMapSelect.lua) | the dialog (transient `Popup`, host-only). Laid out in **areas** (Group containers: title / left {filter, selection, stats} / preview / actions; drawn at the top of the file). Searchable list + size & player filters with comparison operators (`=`/`>=`/`<=`, persisted to Prefs); candidate preview (the shared `../CustomLobbyScenarioPreview` surface with numbered-dot spawns) with a button per overlay under it (spawns / mass / wrecks / civilians) and the name, which opens the map's page (allowlisted `url` → `OpenURL`); scrollable description; file-health check that disables Select for broken maps; Random / Select / Cancel. On Select → `CustomLobbyController.RequestSetScenario(file)`. Owns no synced state. |
 | [CustomLobbyMapCatalog.lua](CustomLobbyMapCatalog.lua) | the lobby's **own** scenario data layer (also `IsOfficial(scenario)`, for the filter and the "Random Map" option) — and its single source of truth for what a scenario is, with **no MapUtil dependency** (the `_scenario.lua` / `_save.lua` `doscript` loaders + start-spot derivation are re-implemented here as small pure locals). Async enumeration of playable skirmish maps (streams into a `Scenarios` `LazyVar` across frames via `EnsureLoaded`; *not* `MapUtil.EnumerateSkirmishScenarios`), plus on-demand `LoadInfo` / `LoadSave` / `LoadMarkers` / `LoadOptions` (the save is memoised by path with a FIFO bound — the save `doscript` is expensive and browsing re-loads the same maps; `LoadMarkers` extracts the preview's start-spot / mass / hydro / wreck points so callers never touch the raw save; `LoadOptions` reads + validates the map's `_options.lua` schema, so the catalog is the one reader of every scenario file — `_scenario.lua` / `_save.lua` / `_options.lua`). **Reference data, never synced** — local only; the host syncs just its `ScenarioFile` choice. |
 | [CustomLobbyMapList.lua](CustomLobbyMapList.lua) | the dialog's scrollable, **virtualised** list: a fixed pool of **text-only** rows (name + `size · players`) reused while scrolling, standard scrollbar contract, mouse-driven (no keyboard focus — a custom Group list can't take it). `OnSelect` / `OnConfirm`. |
 
