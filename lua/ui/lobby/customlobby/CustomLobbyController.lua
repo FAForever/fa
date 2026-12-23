@@ -116,6 +116,21 @@ function FindNameForOwner(ownerId)
     return tostring(ownerId)
 end
 
+--- Whether a peer has a seat or watches.
+---@param ownerId UILobbyPeerId
+---@return boolean
+local function IsInLobby(ownerId)
+    if FindSlotForOwner(ownerId) then
+        return true
+    end
+    for _, observer in CustomLobbyLaunchModel.GetSingleton().Observers() do
+        if observer.OwnerID == ownerId then
+            return true
+        end
+    end
+    return false
+end
+
 --- The OwnerID of the human peer named `name` (case-insensitive) — a seated human or an observer, never
 --- an AI (an AI has no peer to receive a whisper). The inverse of `FindNameForOwner`, used to resolve a
 --- whisper target from a nickname. Returns nil when no such player is in the lobby.
@@ -4222,27 +4237,31 @@ function ProcessRequestObserve(instance, data)
     end
 end
 
---- Host removes an observer from the lobby (Story 63). A kick, like `RequestEject` for a seat: the
---- resulting disconnect drops them from the list.
+--- Host removes a person from the lobby, whether they have a seat or watch (Story 63). By their id, as they can
+--- change seats while the host is asked for a message. The resulting disconnect drops them from the lists.
 ---@param ownerId UILobbyPeerId
 ---@param message? string    # the host's optional kick message
-function RequestEjectObserver(ownerId, message)
+function RequestEjectPeer(ownerId, message)
     local instance = LobbyInstance
     if not instance then
         return
     end
     local localModel = CustomLobbyLocalModel.GetSingleton()
     if not localModel.IsHost() then
-        WARN("CustomLobby: only the host can remove observers")
+        WARN("CustomLobby: only the host can remove people")
         return
     end
     if ownerId == localModel.LocalPeerId() then
         return
     end
+    -- they may have left while the host was asked
+    if not IsInLobby(ownerId) then
+        return
+    end
     BroadcastSystemNotice(instance, "Host removed " .. FindNameForOwner(ownerId) .. ".")
     local ok, err = pcall(instance.EjectPeer, instance, ownerId, KickReason(message))
     if not ok then
-        WARN("CustomLobby: could not eject observer " .. tostring(ownerId) .. " — " .. tostring(err))
+        WARN("CustomLobby: could not eject " .. tostring(ownerId) .. " — " .. tostring(err))
     end
 end
 

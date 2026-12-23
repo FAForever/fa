@@ -144,9 +144,9 @@ local SlotMenu = {
         when = function(ctx) return ctx.isHost and ctx.player and not ctx.isAI and not ctx.isYou end,
         -- confirm first, with an optional message for the kicked player (Stories L36, L161)
         action = function(ctx)
-            local slot = ctx.slot
+            local ownerId = ctx.player.OwnerID
             import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(ctx.player.PlayerName, function(message)
-                CustomLobbyController.RequestEject(slot, message)
+                CustomLobbyController.RequestEjectPeer(ownerId, message)
             end)
         end,
     },

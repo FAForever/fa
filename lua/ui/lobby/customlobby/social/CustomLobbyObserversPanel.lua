@@ -191,7 +191,7 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
             local remove = Controls.CreateTextButton(row, "x", function()
                 -- confirm first, with an optional message (Stories L36, L161)
                 import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(observer.PlayerName, function(message)
-                    CustomLobbyController.RequestEjectObserver(ownerId, message)
+                    CustomLobbyController.RequestEjectPeer(ownerId, message)
                 end)
             end)
             Layouter(remove):AtRightIn(row):AtVerticalCenterIn(row):Width(RemoveWidth):Height(RowHeight - 2):End()
