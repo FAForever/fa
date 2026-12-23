@@ -41,9 +41,7 @@
 -- colour that a token already covers, use the token.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
-local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Group = import("/lua/maui/group.lua").Group
 
 -------------------------------------------------------------------------------
 --#region Colour tokens (aarrggbb)
@@ -65,7 +63,6 @@ Color = {
     Button         = 'ff2a2d30',   -- a small text button
     ButtonHover    = 'ff44494c',
     Badge          = 'ff3a3e41',   -- a count pill
-    Shade          = 'b0000000',   -- under a line of text on a picture
     Scrim          = 'd0000000',   -- the translucent backdrop behind a modal / popover
     Transparent    = '00000000',
 
@@ -197,20 +194,6 @@ function Frame(control)
     local border = UIUtil.SurroundWithBorder(control, '/scx_menu/lan-game-lobby/frame/')
     border:DisableHitTest(true)
     return border
-end
-
---- A panel of the main screen: a group with the dark glass and the bracket frame. The caller places it and
---- fills it from edge to edge: title, content, a row of cells at the foot.
----@param parent Control
----@param name string
----@return Group
-function Panel(parent, name)
-    local panel = Group(parent, name)
-    local glass = Surface(panel, 'panel')
-    glass:DisableHitTest()
-    LayoutHelpers.FillParent(glass, panel)
-    Frame(panel)
-    return panel
 end
 
 ---@class UICustomLobbyHoverOverlay : Bitmap

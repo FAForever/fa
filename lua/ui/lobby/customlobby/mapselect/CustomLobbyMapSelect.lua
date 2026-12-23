@@ -29,9 +29,9 @@
 --   │ Players [=][Any] AI   [Any   ]    └─────────────────┘ │
 --   │ ┌ list ───────────────────────┐   [ overlay toggles ] │
 --   │ │ name             20km · 8p  │   Name                │
---   │ │ [        Random map       ] │   author      reclaim │
---   │ └─────────────────────────────┘   description         │
---   │ 553 of 574 maps   [x] hide old    [ Select ][ Cancel ]│
+--   │ └─────────────────────────────┘   author      reclaim │
+--   │ 553 of 574 maps   [x] hide old    description         │
+--   │ [ Random map ]                    [ Select ][ Cancel ]│
 --   └───────────────────────────────────────────────────────┘
 --
 -- It is a transient picker, NOT a persistent model component:
@@ -75,14 +75,16 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
 local DialogWidth = 820
-local DialogHeight = 664
+local DialogHeight = 660
 local Pad = 22
 local ColumnGap = 32      -- between the list and the preview column (their frames stand out by 6)
 local PreviewSize = 316   -- square, and the width of its column
 local TitleHeight = 30
-local ActionHeight = 36
+local ButtonHeight = Controls.PlateHeight
+local ButtonGap = 6
 local FilterRow = 28      -- from one filter to the next
 local FilterHeight = 3 * FilterRow + 8
+local StatsHeight = 20
 local LabelWidth = 58     -- the filters' labels, so their fields line up
 local OperatorWidth = 46
 
@@ -129,10 +131,10 @@ local AiFilters = {
 
 --- The map overlays that can be toggled on the preview.
 local Overlays = {
-    { Kind = 'spawns', Label = "<LOC customlobby_0034>Spawns", On = true, Body = "Show the start positions." },
-    { Kind = 'resources', Label = "<LOC customlobby_0023>Mass", On = false, Body = "Show mass and hydrocarbon deposits." },
-    { Kind = 'wrecks', Label = "<LOC customlobby_0035>Wrecks", On = false, Body = "Show prebuilt wreckage (if the map defines any)." },
-    { Kind = 'civilians', Label = "<LOC lobui_0291>Civilians", On = false, Body = "Show where civilian buildings and units stand (if the map defines any)." },
+    { Kind = 'spawns', Icon = 'armies', Label = "<LOC customlobby_0034>Spawns", On = true, Body = "Show the start positions." },
+    { Kind = 'resources', Icon = 'resources', Label = "<LOC customlobby_0023>Mass", On = false, Body = "Show mass and hydrocarbon deposits." },
+    { Kind = 'wrecks', Icon = 'wrecks', Label = "<LOC customlobby_0035>Wrecks", On = false, Body = "Show prebuilt wreckage (if the map defines any)." },
+    { Kind = 'civilians', Icon = 'civilians', Label = "<LOC lobui_0291>Civilians", On = false, Body = "Show where civilian buildings and units stand (if the map defines any)." },
 }
 
 -- scenario.save (lowercased) -> has-AI-markers boolean. CheckMapHasMarkers loads the whole save, so
@@ -270,7 +272,7 @@ end
 ---@field AiIndex number
 ---@field MapList UICustomLobbyMapList
 ---@field EmptyLabel Text
----@field Toggles UICustomLobbyCell[]     # one per map overlay
+---@field Toggles UICustomLobbyPlateButton[]     # one per map overlay
 ---@field Preview UICustomLobbyMapPreview
 ---@field Surface UICustomLobbyScenarioPreview
 ---@field PreviewTitle Text
@@ -284,9 +286,9 @@ end
 ---@field DescriptionScrollbar Scrollbar | false
 ---@field Warning Text
 ---@field CurrentUrl string | false
----@field RandomButton UICustomLobbyCell
----@field SelectButton Button
----@field CancelButton Button
+---@field RandomButton UICustomLobbyPlateButton
+---@field SelectButton UICustomLobbyPlateButton
+---@field CancelButton UICustomLobbyPlateButton
 ---@field CountLabel Text
 ---@field Spinner Text
 ---@field OnConfirmCb fun(scenarioFile: FileName)
@@ -418,8 +420,8 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self.Toggles = {}
         for index, overlay in ipairs(Overlays) do
             local kind = overlay.Kind
-            local toggle = Controls.CreateCell(self.PreviewArea, {
-                Label = overlay.Label, Toggle = true, Title = overlay.Label, Body = overlay.Body,
+            local toggle = Controls.CreatePlateButton(self.PreviewArea, {
+                Icon = overlay.Icon, Toggle = true, Title = overlay.Label, Body = overlay.Body,
                 OnClick = function(_, active) self.Surface:SetOverlayVisible(kind, active) end,
             })
             toggle:SetActive(overlay.On)
@@ -479,13 +481,21 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         --#endregion
 
         --#region actions
-        self.RandomButton = Controls.CreateCell(self.SelectionArea, {
-            Label = "<LOC lobui_0501>Random",
+        self.RandomButton = Controls.CreatePlateButton(self.ActionArea, {
+            Icon = 'random-map',
             Title = "<LOC lobui_0501>Random", Body = "Pick a random map from the current filtered list.",
             OnClick = function() self:PickRandom() end,
         })
-        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Select>Select", function() self:Confirm() end)
-        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel", function() self.OnCancelCb() end)
+        self.SelectButton = Controls.CreatePlateButton(self.ActionArea, {
+            Label = "<LOC _Select>Select",
+            Title = "<LOC _Select>Select", Body = "Play the highlighted map.",
+            OnClick = function() self:Confirm() end,
+        })
+        self.CancelButton = Controls.CreatePlateButton(self.ActionArea, {
+            Label = "<LOC _Cancel>Cancel",
+            Title = "<LOC _Cancel>Cancel", Body = "Keep the current map.",
+            OnClick = function() self.OnCancelCb() end,
+        })
         --#endregion
 
         self.ScenariosObserver = self.Trash:Add(
@@ -520,7 +530,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
 
         --#region areas
         Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, 14):Height(TitleHeight):End()
-        Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ActionHeight):End()
+        Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ButtonHeight):End()
         Layouter(self.PreviewArea)
             :AtRightIn(self, Pad):Width(PreviewSize)
             :AnchorToBottom(self.TitleArea, 14):AnchorToTop(self.ActionArea, 14)
@@ -531,10 +541,10 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             :End()
 
         Layouter(self.FilterArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtTopIn(self.LeftArea):Height(FilterHeight):End()
-        Layouter(self.StatsArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtTopIn(self.ActionArea):AtBottomIn(self.ActionArea):End()
+        Layouter(self.StatsArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtBottomIn(self.LeftArea):Height(StatsHeight):End()
         Layouter(self.SelectionArea)
             :AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea)
-            :AnchorToBottom(self.FilterArea, 6):AtBottomIn(self.LeftArea)
+            :AnchorToBottom(self.FilterArea, 6):AnchorToTop(self.StatsArea, 10)
             :End()
         Style.Frame(self.SelectionArea)
         --#endregion
@@ -544,11 +554,10 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self:LayoutFilters()
 
         --#region selection list + stats
-        Layouter(self.MapList):AtLeftIn(self.SelectionArea):AtTopIn(self.SelectionArea):AnchorToTop(self.RandomButton, 1):End()
-        Layouter(self.RandomButton):AtLeftIn(self.SelectionArea):AtRightIn(self.SelectionArea):AtBottomIn(self.SelectionArea):Height(Controls.CellHeight):End()
+        Layouter(self.MapList):AtLeftIn(self.SelectionArea):AtTopIn(self.SelectionArea):AtBottomIn(self.SelectionArea):End()
         self.MapList.Right:Set(function() return self.SelectionArea.Right() - LayoutHelpers.ScaleNumber(32) end)
         Layouter(self.EmptyLabel):AtCenterIn(self.SelectionArea):End()
-        Layouter(self.CountLabel):AtLeftIn(self.StatsArea):AtVerticalCenterIn(self.StatsArea):End()
+        Layouter(self.CountLabel):AtLeftIn(self.StatsArea):AtBottomIn(self.StatsArea):End()
         Layouter(self.Spinner):AnchorToRight(self.CountLabel, 8):AtVerticalCenterIn(self.CountLabel):End()
         Layouter(self.ObsoleteCheck):AtRightIn(self.StatsArea):AtVerticalCenterIn(self.CountLabel):End()
         --#endregion
@@ -556,14 +565,11 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         self:LayoutPreview()
 
         --#region actions
-        for index, button in { self.SelectButton, self.CancelButton } do
-            -- Lua 5.0 shares the loop's variables between its rounds
-            local quarter, control = 2 * index - 1, button
-            Layouter(button):AtVerticalCenterIn(self.ActionArea):End()
-            control.Left:Set(function()
-                return self.PreviewArea.Left() + (self.PreviewArea.Width() * quarter / 4) - control.Width() / 2
-            end)
-        end
+        Layouter(self.RandomButton):AtLeftIn(self.LeftArea):AtTopIn(self.ActionArea):Width(64):Height(ButtonHeight):End()
+        local buttons = Group(self.ActionArea)
+        buttons:DisableHitTest()
+        Layouter(buttons):AtLeftIn(self.PreviewArea):AtRightIn(self.PreviewArea):AtTopIn(self.ActionArea):AtBottomIn(self.ActionArea):End()
+        Controls.LayoutPlateGrid(buttons, { self.SelectButton, self.CancelButton }, 2, 0, ButtonHeight, ButtonGap)
         --#endregion
     end,
 
@@ -601,11 +607,8 @@ local CustomLobbyMapSelect = ClassUI(Group) {
     LayoutPreview = function(self)
         local area = self.PreviewArea
         Layouter(self.Preview):AtLeftIn(area):AtTopIn(area):Width(PreviewSize):Height(PreviewSize):End()
-        Controls.LayoutCells(area, self.Toggles, table.getn(self.Toggles), PreviewSize + Controls.CellGap)
-        local panel = Group(area, "CustomLobbyMapSelectPreview")
-        panel:DisableHitTest()
-        Layouter(panel):AtLeftIn(self.Preview):AtRightIn(self.Preview):AtTopIn(self.Preview):AtBottomIn(self.Toggles[1]):End()
-        Style.Frame(panel)
+        Style.Frame(self.Preview)
+        Controls.LayoutPlateGrid(area, self.Toggles, table.getn(self.Toggles), PreviewSize + 10, Controls.PlateHeight, 4)
 
         Layouter(self.PreviewTitle):AtLeftIn(area):AtRightIn(area):AnchorToBottom(self.Toggles[1], 12):End()
         self.PreviewTitle:SetClipToWidth(true)
@@ -808,7 +811,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
             self.EmptyLabel:Show()
             self.Selected = nil
             self:ClearDetails()
-            self.SelectButton:Disable()
+            self.SelectButton:SetEnabled(false)
             self.RandomButton:SetEnabled(false)
         end
 
@@ -909,10 +912,10 @@ local CustomLobbyMapSelect = ClassUI(Group) {
 
         if table.getn(problems) > 0 then
             self.Warning:SetText("! " .. table.concat(problems, ", "))
-            self.SelectButton:Disable()
+            self.SelectButton:SetEnabled(false)
         else
             self.Warning:SetText("")
-            self.SelectButton:Enable()
+            self.SelectButton:SetEnabled(true)
         end
     end,
 

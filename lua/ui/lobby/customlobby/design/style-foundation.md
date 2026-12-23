@@ -26,21 +26,9 @@ ourselves, others, AI). Frames, buttons and drop-downs are its art and follow th
 - **`Space`** — a step scale (`Xs`=2 … `Xxxl`=24), unscaled px (pass through `LayoutHelpers`).
 - **`Font`** — the type families via `UIUtil` (`Body` / `Title` / `Label` / `Fixed`), so they follow the skin's fonts.
 - **`Size`** — a point-size scale (`Tiny`=11 … `Hero`=22).
-- **Factories** — `Surface(parent, variant)` (a filled surface bitmap), `Frame(control)` (the metal frame), `Panel(parent, name)`
-  (a main-screen panel: glass and frame), `Divider(parent)` (a 1px subtle
+- **Factories** — `Surface(parent, variant)` (a filled surface bitmap), `Frame(control)` (the metal frame), `Divider(parent)` (a 1px subtle
   line), `HoverOverlay(parent)` (a hidden faint hover highlight). Trivial, so a component doesn't re-pick
   the right fill / overlay hex each time.
-
-## Panels and buttons
-
-- Everything on the main screen is in a **panel**, and a panel is built one way: title bar or tabs, content,
-  a row of cells at the foot. Its parts reach from edge to edge. Panels share their edges with their
-  neighbours; the gap between two is 15.
-- **Cells** (`Controls.CreateCell`) are the buttons of a panel: flat, `CellHeight` high, in rows of equal
-  columns that fill the width (`Controls.LayoutCells`), 1px apart. A cell belongs to the panel whose content
-  it changes. An active one is lighter with a gold line along its bottom.
-- **Metal buttons** are for the notches of the lobby's frame art, one in each, and for the buttons that close
-  a dialog.
 
 ## How to use it
 

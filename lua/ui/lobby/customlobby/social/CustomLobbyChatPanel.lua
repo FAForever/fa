@@ -82,7 +82,7 @@ local RowLeading = 5
 local RowFont = Style.Size.Body   -- the input field and its prompt keep the standard size
 
 -- the input field: a bordered, filled box at the bottom so it's clear where to type
-local FieldHeight = 26
+local FieldHeight = 24
 local FieldInset = 5                               -- horizontal text padding inside the field
 local FieldColor = Style.Color.SurfaceSunken       -- field fill
 local FieldBorderColor = Style.Color.BorderSubtle  -- field 1px border
@@ -337,8 +337,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         Layouter(self):Fill(parent):End()
         -- the input field (border + inset fill) pinned to the bottom
         Layouter(self.EditFrame)
-            :AtLeftIn(self):AtRightIn(self)
-            :AtBottomIn(self):Height(FieldHeight)
+            :AtLeftIn(self, Pad):AtRightIn(self, Pad)
+            :AtBottomIn(self, Pad):Height(FieldHeight)
             :End()
         Layouter(self.EditField)
             :AtLeftIn(self.EditFrame, 1):AtRightIn(self.EditFrame, 1)

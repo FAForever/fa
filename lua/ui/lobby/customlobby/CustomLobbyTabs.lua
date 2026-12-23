@@ -59,9 +59,12 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local TabHeight = 22
 local TabGap = 2
 
-local TabIdleColor = Style.Color.Panel
-local TabHoverColor = Style.Color.SurfaceRaised
-local TabActiveColor = Style.Color.Selected
+-- the strip has no bar of its own: the label's colour says which tab is open
+local TabIdleColor = Style.Color.Transparent
+local TabHoverColor = Style.Color.OverlayHover
+local TabActiveColor = Style.Color.Transparent
+local TabIdleText = Style.Color.TextMuted
+local TabActiveText = Style.Color.TextBright
 
 -- the count badge: a grey pill (rounded-look solid) with a number, sitting to the right of a label
 local BadgeHeight = 13
@@ -94,6 +97,7 @@ local TabIconSize = 16
 ---@class UICustomLobbyTabsOptions
 ---@field Tabs UICustomLobbyTab[]
 ---@field OnSelect? fun(index: number, label: string)
+---@field NoStrip? boolean # the owner has buttons of its own and calls `SelectTab`
 
 ---@class UICustomLobbyTabBadge : Group
 ---@field Bg Bitmap
@@ -115,6 +119,7 @@ local TabIconSize = 16
 ---@field TabStripArea Group
 ---@field TabContentArea Group
 ---@field TabButtons UICustomLobbyTabButton[]
+---@field NoStrip boolean
 ---@field ActiveTab number
 ---@field CurrentPanel Control | false
 local CustomLobbyTabs = ClassUI(Group) {
@@ -143,17 +148,18 @@ local CustomLobbyTabs = ClassUI(Group) {
         self.TabContentArea = Group(self, "CustomLobbyTabsContent")
 
         self.TabButtons = {}
-        for index = 1, table.getn(self.Tabs) do
+        self.NoStrip = options.NoStrip or false
+        for index = 1, self.NoStrip and 0 or table.getn(self.Tabs) do
             self.TabButtons[index] = self:CreateTabButton(self.Tabs[index].Label, index)
         end
     end,
 
     ---@param self UICustomLobbyTabs
     __post_init = function(self)
-        Layouter(self.TabStripArea):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(TabHeight):End()
+        Layouter(self.TabStripArea):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(self.NoStrip and 0 or TabHeight):End()
         Layouter(self.TabContentArea)
             :AtLeftIn(self):AtRightIn(self)
-            :AnchorToBottom(self.TabStripArea, 4):AtBottomIn(self)
+            :AnchorToBottom(self.TabStripArea, self.NoStrip and 0 or 4):AtBottomIn(self)
             :End()
 
         -- compact tabs take a fixed narrow width; the flexible tabs share what's left of the strip
@@ -290,7 +296,11 @@ local CustomLobbyTabs = ClassUI(Group) {
         self.ActiveTab = index
 
         for i = 1, table.getn(self.TabButtons) do
-            self.TabButtons[i].Bg:SetSolidColor(i == index and TabActiveColor or TabIdleColor)
+            local button = self.TabButtons[i]
+            button.Bg:SetSolidColor(i == index and TabActiveColor or TabIdleColor)
+            if button.Label then
+                button.Label:SetColor(i == index and TabActiveText or TabIdleText)
+            end
         end
 
         if self.CurrentPanel then

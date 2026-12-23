@@ -27,10 +27,10 @@ is also a pointer to the code that would move.
 | Priority | Element            | Where it is now |
 |----------|--------------------|-----------------|
 | 1        | Main map preview   | Right column, pinned above the tabs. Enlarge button for the large preview. |
-| 1        | Map name           | The title of the map panel. Click opens the map's web page when it has an allowed one. |
-| 2        | Map author         | "by …" on the strip at the bottom of the preview. |
+| 1        | Map name           | Over the preview. Click opens the map's web page when it has an allowed one. |
+| 2        | Map author         | "by …" under the preview's buttons. |
 | 1        | starting positions | On the preview (army icons, toggle). Click a spot to sit / swap. |
-| 2        | Reclaim            | Mass and energy totals on the strip at the bottom of the preview; wrecks on the preview (resource toggle). |
+| 2        | Reclaim            | Mass and energy totals under the preview's buttons; wrecks on the preview (resource toggle). |
 | 3        | Water areas        | Visible in the preview image itself; a toggle under the preview for maps that ship a mask. |
 
 ## Game settings

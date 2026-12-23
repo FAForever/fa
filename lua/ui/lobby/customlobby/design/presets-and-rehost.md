@@ -5,7 +5,7 @@ decisions taken.
 
 ## 1. Do named setup presets include the players? — No, setup-only by design (L147)
 
-A named setup preset ([`CustomLobbyPresets`](../CustomLobbyPresets.lua), the action-bar
+A named setup preset ([`CustomLobbyPresets`](../CustomLobbyPresets.lua), the bottom row's
 **Presets** dialog) stores **map / options / mods / restrictions** — the reusable *rule
 configuration* — and **not** the roster (players / observers / their teams / colours).
 

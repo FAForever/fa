@@ -4,7 +4,7 @@ The custom lobby's **setup-presets dialog** — named setup snapshots (map / opt
 restrictions) the host can Load / Save / Rename / Delete. The customlobby-native rebuild of the
 legacy [`/lua/ui/lobby/presets.lua`](../../presets.lua) dialog (which keyed `LobbyPresets`), built
 to the same shape as the [`../mapselect/`](../mapselect/CLAUDE.md) / [`../modselect/`](../modselect/CLAUDE.md)
-dialogs. Opened by the host-only **Presets** button in the action bar
+dialogs. Opened by the **Presets** button of the bottom row
 ([`../CustomLobbyInterface.lua`](../CustomLobbyInterface.lua)).
 
 > Read [`../CLAUDE.md`](../CLAUDE.md) first (the lobby's MVC + the layout/init gotchas).

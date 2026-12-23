@@ -38,6 +38,7 @@ local CustomLobbyFactionBar = import("/lua/ui/lobby/customlobby/customlobbyfacti
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
@@ -55,7 +56,7 @@ local TextRight = 626
 ---@field Rules Text
 ---@field RulesColor Color
 ---@field Factions UICustomLobbyFactionBar
----@field SettingsButton Button
+---@field SettingsButton UICustomLobbyPlateButton
 ---@field TitleObserver LazyVar
 ---@field RulesObserver LazyVar
 ---@field IsHostObserver LazyVar
@@ -84,11 +85,12 @@ local CustomLobbyHeader = Class(Group) {
 
         self.Factions = CustomLobbyFactionBar.Create(self)
 
-        self.SettingsButton = UIUtil.CreateButtonWithDropshadow(self, '/BUTTON/medium/', "<LOC tooltipui0705>Settings")
-        self.SettingsButton.OnClick = function()
-            import("/lua/ui/lobby/customlobby/settings/customlobbysettingsdialog.lua").Open(GetFrame(0))
-        end
-        Tooltip.AddButtonTooltip(self.SettingsButton, 'lobby_click_Settings')
+        self.SettingsButton = Controls.CreatePlateButton(self, {
+            Icon = 'settings', Title = "<LOC tooltipui0705>Settings", Body = "Your own lobby settings.",
+            OnClick = function()
+                import("/lua/ui/lobby/customlobby/settings/customlobbysettingsdialog.lua").Open(GetFrame(0))
+            end,
+        })
 
         local session = CustomLobbySessionModel.GetSingleton()
         self.TitleObserver = self.Trash:Add(LazyVarDerive(session.Title, function(titleLazy)
@@ -113,7 +115,7 @@ local CustomLobbyHeader = Class(Group) {
         Layouter(self.Rules):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 45):End()
         self.Rules:SetClipToWidth(true)
         Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 16):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
-        Layouter(self.SettingsButton):AtRightIn(self, 44):AtTopIn(self, 1):End()
+        Layouter(self.SettingsButton):AtRightIn(self, 34):AtTopIn(self, 6):Width(64):Height(Controls.PlateHeight):End()
     end,
 
     --- A line of text the host can click; it lights up under the host's cursor.
