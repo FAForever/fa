@@ -26,8 +26,8 @@
 --   │ Seton's Clutch               │    opens the map's page
 --   │ Game quality: 80%            │    only for two teams
 --   │ preview (square, bound)      │    its buttons lie on it (CustomLobbyPreviewTools)
---   │ 20x20  8p  36 m  4 e         │    size, players, mass and hydrocarbon points
---   │ by <author>  Reclaim 1.2M ...│    only for a map that declares them
+--   │ 20x20 km  8p      49k m 334k e│    size, players, and what there is to reclaim
+--   │ by <author>                  │    only for a map that names one
 --   │ Unranked - ...               │    only for a game that is
 --   └──────────────────────────────┘
 --   ┌ options ─────────────────────┐
@@ -58,6 +58,7 @@ local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/der
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
@@ -117,21 +118,18 @@ end
 ---@field Options UICustomLobbyOptionsPanel
 ---@field OptionsButton UICustomLobbyPlateButton
 ---@field PresetsButton UICustomLobbyPlateButton      # the setup presets (host loads and saves; a client saves only)
----@field Facts Group            # the map's size, players, mass and hydrocarbon points
+---@field Facts Group            # the map's size and players, and its reclaim on the right
 ---@field HasFacts LazyVar<boolean>
 ---@field FactsSize Text
 ---@field FactsPlayers Text
 ---@field FactsMass Text
 ---@field FactsMassIcon Bitmap
----@field FactsHydro Text
----@field FactsHydroIcon Bitmap
----@field Meta Group             # "by <author>" + the map's reclaim (mass / energy), "" for most maps
+---@field FactsEnergy Text
+---@field FactsEnergyIcon Bitmap
+---@field ReclaimObserver LazyVar
+---@field Meta Group             # "by <author>", "" for most maps
 ---@field HasMeta LazyVar<boolean>
 ---@field MetaAuthor Text
----@field MetaMass Text
----@field MetaMassIcon Bitmap
----@field MetaEnergy Text
----@field MetaEnergyIcon Bitmap
 ---@field MapUrl string | false  # the map's allowed web page; the map name opens it
 ---@field IsUnranked LazyVar<boolean>
 ---@field Ranked Text            # amber "Unranked" note under the map, shown when sim mods / restrictions are active
@@ -198,6 +196,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
                 scenarioLazy()
                 self:RefreshMap()
             end))
+        self.ReclaimObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyClientFeatures.MapReclaim, function(reclaimLazy)
+                reclaimLazy()
+                self:RefreshFacts(CustomLobbyScenarioDerivedModel.GetScenario())
+            end))
         -- the unranked note reacts to the sim-mod set and the unit restrictions — either makes the
         -- game unranked (what the server does). Both observers recompute the note from both sources.
         self.RankedObserver = self.Trash:Add(
@@ -260,7 +263,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self.Options:Initialize()
     end,
 
-    --- Renders the map's name, author and reclaim, straight from the derived scenario model.
+    --- Renders the map's name, facts and author, straight from the derived scenario model.
     ---@param self UICustomLobbyConfigInterface
     RefreshMap = function(self)
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
@@ -294,36 +297,32 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         })
     end,
 
-    --- Creates the row of facts under the preview: the size, the players, the mass and the hydrocarbon points.
+    --- Creates the row of facts under the preview: the size and the players, and on the right the reclaim.
     ---@param self UICustomLobbyConfigInterface
     CreateFacts = function(self)
         self.Facts = Group(self, "CustomLobbyMapFacts")
         self.HasFacts = self.Trash:Add(LazyVarCreate(false))
-        for _, name in { 'FactsSize', 'FactsPlayers', 'FactsMass', 'FactsHydro' } do
+        for _, name in { 'FactsSize', 'FactsPlayers', 'FactsMass', 'FactsEnergy' } do
             self[name] = UIUtil.CreateText(self.Facts, "", Style.Size.Small, Style.Font.Body)
             self[name]:SetColor(MetaColor)
         end
         self.FactsMassIcon = Bitmap(self.Facts, UIUtil.UIFile(MassIcon))
-        self.FactsHydroIcon = Bitmap(self.Facts, UIUtil.UIFile(EnergyIcon))
+        self.FactsEnergyIcon = Bitmap(self.Facts, UIUtil.UIFile(EnergyIcon))
         self.Facts:DisableHitTest(true)
     end,
 
     ---@param self UICustomLobbyConfigInterface
     LayoutFacts = function(self)
-        Layouter(self.Facts):AtHorizontalCenterIn(self):AnchorToBottom(self.Preview, 5):End()
+        Layouter(self.Facts):AtLeftIn(self.MapBox, 2):AtRightIn(self.MapBox, 2):AnchorToBottom(self.Preview, 5):End()
         self.Facts.Height:Set(function() return LayoutHelpers.ScaleNumber(self.HasFacts() and MetaIconSize + 4 or 0) end)
-        self.Facts.Width:Set(function()
-            return self.FactsSize.Width() + self.FactsPlayers.Width() + self.FactsMass.Width() + self.FactsHydro.Width()
-                + LayoutHelpers.ScaleNumber(3 * FactsGap + 2 * (MetaIconSize + 3))
-        end)
         Layouter(self.FactsSize):AtLeftIn(self.Facts):AtVerticalCenterIn(self.Facts):End()
         Layouter(self.FactsPlayers):AnchorToRight(self.FactsSize, FactsGap):AtVerticalCenterIn(self.Facts):End()
-        Layouter(self.FactsMass):AnchorToRight(self.FactsPlayers, FactsGap):AtVerticalCenterIn(self.Facts):End()
-        Layouter(self.FactsMassIcon):AnchorToRight(self.FactsMass, 3):AtVerticalCenterIn(self.Facts)
+        Layouter(self.FactsEnergyIcon):AtRightIn(self.Facts):AtVerticalCenterIn(self.Facts)
             :Width(MetaIconSize):Height(MetaIconSize):End()
-        Layouter(self.FactsHydro):AnchorToRight(self.FactsMassIcon, FactsGap):AtVerticalCenterIn(self.Facts):End()
-        Layouter(self.FactsHydroIcon):AnchorToRight(self.FactsHydro, 3):AtVerticalCenterIn(self.Facts)
+        Layouter(self.FactsEnergy):AnchorToLeft(self.FactsEnergyIcon, 3):AtVerticalCenterIn(self.Facts):End()
+        Layouter(self.FactsMassIcon):AnchorToLeft(self.FactsEnergy, FactsGap):AtVerticalCenterIn(self.Facts)
             :Width(MetaIconSize):Height(MetaIconSize):End()
+        Layouter(self.FactsMass):AnchorToLeft(self.FactsMassIcon, 3):AtVerticalCenterIn(self.Facts):End()
     end,
 
     ---@param self UICustomLobbyConfigInterface
@@ -336,38 +335,53 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end
         self.Facts:Show()
         local width, height = CustomLobbyMapCatalog.SizeInKm(scenario.Info)
-        self.FactsSize:SetText((width or "?") .. "x" .. (height or "?"))
+        self.FactsSize:SetText((width or "?") .. "x" .. (height or "?") .. " km")
         self.FactsPlayers:SetText(scenario.ArmyCount .. "p")
-        -- a map that is generated to be explored keeps its deposits to itself
-        local hidden = scenario.Info.hidePreviewMarkers
-        self.FactsMass:SetText(hidden and "?" or tostring(table.getn(scenario.Markers.MassPoints)))
-        self.FactsHydro:SetText(hidden and "?" or tostring(table.getn(scenario.Markers.HydroPoints)))
+
+        local mass, energy = self:ReclaimOf(scenario.Info)
+        for _, name in { 'FactsMass', 'FactsMassIcon', 'FactsEnergy', 'FactsEnergyIcon' } do
+            self[name]:SetHidden(not mass)
+        end
+        self.FactsMass:SetText(mass or "")
+        self.FactsEnergy:SetText(energy or "")
+    end,
+
+    --- What there is to reclaim on the map, to be shown: counted by the client, or else what the map says of itself.
+    --- "?" where the client can't know, and nothing without a client or before it answered.
+    ---@param self UICustomLobbyConfigInterface
+    ---@param info UILobbyScenarioInfo
+    ---@return string | false mass
+    ---@return string | false energy
+    ReclaimOf = function(self, info)
+        -- a map that is generated to be explored keeps this to itself
+        if info.hidePreviewMarkers then
+            return "?", "?"
+        end
+        local counted = CustomLobbyClientFeatures.MapReclaim()
+        if counted and counted.Mass then
+            return FormatAmount(counted.Mass), FormatAmount(counted.Energy)
+        end
+        local own = info.reclaim
+        if type(own) == "table" and type(own[1]) == "number" and type(own[2]) == "number" and own[1] + own[2] > 0 then
+            return FormatAmount(own[1]), FormatAmount(own[2])
+        end
+        if counted and not counted.Pending then
+            return "?", "?"
+        end
+        return false, false
     end,
 
     --- Creates the map meta row (author + reclaim) and makes the map name open the map's page. Kept
     --- out of __init, whose closure would pass Lua 5.0's 32-upvalue limit.
     ---@param self UICustomLobbyConfigInterface
     CreateMeta = function(self)
-        -- the map's author and reclaim, for every player (UI.md; before, only the host's map browser
-        -- showed them). Each part collapses when the map doesn't declare it.
+        -- the map's author, for every player; it collapses when the map doesn't name one
         self.Meta = Group(self, "CustomLobbyMapMeta")
         self.Meta:DisableHitTest()
         self.HasMeta = self.Trash:Add(LazyVarCreate(false))
         self.MetaAuthor = UIUtil.CreateText(self.Meta, "", Style.Size.Small, Style.Font.Body)
         self.MetaAuthor:SetColor(MetaColor)
         self.MetaAuthor:DisableHitTest()
-        self.MetaMass = UIUtil.CreateText(self.Meta, "", Style.Size.Small, Style.Font.Body)
-        self.MetaMass:SetColor(MetaColor)
-        self.MetaMass:DisableHitTest()
-        self.MetaMassIcon = Bitmap(self.Meta)
-        self.MetaMassIcon:SetTexture(UIUtil.UIFile(MassIcon))
-        self.MetaMassIcon:DisableHitTest()
-        self.MetaEnergy = UIUtil.CreateText(self.Meta, "", Style.Size.Small, Style.Font.Body)
-        self.MetaEnergy:SetColor(MetaColor)
-        self.MetaEnergy:DisableHitTest()
-        self.MetaEnergyIcon = Bitmap(self.Meta)
-        self.MetaEnergyIcon:SetTexture(UIUtil.UIFile(EnergyIcon))
-        self.MetaEnergyIcon:DisableHitTest()
 
         -- the map name opens the map's web page when it has an allowed one (lit on hover)
         self.MapUrl = false
@@ -393,20 +407,10 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     --- Lays the meta row out under the preview (its own method for the same upvalue reason).
     ---@param self UICustomLobbyConfigInterface
     LayoutMeta = function(self)
-        -- the meta row: [by author] [mass + icon] [energy + icon], centred as one group
         Layouter(self.Meta):AtHorizontalCenterIn(self):AnchorToBottom(self.Facts, 2):End()
         self.Meta.Height:Set(function() return LayoutHelpers.ScaleNumber(self.HasMeta() and MetaIconSize + 4 or 0) end)
-        self.Meta.Width:Set(function() return self:MetaWidth() end)
+        self.Meta.Width:Set(function() return self.MetaAuthor.Width() end)
         Layouter(self.MetaAuthor):AtLeftIn(self.Meta):AtVerticalCenterIn(self.Meta):End()
-        self.MetaMass.Left:Set(function()
-            return self.MetaAuthor.Right() + LayoutHelpers.ScaleNumber(self.MetaAuthor:GetText() ~= "" and 12 or 0)
-        end)
-        Layouter(self.MetaMass):AtVerticalCenterIn(self.Meta):End()
-        Layouter(self.MetaMassIcon):AnchorToRight(self.MetaMass, 3):AtVerticalCenterIn(self.Meta)
-            :Width(MetaIconSize):Height(MetaIconSize):End()
-        Layouter(self.MetaEnergy):AnchorToRight(self.MetaMassIcon, 8):AtVerticalCenterIn(self.Meta):End()
-        Layouter(self.MetaEnergyIcon):AnchorToRight(self.MetaEnergy, 3):AtVerticalCenterIn(self.Meta)
-            :Width(MetaIconSize):Height(MetaIconSize):End()
     end,
 
     --- Renders the author + reclaim row and the map-page link from the scenario info (`author`,
@@ -422,45 +426,9 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             self.MetaAuthor:SetText("")
         end
 
-        local reclaim = info.reclaim
-        local hasReclaim = type(reclaim) == "table" and type(reclaim[1]) == "number" and type(reclaim[2]) == "number"
-            and reclaim[1] + reclaim[2] > 0
-        if hasReclaim then
-            self.MetaMass:SetText(LOC("<LOC customlobby_0063>Reclaim") .. " " .. FormatAmount(reclaim[1]))
-            self.MetaEnergy:SetText(FormatAmount(reclaim[2]))
-            self.MetaMass:Show()
-            self.MetaMassIcon:Show()
-            self.MetaEnergy:Show()
-            self.MetaEnergyIcon:Show()
-        else
-            self.MetaMass:SetText("")
-            self.MetaEnergy:SetText("")
-            self.MetaMass:Hide()
-            self.MetaMassIcon:Hide()
-            self.MetaEnergy:Hide()
-            self.MetaEnergyIcon:Hide()
-        end
-
-        self.HasMeta:Set(hasReclaim or self.MetaAuthor:GetText() ~= "")
+        self.HasMeta:Set(self.MetaAuthor:GetText() ~= "")
         self.MapUrl = CustomLobbyLinks.IsAllowed(info.url) and info.url or false
         self.Name:SetColor(NameColor)
-    end,
-
-    --- The meta row's width: the author text plus, when the map declares reclaim, the two amounts
-    --- and their icons — so the row centres under the preview as one group.
-    ---@param self UICustomLobbyConfigInterface
-    ---@return number
-    MetaWidth = function(self)
-        local width = self.MetaAuthor.Width()
-        if self.MetaMass:GetText() ~= "" then
-            local s = LayoutHelpers.ScaleNumber
-            if self.MetaAuthor:GetText() ~= "" then
-                width = width + s(12)
-            end
-            width = width + self.MetaMass.Width() + s(3 + MetaIconSize + 8)
-                + self.MetaEnergy.Width() + s(3 + MetaIconSize)
-        end
-        return width
     end,
 
     --- Shows an amber "Unranked" note under the map when the game can't be ranked — active sim mods
