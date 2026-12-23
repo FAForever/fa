@@ -22,7 +22,7 @@
 
 -- The three small floating pickers a player opens by clicking a card's editable element: the **faction
 -- multi-toggle** (tick a subset of factions — more than one means random among them), the **colour
--- grid** (taken colours greyed; colours are scarce), and the **team list**. Each is a framed panel
+-- list** (taken colours greyed; colours are scarce), and the **team list**. Each is a framed panel
 -- anchored at a screen point, dismissed on click-outside / Esc — the same singleton + full-screen-cover
 -- pattern as CustomLobbyContextMenu, lifted above the slot rows' raised hit area.
 --
@@ -53,9 +53,8 @@ local Pad = 6
 local RowHeight = 24
 local LabelPadX = 8
 local RowWidth = 150         -- faction / team rows
-local Swatch = 22            -- colour grid cell
-local SwatchGap = 4
-local SwatchesPerRow = 8
+local SwatchWidth, SwatchHeight = 30, 12     -- a colour, as large as in the FAF lobby's list
+local SwatchGap = 5          -- from one to the next
 
 local HoverColor = Style.Color.OverlayHover
 local CheckOn = '/CHECKBOX/s_up.dds'
@@ -258,10 +257,10 @@ end
 --#endregion
 
 -------------------------------------------------------------------------------
---#region Colour grid
+--#region Colour list
 
 --- The set of PlayerColor indices already used by a seated player other than `exceptSlot` (greyed in
---- the grid — colours are scarce). Mirrors the host-side scarcity check, for UX.
+--- the list — colours are scarce). Mirrors the host-side scarcity check, for UX.
 ---@param exceptSlot number
 ---@return table<number, boolean>
 local function TakenColors(exceptSlot)
@@ -278,7 +277,7 @@ local function TakenColors(exceptSlot)
     return taken
 end
 
---- Opens the colour grid for `slot`'s player. Free colours are pickable (click applies + closes);
+--- Opens the list of colours for `slot`'s player, one under the other. Free colours are pickable (click applies + closes);
 --- colours taken by another seated player are greyed and inert; the player's current colour is framed.
 ---@param slot number
 ---@param player UICustomLobbyPlayer
@@ -288,18 +287,15 @@ function ShowColorPicker(slot, player, x, y)
     Hide()
     local colors = GameColors.PlayerColors
     local total = table.getn(colors)
-    local rows = math.ceil(total / SwatchesPerRow)
     local taken = TakenColors(slot)
 
-    local width = Pad * 2 + SwatchesPerRow * Swatch + (SwatchesPerRow - 1) * SwatchGap
-    local height = Pad * 2 + rows * Swatch + (rows - 1) * SwatchGap
+    local width = Pad * 2 + SwatchWidth
+    local height = Pad * 2 + total * SwatchHeight + (total - 1) * SwatchGap
     local panel = CreatePanel(width, height)
 
     for i = 1, total do
-        local col = math.mod(i - 1, SwatchesPerRow)
-        local rowIdx = math.floor((i - 1) / SwatchesPerRow)
-        local left = Pad + col * (Swatch + SwatchGap)
-        local top = Pad + rowIdx * (Swatch + SwatchGap)
+        local left = Pad
+        local top = Pad + (i - 1) * (SwatchHeight + SwatchGap)
         local color = i     -- Lua 5.0 shares the loop variable between closures; the handler needs its own
         local isTaken = taken[i]
         local isCurrent = player.PlayerColor == i
@@ -309,7 +305,7 @@ function ShowColorPicker(slot, player, x, y)
             local frame = Bitmap(panel)
             frame:SetSolidColor(Style.Color.White)
             frame:DisableHitTest()
-            Layouter(frame):Width(Swatch + 4):Height(Swatch + 4)
+            Layouter(frame):Width(SwatchWidth + 4):Height(SwatchHeight + 4)
                 :Left(function() return panel.Left() + scaled(left - 2) end)
                 :Top(function() return panel.Top() + scaled(top - 2) end):End()
         end
@@ -336,7 +332,7 @@ function ShowColorPicker(slot, player, x, y)
             swatch:DisableHitTest()
         end
 
-        Layouter(swatch):Width(Swatch):Height(Swatch)
+        Layouter(swatch):Width(SwatchWidth):Height(SwatchHeight)
             :Left(function() return panel.Left() + scaled(left) end)
             :Top(function() return panel.Top() + scaled(top) end):End()
     end
