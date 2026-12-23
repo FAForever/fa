@@ -37,8 +37,7 @@
 -- list can't take keyboard focus the way ItemList can, so arrow-key navigation lives with the
 -- owner (the dialog passes them on to the map column).
 --
--- A click on a row's star makes the map a favourite. The star shows on favourites and on the row under the
--- cursor; the list only paints what the owner says (`IsFavorite`).
+-- A click on a row's star makes the map a favourite, whose star is filled. The list only paints what the owner says (`IsFavorite`).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -50,9 +49,9 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 26
-local StarSize = 14
+local StarSize = 16
+local StarHit = 24         -- the room around it that takes the click
 local ScrollGap = 18       -- the scrollbar's gutter, inside the list
-local StarTexture = '/MODS/mod_favorite.dds'     -- a black square with the star cut out of it
 
 local EdgeWidth = 3        -- the bar at the start of the picked map's row
 
@@ -78,8 +77,9 @@ end
 ---@field Line Bitmap
 ---@field Name Text
 ---@field Meta Text
----@field Star Bitmap        # the star's colour
----@field StarCut Bitmap     # its shape over it
+---@field Star Bitmap
+---@field StarHit Bitmap
+---@field _starHover boolean
 ---@field _poolIndex number
 ---@field _hover boolean
 
@@ -181,14 +181,16 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Meta:DisableHitTest()
 
         row.Star = Bitmap(row)
-        row.StarCut = UIUtil.CreateBitmap(row, StarTexture)
-        row.StarCut:DisableHitTest()
+        row.Star:DisableHitTest()
+        row.StarHit = Bitmap(row)
+        row.StarHit:SetSolidColor(Style.Color.Transparent)
+        row._starHover = false
 
         Layouter(row.Background):Fill(row):End()
         Layouter(row.Edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
         Layouter(row.Line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
         Layouter(row.Star):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(StarSize):Height(StarSize):Over(row, 5):End()
-        Layouter(row.StarCut):Fill(row.Star):Over(row, 6):End()
+        Layouter(row.StarHit):AtCenterIn(row.Star):Width(StarHit):Height(RowHeight):Over(row, 6):End()
         Layouter(row.Meta):AnchorToLeft(row.Star, 6):AtVerticalCenterIn(row):End()
         Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
         row.Name:SetClipToWidth(true)
@@ -213,7 +215,10 @@ local CustomLobbyMapList = ClassUI(Group) {
             end
             return false
         end
-        row.Star.HandleEvent = function(control, event)
+        row.StarHit.HandleEvent = function(control, event)
+            if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                row._starHover = event.Type == 'MouseEnter'
+            end
             local index = self.ScrollTop + poolIndex
             local scenario = self.Items[index]
             if scenario and (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') then
@@ -297,11 +302,9 @@ local CustomLobbyMapList = ClassUI(Group) {
         local size = scenario.size and math.floor(scenario.size[1] / 50) or "?"
         row.Meta:SetText(size .. "km  ·  " .. players .. "p")
 
-        local favorite = self.IsFavorite(scenario)
-        row.Star:SetSolidColor(favorite and Style.Color.Gold or Style.Color.TextFaint)
-        local alpha = (favorite or row._hover) and 1.0 or 0.0
-        row.Star:SetAlpha(alpha)
-        row.StarCut:SetAlpha(alpha)
+        -- the outermost texels stay with a border of 0
+        local star = self.IsFavorite(scenario) and 'star_on' or row._starHover and 'star_over' or 'star'
+        row.Star:SetTexture(UIUtil.SkinnableFile('/client/' .. star .. '.dds'), 0)
     end,
 
     ---------------------------------------------------------------------------

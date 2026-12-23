@@ -152,6 +152,19 @@ def glyph(tool, c):
     return paint(blank(*art.size), shape, c)
 
 
+# the right half of the client's star (Lucide), from the top tip down
+STAR = [(12, 2), (12.475, 2.295), (14.785, 6.974), (15.4, 7.8), (16.38, 8.134), (21.546, 8.89), (22, 9.3), (21.84, 9.794),
+        (18.104, 13.432), (17.55, 14.3), (17.493, 15.31), (18.375, 20.45), (18.2, 20.95), (17.604, 21.01), (12.986, 18.582)]
+STAR = STAR + [(24 - x, y) for x, y in reversed(STAR)]
+
+
+def star(size, c, filled=False):
+    image = stroke(size, STAR, c, 1.7)
+    k = size / 24 * SCALE
+    inside = mask(size, size, lambda d: d.polygon([(x * k, y * k) for x, y in STAR], fill=255))
+    return paint(image, inside, c) if filled else image
+
+
 TOOLS = ['autobalance', 'closeslots', 'cputest', 'defaultoption', 'observer', 'randommap', 'lockseats/open',
          'lockseats/closed'] + ['autoteam/' + mode for mode in ('tvsb', 'lvsr', 'pvsi', 'manual', 'none')]
 
@@ -192,6 +205,9 @@ def build(name, t):
     down, tick = [(6, 9), (12, 15), (18, 9)], [(20, 6), (9, 17), (4, 12)]
     save(stroke(14, down, muted, 1.4), out, 'client', 'chevron.dds')
     save(stroke(14, down, text, 1.4), out, 'client', 'chevron_over.dds')
+    save(star(16, subtle), out, 'client', 'star.dds')
+    save(star(16, text), out, 'client', 'star_over.dds')
+    save(star(16, get('rating'), True), out, 'client', 'star_on.dds')
 
     # buttons with a fixed size: the states' fill, border and label strength
     states = {'up': (raised, line, text), 'over': (hover, strong, text),

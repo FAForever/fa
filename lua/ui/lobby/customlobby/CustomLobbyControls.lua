@@ -406,8 +406,7 @@ PlateHeight = 32
 ---@field IconSize? number                               # unscaled (default 20)
 ---@field CreateIcon? fun(parent: Control): Control    # builds the icon, for one that is no texture
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
----@field Primary? boolean                               # the one way forward: filled with the accent colour
----@field Tool? boolean                                  # narrows a list: filled with the accent colour while it is active
+---@field Primary? boolean                               # the way forward, or the tool of a list: filled with the accent colour
 ---@field Title? UnlocalizedString                       # tooltip title; without one there is no tooltip
 ---@field Body? UnlocalizedString                        # tooltip text
 ---@field OnClick fun(modifiers: KeyModifiers, active: boolean)
@@ -434,7 +433,7 @@ local PlateButton = Class(Group) {
         self.Enabled = true
         self.Hovered = false
 
-        self.Plate = CustomLobbyBox.Create(self, options.Primary and 'primary_up' or options.Tool and 'input' or 'ghost_up')
+        self.Plate = CustomLobbyBox.Create(self, options.Primary and 'primary_up' or 'ghost_up')
         self.Icon = options.CreateIcon and options.CreateIcon(self)
             or options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
         if self.Icon then
@@ -491,14 +490,9 @@ local PlateButton = Class(Group) {
         local options = self.Options
         local off = options.Toggle and not self.Active
         local lit = self.Hovered or options.Toggle and self.Active
-        local filled = options.Primary or options.Tool and self.Active
-        if options.Tool and self.Enabled and not filled then
-            self.Plate:SetLook(lit and 'field_over' or 'input')
-        else
-            self.Plate:SetLook((filled and 'primary_' or 'ghost_') .. (not self.Enabled and 'dis' or lit and 'over' or 'up'))
-        end
+        self.Plate:SetLook((options.Primary and 'primary_' or 'ghost_') .. (not self.Enabled and 'dis' or lit and 'over' or 'up'))
 
-        local color = filled and Style.Color.TextInverse or Style.Color.TextBright
+        local color = options.Primary and Style.Color.TextInverse or Style.Color.TextBright
         if not self.Enabled then
             color = Style.Color.TextFaint
         elseif off then

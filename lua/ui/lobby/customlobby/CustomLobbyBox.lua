@@ -26,7 +26,7 @@
 --
 -- Looks: 'card' (an area of the lobby), 'well' (a list or field inside a card or dialog), 'menu' (what floats over
 -- the rest), 'field' (a box to search in), 'input' (one to write
--- in, and a tool over a list), 'field_over' (a value that can be changed, under the cursor), and 'ghost' / 'primary' with '_up', '_over' and
+-- in), 'field_over' (a value that can be changed, under the cursor), and 'ghost' / 'primary' with '_up', '_over' and
 -- '_dis' (buttons).
 
 local UIUtil = import("/lua/ui/uiutil.lua")

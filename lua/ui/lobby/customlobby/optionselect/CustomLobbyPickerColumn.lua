@@ -189,7 +189,7 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         self.SearchHint:DisableHitTest()
         update()
         if tool then
-            tool.Tool = true
+            tool.Primary = true
             self.Tool = Controls.CreatePlateButton(self.SearchRow, tool)
         end
     end,

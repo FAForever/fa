@@ -168,7 +168,6 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
         self.Tabs[FavoritesTab]:SetLabel(LOC("<LOC customlobby_0054>Favourites") .. " (" .. table.getn(favorites) .. ")")
         local narrowed = self.Filter:Count()
         self.Tool:SetLabel(LOC("<LOC customlobby_0056>Filter") .. (narrowed > 0 and " " .. narrowed or ""))
-        self.Tool:SetActive(narrowed > 0)
         self.Footer[1]:SetEnabled(not table.empty(self.Filtered))
     end,
 
