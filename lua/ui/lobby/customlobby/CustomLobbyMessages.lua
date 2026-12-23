@@ -370,8 +370,8 @@ CustomLobbyMessages = {
     ChatMessage = {
         ---@class UICustomLobbyChatMessageMessage : UILobbyReceivedMessage
         ---@field Id string
-        ---@field SenderID UILobbyPeerId
-        ---@field SenderName string
+        ---@field AuthorID UILobbyPeerId          # who wrote it: the engine sets `SenderID` / `SenderName` to the host, which relays
+        ---@field AuthorName string
         ---@field Text string
         ---@field Recipient? UILobbyPeerId        # set = whisper (the target's OwnerID); absent = public
         ---@field RecipientName? string           # the target's display name, so an outgoing whisper reads "To X"
@@ -383,6 +383,9 @@ CustomLobbyMessages = {
             end
             if type(data.Id) ~= 'string' then
                 return false, "ChatMessage has no Id"
+            end
+            if type(data.AuthorName) ~= 'string' then
+                return false, "ChatMessage has no AuthorName"
             end
             if data.Recipient ~= nil and type(data.Recipient) ~= 'string' then
                 return false, "ChatMessage has a malformed Recipient"

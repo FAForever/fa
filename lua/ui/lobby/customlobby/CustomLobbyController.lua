@@ -1454,8 +1454,8 @@ end
 function ProcessChatMessage(instance, data)
     CustomLobbyChatModel.Receive(CustomLobbyChatModel.GetSingleton(), {
         Id = data.Id,
-        SenderId = data.SenderID,
-        SenderName = data.SenderName,
+        SenderId = data.AuthorID,
+        SenderName = data.AuthorName,
         Text = data.Text,
         Kind = data.Recipient and 'whisper' or 'chat',
         Recipient = data.RecipientName or false,
@@ -1497,8 +1497,8 @@ function ProcessRequestChat(instance, data)
     local message = {
         Type = 'ChatMessage',
         Id = data.Id,
-        SenderID = data.SenderID,
-        SenderName = FindNameForOwner(data.SenderID),
+        AuthorID = data.SenderID,
+        AuthorName = FindNameForOwner(data.SenderID),
         Text = data.Text,
         Recipient = recipient,
         RecipientName = recipient and FindNameForOwner(recipient) or nil,
