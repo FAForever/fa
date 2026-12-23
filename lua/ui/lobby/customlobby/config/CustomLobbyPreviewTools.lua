@@ -20,31 +20,26 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The buttons under the lobby's map preview: a row with a toggle per map overlay, "enlarge" and the
--- mission briefing, and below it the host's "change map". Both rows span the preview.
+-- The buttons under the lobby's map preview: a row as wide as it, with a toggle per map overlay, "enlarge"
+-- and the mission briefing. (The host changes the map in the options dialog.)
 --
 -- A button is only there while the current map has something to show for it (few maps have
 -- civilians, fewer ship terrain masks or a briefing), so the visible
 -- buttons share the row's width. TO ADD AN OVERLAY: append it to `Overlays` and teach
 -- CustomLobbyScenarioPreview to draw its `Kind`.
 
-local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
-
 local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
 local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
-local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
-local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local ButtonHeight = 28
 local Gap = 4
 
---- The unscaled height of the two rows.
-Height = 2 * ButtonHeight + Gap
+--- The unscaled height of the row.
+Height = 28
 
 --- An overlay's button.
 ---@class UICustomLobbyOverlayTool
@@ -92,25 +87,20 @@ local Overlays = {
 ---@field Toggles UICustomLobbyPlateButton[]    # parallel to `Overlays`
 ---@field EnlargeButton UICustomLobbyPlateButton
 ---@field BriefingButton UICustomLobbyPlateButton
----@field ConfigButton UICustomLobbyPlateButton
----@field Row Group
 ---@field ScenarioObserver LazyVar
----@field CanEditObserver LazyVar
 local CustomLobbyPreviewTools = ClassUI(Group) {
 
     ---@param self UICustomLobbyPreviewTools
     ---@param parent Control
     ---@param surface UICustomLobbyScenarioPreview
-    ---@param canEditSetup LazyVar<boolean>
-    __init = function(self, parent, surface, canEditSetup)
+    __init = function(self, parent, surface)
         Group.__init(self, parent, "CustomLobbyPreviewTools")
         self.Trash = TrashBag()
 
-        self.Row = Group(self, "CustomLobbyPreviewToolRow")
         self.Toggles = {}
         for index, overlay in ipairs(Overlays) do
             local kind = overlay.Kind
-            local toggle = Controls.CreatePlateButton(self.Row, {
+            local toggle = Controls.CreatePlateButton(self, {
                 Icon = overlay.Texture, Toggle = true, Title = overlay.Title, Body = overlay.Body,
                 OnClick = function(_, active) surface:SetOverlayVisible(kind, active) end,
             })
@@ -120,33 +110,20 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
         end
 
         -- for everyone (Story L159)
-        self.EnlargeButton = Controls.CreatePlateButton(self.Row, {
+        self.EnlargeButton = Controls.CreatePlateButton(self, {
             Icon = '/dialogs/zoom_btn/zoom_btn_up.dds',
             Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
             OnClick = function() CustomLobbyLargePreview.Open(GetFrame(0)) end,
         })
-        self.BriefingButton = Controls.CreatePlateButton(self.Row, {
+        self.BriefingButton = Controls.CreatePlateButton(self, {
             Icon = '/BUTTON/log/_btn_up.dds',
             Title = "Briefing", Body = "Read the mission briefing of this map.",
             OnClick = function() CustomLobbyBriefing.Open(GetFrame(0)) end,
         })
-
-        self.ConfigButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC customlobby_0002>Change map",
-            Title = "<LOC customlobby_0002>Change map", Body = "Pick a different scenario (host only).",
-            OnClick = function() CustomLobbyMapSelect.Open(GetFrame(0)) end,
-        })
-        self.CanEditObserver = self.Trash:Add(LazyVarDerive(canEditSetup, function(canEditLazy)
-            local canEdit = canEditLazy()
-            self.ConfigButton:SetEnabled(canEdit)
-        end))
     end,
 
     ---@param self UICustomLobbyPreviewTools
     __post_init = function(self)
-        Layouter(self.Row):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(ButtonHeight):End()
-        Layouter(self.ConfigButton):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(ButtonHeight):End()
-
         self.ScenarioObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyScenarioDerivedModel.GetScenarioVar(), function(scenarioLazy)
                 self:Arrange(scenarioLazy())
@@ -168,8 +145,8 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
         sort(self.BriefingButton, scenario and scenario.Briefing)
 
         -- a hidden control needs its size too, so those lie under the visible ones
-        Controls.LayoutPlateGrid(self.Row, hidden, 1, 0, ButtonHeight, -ButtonHeight)
-        Controls.LayoutPlateGrid(self.Row, shown, table.getn(shown), 0, ButtonHeight, Gap)
+        Controls.LayoutPlateGrid(self, hidden, 1, 0, Height, -Height)
+        Controls.LayoutPlateGrid(self, shown, table.getn(shown), 0, Height, Gap)
         for _, tool in hidden do
             tool:Hide()
         end
@@ -184,11 +161,10 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
     end,
 }
 
---- Builds the buttons for a preview's `surface`. `canEditSetup` gates the map button.
+--- Builds the buttons for a preview's `surface`.
 ---@param parent Control
 ---@param surface UICustomLobbyScenarioPreview
----@param canEditSetup LazyVar<boolean>
 ---@return UICustomLobbyPreviewTools
-Create = function(parent, surface, canEditSetup)
-    return CustomLobbyPreviewTools(parent, surface, canEditSetup)
+Create = function(parent, surface)
+    return CustomLobbyPreviewTools(parent, surface)
 end

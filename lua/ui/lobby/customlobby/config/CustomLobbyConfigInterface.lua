@@ -26,7 +26,7 @@
 --   ┌ map preview (square, bound) ─┐
 --   │                              │
 --   └──────────────────────────────┘
---   [ o ][ o ][ + ][ map ][ random ]    icons (CustomLobbyPreviewTools)
+--   [  o   ][   o   ][   +  ]    icons (CustomLobbyPreviewTools)
 --   by <author>  1.2M  300k             only for a map that declares them
 --   ┌ the options, mods or units ──┐
 --   │ …                            │
@@ -81,7 +81,7 @@ local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 --- The buttons under the list. Everyone may pick mods: the UI mods are their own, and the dialog keeps the
 --- sim mods to the host.
 local Lists = {
-    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, Body = "Show the game options. The host changes them here." },
+    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, Body = "Show the game options. The host changes them and the map here." },
     { Label = "Mods", Open = CustomLobbyModSelect.Open, Everyone = true, Body = "Show the mods, and pick them: the game's are up to the host, your own UI mods are up to you." },
     { Label = "<LOC tooltipui0211>Units", Open = CustomLobbyUnitSelect.Open, Body = "Show the restricted units. The host changes them here." },
 }
@@ -168,7 +168,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self.CanEditSetup:Set(function()
             return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
         end)
-        self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview.Surface, self.CanEditSetup)
+        self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview.Surface)
         self.Tabs = CustomLobbyTabs.Create(self, {
             NoStrip = true,
             Tabs = {

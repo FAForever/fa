@@ -34,6 +34,9 @@
 -- the host-authoritative `RequestSetGameOptions` intent (game options are synced). An option that
 -- is *not* at its default is marked per row (a dot + tinted label) by the column.
 --
+-- It is also the way to the map: "Change map" opens the map-select dialog over it. A map picked there counts
+-- at once; this dialog stays open and swaps the scenario's options for those of the new map.
+--
 -- Top bar: a search filter (by option label) and a "<LOC lobui_0422>Hide default options" toggle. (Per-column show/hide
 -- toggles would need the columns to reflow, which the Grid can't do without rebuilding — left for
 -- later; the three columns are fixed for now.)
@@ -46,6 +49,7 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
+local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyOptionColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptioncolumn.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
@@ -54,6 +58,7 @@ local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lu
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
@@ -94,6 +99,7 @@ end
 ---@field ModOptions ScenarioOption[]
 ---@field OnConfirmCb fun(values: table<string, any>)
 ---@field OnCancelCb fun()
+---@field ScenarioFile FileName | false      # the map whose options are shown
 ---@field HideDefaults boolean
 ---@field TitleArea Group
 ---@field ActionArea Group
@@ -104,6 +110,8 @@ end
 ---@field LobbyColumn UICustomLobbyOptionColumn
 ---@field ScenarioColumn UICustomLobbyOptionColumn
 ---@field ModColumn UICustomLobbyOptionColumn
+---@field ScenarioObserver LazyVar
+---@field MapButton Button
 ---@field ResetButton Button
 ---@field SelectButton Button
 ---@field CancelButton Button
@@ -119,6 +127,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.Trash = TrashBag()
         self.OnConfirmCb = options.onConfirm
         self.OnCancelCb = options.onCancel
+        self.ScenarioFile = options.scenarioFile
         self.Ready = false
 
         -- working copy of the values; the columns read + write this same table
@@ -169,12 +178,21 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
             function(modifiers) self:ResetToDefaults() end,
             "Reset every option to its default value.")
 
+        self.MapButton = Controls.CreateDialogButton(self.ActionArea, "<LOC customlobby_0002>Change map",
+            function(modifiers) CustomLobbyMapSelect.Open(GetFrame(0)) end,
+            "Pick a different map. What you changed here stays.")
+
         self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
             function(modifiers) self:Confirm() end)
 
         self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
             function(modifiers) self.OnCancelCb() end)
         --#endregion
+
+        self.ScenarioObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyLaunchModel.GetSingleton().ScenarioFile, function(fileLazy)
+                self:OnScenarioChanged(fileLazy())
+            end))
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -209,7 +227,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         --#region actions
         Layouter(self.SelectButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
         Layouter(self.CancelButton):AnchorToLeft(self.SelectButton, 12):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.ResetButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
+        Layouter(self.MapButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
+        Layouter(self.ResetButton):AnchorToRight(self.MapButton, 12):AtVerticalCenterIn(self.ActionArea):End()
         --#endregion
     end,
 
@@ -221,6 +240,22 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.LobbyColumn:Initialize()
         self.ScenarioColumn:Initialize()
         self.ModColumn:Initialize()
+        self:RefreshColumns()
+    end,
+
+    --- Swaps the options of the previous map for those of a newly picked one, which start at their defaults.
+    ---@param self UICustomLobbyOptionSelect
+    ---@param scenarioFile FileName | false
+    OnScenarioChanged = function(self, scenarioFile)
+        if scenarioFile == self.ScenarioFile then
+            return
+        end
+        self.ScenarioFile = scenarioFile
+        for _, option in self.ScenarioOptions do
+            self.Values[option.key] = nil
+        end
+        self.ScenarioOptions = CustomLobbyMapCatalog.LoadOptions(scenarioFile)
+        self.ScenarioColumn:SetData(self.ScenarioOptions, self.Values)
         self:RefreshColumns()
     end,
 
