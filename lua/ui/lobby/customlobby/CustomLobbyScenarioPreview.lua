@@ -116,7 +116,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.CivilianIcons = {}
 
         self.Shown = {
-            spawns = true, resources = true, wrecks = true, civilians = true,
+            spawns = true, resources = true, wrecks = true, civilians = false,
             water = false, cliffs = false, buildable = false,
         }
 
