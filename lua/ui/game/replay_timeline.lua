@@ -1206,7 +1206,7 @@ function Create(keepMoments)
             width = math.max(width, t1.Width() + t2.Width() + Scale(30), t3.Width() + Scale(20))
         end
         card.Width:Set(width)
-        card.Left:Set(math.max(bar.Left(), math.min(bar.Right() - width, anchorX - width / 2)))
+        card.Left:Set(math.max(bar.Left(), math.min(bar.Right() - width, math.floor(anchorX - width / 2))))
         if not Frame.Attach(card, 'card', Skin(), 0) then
             local back = Rect(card, Alpha('05090b', 0xf0), 0)
             LayoutHelpers.FillParent(back, card)
@@ -1297,6 +1297,9 @@ function Create(keepMoments)
                     state.shownVersion = -1
                 end
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                -- the jump can put this tile ahead of the playhead, where the closed eye hides it
+                state.hover = false
+                state.shownVersion = -1
                 HideCard()
                 Seek(g.moments[1].t - K.EarlyTicks)
                 return true
