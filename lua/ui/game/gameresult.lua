@@ -47,7 +47,8 @@ function DoGameResult(armyIndex, result)
 
     LOG("Session end: ", result)
 
-    if import("/lua/AutorunSession.lua").ExitOnEnd() then
+    -- the autorun module is only loaded when the game was started with `/autorun`
+    if HasCommandLineArg('/autorun') and import("/lua/AutorunSession.lua").ExitOnEnd() then
         LOG("Autorun session over, exiting")
         ExitApplication()
         return

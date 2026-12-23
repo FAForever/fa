@@ -52,7 +52,8 @@ function StartFrontEndUI()
         IN_RemoveKeyMapTable(keyMap.debugKeyMap)                
     end    
     
-    if import("/lua/AutorunSession.lua").StartFromFrontEnd() then
+    -- the autorun module is only loaded when the game was started with `/autorun`
+    if HasCommandLineArg('/autorun') and import("/lua/AutorunSession.lua").StartFromFrontEnd() then
         return
     end
 
