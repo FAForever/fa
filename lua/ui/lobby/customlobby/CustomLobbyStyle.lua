@@ -110,7 +110,9 @@ Color = {
     -- Markers — the numbered start spots on a map preview.
     Marker         = 'cc1c2228',
     MarkerMuted    = '661c2228',   -- a closed spot
-    MarkerPlate    = 'ff14191d',   -- under a player's faction
+
+    -- The factions, in the order of the game's list.
+    Factions = { 'ff2d8fd6', 'ff2fa63c', 'ffd01818', 'ffe8ae10' },
 }
 
 --#endregion
