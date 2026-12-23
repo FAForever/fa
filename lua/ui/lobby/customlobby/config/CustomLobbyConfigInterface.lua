@@ -26,7 +26,8 @@
 --   │ Seton's Clutch               │    opens the map's page
 --   │ Game quality: 80%            │    only for two teams
 --   │ preview (square, bound)      │    its buttons lie on it (CustomLobbyPreviewTools)
---   │ by <author>  1.2M  300k      │    only for a map that declares them
+--   │ 20x20  8p  36 m  4 e         │    size, players, mass and hydrocarbon points
+--   │ by <author>  Reclaim 1.2M ...│    only for a map that declares them
 --   │ Unranked - ...               │    only for a game that is
 --   └──────────────────────────────┘
 --   ┌ options ─────────────────────┐
@@ -56,6 +57,7 @@ local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/mo
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
@@ -73,6 +75,7 @@ local ButtonsGap = 18            -- between the options and the buttons under th
 local BoxGap = 26                -- between the areas, whose cards stand out by 8 each
 local AuthorMaxChars = 24
 local MetaIconSize = 12
+local FactsGap = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 
@@ -114,6 +117,14 @@ end
 ---@field Options UICustomLobbyOptionsPanel
 ---@field OptionsButton UICustomLobbyPlateButton
 ---@field PresetsButton UICustomLobbyPlateButton      # the setup presets (host loads and saves; a client saves only)
+---@field Facts Group            # the map's size, players, mass and hydrocarbon points
+---@field HasFacts LazyVar<boolean>
+---@field FactsSize Text
+---@field FactsPlayers Text
+---@field FactsMass Text
+---@field FactsMassIcon Bitmap
+---@field FactsHydro Text
+---@field FactsHydroIcon Bitmap
 ---@field Meta Group             # "by <author>" + the map's reclaim (mass / energy), "" for most maps
 ---@field HasMeta LazyVar<boolean>
 ---@field MetaAuthor Text
@@ -152,6 +163,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         Tooltip.AddControlTooltipManual(self.Quality, "Match quality",
             "How likely an even game is, by the players' ratings (Trueskill). It shows for two teams only, and not when a spawn mode moves players at launch.")
 
+        self:CreateFacts()
         self:CreateMeta()
 
         -- rating-eligibility note under the map: amber when the game can't be ranked. Sim mods
@@ -204,7 +216,8 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     __post_init = function(self)
         Layouter(self.MapBox):AtLeftIn(self):AtRightIn(self):AtTopIn(self):End()
         self.MapBox.Bottom:Set(function()
-            return self.IsUnranked() and self.Ranked.Bottom() or self.HasMeta() and self.Meta.Bottom() or self.Preview.Bottom()
+            return self.IsUnranked() and self.Ranked.Bottom() or self.HasMeta() and self.Meta.Bottom()
+                or self.HasFacts() and self.Facts.Bottom() or self.Preview.Bottom()
         end)
         self.MapBox.Height:Set(function() return self.MapBox.Bottom() - self.MapBox.Top() end)
 
@@ -221,6 +234,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox, HeadHeight):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
 
+        self:LayoutFacts()
         self:LayoutMeta()
         Layouter(self.Ranked):AtHorizontalCenterIn(self):AnchorToBottom(self.Meta, 1):End()
 
@@ -256,6 +270,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             local hasFile = CustomLobbyLaunchModel.GetSingleton().ScenarioFile()
             self.Name:SetText(hasFile and "Unknown map" or "No map selected")
         end
+        self:RefreshFacts(scenario)
         self:RefreshMeta(scenario and scenario.Info or false)
     end,
 
@@ -277,6 +292,56 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             Body = "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.",
             OnClick = function() CustomLobbyPresetSelect.Open(GetFrame(0)) end,
         })
+    end,
+
+    --- Creates the row of facts under the preview: the size, the players, the mass and the hydrocarbon points.
+    ---@param self UICustomLobbyConfigInterface
+    CreateFacts = function(self)
+        self.Facts = Group(self, "CustomLobbyMapFacts")
+        self.HasFacts = self.Trash:Add(LazyVarCreate(false))
+        for _, name in { 'FactsSize', 'FactsPlayers', 'FactsMass', 'FactsHydro' } do
+            self[name] = UIUtil.CreateText(self.Facts, "", Style.Size.Small, Style.Font.Body)
+            self[name]:SetColor(MetaColor)
+        end
+        self.FactsMassIcon = Bitmap(self.Facts, UIUtil.UIFile(MassIcon))
+        self.FactsHydroIcon = Bitmap(self.Facts, UIUtil.UIFile(EnergyIcon))
+        self.Facts:DisableHitTest(true)
+    end,
+
+    ---@param self UICustomLobbyConfigInterface
+    LayoutFacts = function(self)
+        Layouter(self.Facts):AtHorizontalCenterIn(self):AnchorToBottom(self.Preview, 5):End()
+        self.Facts.Height:Set(function() return LayoutHelpers.ScaleNumber(self.HasFacts() and MetaIconSize + 4 or 0) end)
+        self.Facts.Width:Set(function()
+            return self.FactsSize.Width() + self.FactsPlayers.Width() + self.FactsMass.Width() + self.FactsHydro.Width()
+                + LayoutHelpers.ScaleNumber(3 * FactsGap + 2 * (MetaIconSize + 3))
+        end)
+        Layouter(self.FactsSize):AtLeftIn(self.Facts):AtVerticalCenterIn(self.Facts):End()
+        Layouter(self.FactsPlayers):AnchorToRight(self.FactsSize, FactsGap):AtVerticalCenterIn(self.Facts):End()
+        Layouter(self.FactsMass):AnchorToRight(self.FactsPlayers, FactsGap):AtVerticalCenterIn(self.Facts):End()
+        Layouter(self.FactsMassIcon):AnchorToRight(self.FactsMass, 3):AtVerticalCenterIn(self.Facts)
+            :Width(MetaIconSize):Height(MetaIconSize):End()
+        Layouter(self.FactsHydro):AnchorToRight(self.FactsMassIcon, FactsGap):AtVerticalCenterIn(self.Facts):End()
+        Layouter(self.FactsHydroIcon):AnchorToRight(self.FactsHydro, 3):AtVerticalCenterIn(self.Facts)
+            :Width(MetaIconSize):Height(MetaIconSize):End()
+    end,
+
+    ---@param self UICustomLobbyConfigInterface
+    ---@param scenario UICustomLobbyScenario | false
+    RefreshFacts = function(self, scenario)
+        self.HasFacts:Set(scenario and true or false)
+        if not scenario then
+            self.Facts:Hide()
+            return
+        end
+        self.Facts:Show()
+        local width, height = CustomLobbyMapCatalog.SizeInKm(scenario.Info)
+        self.FactsSize:SetText((width or "?") .. "x" .. (height or "?"))
+        self.FactsPlayers:SetText(scenario.ArmyCount .. "p")
+        -- a map that is generated to be explored keeps its deposits to itself
+        local hidden = scenario.Info.hidePreviewMarkers
+        self.FactsMass:SetText(hidden and "?" or tostring(table.getn(scenario.Markers.MassPoints)))
+        self.FactsHydro:SetText(hidden and "?" or tostring(table.getn(scenario.Markers.HydroPoints)))
     end,
 
     --- Creates the map meta row (author + reclaim) and makes the map name open the map's page. Kept
@@ -329,7 +394,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     ---@param self UICustomLobbyConfigInterface
     LayoutMeta = function(self)
         -- the meta row: [by author] [mass + icon] [energy + icon], centred as one group
-        Layouter(self.Meta):AtHorizontalCenterIn(self):AnchorToBottom(self.Preview, 4):End()
+        Layouter(self.Meta):AtHorizontalCenterIn(self):AnchorToBottom(self.Facts, 2):End()
         self.Meta.Height:Set(function() return LayoutHelpers.ScaleNumber(self.HasMeta() and MetaIconSize + 4 or 0) end)
         self.Meta.Width:Set(function() return self:MetaWidth() end)
         Layouter(self.MetaAuthor):AtLeftIn(self.Meta):AtVerticalCenterIn(self.Meta):End()
@@ -361,7 +426,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         local hasReclaim = type(reclaim) == "table" and type(reclaim[1]) == "number" and type(reclaim[2]) == "number"
             and reclaim[1] + reclaim[2] > 0
         if hasReclaim then
-            self.MetaMass:SetText(FormatAmount(reclaim[1]))
+            self.MetaMass:SetText(LOC("<LOC customlobby_0063>Reclaim") .. " " .. FormatAmount(reclaim[1]))
             self.MetaEnergy:SetText(FormatAmount(reclaim[2]))
             self.MetaMass:Show()
             self.MetaMassIcon:Show()
