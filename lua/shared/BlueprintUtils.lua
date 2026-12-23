@@ -324,8 +324,10 @@ function GetWeaponFiringCycle(weaponBp)
             if not rackFireTogether and index ~= rackCount then
                 -- counted projectiles go back to the idle state after each rack and charge again on
                 -- the next `OnFire` call, a tick after the rack fired. Checked in game: the Cybran
-                -- tactical missile launcher fires its 4 missiles 3.2 seconds apart
-                local busyTime = subCycleTime + chargeTime
+                -- tactical missile launcher fires its 4 missiles 3.2 seconds apart. Other weapons go
+                -- straight back to the fire ready state, so they only charge before the first rack
+                local rackChargeTime = countedProjectile and chargeTime or 0
+                local busyTime = subCycleTime + rackChargeTime
                 local segment
                 if packTime > 0 then
                     segment = MathMax(firingCooldown, GetPackingSegment(weaponBp, busyTime, packTime))
@@ -340,7 +342,7 @@ function GetWeaponFiringCycle(weaponBp)
                     end
                 end
                 if energyCharge > 0 then
-                    segment = DelayForEnergyCharge(segment, chargeTime + subCycleTime + energyCharge, firingCooldown)
+                    segment = DelayForEnergyCharge(segment, rackChargeTime + subCycleTime + energyCharge, firingCooldown)
                 end
                 cycleTime = cycleTime + segment
                 subCycleTime = 0
@@ -354,13 +356,21 @@ function GetWeaponFiringCycle(weaponBp)
 
     -- without a salvo reload, a counted projectile weapon that charges goes back to the idle state
     -- after the last rack too, so it waits the same tick for `OnFire`. Checked in game: the UEF
-    -- strategic missile submarine fires its 2 missiles 4.2 seconds apart. Other weapons also go
-    -- back to the idle state then, but they always wait for `OnFire`, which the cooldown covers
-    -- after the last rack, counted projectile weapons only pack up without a salvo reload or charge
+    -- strategic missile submarine fires its 2 missiles 4.2 seconds apart.
+    -- Other weapons that charge also go back to the idle state then, and only charge at the next
+    -- `OnFire`, after the cooldown. With `RackSalvoFiresAfterCharge` they fire right after charging,
+    -- so the charge overlaps the next cooldown. Without it they wait for another `OnFire`, which
+    -- adds a cooldown. Checked in game: the missile racks of the Continental fire 6 missiles 0.3
+    -- seconds apart, and the next 6 after 0.6 seconds.
+    -- Counted projectile weapons only pack up after the last rack without a salvo reload or charge
     local busyTime = subCycleTime + chargeTime + reloadTime
     local segment
     if packTime > 0 and reloadTime == 0 and chargeTime == 0 then
         segment = MathMax(firingCooldown, GetPackingSegment(weaponBp, busyTime, packTime))
+    elseif reloadTime == 0 and chargeTime > 0 and not countedProjectile
+        and not weaponBp.RackSalvoFiresAfterCharge
+    then
+        segment = MathMax(firingCooldown, subCycleTime + 0.1) + MathMax(firingCooldown, chargeTime + 0.1)
     else
         if countedProjectile and reloadTime == 0 and chargeTime > 0 then
             busyTime = busyTime + 0.1
