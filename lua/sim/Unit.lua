@@ -27,6 +27,7 @@ local DebugUnitComponent = import("/lua/sim/units/components/debugunitcomponent.
 local FastDecayComponent = import("/lua/sim/units/components/fastdecayunitcomponent.lua").FastDecayComponent
 
 local GetBlueprintCaptureCost = import('/lua/shared/capturecost.lua').GetBlueprintCaptureCost
+local GetWreckageValue = import("/lua/shared/blueprintutils.lua").GetWreckageValue
 
 local TrashBag = TrashBag
 local TrashAdd = TrashBag.Add
@@ -1989,31 +1990,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             return nil
         end
 
-        local mass, energy = self:GetTotalResourceCosts()
-        mass = mass * (bp.Wreckage.MassMult or 0)
-        energy = energy * (bp.Wreckage.EnergyMult or 0)
+        -- the mass value is also reduced based on the tech tier, see `BlueprintUtils.WreckageMassTechMultipliers`
+        local mass, energy = GetWreckageValue(bp, self:GetTotalResourceCosts())
         local timeMult = (bp.Wreckage.ReclaimTimeMultiplier or 1)
         local pos = self:GetPosition()
         local wasOutside = false
         local layer = self.Layer
-
-        -- Reduce the mass value based on the tech tier
-        -- by default we reduce the mass value 2 times by 90% for a total of 81%
-        local mass_tech_mult = 0.9
-        local tech_category = bp.TechCategory
-
-        -- We reduce the mass value based on tech category
-        if tech_category == 'TECH1' then
-            mass_tech_mult = 0.9
-        elseif tech_category == 'TECH2' then
-            mass_tech_mult = 0.8
-        elseif tech_category == 'TECH3' then
-            mass_tech_mult = 0.7
-        elseif tech_category == 'EXPERIMENTAL' then
-            mass_tech_mult = 0.6
-        end
-        
-        mass = mass * mass_tech_mult
 
         -- Reduce the mass value of submerged wrecks
         if layer == 'Water' or layer == 'Sub' or layer == 'Seabed' then

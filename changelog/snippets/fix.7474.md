@@ -1,0 +1,1 @@
+- Fix the score panel's Observer row standing alone over a hidden score panel, and being added twice after the panel was hidden, which filled the log with layout errors (#7474).
