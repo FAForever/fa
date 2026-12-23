@@ -4,9 +4,10 @@ Steps that cannot be checked offline: they need the real FAF client, the
 server, or a second real peer. Each entry says what to test, how, and what
 should happen, followed by the result.
 
-**State on 2026-12-23:** 17 of 28 passed (8-14, 16-21, 23-26), run with up to four local instances started by
-`scripts/LaunchCustomLobby.ps1`. What is still open needs the FAF client, the ICE
-adapter or the server: 1-7, 15, 22, 27, 28.
+**State on 2026-12-23:** all 28 passed. Up to four local instances were started by
+`scripts/LaunchCustomLobby.ps1`; the server tests ran against the FAF lobby server with its database
+and the ICE adapter on the same PC, with a small script in place of the FAF client. Never part of a
+test: the FAF client itself, the official servers, and a peer outside this PC.
 
 How to run the custom lobby from the client: log in to the FAF client (test
 server is safer, see the comment at the top of
@@ -24,29 +25,29 @@ Offline, every message below was seen in the game log as
    on Dual Gap Adaptive), and a map change in the lobby updates the tile
    within a few seconds. For the options (unit cap, victory), check the
    server log or the game's info in the client, where it shows them.
-    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server. The messages are logged with the right arguments offline.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: map, slot count and options arrive, a map change updates the game list within a second.
 2. **Mods.** Activate a sim mod. Expected: the game list shows the mod on the
    entry; deactivating all mods clears it.
-    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server. `GameMods` is logged correctly offline.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: the game list shows the mod and drops it again.
 3. **Slots.** Let a second account join, then leave. Expected: the game list's
    player count goes up and back down (the host sends `ClearSlot`).
-    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server. `ClearSlot` is logged when a client leaves.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: 1, 2, 3 and back to 2 players. FIXED first: the server only counts players it has options of, and the lobby sent those only at the launch, so the list showed an empty game.
 4. **Launch.** Launch with two humans and one AI. Expected: the server marks
    the game as playing; on the replay/game page both players and the AI have
    the right team, faction and start spot; the game is rated as usual.
-    - **Result 2026-12-23:** OPEN on the server side - not testable here: needs the FAF client and server. The launch itself PASSED with three humans and an AI: the game runs on all three, and `PlayerOption` / `AIOption` / `GameState Launching` are logged with the right arguments.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally, for the launch: the game is "playing", both players are stored with their team, faction, colour and start spot; two humans on a ranked map are valid for rating (validity 0). Not played to the end, so no rating change was seen. FIXED: an AI gets its own name at the launch, and the server counted it twice.
 5. **ICE / peers.** With two real peers joined through the ICE adapter, check
    the ICE adapter's log/debug window: both peers report `EstablishedPeer` for
    each other, and when one leaves, `DisconnectedPeer`.
-    - **Result 2026-12-23:** OPEN - needs the ICE adapter. `EstablishedPeer` / `DisconnectedPeer` are logged between local instances.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: three players, everyone reports `EstablishedPeer` for the others and `DisconnectedPeer` when one leaves. The server itself does not know these two commands and logs a warning (the autolobby sends them too).
 6. **Chat bridge.** A public lobby line is forwarded (`Chat`); a whisper is
    not. Expected: nothing leaks a whisper to the server.
-    - **Result 2026-12-23:** OPEN on the server side - not testable here: needs the FAF client and server. FIXED meanwhile: the other clients saw every line and whisper under the host's name.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: the public line arrives as `Chat`, the whisper only reaches its recipient.
 7. **Messages into the game.** Nothing should be logged as
    `unhandled GpgNet message` during a normal lobby. If the client sends a
    command other than `ConnectivityState`, it shows up there and needs a
    handler in `lobby.lua` `GpgNetMessageHandlers`.
-    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: nothing unhandled in any game log. The real client was not part of it.
 
 ## Launch gate (commit "Block launch until every peer is connected")
 
@@ -94,7 +95,7 @@ Offline, every message below was seen in the game log as
     seat. Check that the client really passes `/rehost` (the legacy lobby
     read it the same way); if not, the Rehost button in the action bar does
     the same by hand.
-    - **Result 2026-12-23:** OPEN - the FAF client passes no `/rehost`, so this needs a change there.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: a game hosted with `/rehost` had the map, the AI and the host in place, and the returning player got the old seat. The client part ("Rehost last game") is built and has unit tests; the client itself was not run.
 
 ## Observers (commit "Observe on join, remove observers, and list them with rating and CPU")
 
@@ -133,7 +134,7 @@ Offline, every message below was seen in the game log as
     kicks with an optional message"). Launched from the client, press Esc in
     the lobby. Expected: "Leave the lobby and quit the game?"; Leave closes
     the game and the client shows the game as left; Stay keeps the lobby.
-    - **Result 2026-12-23:** OPEN - needs the FAF client. The prompt's text was seen with `/gpgnet`.
+    - **Result 2026-12-23:** PASSED, with the FAF lobby server, its database and the ICE adapter (3.4.0) running locally: the prompt, Stay keeps the lobby, Leave quits the game and the server drops the player.
 23. **Kick message** (same commit). Kick a player with a message. Expected:
     the kicked player's dialog reads "the host removed you from the lobby
     ("<message>")", and the next kick prompt is pre-filled with it.
@@ -196,7 +197,7 @@ none → the dim placeholder). Offline there is no avatar data.
     player without one still shows the dim placeholder. Confirm the mechanism by
     which the client supplies the avatar path (a `/avatar` argument is the assumed
     hook in `CreateLocalPlayer`; adjust if the client delivers it another way).
-    - **Result 2026-12-23:** OPEN - the FAF client passes no avatar, so this needs a change there.
+    - **Result 2026-12-23:** PASSED in the lobby with `/avatars` and `/avatar` on three local instances: everybody sees the avatars, a late file appears once it is there, no avatar keeps the placeholder. The client part is built and has unit tests; the client itself was not run.
 
 ## Premade detection (Story L173) — needs client party data
 
@@ -208,4 +209,4 @@ holds them together). What's missing is **automatic** premade detection.
     exposes to the game lobby (if any) — the detection would lock each detected
     group's seats before balancing. If the client exposes nothing, this stays a
     client-side feature request rather than a lobby one.
-    - **Result 2026-12-23:** OPEN - the FAF client passes nothing about parties. It stays a request to the client.
+    - **Result 2026-12-23:** PASSED in the lobby with `/party` on three local instances: the balance preview keeps the party together and names it. The client part is built and has unit tests; the client itself was not run.

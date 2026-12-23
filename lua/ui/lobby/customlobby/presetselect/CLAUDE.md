@@ -40,6 +40,6 @@ A preset stores **only** the setup: scenario / game options / sim mods / restric
 observers and the (not-yet-applied) auto-teams / spawn-mex are **not** captured — a preset
 reconfigures a lobby, it doesn't restore a roster. The launch still auto-saves the reserved
 `lastGame` preset, so the *configuration* of the last game can be reapplied, but it carries no
-roster. The future rehost reseat (§ O.4 — reseat returning players, in-lobby "Rehost last game"
-button + `/rehost` detection at `CreateLobby`) is a separate slice that will need its **own** player
-capture, not these presets (and the missing AI-add / per-player slot intents — roadmap slice #3).
+roster. Rehosting (`RequestRehost`, the Rehost
+button, `/rehost`) adds the seats from its own capture (`CustomLobbyPresets.SaveLastRoster`), see
+[presets-and-rehost.md](../design/presets-and-rehost.md).

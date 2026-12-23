@@ -639,3 +639,21 @@ Last run: three humans and an AI launched into the game, 0 "Error running",
 
 Next: the client side of 168, 173, 174; tests 1-7, 15, 22, 27, 28 with the FAF
 client.
+
+## 2026-12-23, everything that was still open
+
+Stories closed: 166, 168, 173, 174. The rest of FEATURES.md was compared with the lobby; missing were
+the "Random Map" option (it had no effect), the faction's skin while loading, the faction / map /
+concept art backgrounds, and unit names in the Restrictions tab. Options now follow a map or mod
+change without opening the dialog.
+
+Outside this repo, each on a local branch of its own:
+
+- FA-Binary-Patches, `fix/lobby-peer-connections`: the engine bug behind 166 and the endless
+  "connecting..." from the note above.
+- java-client, `feature/lobby-launch-arguments`: passes `/avatars`, `/avatar`, `/party`, `/rehost`.
+
+The server tests found two bugs the offline log could not show: an empty game in the game list until
+the launch, and AIs counted twice.
+
+Next: the same round once with the real client on the test server.

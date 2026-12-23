@@ -32,7 +32,7 @@
 -- Scope note (§ O): a preset is **setup-only** — scenario / options / mods / restrictions. Players,
 -- observers and auto-teams / spawn-mex are not stored (a preset reconfigures a lobby, it doesn't
 -- restore a roster). The reserved `lastGame` preset (auto-saved at launch) is shown as a pinned
--- "Last game" entry; the future rehost reseat needs its own roster capture. See ../CLAUDE.md.
+-- "Last game" entry; rehosting adds the seats from its own capture. See ../CLAUDE.md.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
