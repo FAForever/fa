@@ -263,7 +263,7 @@ local Popover = ClassUI(Group) {
 
         self.Fill = Bitmap(self)
         self.Fill:SetSolidColor(Style.Color.Transparent)     -- keeps the clicks from the cover
-        self.Frame = Style.Frame(self)
+        self.Frame = Style.Frame(self, 'menu')     -- it hides the list under it
 
         self.Combos = {}
         for index, row in ipairs(Rows) do

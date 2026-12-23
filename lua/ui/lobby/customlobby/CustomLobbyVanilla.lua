@@ -28,7 +28,7 @@
 Colors = {
     -- surfaces
     SurfaceSunken = 'ff0a0b0d', BackdropDeep = 'ff000000', Surface = 'ff17191c', SurfaceRaised = 'ff2a2d30',
-    Panel = '90000000', Row = '66000000', RowHover = 'ff26292c', RowOwn = 'ff303437', Popup = 'f8000000',
+    Panel = '90000000', Row = '66000000', RowHover = 'ff26292c', RowOwn = 'ff303437', Popup = 'ff000000',
     Selected = 'ff353c40', Button = 'ff2a2d30', ButtonHover = 'ff44494c', Badge = 'ff3a3e41', Scrim = 'd0000000',
     Transparent = '00000000', Bar = 'ff000000',
     -- borders
