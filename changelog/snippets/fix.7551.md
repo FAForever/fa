@@ -1,0 +1,1 @@
+- Fix UEF engineers losing the effect of their build beam for the rest of the game (#7551).
