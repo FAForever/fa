@@ -21,11 +21,12 @@
 --******************************************************************************************************
 
 -- The unit-restriction dialog: the custom-lobby rebuild of the legacy UnitsManager, laid out as
---   * a shared **presets strip** on top — the restriction presets (No T1, No Nukes, whole factions, …),
+--   * a box with the restriction **presets** on top (No T1, No Nukes, whole factions, …), small and all at once,
 --     which restrict by category for everyone;
 --   * a row of **filters**: a search, the factions, the kinds and the tech levels, as in FAF's unit database;
 --   * the **units**, sorted and drawn as in that database (`CustomLobbyUnitBoard`), each to be restricted
---     on its own, and after them the commanders' upgrades, which the database has on its unit cards.
+--     on its own, and after them the commanders' upgrades, which the database has on its unit cards. What nobody
+--     can build, by itself or through a preset, is black and white.
 --
 -- It is a transient `Popup`, NOT a model component: it owns a *working selection* (a set of keys)
 -- and on OK hands the **array of keys** to `onConfirm`. A key is either a preset key
@@ -44,7 +45,6 @@ local Mods = import("/lua/mods.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
-local Grid = import("/lua/maui/grid.lua").Grid
 local Factions = import("/lua/factions.lua").Factions
 
 local UnitsRestrictions = import("/lua/ui/lobby/unitsrestrictions.lua")
@@ -77,34 +77,29 @@ local FilterGap = 4
 local FilterGroupGap = 16
 local SearchWidth = 200
 local ActionHeight = 44
-local ScrollbarGap = 32      -- standard lobby gutter reserved on a list's right
 local BoardGutter = 20       -- the same beside the units
 local SearchDelay = 0.15     -- the units wait this long for the next letter
 
 local DimColor = Style.Color.TextSecondary
 
--- the presets' tiles: a square icon in a clickable cell; the tile is TileSize, the Grid cell TileStride
--- (so there's a small gap between tiles)
-local TileSize = 48
-local TileGap = 4
-local TileStride = TileSize + TileGap
-local TileIconInset = 2
-local PresetIdle = Style.Color.IconGround  -- the icons are white
-local PresetSelected = Style.Color.Rejected
-local TileHover = Style.Color.SurfaceRaised
-local TileIconDim = 0.55         -- icon alpha when not restricted
+-- the presets' tiles, in their box beside its title
+local TileSize = 28
+local TileGap = 1
+local PresetGroupGap = 11        -- with a line in the middle
+local PresetPad = 8
+local PresetTitleWidth = 134
+local TileIconInset = 3
+local TileIconDim = 0.7          -- of what isn't selected
+local TileIdle = Style.Color.IconGround  -- the icons are white
 
--- the presets strip shows this many rows of preset icons (it scrolls if there are more)
-local PresetRows = 3
-local PresetAreaHeight = PresetRows * TileStride + 22  -- + the "Presets" label row
-
---- One preset's tile: a background + icon. Clicking toggles the restriction (when editable), lighting the tile and
---- brightening the icon. The owner wires `OnToggle`.
+--- One preset's tile: its icon, with an outline while it is selected. Clicking toggles the restriction (when editable).
+--- The owner wires `OnToggle`.
 ---@class UICustomLobbyIconTile : Group
 ---@field Editable boolean
 ---@field Selected boolean
 ---@field Hovered boolean
 ---@field OnToggle? fun(selected: boolean)
+---@field Edge Bitmap
 ---@field Bg Bitmap
 ---@field Icon Bitmap
 local IconTile = ClassUI(Group) {
@@ -121,10 +116,14 @@ local IconTile = ClassUI(Group) {
         self.Selected = selected and true or false
         self.Hovered = false
 
+        self.Edge = Bitmap(self)
+        self.Edge:SetSolidColor(Style.Color.Accent)
+        self.Edge:DisableHitTest()
         self.Bg = Bitmap(self)
         self.Icon = Bitmap(self)
         if texture then
-            self.Icon:SetTexture(texture)
+            -- some reach to the texture's edge, which the engine leaves out otherwise
+            self.Icon:SetTexture(texture, 0)
         end
         self.Icon:DisableHitTest()
 
@@ -145,15 +144,17 @@ local IconTile = ClassUI(Group) {
 
     ---@param self UICustomLobbyIconTile
     __post_init = function(self)
-        Layouter(self.Bg):Fill(self):End()
-        Layouter(self.Icon):AtCenterIn(self):Width(TileSize - 2 * TileIconInset):Height(TileSize - 2 * TileIconInset):End()
+        Layouter(self.Edge):Fill(self):Over(self, 1):End()
+        Layouter(self.Bg):AtLeftIn(self, 1):AtRightIn(self, 1):AtTopIn(self, 1):AtBottomIn(self, 1):Over(self, 2):End()
+        Layouter(self.Icon):AtCenterIn(self):Width(TileSize - 2 * TileIconInset):Height(TileSize - 2 * TileIconInset):Over(self, 3):End()
         self:ApplyVisual()
     end,
 
     ---@param self UICustomLobbyIconTile
     ApplyVisual = function(self)
-        self.Bg:SetSolidColor(self.Selected and PresetSelected or self.Hovered and TileHover or PresetIdle)
-        self.Icon:SetAlpha(self.Selected and 1.0 or TileIconDim)
+        self.Edge:SetAlpha(self.Selected and 1.0 or 0.0)
+        self.Bg:SetSolidColor(self.Selected and Style.Color.Selected or self.Hovered and Style.Color.RowHover or TileIdle)
+        self.Icon:SetAlpha((self.Selected or self.Hovered) and 1.0 or TileIconDim)
     end,
 
     --- Sets the selected state without firing `OnToggle` (initial paint + Clear).
@@ -188,7 +189,7 @@ end
 ---@field Compared UICustomLobbyComparedUnit[]
 ---@field CompareButton Button
 ---@field Factions UICustomLobbyFaction[]
----@field PresetPerRow number
+---@field Covered table<string, table<string, true>>    # the units and upgrades each preset looked at so far takes away
 ---@field TitleArea Group
 ---@field PresetArea Group
 ---@field FiltersArea Group
@@ -196,9 +197,8 @@ end
 ---@field ActionArea Group
 ---@field Title Text
 ---@field Stats Text
+---@field PresetFrame UICustomLobbyBox
 ---@field PresetLabel Text
----@field PresetGrid Grid
----@field PresetScrollbar Scrollbar | false
 ---@field Board UICustomLobbyUnitBoard
 ---@field Search Edit
 ---@field SearchThread thread | false
@@ -238,8 +238,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.Filters = {}
         self.Wanted = { Faction = {}, Kind = {}, Tech = {} }
         self.SearchThread = false
-        self.PresetPerRow = 1
-        self.PresetScrollbar = false
+        self.Covered = {}
         self.UnitScrollbar = false
 
         -- working selection: a set built from the initial key array
@@ -261,17 +260,16 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.Stats:SetColor(DimColor)
         self.Stats:DisableHitTest()
 
+        self.PresetFrame = Style.Frame(self.PresetArea, 'well', 0, 0)
         self.PresetLabel = UIUtil.CreateText(self.PresetArea, "<LOC lobui_0424>Presets", Style.Size.Body, Style.Font.Title)
         self.PresetLabel:SetColor(DimColor)
         self.PresetLabel:DisableHitTest()
-
-        -- Grid scales itemWidth / itemHeight itself (pass unscaled)
-        self.PresetGrid = Grid(self.PresetArea, TileStride, TileStride)
         self.Board = CustomLobbyUnitBoard.Create(self.UnitArea, {
-            LookOf = function(bp) return self.Selection[bp.ID] == true, self:IsCompared(bp.Key or bp.ID) end,
+            LookOf = function(bp) return self:IsRestricted(bp), self:IsCompared(bp.Key or bp.ID) end,
             TextureOf = function(bp) return UnitsAnalyzer.GetImagePath(bp, bp.Faction) end,
             OnClick = function(bp)
-                if self.Editable then
+                -- what a preset takes away is not there to be restricted once more
+                if self.Editable and not self:IsCovered(bp) then
                     self:ToggleKey(bp.ID, not self.Selection[bp.ID])
                 end
             end,
@@ -338,7 +336,8 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.Height:Set(math.max(scale(DialogHeight), math.min(scale(DialogMaxHeight), frame.Height() - scale(2 * ScreenMargin))))
 
         Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, Pad):Height(TitleHeight):End()
-        Layouter(self.PresetArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.TitleArea, Pad):Height(PresetAreaHeight):End()
+        Layouter(self.PresetArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.TitleArea, Pad):End()
+        self:PlacePresets()
         Layouter(self.FiltersArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.PresetArea, Pad):Height(FiltersHeight):End()
         Layouter(self.Search):AtLeftIn(self.FiltersArea, 8):AtVerticalCenterIn(self.FiltersArea):Width(SearchWidth):End()
         Layouter(self.SearchHint):AtLeftIn(self.Search):AtVerticalCenterIn(self.Search):Over(self.Search, 2):End()
@@ -351,9 +350,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         Layouter(self.Title):AtLeftIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):End()
         Layouter(self.Stats):AtRightIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):End()
 
-        Layouter(self.PresetLabel):AtLeftIn(self.PresetArea):AtTopIn(self.PresetArea):End()
-        Layouter(self.PresetGrid):AtLeftIn(self.PresetArea):AnchorToBottom(self.PresetLabel, 4):AtBottomIn(self.PresetArea):End()
-        self.PresetGrid.Right:Set(function() return self.PresetArea.Right() - LayoutHelpers.ScaleNumber(ScrollbarGap) end)
+        Layouter(self.PresetLabel):AtLeftIn(self.PresetArea, PresetPad + 4):AtTopIn(self.PresetArea, PresetPad + 4):Over(self.PresetArea, 2):End()
 
         Layouter(self.Board):AtLeftIn(self.UnitArea):AtTopIn(self.UnitArea):AtBottomIn(self.UnitArea):AtRightIn(self.UnitArea, BoardGutter):End()
         Layouter(self.ProgressLabel):AtHorizontalCenterIn(self.UnitArea):AtVerticalCenterIn(self.UnitArea):End()
@@ -369,20 +366,12 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         Layouter(self.CancelButton):AnchorToLeft(self.SelectButton, 12):AtVerticalCenterIn(self.SelectButton):End()
     end,
 
-    --- Three-phase init: the opener calls this after Popup mounts + centres the dialog (the Grids
-    --- need a concrete width to know how many tiles fit a row). Builds the presets strip, kicks off
-    --- the blueprint load, and renders the factions if they're already cached.
+    --- Three-phase init: the opener calls this after Popup mounts + centres the dialog (the board
+    --- needs its size). Kicks off the blueprint load, and renders the factions if they're already cached.
     ---@param self UICustomLobbyUnitSelect
     Initialize = function(self)
         self.Ready = true
 
-        self.PresetPerRow = math.max(1, self.PresetGrid:GetVisible())
-
-        self:BuildPresetGrid()
-        if not self.PresetScrollbar then
-            self.PresetScrollbar = UIUtil.CreateVertScrollbarFor(self.PresetGrid)
-            UIUtil.ForwardWheelToScroll(self.PresetGrid, self.PresetGrid)
-        end
         if not self.UnitScrollbar then
             self.UnitScrollbar = UIUtil.CreateVertScrollbarFor(self.Board)
         end
@@ -397,74 +386,74 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self:UpdateStats()
         self:UpdatePresetLabel()
         self:UpdateCompareButton()
-        self:UpdateScrollbar(self.PresetGrid, self.PresetScrollbar)
     end,
 
     ---------------------------------------------------------------------------
-    --#region Presets strip
+    --#region Presets
 
-    --- Builds the presets strip: every restriction preset as an icon tile, flowing left-to-right and
-    --- starting a fresh row at each preset-group separator.
+    --- Puts the presets into their box, group after group with a line between, over as many rows as it takes. Sets the
+    --- height of the box.
     ---@param self UICustomLobbyUnitSelect
-    BuildPresetGrid = function(self)
+    PlacePresets = function(self)
         local presets = UnitsRestrictions.GetPresetsData()
-        local order = UnitsRestrictions.GetPresetsOrder()
-        local perRow = self.PresetPerRow
-
-        self.PresetGrid:DeleteAndDestroyAll(true)
-        self.PresetTiles = {}
-
-        local placements = {}
-        local col, row, maxRow = 1, 1, 1
-        local placedAny = false
-        local pendingBreak = false
-        for _, key in order do
-            if key == "" then
-                pendingBreak = true
-            elseif presets[key] and presets[key].name then
-                if pendingBreak and placedAny and col > 1 then
-                    row = row + 1
-                    col = 1
-                end
-                pendingBreak = false
-                table.insert(placements, { key = key, col = col, row = row })
-                placedAny = true
-                if row > maxRow then maxRow = row end
-                col = col + 1
-                if col > perRow then col = 1; row = row + 1 end
+        local groups = { {} }
+        for _, key in UnitsRestrictions.GetPresetsOrder() do
+            local group = groups[table.getn(groups)]
+            if presets[key] and presets[key].name then
+                table.insert(group, presets[key])
+            elseif key == "" and group[1] then
+                table.insert(groups, {})
             end
         end
 
-        if table.getn(placements) == 0 then
-            return
+        local left = PresetPad + PresetTitleWidth
+        -- the areas have no place yet, the dialog has its width
+        local right = self.Width() / LayoutHelpers.ScaleNumber(1000) * 1000 - 2 * Pad - PresetPad
+        local x, row = left, 0
+        local function wrap(width)
+            if x + width > right and x > left then
+                x, row = left, row + 1
+                return true
+            end
         end
-
-        self.PresetGrid:AppendCols(perRow, true)
-        self.PresetGrid:AppendRows(maxRow, true)
-        for _, placement in placements do
-            self.PresetGrid:SetItem(self:CreatePresetTile(presets[placement.key]), placement.col, placement.row, true)
+        for index, group in groups do
+            -- a group stays together if it doesn't need a row of its own
+            local width = table.getn(group) * (TileSize + TileGap) - TileGap
+            if group[1] and index > 1 then
+                x = x + PresetGroupGap - TileGap
+                if not wrap(math.min(width, (right - left) / 3)) then
+                    local line = Style.Divider(self.PresetArea)
+                    Layouter(line)
+                        :AtLeftIn(self.PresetArea, x - (PresetGroupGap + 1) / 2):AtTopIn(self.PresetArea, PresetPad + row * (TileSize + TileGap) + 4)
+                        :Width(1):Height(TileSize - 8):Over(self.PresetArea, 2)
+                        :End()
+                end
+            end
+            for _, preset in group do
+                wrap(TileSize)
+                Layouter(self:CreatePresetTile(preset))
+                    :AtLeftIn(self.PresetArea, x):AtTopIn(self.PresetArea, PresetPad + row * (TileSize + TileGap))
+                    :Width(TileSize):Height(TileSize):Over(self.PresetArea, 2)
+                    :End()
+                x = x + TileSize + TileGap
+            end
         end
-        self.PresetGrid:EndBatch()
+        LayoutHelpers.SetHeight(self.PresetArea, 2 * PresetPad + (row + 1) * (TileSize + TileGap) - TileGap)
     end,
 
-    --- Builds one preset cell: an icon tile wired to the working selection. Private.
+    --- Builds a preset's tile, wired to the working selection.
     ---@param self UICustomLobbyUnitSelect
     ---@param preset table
-    ---@return Group
+    ---@return UICustomLobbyIconTile
     CreatePresetTile = function(self, preset)
         local key = preset.key
-        local cell = Group(self.PresetGrid)
-        LayoutHelpers.SetDimensions(cell, TileStride, TileStride)
-
-        local tile = IconTile(cell, preset.Icon, self.Selection[key] == true, self.Editable)
+        local tile = IconTile(self.PresetArea, preset.Icon, self.Selection[key] == true, self.Editable)
         tile.OnToggle = function(selected) self:ToggleKey(key, selected) end
-        Layouter(tile):AtLeftIn(cell):AtTopIn(cell):Width(TileSize):Height(TileSize):End()
-
         if preset.tooltip then
             Tooltip.AddControlTooltipManual(tile.Bg, LOC(preset.name) or key, LOC(preset.tooltip) or "")
         end
         self.PresetTiles[key] = tile
-        return cell
+        return tile
     end,
 
     --#endregion
@@ -479,6 +468,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.Factions = factions
         self.ProgressLabel:Hide()
 
+        self.Covered = {}
         self.Units, self.Presets, self.Upgrades = {}, {}, {}
         for _, faction in factions do
             for _, bp in faction.Blueprints do
@@ -694,6 +684,52 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     ---------------------------------------------------------------------------
     --#region Selection
 
+    --- What a preset takes away, by blueprint: worked out once, as the simulation does at launch (simInit.lua).
+    ---@param self UICustomLobbyUnitSelect
+    ---@param key string
+    ---@return table<string, true>
+    CoveredBy = function(self, key)
+        local covered = self.Covered[key]
+        if covered then
+            return covered
+        end
+        covered = {}
+        self.Covered[key] = covered
+        local preset = UnitsRestrictions.GetPresetsData()[key]
+        for _, list in { self.Units, self.Presets } do
+            for _, entry in list do
+                if preset.categories and UnitsAnalyzer.Contains(entry.Unit, preset.categories) then
+                    covered[entry.Unit.ID] = true
+                end
+            end
+        end
+        for _, enhancement in preset.enhancements or {} do
+            covered[enhancement] = true
+        end
+        return covered
+    end,
+
+    --- Whether a selected preset takes the unit or upgrade away.
+    ---@param self UICustomLobbyUnitSelect
+    ---@param bp table
+    ---@return boolean
+    IsCovered = function(self, bp)
+        local presets = UnitsRestrictions.GetPresetsData()
+        for key in self.Selection do
+            if presets[key] and self:CoveredBy(key)[bp.ID] then
+                return true
+            end
+        end
+        return false
+    end,
+
+    ---@param self UICustomLobbyUnitSelect
+    ---@param bp table
+    ---@return boolean
+    IsRestricted = function(self, bp)
+        return self.Selection[bp.ID] == true or self:IsCovered(bp)
+    end,
+
     --- Adds or removes a key (preset key or unit id) from the working selection and refreshes the
     --- stats and the tiles.
     ---@param self UICustomLobbyUnitSelect
@@ -734,7 +770,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         end
     end,
 
-    --- Updates the presets-strip label with the count of selected presets.
+    --- Updates the presets' title with the count of selected presets.
     ---@param self UICustomLobbyUnitSelect
     UpdatePresetLabel = function(self)
         local presets = UnitsRestrictions.GetPresetsData()
@@ -749,7 +785,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
     --- Shows a grid's scrollbar only when it actually overflows.
     ---@param self UICustomLobbyUnitSelect
-    ---@param grid Grid | UICustomLobbyUnitBoard
+    ---@param grid UICustomLobbyUnitBoard
     ---@param scrollbar Scrollbar | false
     UpdateScrollbar = function(self, grid, scrollbar)
         if not scrollbar then

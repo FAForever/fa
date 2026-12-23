@@ -36,6 +36,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 
+local CustomLobbyUnitArt = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitart.lua")
 local CustomLobbyUnitCategories = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcategories.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -53,19 +54,15 @@ local BoxGap = 10
 local BoxMinWidth = 74
 
 local Ground = 'ff101010'
-local Folder = '/textures/ui/common/lobby/units/'
+local Folder = CustomLobbyUnitArt.Folder
 local BoxTexture, BoxTextureSize, BoxCorner = Folder .. 'section.png', 88, 36
 local TierTexture, TierTextureHeight = Folder .. 'tier.png', 512
--- the game's strategic icons, twice as bright: it draws them so on the map, and a colour mask can only darken. One that
--- isn't there (a mod's) is taken as it is
-local BrightIcon = Folder .. 'signs/%s.png'
-local StrategicIcon = '/textures/ui/common/game/strategicicons/%s_rest.dds'
 local StrategicSize = 16        -- the largest a sign gets
-local RestrictedAlpha = 0.4
+local GreySign = 'ff8c8c8c'
+local GreylessAlpha = 0.35      -- of an icon there is no black and white copy of
 
 --- The factions with tiles of their own; one of a mod gets the last.
 local TileNames = { UEF = 'uef', CYBRAN = 'cybran', AEON = 'aeon', SERAPHIM = 'seraphim', NOMADS = 'nomads' }
-local SignColors = { UEF = 'ff51aeff', CYBRAN = 'ffff4b4b', AEON = 'ff16ff16', SERAPHIM = 'ffffc424', NOMADS = 'ffff8f3a' }
 
 --- How far one notch of the wheel goes, in tiles' rows.
 local LinesPerNotch = 2
@@ -173,7 +170,10 @@ end
 ---@field Unit table
 ---@field Plate Bitmap
 ---@field Icon Bitmap
+---@field Texture FileName          # the icon's
 ---@field Sign Bitmap | false
+---@field SignColor Color
+---@field Grey boolean              # whether it is drawn without colour
 ---@field Mark Text | false
 ---@field SignWidth number
 ---@field SignHeight number
@@ -447,7 +447,7 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     CreateTile = function(self, bp)
         local options = self.Options
         ---@type UICustomLobbyUnitTile
-        local tile = { Unit = bp, Hovered = false, Sign = false, Mark = false, SignWidth = 0, SignHeight = 0 }
+        local tile = { Unit = bp, Hovered = false, Grey = false, SignColor = 'ffffffff', Sign = false, Mark = false, SignWidth = 0, SignHeight = 0 }
 
         tile.Plate = Bitmap(self)
         tile.Plate.HandleEvent = function(control, event)
@@ -473,20 +473,15 @@ CustomLobbyUnitBoard = ClassUI(Group) {
         end
         UIUtil.ForwardWheelToScroll(tile.Plate, self, LinesPerNotch)
 
-        tile.Icon = Bitmap(self, options.TextureOf(bp))
+        tile.Texture = options.TextureOf(bp)
+        tile.Icon = Bitmap(self, tile.Texture)
         tile.Icon:DisableHitTest()
 
-        local sign = false
-        if bp.StrategicIconName then
-            -- a mod with icons of its own puts their path there
-            local _, _, name = string.find(string.lower(bp.StrategicIconName), "([^/]+)$")
-            sign = string.format(BrightIcon, name or '')
-            sign = DiskGetFileInfo(sign) and sign or string.format(StrategicIcon, bp.StrategicIconName)
-        end
-        if sign and DiskGetFileInfo(sign) then
+        local sign, signColor = CustomLobbyUnitArt.GetSign(bp.StrategicIconName, bp.Faction)
+        if sign then
             tile.Sign = Bitmap(self)
             tile.Sign:SetTexture(sign, 0)
-            tile.Sign:SetColorMask(SignColors[bp.Faction] or SignColors.NOMADS)
+            tile.SignColor = signColor
             tile.Sign:DisableHitTest()
             local width, height = GetTextureDimensions(sign)
             local shrink = math.min(1, StrategicSize / math.max(width, height))
@@ -517,10 +512,18 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     ---@param tile UICustomLobbyUnitTile
     PaintTile = function(self, tile)
         local restricted, marked = self.Options.LookOf(tile.Unit)
-        local name = restricted and not marked and 'restricted' or TileNames[tile.Unit.Faction] or 'nomads'
+        local name = restricted and not marked and 'off' or TileNames[tile.Unit.Faction] or 'nomads'
         local state = marked and 'marked' or tile.Hovered and 'over' or 'up'
         tile.Plate:SetTexture(Folder .. 'tile-' .. name .. '-' .. state .. '.png', 0)
-        tile.Icon:SetAlpha(restricted and RestrictedAlpha or 1)
+        if restricted ~= tile.Grey then
+            tile.Grey = restricted
+            local grey = restricted and CustomLobbyUnitArt.GetGreyIcon(tile.Texture)
+            tile.Icon:SetTexture(grey or tile.Texture)
+            tile.Icon:SetAlpha(restricted and not grey and GreylessAlpha or 1)
+        end
+        if tile.Sign then
+            tile.Sign:SetColorMask(restricted and GreySign or tile.SignColor)
+        end
     end,
 
     --- Paints all tiles anew, after what `LookOf` says has changed.
