@@ -36,6 +36,7 @@
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
+local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
@@ -53,14 +54,13 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
-local PinnedIcon = '/game/menu-btns/pinned_btn_up.dds'
 local NoticeHeight = 20           -- as high as the heading row of either layout, which it lies over
 
 ---@alias UICustomLobbySlotsBody UICustomLobbyOneColumnSlots | UICustomLobbyTwoColumnSlots
 
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
 ---@field Trash TrashBag
----@field LockIcon Bitmap                         # lock glyph shown (with LockLabel) while seating is pinned
+---@field PinCheck Checkbox                       # the host's switch for pinned seats
 ---@field LockLabel Text                          # "Locked" notice, visible to everyone while pinned
 ---@field DebugButton? UICustomLobbyToolButton      # /debug-only host UI-inspection toggle
 ---@field Body UICustomLobbySlotsBody | false   # the active layout body
@@ -87,13 +87,15 @@ local CustomLobbySlotsInterface = Class(Group) {
 
         -- lock notice in the heading row: shown to everyone while seating is pinned, so a client can see
         -- seating is host-controlled before it clicks an open slot to no effect
-        self.LockIcon = UIUtil.CreateBitmap(self, PinnedIcon)
-        self.LockIcon:DisableHitTest()
-        self.LockIcon:Hide()
         self.LockLabel = UIUtil.CreateText(self, "<LOC lobui_0098>Locked", Style.Size.Small, Style.Font.Body)
         self.LockLabel:SetColor(Style.Color.Gold)
         self.LockLabel:DisableHitTest()
         self.LockLabel:Hide()
+        -- the host has the switch itself in that place
+        self.PinCheck = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC customlobby_0017>Pin seats", true, 11)
+        self.PinCheck.OnCheck = function(_, pinned) CustomLobbyController.RequestSetSlotsPinned(pinned) end
+        Tooltip.AddControlTooltipManual(self.PinCheck, "<LOC customlobby_0017>Pin seats",
+            "While the seats are pinned, only you can move players between them.")
 
         -- a UI-inspection toggle for the host, created only when the game was launched with /debug:
         -- lights the "show control under mouse" overlay so any control can be inspected by hovering it
@@ -113,6 +115,7 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.IsHostObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyLocalModel.GetSingleton().IsHost, function(isHostLazy)
                 local isHost = isHostLazy()
+                self:RefreshPinned()
                 if self.DebugButton then
                     if isHost then
                         self.DebugButton:Show()
@@ -124,14 +127,8 @@ local CustomLobbySlotsInterface = Class(Group) {
 
         self.SlotsPinnedObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbySessionModel.GetSingleton().SlotsPinned, function(pinnedLazy)
-                local pinned = pinnedLazy()
-                if pinned then
-                    self.LockIcon:Show()
-                    self.LockLabel:Show()
-                else
-                    self.LockIcon:Hide()
-                    self.LockLabel:Hide()
-                end
+                pinnedLazy()
+                self:RefreshPinned()
             end))
 
         -- the active layout body, picked by the AutoTeams mode (created now, laid out on mount)
@@ -148,13 +145,30 @@ local CustomLobbySlotsInterface = Class(Group) {
 
     ---@param self UICustomLobbySlotsInterface
     __post_init = function(self)
-        Layouter(self.LockIcon):LeftOf(self.LockLabel, 2):AtTopIn(self, -1):Width(NoticeHeight):Height(NoticeHeight):End()
         if self.DebugButton then
             Layouter(self.DebugButton):AtLeftIn(self, 240):AtTopIn(self):Width(NoticeHeight):Height(NoticeHeight):End()
         end
 
         self.Mounted = true
         self:LayoutBody()
+    end,
+
+    --- Shows whether the seats are pinned: the host's switch, and the notice for everyone else.
+    ---@param self UICustomLobbySlotsInterface
+    RefreshPinned = function(self)
+        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
+        local pinned = CustomLobbySessionModel.GetSingleton().SlotsPinned()
+        self.PinCheck:SetCheck(pinned and true or false, true)
+        if isHost then
+            self.PinCheck:Show()
+        else
+            self.PinCheck:Hide()
+        end
+        if pinned and not isHost then
+            self.LockLabel:Show()
+        else
+            self.LockLabel:Hide()
+        end
     end,
 
     --- The layout kind the current AutoTeams mode calls for: "two" for a binary team mode, else "one".
@@ -189,6 +203,7 @@ local CustomLobbySlotsInterface = Class(Group) {
     LayoutBody = function(self)
         -- over the one column the right end belongs to its headings, over two the middle to the ratings
         Layouter(self.LockLabel):AtRightIn(self, self.LayoutKind == 'one' and 345 or 2):AtTopIn(self, 3):End()
+        Layouter(self.PinCheck):AtRightIn(self, self.LayoutKind == 'one' and 345 or 2):AtTopIn(self, 2):Over(self, 20):End()
         if not self.Body then
             return
         end

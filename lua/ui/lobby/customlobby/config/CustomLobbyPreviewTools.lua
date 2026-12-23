@@ -21,7 +21,7 @@
 --******************************************************************************************************
 
 -- The buttons under the lobby's map preview: a row with a toggle per map overlay, "enlarge" and the
--- mission briefing, and below it the host's "change map" and "random map". Both rows span the preview.
+-- mission briefing, and below it the host's "change map". Both rows span the preview.
 --
 -- A button is only there while the current map has something to show for it (few maps have
 -- civilians, fewer ship terrain masks or a briefing), so the visible
@@ -31,7 +31,6 @@
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
 local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
 local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
@@ -42,11 +41,10 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local ButtonHeight = 28
-local RandomWidth = 66      -- the visible part of the random map button's art
 local Gap = 4
 
 --- The unscaled height of the two rows.
-Height = 2 * ButtonHeight + Gap + 6
+Height = 2 * ButtonHeight + Gap
 
 --- An overlay's button.
 ---@class UICustomLobbyOverlayTool
@@ -95,7 +93,6 @@ local Overlays = {
 ---@field EnlargeButton UICustomLobbyPlateButton
 ---@field BriefingButton UICustomLobbyPlateButton
 ---@field ConfigButton UICustomLobbyPlateButton
----@field RandomButton UICustomLobbyArtButton
 ---@field Row Group
 ---@field ScenarioObserver LazyVar
 ---@field CanEditObserver LazyVar
@@ -139,28 +136,16 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
             Title = "<LOC customlobby_0002>Change map", Body = "Pick a different scenario (host only).",
             OnClick = function() CustomLobbyMapSelect.Open(GetFrame(0)) end,
         })
-        self.RandomButton = Controls.CreateArtButton(self, {
-            Art = '/BUTTON/randommap/',
-            Title = "<LOC lobui_0501>Random Map", Body = "Switch to a random map that has a seat for every player (host only).",
-            OnClick = function() CustomLobbyController.RequestRandomMap() end,
-        })
         self.CanEditObserver = self.Trash:Add(LazyVarDerive(canEditSetup, function(canEditLazy)
             local canEdit = canEditLazy()
             self.ConfigButton:SetEnabled(canEdit)
-            self.RandomButton:SetEnabled(canEdit)
         end))
     end,
 
     ---@param self UICustomLobbyPreviewTools
     __post_init = function(self)
         Layouter(self.Row):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(ButtonHeight):End()
-        Layouter(self.ConfigButton)
-            :AtLeftIn(self):AtRightIn(self, RandomWidth + Gap):AtBottomIn(self):Height(Controls.PlateHeight)
-            :End()
-        -- the art has an empty margin around the button
-        Layouter(self.RandomButton)
-            :AtRightIn(self, (RandomWidth - Controls.ArtButtonWidth) / 2):AtVerticalCenterIn(self.ConfigButton)
-            :End()
+        Layouter(self.ConfigButton):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(ButtonHeight):End()
 
         self.ScenarioObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyScenarioDerivedModel.GetScenarioVar(), function(scenarioLazy)
@@ -199,7 +184,7 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
     end,
 }
 
---- Builds the buttons for a preview's `surface`. `canEditSetup` gates the two map buttons.
+--- Builds the buttons for a preview's `surface`. `canEditSetup` gates the map button.
 ---@param parent Control
 ---@param surface UICustomLobbyScenarioPreview
 ---@param canEditSetup LazyVar<boolean>

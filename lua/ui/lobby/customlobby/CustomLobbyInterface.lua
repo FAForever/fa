@@ -92,7 +92,7 @@ local SideRect = { 457, 459, 298, 230 }
 local RightRect = { 771, 44, 240, 660 }
 local StatusTop = 703
 local LaunchTop = 700
-local SideGap = 14               -- between the tools and the observers under them
+local SideGap = 12               -- between the tools and the observers under them
 
 -- the bottom row: the centres of its buttons, each in a notch of the frame. TO ADD A BUTTON: give it
 -- a centre here and a notch in `BottomNotches`.
@@ -405,22 +405,14 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self.ChatTabs):Fill(self.ChatArea):End()
         Layouter(self.Config):Fill(self.RightArea):End()
 
-        -- the host has the tools over the observers; the others have the observers only, with the one tool
-        -- they get in the corner of that panel
+        -- the tools stand over the observers, and the host has more of them
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
         place(self.Tools, SideRect)
         self.Tools.Height:Set(function()
             return LayoutHelpers.ScaleNumber(isHost() and CustomLobbyTools.HostHeight or CustomLobbyTools.GuestHeight)
         end)
-        self.Tools.Top:Set(function()
-            local top = self.Content.Top() + LayoutHelpers.ScaleNumber(SideRect[2])
-            return isHost() and top or top + LayoutHelpers.ScaleNumber(SideRect[4]) - self.Tools.Height()
-        end)
         place(self.Observers, SideRect)
-        self.Observers.Top:Set(function()
-            return isHost() and self.Tools.Bottom() + LayoutHelpers.ScaleNumber(SideGap) or self.Tools.Bottom() - LayoutHelpers.ScaleNumber(SideRect[4])
-        end)
-        LayoutHelpers.DepthOverParent(self.Tools, self.Content, 30)
+        self.Observers.Top:Set(function() return self.Tools.Bottom() + LayoutHelpers.ScaleNumber(SideGap) end)
         self.Observers.Height:Set(function()
             return self.Content.Top() + LayoutHelpers.ScaleNumber(SideRect[2] + SideRect[4]) - self.Observers.Top()
         end)

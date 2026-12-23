@@ -544,6 +544,17 @@ function CreateArtButton(parent, options)
     button.OnClick = function(_, modifiers)
         options.OnClick(modifiers)
     end
+    -- a button waits for the release of the left mouse button only, so a right click acts on the press
+    local handleEvent = button.HandleEvent
+    button.HandleEvent = function(self, event)
+        if event.Type == 'ButtonPress' and event.Modifiers.Right then
+            if not self:IsDisabled() then
+                options.OnClick(event.Modifiers)
+            end
+            return true
+        end
+        return handleEvent(self, event)
+    end
     button.SetArt = function(self, art)
         self:SetNewTextures(
             UIUtil.SkinnableFile(art .. '_btn_up.dds'), UIUtil.SkinnableFile(art .. '_btn_down.dds'),
