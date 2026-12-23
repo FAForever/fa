@@ -1416,8 +1416,8 @@ end
 ---@param availableOrders CommandCap[]
 ---@param init? boolean true when there is no selection to initialize the buttons for, defaults to `false`
 local function CreateCommonOrders(availableOrders, init)
-    -- enable each button at most once, and a reused one only when it is disabled: it then keeps its hover state. A new
-    -- button always gets its OnEnable, which an order can use to show an icon
+    -- enable each button at most once, and a reused one only when it is disabled: it then keeps its hover state. A button
+    -- that can't be reused always gets its OnEnable, which its order can use to show an icon
     local enabled = {}
     for _, availOrder in availableOrders do
         enabled[availOrder] = true
