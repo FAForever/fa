@@ -54,7 +54,10 @@ MISTAKES = {
         "LOG(LOCF('<LOC new>%s and %s', 1)) -- here",
         "LOG(('%s'):format()) -- here",
     ],
-    "undefined-method": ["local unit = {}\nunit:NoSuchMethod() -- here"],
+    "undefined-method": [
+        "local unit = {}\nunit:NoSuchMethod() -- here",
+        "local a, b = {}, {}\nif a.OfAnotherEngine then\n    b:OfAnotherEngine() -- here\nend",
+    ],
     "duplicate-key": [
         "local t = {\n    a = 1,\n    a = 2, -- here\n}",
         "local t = {\n    a = 1,\n    ['a'] = 2, -- here\n}",
@@ -122,6 +125,8 @@ CORRECT = [
     "local C = {}\nC.Own = 1\nC:Own()",
     "local C = {}\nC['Own'] = 1\nC:Own()",
     "LOG(('a'):lower())",
+    "local C = {}\nif C.OfAnotherEngine then\n    C:OfAnotherEngine()\nend",
+    "local t = { b = {} }\nLOG(t.b.OfAnotherEngine and t.b:OfAnotherEngine() or false)",
     # keys
     "local t = { a = 1, b = { a = 2 }, 1, 2, ['1'] = 3, [3] = 4 }",
     "local a, b = 1, 2\nlocal t = { [a] = 1, [b] = 2 }",

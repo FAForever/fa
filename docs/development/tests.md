@@ -38,7 +38,7 @@ lua/ui/game/example.lua:12: [undefined-global] 'GetGameTick' doesn't exist in th
 
 Some messages need more than a fix of the line:
 
-- `undefined-global` and `undefined-method`: when the name is a function of the engine, add it to the annotations in the folder `engine`.
+- `undefined-global` and `undefined-method`: when the name is a function of the engine, add it to the annotations in the folder `engine`. A method that only another engine has needs a test before the call: `if object.Method then object:Method() end`.
 - `missing-asset`: when the file is part of the game itself, add its name to `tests/static/game-files.txt`. If you have the game, this command does it for you:
 
   ```bash

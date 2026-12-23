@@ -75,6 +75,7 @@ undefined-global | lua/ui/game/multifunction.lua | GUI
 undefined-global | lua/ui/game/orders.lua | AbilityInformation
 undefined-global | lua/ui/game/orders.lua | self
 undefined-import | lua/ui/game/pingGroup.lua | WidgetGroup
+undefined-method | lua/ui/game/replay_timeline.lua | SetShowTransition  # only in faf-re, tested together with SetHideTransition
 loop-variable-in-function | lua/ui/game/unitview.lua | i
 not-before-comparison | lua/ui/lobby/trueskill.lua | not currentColumn ==
 undefined-global | lua/ui/menus/main.lua | menuMultiplayer  # a menu that is gone

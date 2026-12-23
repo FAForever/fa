@@ -369,8 +369,10 @@ def format_calls(source):
     " annotations in `engine/`.",
 )
 def undefined_method(source, environment):
+    # Only another engine has the function when the code looks for it first: `if object.name then object:name() end`
+    tested = {(describe(node.object), constant(node.key)) for node in source.nodes[Index]}
     for call in source.nodes[MethodCall]:
-        if call.name not in environment.names:
+        if call.name not in environment.names and (describe(call.object), call.name) not in tested:
             yield call.line, call.name, f"Nothing defines '{call.name}', which `{describe(call)}` calls."
 
 
