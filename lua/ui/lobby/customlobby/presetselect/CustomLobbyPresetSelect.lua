@@ -115,6 +115,7 @@ end
 ---@field ActionArea Group
 ---@field Title Text
 ---@field PresetList ItemList
+---@field Scrollbar Scrollbar
 ---@field DetailList ItemList
 ---@field EmptyLabel Text
 ---@field LoadButton Button
@@ -187,7 +188,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
             function(modifiers) self:PromptSave() end,
             "Save the current lobby setup as a named preset.")
 
-        self.RenameButton = Controls.CreateDialogButton(self.ActionArea, "Rename",
+        self.RenameButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Rename>Rename",
             function(modifiers) self:PromptRename() end,
             "Rename the selected preset.")
 
@@ -223,7 +224,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         --#region list + detail
         Layouter(self.PresetList):AtLeftIn(self.ListArea):AtTopIn(self.ListArea):AtBottomIn(self.ListArea):End()
         self.PresetList.Right:Set(function() return self.ListArea.Right() - LayoutHelpers.ScaleNumber(ScrollbarInset) end)
-        UIUtil.CreateVertScrollbarFor(self.PresetList)
+        self.Scrollbar = UIUtil.CreateVertScrollbarFor(self.PresetList)
         Layouter(self.EmptyLabel):AtHorizontalCenterIn(self.ListArea):AtVerticalCenterIn(self.ListArea):End()
 
         Layouter(self.DetailList):AtLeftIn(self.DetailArea):AtTopIn(self.DetailArea):AtBottomIn(self.DetailArea):End()
@@ -255,7 +256,12 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         self.PresetList:DeleteAllItems()
         for _, preset in presets do
             table.insert(self.OrderedNames, preset.Name)
-            self.PresetList:AddItem(DisplayName(preset.Name))
+            self.PresetList:AddItem(" " .. DisplayName(preset.Name))
+        end
+        if self.PresetList:NeedsScrollBar() then
+            self.Scrollbar:Show()
+        else
+            self.Scrollbar:Hide()
         end
 
         local count = table.getn(self.OrderedNames)
