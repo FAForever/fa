@@ -20,18 +20,16 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- One column of the options dialog (lobby / scenario / mod). A header (title + shown count), a
--- scrollable `Grid` of option rows, an auto-hiding scrollbar, and an empty-state label.
+-- The option column of the options dialog: the options of the lobby, the picked map and the picked mods in one
+-- list, with a heading over each kind when there is more than one. The tabs show all of them or only the
+-- changed ones. Under the list are the buttons for the unit restrictions and to reset the options.
 --
--- Each row is `[marker] label …………… [value dropdown]`. The dropdown picks among the option's
--- values; the marker (a dot) lights up when the option is *not* at its default, so changed
--- options stand out. The column doesn't own the values — it reads/writes a shared values table
--- (handed in via `SetData`) and calls `onChange` so the dialog can react (re-count, etc.).
+-- A row is `[marker] label … [value]`; the marker and the colour of the label stand out on an option that is
+-- not at its default. The column doesn't own the values: it reads and writes the table the dialog hands it.
 --
--- The list uses the native `Grid`, which hides off-screen rows itself, so the value dropdowns are
--- real `Combo`s created once (no per-scroll rebuild, no clipping tricks). Rows are rebuilt only
--- when the filter (search / hide-defaults) changes — not on a value edit, so editing never
--- disturbs an open dropdown.
+-- The list is the native `Grid`, which hides the rows outside of it, so the drop-downs are made once and stay.
+-- The rows are built anew only when the filter or the options change, never for a changed value: that would
+-- destroy the drop-down in use.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -42,148 +40,183 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
+local CustomLobbyPickerColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbypickercolumn.lua").CustomLobbyPickerColumn
+local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local HeaderHeight = 24
-local RowHeight = 30
-local ScrollbarGap = 32      -- space reserved on the column's right for the scrollbar (standard lobby gutter)
-local ComboWidth = 200
+local RowHeight = 28
+local ScrollGap = 18
 local MarkerWidth = 14
+local ComboShare = 0.46        -- of a row's width
 
-local ModifiedColor = Style.Color.Warning   -- label + marker colour for a non-default option
-local DefaultColor = Style.Color.TextBody
+local AllTab, ChangedTab = 1, 2
 
----@class UICustomLobbyOptionColumn : Group
----@field Trash TrashBag
----@field ContentWidth number
----@field Header Text
----@field Count Text
+--- One kind of options, with a heading.
+---@class UICustomLobbyOptionSection
+---@field Title UnlocalizedString
+---@field Options ScenarioOption[]
+
+---@class UICustomLobbyOptionColumn : UICustomLobbyPickerColumn
+---@field ContentWidth number                     # unscaled, of a row
+---@field Sections UICustomLobbyOptionSection[]
+---@field Values table<string, any>
 ---@field Grid Grid
 ---@field Scrollbar Scrollbar | false
 ---@field Empty Text
----@field Options ScenarioOption[]
----@field Values table<string, any>
----@field OnChange fun()
----@field Shown number              # options currently displayed (after filtering)
-local CustomLobbyOptionColumn = ClassUI(Group) {
+---@field Ready boolean
+---@field RestrictionsObserver LazyVar
+local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
 
     ---@param self UICustomLobbyOptionColumn
     ---@param parent Control
-    ---@param title string
-    ---@param contentWidth number    # unscaled width of the grid / rows (excludes the scrollbar gap)
-    __init = function(self, parent, title, contentWidth)
-        Group.__init(self, parent, "CustomLobbyOptionColumn")
-
-        self.Trash = TrashBag()
-        self.ContentWidth = contentWidth
-        self.Options = {}
-        self.Values = {}
-        self.OnChange = nil
+    ---@param width number                         # unscaled, of the column
+    ---@param values table<string, any>            # read and written
+    ---@param onUnits fun()                        # opens the unit restrictions
+    ---@param onReset fun()
+    __init = function(self, parent, width, values, onUnits, onReset)
+        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC _Options>Options" })
+        self.ContentWidth = width - ScrollGap
+        self.Sections = {}
+        self.Values = values
         self.Scrollbar = false
-        self.Shown = 0
+        self.Ready = false
 
-        self.Header = UIUtil.CreateText(self, title, Style.Size.Subtitle, Style.Font.Title)
-        self.Header:DisableHitTest()
+        self:SetTabs({
+            { Title = "<LOC customlobby_0024>Any", Body = "Every option of the lobby, the map and the mods." },
+            { Title = "<LOC customlobby_0055>Changed", Body = "Only the options that are not at their default." },
+        }, function() self:Relist() end)
+        self:SetSearch("", "Filter the options by name.", function() self:Relist() end)
+        self:SetFooter({
+            {
+                Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units", Body = "Restrict units.",
+                OnClick = onUnits,
+            },
+            {
+                Label = "<LOC _Reset>Reset", Title = "<LOC _Reset>Reset", Body = "Set every option to its default value.",
+                OnClick = onReset,
+            },
+        })
 
-        self.Count = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
-        self.Count:SetColor(Style.Color.TextSecondary)
-        self.Count:DisableHitTest()
-
-        self.Grid = Grid(self, contentWidth, RowHeight)
-
-        self.Empty = UIUtil.CreateText(self, "No options", Style.Size.Body, Style.Font.Body)
+        self.Grid = Grid(self.Body, self.ContentWidth, RowHeight)
+        self.Empty = UIUtil.CreateText(self.Body, "<LOC customlobby_0068>No options found", Style.Size.Body, Style.Font.Body)
         self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
         self.Empty:Hide()
+
+        self.RestrictionsObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(restrictionsLazy)
+                local count = restrictionsLazy().Count
+                self.Footer[1]:SetLabel(LOC("<LOC tooltipui0211>Units") .. (count > 0 and " (" .. count .. ")" or ""))
+            end))
     end,
 
     ---@param self UICustomLobbyOptionColumn
     __post_init = function(self)
-        Layouter(self.Header):AtLeftIn(self):AtTopIn(self):End()
-        Layouter(self.Count):AtRightIn(self, ScrollbarGap):AtVerticalCenterIn(self.Header):End()
-        Layouter(self.Grid)
-            :AtLeftIn(self):AnchorToBottom(self.Header, 6):AtBottomIn(self)
-            :Width(self.ContentWidth)
-            :End()
-        Layouter(self.Empty):AtHorizontalCenterIn(self.Grid):AtTopIn(self.Grid, 12):End()
+        CustomLobbyPickerColumn.__post_init(self)
+        Layouter(self.Grid):AtLeftIn(self.Body):AtTopIn(self.Body):AtBottomIn(self.Body):Width(self.ContentWidth):End()
+        Layouter(self.Empty):AtHorizontalCenterIn(self.Body):AtTopIn(self.Body, 12):End()
     end,
 
-    --- Points the column at its options + the shared values table, and the change callback. The
-    --- title can be refreshed too. Does not build rows yet (see Refresh).
-    ---@param self UICustomLobbyOptionColumn
-    ---@param options ScenarioOption[]
-    ---@param values table<string, any>
-    ---@param onChange fun()
-    SetData = function(self, options, values, onChange)
-        self.Options = options or {}
-        self.Values = values or {}
-        self.OnChange = onChange
-    end,
-
-    --- Builds the scrollbar; called by the dialog after mount (the Grid needs a concrete height).
+    --- Builds the scrollbar; the dialog calls this once the column has its size.
     ---@param self UICustomLobbyOptionColumn
     Initialize = function(self)
-        if self.Scrollbar then
+        self.Ready = true
+        self.Scrollbar = UIUtil.CreateLobbyVertScrollbar(self.Grid, 2)
+        UIUtil.ForwardWheelToScroll(self.Grid, self.Grid)
+        self:Relist()
+    end,
+
+    --- Shows other options.
+    ---@param self UICustomLobbyOptionColumn
+    ---@param sections UICustomLobbyOptionSection[]
+    SetSections = function(self, sections)
+        self.Sections = sections
+        self:Relist()
+    end,
+
+    --- Lists the options that pass the tab and the search.
+    ---@param self UICustomLobbyOptionColumn
+    Relist = function(self)
+        if not self.Ready then
             return
         end
-        self.Scrollbar = UIUtil.CreateVertScrollbarFor(self.Grid)
-        UIUtil.ForwardWheelToScroll(self.Grid, self.Grid)
-    end,
-
-    --- Rebuilds the visible rows applying the search + hide-defaults filter, updates the count and
-    --- the empty state, and shows the scrollbar only when it's needed.
-    ---@param self UICustomLobbyOptionColumn
-    ---@param search string          # already lowercased; "" = no search
-    ---@param hideDefaults boolean
-    Refresh = function(self, search, hideDefaults)
-        self.Grid:DeleteAndDestroyAll(true)
-
-        local filtered = {}
-        for _, option in self.Options do
-            if self:Passes(option, search, hideDefaults) then
-                table.insert(filtered, option)
+        local search = self:SearchText()
+        local rows, titled = {}, 0
+        for _, section in ipairs(self.Sections) do
+            local first = true
+            for _, option in ipairs(section.Options) do
+                local name = string.lower(LOC(option.label) or option.key)
+                if (search == "" or string.find(name, search, 1, true))
+                    and not (self.ActiveTab == ChangedTab and OptionUtil.IsDefault(option, self.Values)) then
+                    if first then
+                        first = false
+                        titled = titled + 1
+                        table.insert(rows, { Title = section.Title })
+                    end
+                    table.insert(rows, { Option = option })
+                end
             end
         end
-        self.Shown = table.getn(filtered)
+        -- a heading only where there is more than one kind to tell apart
+        if titled == 1 then
+            table.remove(rows, 1)
+        end
 
-        if self.Shown > 0 then
+        self.Grid:DeleteAndDestroyAll(true)
+        if table.empty(rows) then
+            self.Empty:Show()
+        else
             self.Empty:Hide()
             self.Grid:AppendCols(1, true)
-            self.Grid:AppendRows(self.Shown, true)
-            for row, option in filtered do
-                self.Grid:SetItem(self:CreateRow(option), 1, row, true)
+            self.Grid:AppendRows(table.getn(rows), true)
+            for index, row in ipairs(rows) do
+                self.Grid:SetItem(row.Option and self:CreateRow(row.Option) or self:CreateHeading(row.Title), 1, index, true)
             end
             self.Grid:EndBatch()
-        else
-            self.Empty:Show()
         end
-
-        self.Count:SetText(tostring(self.Shown))
-        self:UpdateScrollbar()
+        if self.Grid:IsScrollable("Vert") then
+            self.Scrollbar:Show()
+        else
+            self.Scrollbar:Hide()
+        end
+        self:PaintCounts()
     end,
 
-    --- Whether an option survives the current filter.
     ---@param self UICustomLobbyOptionColumn
-    ---@param option ScenarioOption
-    ---@param search string
-    ---@param hideDefaults boolean
-    ---@return boolean
-    Passes = function(self, option, search, hideDefaults)
-        if hideDefaults and OptionUtil.IsDefault(option, self.Values) then
-            return false
-        end
-        if search ~= "" then
-            if not string.find(string.lower(LOC(option.label) or ""), search, 1, true) then
-                return false
+    PaintCounts = function(self)
+        local all, changed = 0, 0
+        for _, section in ipairs(self.Sections) do
+            for _, option in ipairs(section.Options) do
+                all = all + 1
+                if not OptionUtil.IsDefault(option, self.Values) then
+                    changed = changed + 1
+                end
             end
         end
-        return true
+        self.Tabs[AllTab]:SetLabel(LOCF("<LOC customlobby_0053>All (%d)", all))
+        self.Tabs[ChangedTab]:SetLabel(LOC("<LOC customlobby_0055>Changed") .. " (" .. changed .. ")")
+        self.Footer[2]:SetEnabled(changed > 0)
     end,
 
-    --- Builds one option row: a non-default marker, the label, and a value dropdown. Private.
+    ---@param self UICustomLobbyOptionColumn
+    ---@param title UnlocalizedString
+    ---@return Group
+    CreateHeading = function(self, title)
+        local row = Group(self.Grid)
+        LayoutHelpers.SetDimensions(row, self.ContentWidth, RowHeight)
+        local label = UIUtil.CreateText(row, title, Style.Size.Tiny, Style.Font.Body)
+        label:SetColor(Style.Color.TextMuted)
+        label:DisableHitTest()
+        Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row, 2):End()
+        local line = Style.Divider(row)
+        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
+        return row
+    end,
+
     ---@param self UICustomLobbyOptionColumn
     ---@param option ScenarioOption
     ---@return Group
@@ -192,72 +225,48 @@ local CustomLobbyOptionColumn = ClassUI(Group) {
         LayoutHelpers.SetDimensions(row, self.ContentWidth, RowHeight)
 
         local marker = Bitmap(row)
-        marker:SetSolidColor(ModifiedColor)
+        marker:SetSolidColor(Style.Color.Warning)
         marker:DisableHitTest()
-
         local label = UIUtil.CreateText(row, LOC(option.label) or option.key, Style.Size.Label, Style.Font.Body)
-        label:DisableHitTest()
 
         local combo = Controls.CreateCombo(row, 10)
-        combo:AddItems(OptionUtil.ValueLabels(option), OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values)))
-        combo.OnClick = function(control, index, text)
+        combo:AddItems(OptionUtil.ValueLabels(option),
+            OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values)))
+        combo.OnClick = function(_, index)
             self.Values[option.key] = OptionUtil.ValueKeyOf(option.values[index])
-            self:PaintMarker(marker, label, option)
-            if self.OnChange then
-                self.OnChange()
-            end
+            self:PaintRow(marker, label, option)
+            self:PaintCounts()
         end
 
-        Layouter(marker):AtLeftIn(row):AtVerticalCenterIn(row):Width(6):Height(6):End()
-        Layouter(combo):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(ComboWidth):End()
-        Layouter(label):AtLeftIn(row, MarkerWidth):AnchorToLeft(combo, 8):AtVerticalCenterIn(row):End()
+        Layouter(marker):AtLeftIn(row, 4):AtVerticalCenterIn(row):Width(5):Height(5):End()
+        Layouter(combo):AtRightIn(row, 2):AtVerticalCenterIn(row):Width(math.floor(self.ContentWidth * ComboShare)):End()
+        Layouter(label):AtLeftIn(row, MarkerWidth):AnchorToLeft(combo, 6):AtVerticalCenterIn(row):End()
         label:SetClipToWidth(true)
 
         Tooltip.AddControlTooltipManual(label, LOC(option.label) or option.key, LOC(option.help) or "")
-        self:PaintMarker(marker, label, option)
-
+        self:PaintRow(marker, label, option)
         return row
     end,
 
-    --- Lights the marker + tints the label when the option is off its default, dims both when not. By
-    --- alpha: the grid shows and hides whole rows, which would show a hidden marker again.
+    --- Makes a changed option stand out. By alpha: the grid shows whole rows, which would show a hidden
+    --- marker again.
     ---@param self UICustomLobbyOptionColumn
     ---@param marker Bitmap
     ---@param label Text
     ---@param option ScenarioOption
-    PaintMarker = function(self, marker, label, option)
-        if OptionUtil.IsDefault(option, self.Values) then
-            marker:SetAlpha(0)
-            label:SetColor(DefaultColor)
-        else
-            marker:SetAlpha(1)
-            label:SetColor(ModifiedColor)
-        end
-    end,
-
-    --- Shows the scrollbar only when the grid actually overflows.
-    ---@param self UICustomLobbyOptionColumn
-    UpdateScrollbar = function(self)
-        if not self.Scrollbar then
-            return
-        end
-        if self.Grid:IsScrollable("Vert") then
-            self.Scrollbar:Show()
-        else
-            self.Scrollbar:Hide()
-        end
-    end,
-
-    ---@param self UICustomLobbyOptionColumn
-    OnDestroy = function(self)
-        self.Trash:Destroy()
+    PaintRow = function(self, marker, label, option)
+        local default = OptionUtil.IsDefault(option, self.Values)
+        marker:SetAlpha(default and 0.0 or 1.0)
+        label:SetColor(default and Style.Color.TextBody or Style.Color.Warning)
     end,
 }
 
 ---@param parent Control
----@param title string
----@param contentWidth number
+---@param width number
+---@param values table<string, any>
+---@param onUnits fun()
+---@param onReset fun()
 ---@return UICustomLobbyOptionColumn
-Create = function(parent, title, contentWidth)
-    return CustomLobbyOptionColumn(parent, title, contentWidth)
+Create = function(parent, width, values, onUnits, onReset)
+    return CustomLobbyOptionColumn(parent, width, values, onUnits, onReset)
 end

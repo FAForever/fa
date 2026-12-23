@@ -187,7 +187,6 @@ end
 local function CloseLobbyWindows()
     local customlobby = "/lua/ui/lobby/customlobby/"
     for _, path in {
-        "mapselect/customlobbymapselect.lua",
         "modselect/customlobbymodselect.lua",
         "optionselect/customlobbyoptionselect.lua",
         "unitselect/customlobbyunitcompare.lua",

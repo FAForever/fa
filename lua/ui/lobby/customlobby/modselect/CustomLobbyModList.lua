@@ -66,6 +66,9 @@ local TypeBadges = {
     LOCAL =         { text = "LCL",  color = Style.Color.Gold },
 }
 
+--- The scrollbar's gutter inside a compact list.
+local CompactScrollGap = 18
+
 ---@class UICustomLobbyModListRow : Group
 ---@field Background Bitmap
 ---@field Check Checkbox
@@ -83,7 +86,9 @@ local TypeBadges = {
 ---@field Selected number | false             # highlighted item index (1-based)
 ---@field Scrollbar Scrollbar | false         # hidden while everything fits
 ---@field Checked UIModSelection              # the dialog's selection set (read-only here)
+---@field Compact boolean                     # a narrow list of one kind of mods: version instead of type, small scrollbar inside
 ---@field CanToggle fun(mod: UILobbyModInfo): boolean
+---@field OnHover fun(mod: UILobbyModInfo | false, row: Control)   # the cursor came onto a row, or left it
 ---@field OnSelect fun(mod: UILobbyModInfo, index: number)
 ---@field OnToggle fun(mod: UILobbyModInfo, checked: boolean)
 ---@field OnConfirm fun(mod: UILobbyModInfo)
@@ -91,8 +96,10 @@ local CustomLobbyModList = ClassUI(Group) {
 
     ---@param self UICustomLobbyModList
     ---@param parent Control
-    __init = function(self, parent)
+    ---@param compact? boolean
+    __init = function(self, parent, compact)
         Group.__init(self, parent, "CustomLobbyModList")
+        self.Compact = compact or false
 
         self.Trash = TrashBag()
         self.Items = {}
@@ -106,6 +113,7 @@ local CustomLobbyModList = ClassUI(Group) {
         self.OnSelect = nil
         self.OnToggle = nil
         self.OnConfirm = nil
+        self.OnHover = nil
     end,
 
     ---@param self UICustomLobbyModList
@@ -138,7 +146,7 @@ local CustomLobbyModList = ClassUI(Group) {
             local top = (i - 1) * RowHeight
             Layouter(self.Rows[i])
                 :AtLeftIn(self)
-                :AtRightIn(self)
+                :AtRightIn(self, self.Compact and CompactScrollGap or 0)
                 :AtTopIn(self, top)
                 :Height(RowHeight)
                 :End()
@@ -147,7 +155,8 @@ local CustomLobbyModList = ClassUI(Group) {
         -- CalcVisible iterating past rows that were actually created
         self.PoolCount = count
 
-        self.Scrollbar = UIUtil.CreateVertScrollbarFor(self)
+        self.Scrollbar = self.Compact and UIUtil.CreateLobbyVertScrollbar(self, -CompactScrollGap + 2)
+            or UIUtil.CreateVertScrollbarFor(self)
         self:CalcVisible()
     end,
 
@@ -204,13 +213,12 @@ local CustomLobbyModList = ClassUI(Group) {
                     self.OnConfirm(mod)
                 end
                 return true
-            elseif event.Type == 'MouseEnter' then
-                row._hover = true
+            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                row._hover = event.Type == 'MouseEnter'
                 self:PaintRow(row, index)
-                return true
-            elseif event.Type == 'MouseExit' then
-                row._hover = false
-                self:PaintRow(row, index)
+                if self.OnHover then
+                    self.OnHover(row._hover and mod, row)
+                end
                 return true
             end
             return false
@@ -318,8 +326,13 @@ local CustomLobbyModList = ClassUI(Group) {
         row.Name:SetColor(canToggle and EnabledNameColor or DisabledNameColor)
 
         local badge = TypeBadges[mod.type] or TypeBadges.GAME
-        row.Badge:SetText(badge.text)
-        row.Badge:SetColor(badge.color)
+        if self.Compact and badge.color ~= Style.Color.Negative then
+            row.Badge:SetText(mod.versionText or "")
+            row.Badge:SetColor(Style.Color.TextMuted)
+        else
+            row.Badge:SetText(badge.text)
+            row.Badge:SetColor(badge.color)
+        end
     end,
 
     ---------------------------------------------------------------------------
@@ -398,7 +411,8 @@ local CustomLobbyModList = ClassUI(Group) {
 }
 
 ---@param parent Control
+---@param compact? boolean
 ---@return UICustomLobbyModList
-Create = function(parent)
-    return CustomLobbyModList(parent)
+Create = function(parent, compact)
+    return CustomLobbyModList(parent, compact)
 end

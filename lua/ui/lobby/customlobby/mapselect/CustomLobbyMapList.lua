@@ -35,7 +35,10 @@
 --
 -- Mouse-driven (click selects, double-click confirms, wheel + scrollbar scroll). A custom Group
 -- list can't take keyboard focus the way ItemList can, so arrow-key navigation lives with the
--- owner (the dialog wires Enter on its search box / Esc on the popup).
+-- owner (the dialog passes them on to the map column).
+--
+-- A click on a row's star makes the map a favourite. The star shows on favourites and on the row under the
+-- cursor; the list only paints what the owner says (`IsFavorite`).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -47,6 +50,9 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 24
+local StarSize = 14
+local ScrollGap = 18       -- the scrollbar's gutter, inside the list
+local StarTexture = '/MODS/mod_favorite.dds'     -- a black square with the star cut out of it
 
 local SelectedColor = Style.Color.Selected
 local HoverColor = Style.Color.SurfaceRaised
@@ -68,6 +74,8 @@ end
 ---@field Background Bitmap
 ---@field Name Text
 ---@field Meta Text
+---@field Star Bitmap        # the star's colour
+---@field StarCut Bitmap     # its shape over it
 ---@field _poolIndex number
 ---@field _hover boolean
 
@@ -80,7 +88,8 @@ end
 ---@field Selected number | false             # selected item index (1-based)
 ---@field Scrollbar Scrollbar | false         # hidden while everything fits
 ---@field OnSelect fun(scenario: UILobbyScenarioInfo, index: number)
----@field OnConfirm fun(scenario: UILobbyScenarioInfo)
+---@field IsFavorite fun(scenario: UILobbyScenarioInfo): boolean
+---@field OnFavorite fun(scenario: UILobbyScenarioInfo)
 local CustomLobbyMapList = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapList
@@ -96,7 +105,8 @@ local CustomLobbyMapList = ClassUI(Group) {
         self.Selected = false
         self.Scrollbar = false
         self.OnSelect = nil
-        self.OnConfirm = nil
+        self.IsFavorite = function() return false end
+        self.OnFavorite = nil
     end,
 
     ---@param self UICustomLobbyMapList
@@ -129,7 +139,7 @@ local CustomLobbyMapList = ClassUI(Group) {
             local top = (i - 1) * RowHeight
             Layouter(self.Rows[i])
                 :AtLeftIn(self)
-                :AtRightIn(self)
+                :AtRightIn(self, ScrollGap)
                 :AtTopIn(self, top)
                 :Height(RowHeight)
                 :End()
@@ -138,7 +148,7 @@ local CustomLobbyMapList = ClassUI(Group) {
         -- CalcVisible iterating past the rows that were actually created
         self.PoolCount = count
 
-        self.Scrollbar = UIUtil.CreateVertScrollbarFor(self)
+        self.Scrollbar = UIUtil.CreateLobbyVertScrollbar(self, -ScrollGap + 2)
         self:CalcVisible()
     end,
 
@@ -162,9 +172,15 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Meta:SetColor(Style.Color.TextSecondary)
         row.Meta:DisableHitTest()
 
+        row.Star = Bitmap(row)
+        row.StarCut = UIUtil.CreateBitmap(row, StarTexture)
+        row.StarCut:DisableHitTest()
+
         Layouter(row.Background):Fill(row):End()
-        Layouter(row.Meta):AtRightIn(row, 10):AtVerticalCenterIn(row):End()
-        Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
+        Layouter(row.Star):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(StarSize):Height(StarSize):Over(row, 5):End()
+        Layouter(row.StarCut):Fill(row.Star):Over(row, 6):End()
+        Layouter(row.Meta):AnchorToLeft(row.Star, 6):AtVerticalCenterIn(row):End()
+        Layouter(row.Name):AtLeftIn(row, 8):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
         row.Name:SetClipToWidth(true)
 
         -- the background catches the mouse; children are hit-test-disabled so they don't block it
@@ -180,21 +196,21 @@ local CustomLobbyMapList = ClassUI(Group) {
                     self.OnSelect(scenario, index)
                 end
                 return true
-            elseif event.Type == 'ButtonDClick' then
-                if self.OnConfirm then
-                    self.OnConfirm(scenario)
-                end
-                return true
-            elseif event.Type == 'MouseEnter' then
-                row._hover = true
-                self:PaintRow(row, index)
-                return true
-            elseif event.Type == 'MouseExit' then
-                row._hover = false
+            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                row._hover = event.Type == 'MouseEnter'
                 self:PaintRow(row, index)
                 return true
             end
             return false
+        end
+        row.Star.HandleEvent = function(control, event)
+            local index = self.ScrollTop + poolIndex
+            local scenario = self.Items[index]
+            if scenario and (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') then
+                self.OnFavorite(scenario)
+                return true
+            end
+            return row.Background.HandleEvent(control, event)
         end
 
         return row
@@ -269,6 +285,12 @@ local CustomLobbyMapList = ClassUI(Group) {
         local players = ArmyCount(scenario)
         local size = scenario.size and math.floor(scenario.size[1] / 50) or "?"
         row.Meta:SetText(size .. "km  ·  " .. players .. "p")
+
+        local favorite = self.IsFavorite(scenario)
+        row.Star:SetSolidColor(favorite and Style.Color.Gold or Style.Color.TextFaint)
+        local alpha = (favorite or row._hover) and 1.0 or 0.0
+        row.Star:SetAlpha(alpha)
+        row.StarCut:SetAlpha(alpha)
     end,
 
     ---------------------------------------------------------------------------

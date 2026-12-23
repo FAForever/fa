@@ -277,8 +277,9 @@ SearchHeight, SearchMargin = 16, 3
 ---@param body string         # tooltip text
 ---@param onChange fun()
 ---@param onEnter? fun()
+---@param title? UnlocalizedString     # tooltip title, for a box that is not for searching
 ---@return Edit
-function CreateSearchBox(parent, text, body, onChange, onEnter)
+function CreateSearchBox(parent, text, body, onChange, onEnter, title)
     local box = Edit(parent)
     Layouter(box):Left(0):Top(0):Width(96):Height(SearchHeight):Over(parent, 6):End()
     box:SetFont(Style.Font.Body, Style.Size.Label)
@@ -322,7 +323,7 @@ function CreateSearchBox(parent, text, body, onChange, onEnter)
     box.OnLoseKeyboardFocus = function()
         CustomLobbyDialog.RestoreFocus()
     end
-    Tooltip.AddControlTooltipManual(box, "Search", body)
+    Tooltip.AddControlTooltipManual(box, title or "<LOC customlobby_0033>Search", body)
     return box
 end
 

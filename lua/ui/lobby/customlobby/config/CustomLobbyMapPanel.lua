@@ -51,7 +51,7 @@ local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
-local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
+local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -248,7 +248,7 @@ local CustomLobbyMapPanel = ClassUI(Group) {
 
         self.ChangeButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Change map")
         self.ChangeButton.OnClick = function(button, modifiers)
-            CustomLobbyMapSelect.Open(GetFrame(0))
+            CustomLobbyOptionSelect.Open(GetFrame(0))
         end
         --#endregion
 

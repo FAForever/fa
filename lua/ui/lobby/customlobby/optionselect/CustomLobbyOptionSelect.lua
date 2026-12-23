@@ -20,327 +20,298 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The options dialog: the lobby options in a column of their own and next to it, one above the other,
--- those of the selected scenario and mods. The third sibling of the map- and mod-select dialogs.
+-- The options dialog, where the host sets up the game: built like the hosting dialog of the FAF client, with
+-- the options in place of its game types.
 --
--- It is a transient picker, NOT a model component: it owns no synced state. Its inputs are the
--- selected `ScenarioFile`, the selected sim mods (`GameMods`) and the existing option *values*;
--- it derives the option *schema* per column via `optionutil` (lobby = lobbyOptions.lua, scenario =
--- the map's `_options.lua`, mods = each sim mod's lobbyoptions). Only options from the selected
--- scenario / mods are shown, so a column is empty (with an empty state) when that source has none.
+--   Game options
+--   Game title [                                                            ]
+--   Mods            Map              Selected map      Options
+--   [UI  ][Sim   ]  [All ][Favour.]  ┌────────────┐    [All ][Changed]
+--   search [Pres.]  search [Filter]  │ preview    │    search
+--   ┌────────────┐  ┌────────────┐   │ name       │    ┌────────────┐
+--   │            │  │            │   │ facts      │    │            │
+--   └────────────┘  └────────────┘   │ description│    └────────────┘
+--   [All on][off ]  [ Random     ]   └────────────┘    [Units][Reset]
+--                                                      [Cancel][ OK ]
 --
--- It edits a working copy of the values and, on OK, hands the complete value set (defaults seeded
--- for everything untouched) to an `onConfirm` callback. The in-lobby opener routes that through
--- the host-authoritative `RequestSetGameOptions` intent (game options are synced). An option that
--- is *not* at its default is marked per row (a dot + tinted label) by the column.
+-- It is a transient picker, NOT a model component: it owns no synced state. The columns work on copies, and
+-- OK hands all of it to the host-authoritative intents of the controller at once. Only the unit restrictions
+-- have a dialog of their own, which opens over this one and applies its choice itself.
 --
--- It is also the way to the map: "Change map" opens the map-select dialog over it. A map picked there counts
--- at once; this dialog stays open and swaps the scenario's options for those of the new map.
---
--- Top bar: a search filter (by option label) and a "<LOC lobui_0422>Hide default options" toggle. (Per-column show/hide
--- toggles would need the columns to reflow, which the Grid can't do without rebuilding — left for
--- later; the three columns are fixed for now.)
+-- The option *schema* depends on the picked map and sim mods (`optionutil`, `CustomLobbyMapCatalog`), so the
+-- list of options follows both columns while the player picks.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
-local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 
 local OptionUtil = import("/lua/ui/optionutil.lua")
-local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
+local ModUtilities = import("/lua/ui/modutilities.lua")
+local CustomLobbyModColumn = import("/lua/ui/lobby/customlobby/modselect/customlobbymodcolumn.lua")
 local CustomLobbyMapSelect = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapselect.lua")
+local CustomLobbyMapDetails = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapdetails.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyOptionColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptioncolumn.lua")
+local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
-local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
+-- unscaled; it takes the room of the window up to this size
+local MaxWidth, MaxHeight = 1240, 800
+local WindowMargin = 40
+local Pad = 22
+local ColumnGap = 22
+local TitleTop, NameTop, ColumnsTop = 16, 52, 88
+local ButtonWidth, ButtonHeight, ButtonGap = 130, 32, 6
 
-local DialogWidth = 980
-local DialogHeight = 620
-local Pad = 12
-local ColGap = 16
-local TitleHeight = 32
-local FilterHeight = 28
-local ActionHeight = 48
+--- How the columns share the width: mods, map, picked map, options.
+local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
 
--- three equal columns spanning the inner width, each reserving room on its right for a scrollbar
-local ColTotalWidth = math.floor((DialogWidth - 2 * Pad - ColGap) / 2)
-local ColContentWidth = ColTotalWidth - 32   -- reserve the standard 32px scrollbar gutter
-
-local PrefsKey = "customlobby_optionselect"
-
---- Concatenates the three columns' option lists into one (for seeding defaults across all of them).
----@param lobby ScenarioOption[]
----@param scenario ScenarioOption[]
----@param mods ScenarioOption[]
----@return ScenarioOption[]
-local function ConcatOptions(lobby, scenario, mods)
-    local all = {}
-    for _, list in { lobby, scenario, mods } do
-        for _, option in list do
-            table.insert(all, option)
-        end
-    end
-    return all
-end
+---@class UICustomLobbyOptionSelectResult
+---@field Title string
+---@field ScenarioFile FileName | false
+---@field Mods UIModSelection
+---@field Values table<string, any>
+---@field WasReset boolean
 
 ---@class UICustomLobbyOptionSelect : Group
 ---@field Trash TrashBag
+---@field DialogWidth number
+---@field DialogHeight number
+---@field ScenarioFile FileName | false            # the picked map
+---@field GameMods table<string, true>             # the picked sim mods
 ---@field Values table<string, any>
 ---@field LobbyOptions ScenarioOption[]
----@field ScenarioOptions ScenarioOption[]
+---@field MapOptions ScenarioOption[]
 ---@field ModOptions ScenarioOption[]
----@field OnConfirmCb fun(values: table<string, any>)
----@field OnCancelCb fun()
----@field ScenarioFile FileName | false      # the map whose options are shown
----@field GameMods table<string, true>     # the mods whose options are shown
----@field HideDefaults boolean
----@field TitleArea Group
----@field ActionArea Group
+---@field WasReset boolean
+---@field OnConfirmCb fun(result: UICustomLobbyOptionSelectResult)
 ---@field Title Text
----@field SearchLabel Text
----@field Search Edit
----@field HideDefaultsToggle Checkbox
----@field LobbyColumn UICustomLobbyOptionColumn
----@field ScenarioColumn UICustomLobbyOptionColumn
----@field ModColumn UICustomLobbyOptionColumn
----@field ScenarioObserver LazyVar
----@field MapButton Button
----@field ModsButton Button
----@field ModsObserver LazyVar
----@field ResetButton Button
----@field SelectButton Button
----@field CancelButton Button
----@field Ready boolean
+---@field NameLabel Text
+---@field NameBox Edit
+---@field Columns UICustomLobbyPickerColumn[]
+---@field ModColumn UICustomLobbyModColumn
+---@field MapColumn UICustomLobbyMapSelect
+---@field MapDetails UICustomLobbyMapDetails
+---@field OptionColumn UICustomLobbyOptionColumn
+---@field Warning Text
+---@field ConfirmButton UICustomLobbyPlateButton
+---@field CancelButton UICustomLobbyPlateButton
 local CustomLobbyOptionSelect = ClassUI(Group) {
 
     ---@param self UICustomLobbyOptionSelect
     ---@param parent Control
-    ---@param options { scenarioFile: FileName|false, gameMods: table<string,true>, values: table<string,any>, onConfirm: fun(values: table<string,any>), onCancel: fun() }
-    __init = function(self, parent, options)
+    ---@param current UICustomLobbyOptionSelectResult
+    ---@param onConfirm fun(result: UICustomLobbyOptionSelectResult)
+    ---@param onCancel fun()
+    __init = function(self, parent, current, onConfirm, onCancel)
         Group.__init(self, parent, "CustomLobbyOptionSelect")
-
         self.Trash = TrashBag()
-        self.OnConfirmCb = options.onConfirm
-        self.OnCancelCb = options.onCancel
-        self.ScenarioFile = options.scenarioFile
-        self.GameMods = options.gameMods
-        self.Ready = false
+        self.OnConfirmCb = onConfirm
+        self.WasReset = false
 
-        -- working copy of the values; the columns read + write this same table
-        self.Values = table.copy(options.values or {})
+        local frame = GetFrame(0)
+        self.DialogWidth = math.floor(math.min(MaxWidth, LayoutHelpers.InvScaleNumber(frame.Width()) - WindowMargin))
+        self.DialogHeight = math.floor(math.min(MaxHeight, LayoutHelpers.InvScaleNumber(frame.Height()) - WindowMargin))
 
-        -- the schema, derived per-column from the selected scenario + mods (reference data)
+        self.ScenarioFile = current.ScenarioFile
+        self.GameMods = ModUtilities.FilterSimMods(current.Mods)
+        self.Values = table.copy(current.Values)
         self.LobbyOptions = OptionUtil.GetLobbyOptions()
-        self.ScenarioOptions = CustomLobbyMapCatalog.LoadOptions(options.scenarioFile)
-        self.ModOptions = OptionUtil.GetModOptions(options.gameMods)
+        self.MapOptions = CustomLobbyMapCatalog.LoadOptions(self.ScenarioFile)
+        self.ModOptions = OptionUtil.GetModOptions(self.GameMods)
 
-        local saved = import("/lua/user/prefs.lua").GetFromCurrentProfile(PrefsKey) or {}
-        self.HideDefaults = saved.hideDefaults == true
+        self.Title = UIUtil.CreateText(self, "<LOC map_sel_0000>Game Options", Style.Size.Hero, Style.Font.Title)
+        self.Title:DisableHitTest()
+        self.NameLabel = UIUtil.CreateText(self, "<LOC customlobby_0052>Game title", Style.Size.Body, Style.Font.Body)
+        self.NameLabel:SetColor(Style.Color.TextSecondary)
+        self.NameLabel:DisableHitTest()
+        self.NameBox = Controls.CreateSearchBox(self, current.Title, "The name of the game in the game list.",
+            function() end, function() self:Confirm() end, "<LOC customlobby_0052>Game title")
+        self.NameBox:SetMaxChars(CustomLobbyController.MaxTitleLength)
 
-        self.TitleArea = Group(self, "TitleArea")
-        self.ActionArea = Group(self, "ActionArea")
+        self.ModColumn = CustomLobbyModColumn.Create(self, current.Mods, function(selection) self:OnModsPicked(selection) end)
+        self.MapColumn = CustomLobbyMapSelect.Create(self, self.ScenarioFile, function(scenario) self:OnMapPicked(scenario) end)
+        self.MapDetails = CustomLobbyMapDetails.Create(self)
+        self.OptionColumn = CustomLobbyOptionColumn.Create(self, self:ColumnWidth(4), self.Values,
+            function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
+            function() self:ResetOptions() end)
+        self.Columns = { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
 
-        self.Title = UIUtil.CreateText(self.TitleArea, "<LOC map_sel_0000>Game Options", Style.Size.Hero, Style.Font.Title)
+        self.Warning = UIUtil.CreateText(self, "", Style.Size.Body, Style.Font.Body)
+        self.Warning:SetColor(Style.Color.NegativeSoft)
+        self.Warning:DisableHitTest()
+        self.CancelButton = Controls.CreatePlateButton(self, {
+            Label = "<LOC _Cancel>Cancel", Title = "<LOC _Cancel>Cancel", Body = "Leave the game as it is.",
+            OnClick = onCancel,
+        })
+        self.ConfirmButton = Controls.CreatePlateButton(self, {
+            Label = "<LOC _Ok>OK", Title = "<LOC _Ok>OK", Body = "Play with the picked mods, map and options.",
+            OnClick = function() self:Confirm() end,
+        })
+    end,
 
-        --#region top filter bar
-        self.SearchLabel = UIUtil.CreateText(self, "Search", Style.Size.Body, Style.Font.Body)
-        self.SearchLabel:SetColor(Style.Color.TextSecondary)
-
-        self.Search = Controls.CreateSearchBox(self, saved.search or "", "Filter options by name across all three columns.",
-            function() self:RefreshColumns() end)
-
-        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC lobui_0422>Hide default options", true, 12)
-        self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
-        self.HideDefaultsToggle.OnCheck = function(control, checked)
-            self.HideDefaults = checked
-            self:RefreshColumns()
-        end
-        Tooltip.AddControlTooltipManual(self.HideDefaultsToggle, "<LOC lobui_0422>Hide default options",
-            "Show only the options that have been changed from their default value.")
-        --#endregion
-
-        --#region columns
-        self.LobbyColumn = CustomLobbyOptionColumn.Create(self, "Lobby", ColContentWidth)
-        self.ScenarioColumn = CustomLobbyOptionColumn.Create(self, "Scenario", ColContentWidth)
-        self.ModColumn = CustomLobbyOptionColumn.Create(self, "Mods", ColContentWidth)
-
-        self.LobbyColumn:SetData(self.LobbyOptions, self.Values)
-        self.ScenarioColumn:SetData(self.ScenarioOptions, self.Values)
-        self.ModColumn:SetData(self.ModOptions, self.Values)
-        --#endregion
-
-        --#region actions
-        self.ResetButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Reset>Reset",
-            function(modifiers) self:ResetToDefaults() end,
-            "Reset every option to its default value.")
-
-        self.MapButton = Controls.CreateDialogButton(self.ActionArea, "<LOC customlobby_0002>Change map",
-            function(modifiers) CustomLobbyMapSelect.Open(GetFrame(0)) end,
-            "Pick a different map. What you changed here stays.")
-
-        self.ModsButton = Controls.CreateDialogButton(self.ActionArea, "Mods",
-            function(modifiers) CustomLobbyModSelect.Open(GetFrame(0)) end,
-            "Pick the mods. What you changed here stays.")
-
-        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
-            function(modifiers) self:Confirm() end)
-
-        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
-            function(modifiers) self.OnCancelCb() end)
-        --#endregion
-
-        self.ScenarioObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyLaunchModel.GetSingleton().ScenarioFile, function(fileLazy)
-                self:OnScenarioChanged(fileLazy())
-            end))
-        self.ModsObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyLaunchModel.GetSingleton().GameMods, function(modsLazy)
-                self:OnGameModsChanged(modsLazy())
-            end))
+    --- The unscaled width of a column.
+    ---@param self UICustomLobbyOptionSelect
+    ---@param index number
+    ---@return number
+    ColumnWidth = function(self, index)
+        local room = self.DialogWidth - 2 * Pad - (table.getn(ColumnShares) - 1) * ColumnGap
+        return math.floor(room * ColumnShares[index])
     end,
 
     ---@param self UICustomLobbyOptionSelect
     __post_init = function(self)
-        self.Width:Set(LayoutHelpers.ScaleNumber(DialogWidth))
-        self.Height:Set(LayoutHelpers.ScaleNumber(DialogHeight))
+        self.Width:Set(LayoutHelpers.ScaleNumber(self.DialogWidth))
+        self.Height:Set(LayoutHelpers.ScaleNumber(self.DialogHeight))
 
-        Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, Pad):Height(TitleHeight):End()
-        Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ActionHeight):End()
-        Layouter(self.Title):AtHorizontalCenterIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):End()
+        Layouter(self.Title):AtLeftIn(self, Pad):AtTopIn(self, TitleTop):End()
+        Layouter(self.NameLabel):AtLeftIn(self, Pad):AtTopIn(self, NameTop):End()
+        Layouter(self.NameBox):AnchorToRight(self.NameLabel, 14):AtRightIn(self, Pad):AtVerticalCenterIn(self.NameLabel):Height(Controls.SearchHeight):End()
+        self.NameBox.Width:Set(function() return self.NameBox.Right() - self.NameBox.Left() end)
 
-        --#region top filter bar
-        Layouter(self.SearchLabel):AtLeftIn(self, Pad):AnchorToBottom(self.TitleArea, 10):End()
-        Layouter(self.Search):AnchorToRight(self.SearchLabel, 12):AtVerticalCenterIn(self.SearchLabel):Width(216):Height(Controls.SearchHeight):End()
-        Layouter(self.HideDefaultsToggle):AnchorToRight(self.Search, 24):AtVerticalCenterIn(self.Search):End()
-        --#endregion
-
-        --#region columns
-        Layouter(self.LobbyColumn)
-            :AtLeftIn(self, Pad):Width(ColTotalWidth)
-            :AnchorToBottom(self.Search, 12):AnchorToTop(self.ActionArea, 10)
-            :End()
-        local function halfHeight()
-            return math.floor((self.LobbyColumn.Height() - LayoutHelpers.ScaleNumber(ColGap)) / 2)
+        local left = Pad
+        for index, column in ipairs(self.Columns) do
+            local width = self:ColumnWidth(index)
+            Layouter(column)
+                :AtLeftIn(self, left):Width(width)
+                :AtTopIn(self, ColumnsTop):AtBottomIn(self, Pad + ButtonHeight + 14)
+                :End()
+            left = left + width + ColumnGap
         end
-        Layouter(self.ScenarioColumn):AnchorToRight(self.LobbyColumn, ColGap):Width(ColTotalWidth):AtTopIn(self.LobbyColumn):End()
-        self.ScenarioColumn.Height:Set(halfHeight)
-        Layouter(self.ModColumn):AnchorToRight(self.LobbyColumn, ColGap):Width(ColTotalWidth):AtBottomIn(self.LobbyColumn):End()
-        self.ModColumn.Height:Set(halfHeight)
-        --#endregion
 
-        --#region actions
-        Layouter(self.SelectButton):AtRightIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.CancelButton):AnchorToLeft(self.SelectButton, 12):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.MapButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.ModsButton):AnchorToRight(self.MapButton, 12):AtVerticalCenterIn(self.ActionArea):End()
-        Layouter(self.ResetButton):AnchorToRight(self.ModsButton, 12):AtVerticalCenterIn(self.ActionArea):End()
-        --#endregion
+        Layouter(self.ConfirmButton):AtRightIn(self, Pad):AtBottomIn(self, Pad):Width(ButtonWidth):Height(ButtonHeight):End()
+        Layouter(self.CancelButton):AnchorToLeft(self.ConfirmButton, ButtonGap):AtBottomIn(self, Pad):Width(ButtonWidth):Height(ButtonHeight):End()
+        Layouter(self.Warning):AtLeftIn(self, Pad):AtVerticalCenterIn(self.ConfirmButton):End()
     end,
 
-    --- Builds the columns' scrollbars + first render. Called by the opener after Popup mounts (the
-    --- Grids need a concrete height — three-phase init, /lua/ui/CLAUDE.md § 1).
+    --- Fills the columns. Runs once the dialog is mounted, as the lists need their height (three-phase init,
+    --- /lua/ui/CLAUDE.md § 1).
     ---@param self UICustomLobbyOptionSelect
     Initialize = function(self)
-        self.Ready = true
-        self.LobbyColumn:Initialize()
-        self.ScenarioColumn:Initialize()
-        self.ModColumn:Initialize()
-        self:RefreshColumns()
+        for _, column in self.Columns do
+            column:Initialize()
+        end
+        self:ShowOptions()
+        self:ShowMap(self.ScenarioFile and CustomLobbyMapCatalog.LoadInfo(self.ScenarioFile) or nil)
     end,
 
-    --- Swaps the options of the previous map for those of a newly picked one, which start at their defaults.
     ---@param self UICustomLobbyOptionSelect
-    ---@param scenarioFile FileName | false
-    OnScenarioChanged = function(self, scenarioFile)
-        if scenarioFile == self.ScenarioFile then
-            return
-        end
-        self.ScenarioFile = scenarioFile
-        for _, option in self.ScenarioOptions do
-            self.Values[option.key] = nil
-        end
-        self.ScenarioOptions = CustomLobbyMapCatalog.LoadOptions(scenarioFile)
-        self.ScenarioColumn:SetData(self.ScenarioOptions, self.Values)
-        self:RefreshColumns()
+    ---@param scenario UILobbyScenarioInfo | nil
+    ShowMap = function(self, scenario)
+        self.MapDetails:SetScenario(scenario)
+        local problem = self.MapDetails.Problem
+        self.Warning:SetText(problem or "")
+        self.ConfirmButton:SetEnabled(not problem)
     end,
 
-    --- Swaps the options of the previous mods for those of the newly picked ones. What a mod that stays was
-    --- set to is kept.
     ---@param self UICustomLobbyOptionSelect
-    ---@param gameMods table<string, true>
-    OnGameModsChanged = function(self, gameMods)
-        if gameMods == self.GameMods then
-            return
-        end
-        self.GameMods = gameMods
+    ShowOptions = function(self)
+        self.OptionColumn:SetSections({
+            { Title = "Lobby", Options = self.LobbyOptions },
+            { Title = "<LOC customlobby_0066>Map", Options = self.MapOptions },
+            { Title = "Mods", Options = self.ModOptions },
+        })
+    end,
+
+    --- Forgets the values of the options in `old` that `new` doesn't have.
+    ---@param self UICustomLobbyOptionSelect
+    ---@param old ScenarioOption[]
+    ---@param new ScenarioOption[]
+    DropValues = function(self, old, new)
         local kept = {}
-        local options = OptionUtil.GetModOptions(gameMods)
-        for _, option in options do
+        for _, option in new do
             kept[option.key] = true
         end
-        for _, option in self.ModOptions do
+        for _, option in old do
             if not kept[option.key] then
                 self.Values[option.key] = nil
             end
         end
-        self.ModOptions = options
-        self.ModColumn:SetData(self.ModOptions, self.Values)
-        self:RefreshColumns()
     end,
 
-    --- Re-applies the search + hide-defaults filter to every column.
+    --- Swaps the options of the previous map for those of the picked one, which have the values of its last game.
     ---@param self UICustomLobbyOptionSelect
-    RefreshColumns = function(self)
-        if not self.Ready then
+    ---@param scenario UILobbyScenarioInfo
+    OnMapPicked = function(self, scenario)
+        self.ScenarioFile = scenario.file
+        local options = CustomLobbyMapCatalog.LoadOptions(scenario.file)
+        self:DropValues(self.MapOptions, {})
+        local last = CustomLobbyPresets.GetMapOptions(scenario.file) or {}
+        for _, option in options do
+            self.Values[option.key] = last[option.key]
+        end
+        if not (table.empty(self.MapOptions) and table.empty(options)) then
+            self.MapOptions = options
+            self:ShowOptions()
+        end
+        self:ShowMap(scenario)
+    end,
+
+    --- Swaps the options of the previous sim mods for those of the picked ones. The mods that stay keep their
+    --- values.
+    ---@param self UICustomLobbyOptionSelect
+    ---@param selection UIModSelection
+    OnModsPicked = function(self, selection)
+        local gameMods = ModUtilities.FilterSimMods(selection)
+        if table.equal(gameMods, self.GameMods) then
             return
         end
-        local search = string.lower(self.Search:GetText() or "")
-        self.LobbyColumn:Refresh(search, self.HideDefaults)
-        self.ScenarioColumn:Refresh(search, self.HideDefaults)
-        self.ModColumn:Refresh(search, self.HideDefaults)
+        self.GameMods = gameMods
+        local options = OptionUtil.GetModOptions(gameMods)
+        self:DropValues(self.ModOptions, options)
+        self.ModOptions = options
+        self:ShowOptions()
     end,
 
-    --- Resets every option to its default by clearing the working values in place (the columns
-    --- share the table by reference), then re-rendering.
+    --- Sets every option to its default. The column shares the table of the values, so it is emptied in place.
     ---@param self UICustomLobbyOptionSelect
-    ResetToDefaults = function(self)
-        for key in self.Values do
+    ResetOptions = function(self)
+        for key in table.copy(self.Values) do
             self.Values[key] = nil
         end
-        -- a reset confirmed with OK also unreadies everyone (Story L84)
+        -- a reset that is confirmed also unreadies everyone (Story L84)
         self.WasReset = true
-        self:RefreshColumns()
+        self.OptionColumn:Relist()
     end,
 
-    --- Persists the search + hide-defaults filter for next time. Called once on close (not per
-    --- interaction — `SetToCurrentProfile` writes the profile, too costly to fire per keystroke).
+    --- The up and down keys walk through the maps, Enter confirms.
     ---@param self UICustomLobbyOptionSelect
-    SavePrefs = function(self)
-        import("/lua/user/prefs.lua").SetToCurrentProfile(PrefsKey, {
-            hideDefaults = self.HideDefaults,
-            search = self.Search:GetText() or "",
-        })
+    ---@param keyCode number
+    OnDialogKey = function(self, keyCode)
+        if keyCode == UIUtil.VK_ENTER then
+            self:Confirm()
+        elseif keyCode == UIUtil.VK_UP then
+            self.MapColumn:PickNext(-1)
+        elseif keyCode == UIUtil.VK_DOWN then
+            self.MapColumn:PickNext(1)
+        end
     end,
 
-    --- Commits the complete value set (defaults seeded for every untouched option) via the opener.
     ---@param self UICustomLobbyOptionSelect
     Confirm = function(self)
-        local all = ConcatOptions(self.LobbyOptions, self.ScenarioOptions, self.ModOptions)
-        self.OnConfirmCb(OptionUtil.SeedDefaults(all, self.Values), self.WasReset and true or false)
+        if self.MapDetails.Problem then
+            return
+        end
+        self.OnConfirmCb({
+            Title = self.NameBox:GetText() or "",
+            ScenarioFile = self.ScenarioFile,
+            Mods = self.ModColumn.Selection,
+            Values = self.Values,
+            WasReset = self.WasReset,
+        })
     end,
 
     ---@param self UICustomLobbyOptionSelect
     OnDestroy = function(self)
-        self:SavePrefs()
         self.Trash:Destroy()
     end,
 }
@@ -350,23 +321,67 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
 local Handle = CustomLobbyDialog.CreateHandle()
 
---- Opens the options dialog over `parent`, seeded from the launch model's scenario / mods /
---- option values. Confirming routes the new values through the host-authoritative
---- `RequestSetGameOptions` intent (game options are synced). Replaces any dialog already open.
+--- What the dialog starts from: the game as it is, and this player's own UI mods.
+---@return UICustomLobbyOptionSelectResult
+local function Current()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local mods = table.copy(launch.GameMods() or {})
+    for uid in ModUtilities.GetSelectedUIMods() do
+        mods[uid] = true
+    end
+    return {
+        Title = CustomLobbySessionModel.GetSingleton().Title() or "",
+        ScenarioFile = launch.ScenarioFile(),
+        Mods = mods,
+        Values = launch.GameOptions() or {},
+        WasReset = false,
+    }
+end
+
+--- Applies what the player picked, through the host-authoritative intents. The options go last: a new map or
+--- mod fits the options to itself, and those the player saw in the dialog count.
+---@param result UICustomLobbyOptionSelectResult
+local function Apply(result)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    ModUtilities.SetSelectedUIMods(result.Mods)
+    if result.Title ~= (CustomLobbySessionModel.GetSingleton().Title() or "") then
+        CustomLobbyController.RequestSetTitle(result.Title)
+    end
+    -- everyone got ready while the dialog was open: one refusal says so
+    if not CustomLobbyController.OptionsLocked() then
+        local gameMods = ModUtilities.FilterSimMods(result.Mods)
+        if not table.equal(gameMods, launch.GameMods() or {}) then
+            CustomLobbyController.RequestSetGameMods(gameMods)
+        end
+        if result.ScenarioFile and result.ScenarioFile ~= launch.ScenarioFile() then
+            CustomLobbyController.RequestSetScenario(result.ScenarioFile)
+        end
+    end
+
+    -- only the options that the game has now: a mod that a player lacks doesn't make it into the game
+    local schema = {}
+    for _, options in {
+        OptionUtil.GetLobbyOptions(), CustomLobbyMapCatalog.LoadOptions(launch.ScenarioFile()), OptionUtil.GetModOptions(launch.GameMods() or {}),
+    } do
+        for _, option in options do
+            table.insert(schema, option)
+        end
+    end
+    local values = {}
+    for _, option in schema do
+        values[option.key] = result.Values[option.key]
+    end
+    CustomLobbyController.RequestSetGameOptions(OptionUtil.SeedDefaults(schema, values), result.WasReset)
+end
+
+--- Opens the options dialog over `parent`. Replaces the one already open.
 ---@param parent? Control
 function Open(parent)
-    local launch = CustomLobbyLaunchModel.GetSingleton()
     Handle:Open(parent, function(frame, close)
-        return CustomLobbyOptionSelect(frame, {
-            scenarioFile = launch.ScenarioFile(),
-            gameMods = launch.GameMods(),
-            values = launch.GameOptions(),
-            onConfirm = function(values, wasReset)
-                CustomLobbyController.RequestSetGameOptions(values, wasReset)
-                close()
-            end,
-            onCancel = close,
-        })
+        return CustomLobbyOptionSelect(frame, Current(), function(result)
+            Apply(result)
+            close()
+        end, close)
     end)
 end
 
