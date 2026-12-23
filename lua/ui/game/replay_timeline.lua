@@ -12,8 +12,9 @@
 -- status strip shows above the bar meanwhile. Ctrl-T hides the bar or shows it again.
 --
 -- The moments come from replay_events.lua. The glass frame, buttons, chips, groove, and knob are drawn by the engine's
--- own interface files (/scfa/) when it has them, and as plain rectangles otherwise. The engine can override each of the
--- three replay_*.lua files with its own copy while it changes them (Draiget/scfa-re#712)
+-- own interface files (/scfa/) when it has them, and as plain rectangles otherwise. The engine can override
+-- replay_timeline.lua, replay_scrubber.lua, and replay_events.lua with its own copies while it changes them
+-- (Draiget/scfa-re#712)
 
 ---@class UIReplayPlayer
 ---@field army number
@@ -1190,17 +1191,9 @@ function Create(keepMoments)
         card = Group(parent)
         card.Depth:Set(K.BarDepth + 40)
         local rows = table.getn(group.moments)
-        card.Width:Set(Scale(240))
         card.Height:Set(Scale(rows * 34 + 12))
-        card.Left:Set(math.max(bar.Left(), math.min(bar.Right() - card.Width(), anchorX - card.Width() / 2)))
         card.Bottom:Set(anchorY - Scale(10))
-        if not Frame.Attach(card, 'card', Skin(), 0) then
-            local back = Rect(card, Alpha('05090b', 0xf0), 0)
-            LayoutHelpers.FillParent(back, card)
-            for _, side in { 'top', 'bottom', 'left', 'right' } do
-                Tube(card, card, side, Palette(), 1)
-            end
-        end
+        local width = Scale(240)
         for i, m in group.moments do
             local title, detail = Describe(m)
             local y = (i - 1) * 34 + 7
@@ -1210,6 +1203,16 @@ function Create(keepMoments)
             LayoutHelpers.AtRightTopIn(t2, card, 10, y)
             local t3 = Text(card, detail, 10, Palette().soft, 5)
             LayoutHelpers.AtLeftTopIn(t3, card, 10, y + 16)
+            width = math.max(width, t1.Width() + t2.Width() + Scale(30), t3.Width() + Scale(20))
+        end
+        card.Width:Set(width)
+        card.Left:Set(math.max(bar.Left(), math.min(bar.Right() - width, anchorX - width / 2)))
+        if not Frame.Attach(card, 'card', Skin(), 0) then
+            local back = Rect(card, Alpha('05090b', 0xf0), 0)
+            LayoutHelpers.FillParent(back, card)
+            for _, side in { 'top', 'bottom', 'left', 'right' } do
+                Tube(card, card, side, Palette(), 1)
+            end
         end
         card:DisableHitTest(true)
     end
@@ -1290,6 +1293,9 @@ function Create(keepMoments)
             elseif event.Type == 'MouseExit' then
                 state.hover = false
                 HideCard()
+                if state.tilesSkipped then
+                    state.shownVersion = -1
+                end
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 HideCard()
                 Seek(g.moments[1].t - K.EarlyTicks)
@@ -1306,8 +1312,10 @@ function Create(keepMoments)
             state.hover = false
             HideCard()
         elseif state.hover then
+            state.tilesSkipped = true
             return
         end
+        state.tilesSkipped = false
         for _, t in tiles do
             t:Destroy()
         end

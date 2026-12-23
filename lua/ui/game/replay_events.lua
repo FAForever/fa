@@ -12,7 +12,8 @@
 --
 --   c  commander lost (units.cdr.lost), with the army whose commander kills rose within a few seconds of it (FAF's
 --      score thread updates one army at a time, so the two counts change in different scores)
---   x  experimental finished (from the score, or with its unit from the hidden process)
+--   x  experimental finished (from the score, or with its unit from the hidden process). The score also counts one that
+--      an army was given or captured
 --   k  experimental lost (units.experimental.lost)
 --   g  game ender: an experimental structure finished (hidden process only)
 --   n  nuclear launch (hidden process only)
