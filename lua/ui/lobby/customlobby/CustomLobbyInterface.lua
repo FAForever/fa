@@ -38,7 +38,7 @@
 --   │   tabs of mods)            │ observers            │   units            │
 --   ├───────────────────────────┴──────────────────────┴───────────────────┤
 --   │ status line                                                           │
---   │ exit  rehost or load   Launch / Ready              presets  patchnotes │
+--   │ exit  rehost or load   Launch / Ready                      patchnotes │
 --   └──────────────────────────────────────────────────────────────────────┘
 --
 -- Every area is a component of its own; this one only places them and owns the bottom row.
@@ -66,7 +66,6 @@ local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyChatPanel = import("/lua/ui/lobby/customlobby/social/customlobbychatpanel.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyObserversPanel = import("/lua/ui/lobby/customlobby/social/customlobbyobserverspanel.lua")
-local CustomLobbyPresetSelect = import("/lua/ui/lobby/customlobby/presetselect/customlobbypresetselect.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -94,7 +93,7 @@ local SideGap = 12               -- between the tools and the observers under th
 -- a centre here and a notch in `BottomNotches`.
 local BottomButtonTop = 727
 local BottomButtonWidth = 84
-local LeaveX, RestoreX, PresetsX, UnitsX, PatchnotesX = 60, 178, 728, 846, 964   -- `RestoreX`: rehost, or load when offline
+local LeaveX, RestoreX, PatchnotesX = 60, 178, 964   -- `RestoreX`: rehost, or load when offline
 
 local TopNotches = {
     { Centre = 112, Width = 96 },     -- the game's version
@@ -105,8 +104,6 @@ local BottomNotches = {
     { Centre = LeaveX, Width = BottomButtonWidth },
     { Centre = RestoreX, Width = BottomButtonWidth },
     { Centre = 512, Width = 262 },
-    { Centre = PresetsX, Width = BottomButtonWidth },
-    { Centre = UnitsX, Width = BottomButtonWidth },
     { Centre = PatchnotesX, Width = BottomButtonWidth },
 }
 
@@ -138,7 +135,6 @@ local BottomNotches = {
 ---@field RehostButton UICustomLobbyPlateButton       # online only: the host restores the last launched game, a client copies this lobby
 ---@field LoadButton UICustomLobbyPlateButton         # offline only, in the rehost button's place: load a skirmish save
 ---@field SinglePlayerObserver LazyVar
----@field PresetsButton UICustomLobbyPlateButton      # the setup presets (host loads and saves; a client saves only)
 ---@field PatchnotesButton UICustomLobbyPlateButton
 ---@field IsHostObserver LazyVar
 ---@field HostIDObserver LazyVar
@@ -216,7 +212,7 @@ local CustomLobbyInterface = Class(Group) {
         self.ObserversFrame = Style.Frame(self.Observers)
         --#endregion
 
-        --#region right column: the map preview + facts line + read-only options summary
+        --#region right column: the map, the read-only options and the buttons for the setup
         self.Config = CustomLobbyConfigInterface.Create(self.RightArea)
         --#endregion
 
@@ -343,12 +339,6 @@ local CustomLobbyInterface = Class(Group) {
             Body = "Load a saved skirmish game. The game relaunches into the save.",
             OnClick = function() import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0)) end,
         })
-        -- a client can save the host's setup for when it hosts itself; the dialog keeps loading to the host
-        self.PresetsButton = Controls.CreatePlateButton(self.Content, {
-            Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets",
-            Body = "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.",
-            OnClick = function() CustomLobbyPresetSelect.Open(GetFrame(0)) end,
-        })
         self.PatchnotesButton = Controls.CreatePlateButton(self.Content, {
             Label = "<LOC tooltipui2000>Patchnotes", Title = "<LOC tooltipui2000>Patchnotes", Body = "What the last game versions changed.",
             OnClick = function() import("/lua/ui/lobby/changelog/changelogdialog.lua").CreateChangelogDialog(GetFrame(0)) end,
@@ -417,8 +407,7 @@ local CustomLobbyInterface = Class(Group) {
 
         Layouter(self.StatusLabel):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, StatusTop):End()
         for x, button in {
-            [LeaveX] = self.LeaveButton, [RestoreX] = self.RehostButton,
-            [PresetsX] = self.PresetsButton, [UnitsX] = self.Config.UnitsButton, [PatchnotesX] = self.PatchnotesButton,
+            [LeaveX] = self.LeaveButton, [RestoreX] = self.RehostButton, [PatchnotesX] = self.PatchnotesButton,
         } do
             place(button, { x - BottomButtonWidth / 2, BottomButtonTop, BottomButtonWidth, Controls.PlateHeight })
         end

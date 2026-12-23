@@ -20,31 +20,30 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The buttons under the lobby's map preview: a row as wide as it, with a toggle per map overlay
--- and the mission briefing. (The preview has its own button to enlarge it, and the host changes the map in the options dialog.)
+-- The buttons on a map preview, as map apps have them: one column in the upper right corner of the map, the
+-- large view first, then a toggle per overlay and the mission briefing. They show while the cursor is on the
+-- map (`CustomLobbyEnlargeButton` has their looks), so the map keeps all of the room and stays free.
 --
--- A button is only there while the current map has something to show for it (few maps
--- ship terrain masks or a briefing), so the visible
--- buttons share the row's width. TO ADD AN OVERLAY: append it to `Overlays` and teach
--- CustomLobbyScenarioPreview to draw its `Kind`.
+-- In the lobby a button is only there if the current map has something to show for it (few maps ship terrain
+-- masks or a briefing). The preview of the options dialog has the overlays that help to choose a map instead.
+-- TO ADD AN OVERLAY: append it to `Overlays` and teach CustomLobbyScenarioPreview to draw its `Kind`.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
+local CustomLobbyEnlargeButton = import("/lua/ui/lobby/customlobby/config/customlobbyenlargebutton.lua")
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
-local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
-local Gap = 4
-
---- The unscaled height of the row.
-Height = 28
+-- unscaled: from the corner of the map, and between the buttons
+local Inset = 3
+local Gap = 2
 
 --- The ACU as the map shows it: its outline over a plain colour.
 ---@param parent Control
@@ -69,6 +68,7 @@ end
 ---@field Title string
 ---@field Body string
 ---@field On boolean                                              # shown before the player touches it
+---@field Place? 'lobby' | 'dialog'                                # the preview that has it (default both)
 ---@field Available? fun(scenario: UICustomLobbyScenario): any    # whether the map has it (default always)
 
 ---@type UICustomLobbyOverlayTool[]
@@ -82,17 +82,25 @@ local Overlays = {
         Title = "Mass & hydrocarbon", Body = "Show or hide the mass and hydrocarbon deposit icons.",
     },
     {
-        Kind = 'water', Texture = '/icons/units/sea_up.dds', On = false,
+        Kind = 'wrecks', Place = 'dialog', Texture = '/game/unit_view_icons/reclaim_mass.dds', On = false,
+        Title = "Wrecks", Body = "Show or hide the prebuilt wreckage.",
+    },
+    {
+        Kind = 'civilians', Place = 'dialog', Texture = '/icons/presets/eng-civilans.dds', On = false,
+        Title = "Civilians", Body = "Show or hide where civilian buildings and units stand.",
+    },
+    {
+        Kind = 'water', Place = 'lobby', Texture = '/icons/units/sea_up.dds', On = false,
         Title = "Water", Body = "Show or hide the water.",
         Available = function(scenario) return scenario.Masks.Water end,
     },
     {
-        Kind = 'cliffs', Texture = '/icons/units/land_up.dds', On = false,
+        Kind = 'cliffs', Place = 'lobby', Texture = '/icons/units/land_up.dds', On = false,
         Title = "Cliffs", Body = "Show or hide the slopes land units can't cross.",
         Available = function(scenario) return scenario.Masks.Cliffs end,
     },
     {
-        Kind = 'buildable', Texture = '/game/unit_view_icons/build.dds', On = false,
+        Kind = 'buildable', Place = 'lobby', Texture = '/game/unit_view_icons/build.dds', On = false,
         Title = "Buildable areas", Body = "Show or hide the large flat areas a base fits on.",
         Available = function(scenario) return scenario.Masks.Buildable end,
     },
@@ -100,66 +108,86 @@ local Overlays = {
 
 ---@class UICustomLobbyPreviewTools : Group
 ---@field Trash TrashBag
----@field Toggles UICustomLobbyPlateButton[]    # parallel to `Overlays`
----@field BriefingButton UICustomLobbyPlateButton
----@field ScenarioObserver LazyVar
+---@field Preview UICustomLobbyMapPreview
+---@field Buttons { Button: UICustomLobbyMapButton, Used?: boolean, Available?: fun(scenario: UICustomLobbyScenario): any }[]    # from the top down
+---@field ScenarioObserver? LazyVar
 local CustomLobbyPreviewTools = ClassUI(Group) {
 
     ---@param self UICustomLobbyPreviewTools
     ---@param parent Control
-    ---@param surface UICustomLobbyScenarioPreview
-    __init = function(self, parent, surface)
+    ---@param preview UICustomLobbyMapPreview
+    ---@param inLobby boolean
+    __init = function(self, parent, preview, inLobby)
         Group.__init(self, parent, "CustomLobbyPreviewTools")
+        self:DisableHitTest()
         self.Trash = TrashBag()
+        self.Preview = preview
+        self.Buttons = {}
 
-        self.Toggles = {}
-        for index, overlay in ipairs(Overlays) do
-            local kind = overlay.Kind
-            local toggle = Controls.CreatePlateButton(self, {
-                Icon = overlay.Texture, CreateIcon = overlay.CreateIcon, IconSize = overlay.Size, Toggle = true, Title = overlay.Title, Body = overlay.Body,
-                OnClick = function(_, active) surface:SetOverlayVisible(kind, active) end,
-            })
-            toggle:SetActive(overlay.On)
-            surface:SetOverlayVisible(kind, overlay.On)
-            self.Toggles[index] = toggle
+        if inLobby then
+            table.insert(self.Buttons, { Button = CustomLobbyEnlargeButton.Create(self, preview) })
         end
-
-        self.BriefingButton = Controls.CreatePlateButton(self, {
-            Icon = '/BUTTON/log/_btn_up.dds',
-            Title = "Briefing", Body = "Read the mission briefing of this map.",
-            OnClick = function() CustomLobbyBriefing.Open(GetFrame(0)) end,
-        })
+        local surface = preview.Surface
+        for _, overlay in ipairs(Overlays) do
+            if not overlay.Place or (overlay.Place == 'lobby') == inLobby then
+                local kind = overlay.Kind
+                local button = CustomLobbyEnlargeButton.CreateMapButton(self, preview, {
+                    Icon = overlay.Texture, CreateIcon = overlay.CreateIcon, IconSize = overlay.Size or 16, Toggle = true,
+                    Title = overlay.Title, Body = overlay.Body,
+                    OnClick = function(_, active) surface:SetOverlayVisible(kind, active) end,
+                })
+                button:SetActive(overlay.On)
+                surface:SetOverlayVisible(kind, overlay.On)
+                table.insert(self.Buttons, { Button = button, Available = overlay.Available })
+            end
+        end
+        if inLobby then
+            table.insert(self.Buttons, {
+                Button = CustomLobbyEnlargeButton.CreateMapButton(self, preview, {
+                    Icon = '/BUTTON/log/_btn_up.dds', IconSize = 16,
+                    Title = "Briefing", Body = "Read the mission briefing of this map.",
+                    OnClick = function() CustomLobbyBriefing.Open(GetFrame(0)) end,
+                }),
+                Available = function(scenario) return scenario.Briefing end,
+            })
+            self.ScenarioObserver = self.Trash:Add(
+                LazyVarDerive(CustomLobbyScenarioDerivedModel.GetScenarioVar(), function(scenarioLazy)
+                    self:Arrange(scenarioLazy())
+                end))
+        end
+        preview.OnHoverChanged = function() self:Paint() end
     end,
 
     ---@param self UICustomLobbyPreviewTools
     __post_init = function(self)
-        self.ScenarioObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyScenarioDerivedModel.GetScenarioVar(), function(scenarioLazy)
-                self:Arrange(scenarioLazy())
-            end))
+        Layouter(self):Fill(self.Preview):End()
+        self:Arrange(CustomLobbyScenarioDerivedModel.GetScenario())
     end,
 
-    --- Shows the buttons `scenario` has a use for and spreads them over the row.
+    --- Puts the buttons `scenario` has a use for under each other. The others lie in the corner, unseen and
+    --- out of reach.
     ---@param self UICustomLobbyPreviewTools
     ---@param scenario UICustomLobbyScenario | false
     Arrange = function(self, scenario)
-        local shown, hidden = {}, {}
-        local function sort(tool, available)
-            table.insert(available and shown or hidden, tool)
+        local place = 0
+        for _, tool in ipairs(self.Buttons) do
+            tool.Used = not tool.Available or (scenario and tool.Available(scenario)) and true or false
+            Layouter(tool.Button)
+                :AtRightTopIn(self, Inset, Inset + (tool.Used and place or 0) * (CustomLobbyEnlargeButton.Height + Gap)):End()
+            if tool.Used then
+                tool.Button.Button.Hit:EnableHitTest()
+                place = place + 1
+            else
+                tool.Button.Button.Hit:DisableHitTest()
+            end
         end
-        for index, overlay in ipairs(Overlays) do
-            sort(self.Toggles[index], not overlay.Available or (scenario and overlay.Available(scenario)))
-        end
-        sort(self.BriefingButton, scenario and scenario.Briefing)
+        self:Paint()
+    end,
 
-        -- a hidden control needs its size too, so those lie under the visible ones
-        Controls.LayoutPlateGrid(self, hidden, 1, 0, Height, -Height)
-        Controls.LayoutPlateGrid(self, shown, table.getn(shown), 0, Height, Gap)
-        for _, tool in hidden do
-            tool:Hide()
-        end
-        for _, tool in shown do
-            tool:Show()
+    ---@param self UICustomLobbyPreviewTools
+    Paint = function(self)
+        for _, tool in ipairs(self.Buttons) do
+            tool.Button:SetShown(self.Preview.Hovered and tool.Used or false)
         end
     end,
 
@@ -169,10 +197,12 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
     end,
 }
 
---- Builds the buttons for a preview's `surface`.
+--- Builds the buttons on `preview`: those of the lobby's map, which follow it, or those of the map picked in the
+--- options dialog.
 ---@param parent Control
----@param surface UICustomLobbyScenarioPreview
+---@param preview UICustomLobbyMapPreview
+---@param inLobby boolean
 ---@return UICustomLobbyPreviewTools
-Create = function(parent, surface)
-    return CustomLobbyPreviewTools(parent, surface)
+Create = function(parent, preview, inLobby)
+    return CustomLobbyPreviewTools(parent, preview, inLobby)
 end

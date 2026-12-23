@@ -48,10 +48,12 @@ local Grid = import("/lua/maui/grid.lua").Grid
 
 local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyoptionsderivedmodel.lua")
 
+local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
+
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 38       -- a plate with the option's name and under it its value
+local RowHeight = 41       -- a plate with the option's name and under it its value
 local HeadHeight = 24      -- the checkbox over the list
 local ScrollGap = 18       -- the scrollbar's gutter
 local GridContentWidth = 198 - ScrollGap
@@ -95,6 +97,7 @@ end
 ---@field Scrollbar Scrollbar | false
 ---@field Empty Text
 ---@field OptionsObserver LazyVar
+---@field RestrictionsObserver LazyVar
 local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyOptionsPanel
@@ -130,6 +133,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         -- subscription: the derived model already joins scenario + mods + values into the bundle.
         self.OptionsObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyOptionsDerivedModel.GetOptionsVar(), function(lazy) lazy(); self:Refresh() end))
+        self.RestrictionsObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(lazy) lazy(); self:Refresh() end))
     end,
 
     ---@param self UICustomLobbyOptionsPanel
@@ -168,6 +173,16 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         local options = CustomLobbyOptionsDerivedModel.GetOptions()
 
         local sections = {}
+        -- the unit restrictions come first: they are rare, and every player should notice them
+        local restricted = {}
+        for _, item in CustomLobbyRestrictionsDerivedModel.GetRestrictions().Items do
+            table.insert(restricted, {
+                Label = item.Name, Help = item.Tooltip, ValueText = LOC("<LOC customlobby_0064>Restricted"),
+            })
+        end
+        if table.getn(restricted) > 0 then
+            table.insert(sections, { Category = { Key = 'units', Title = "<LOC tooltipui0211>Units" }, Options = restricted })
+        end
         for _, category in options.Categories do
             local visible = {}
             for _, option in category.Options do
@@ -298,7 +313,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         else
             label:DisableHitTest()
         end
-        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row, 4):AtTopIn(row, 3):End()
+        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row, 4):AtTopIn(row, 4):End()
         label:SetClipToWidth(true)
 
         local value = UIUtil.CreateText(row, option.ValueText, Style.Size.Body, Style.Font.Body)
@@ -308,7 +323,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         else
             value:DisableHitTest()
         end
-        Layouter(value):AtRightIn(row, 6):AtTopIn(row, 18):End()
+        Layouter(value):AtRightIn(row, 6):AtTopIn(row, 20):End()
         value:SetClipToWidth(true)
         value.Left:Set(function()
             return math.max(row.Left() + LayoutHelpers.ScaleNumber(6), value.Right() - value.TextAdvance())

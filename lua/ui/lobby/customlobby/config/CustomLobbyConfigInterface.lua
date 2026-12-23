@@ -20,22 +20,19 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The lobby's right column: the map's name and two boxes, one for the map and one for the options. All that
--- belongs to a box lies inside its frame, so nothing stands between them.
+-- The lobby's right column: the map's name, a box for the map, one for the options, and under it the two buttons
+-- for the setup. The frames go around the map and the list only.
 --
 --                    Seton's Clutch     map name (opens the map's page) and match quality
 --   ┌ map ─────────────────────────┐
---   │ preview (square, bound)      │
---   │ [    o     ][     o     ]    │    icons (CustomLobbyPreviewTools)
+--   │ preview (square, bound)      │    its buttons lie on it (CustomLobbyPreviewTools)
 --   │ by <author>  1.2M  300k      │    only for a map that declares them
 --   │ Unranked - ...               │    only for a game that is
 --   └──────────────────────────────┘
---   ┌ options or units ────────────┐
---   │ …                            │
---   │ [          Options         ] │
+--   ┌ options ─────────────────────┐
+--   │ …                            │    and the unit restrictions, if there are any
 --   └──────────────────────────────┘
---
--- The units button is of the same kind; the interface places it in the bottom row.
+--   [   Options   ][   Presets    ]
 --
 -- The preview is the shared bound `CustomLobbyMapPreview` (subscribes to `ScenarioFile`, renders
 -- faction spawns; the engine caches the single current map's texture, so churn is free).
@@ -47,14 +44,11 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
-local CustomLobbyEnlargeButton = import("/lua/ui/lobby/customlobby/config/customlobbyenlargebutton.lua")
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
-local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
-local CustomLobbyUnitsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyunitspanel.lua")
 local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
-local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
+local CustomLobbyPresetSelect = import("/lua/ui/lobby/customlobby/presetselect/customlobbypresetselect.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
@@ -75,15 +69,13 @@ local MetaColor = Style.Color.TextSecondary
 local NameColor = Style.Color.TextSecondary
 local HeadHeight = 42            -- the map's name and the match quality, over the map's box
 local NameRoom = 180             -- how far a long map name may reach out of the column
-local Gap = 4                    -- inside a box
+local ButtonGap = 4
+local ButtonsGap = 11            -- between the box of the options and the buttons under it
 local BoxGap = 16                -- between the boxes, whose frames stand out by 6 each
 local AuthorMaxChars = 24
 local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
-
---- The places of the lists in the tabs.
-local OptionsTab, UnitsTab = 1, 2
 
 --- Formats a resource amount compactly: 1016424 -> "1.0M", 119858 -> "120k", 950 -> "950".
 ---@param amount number
@@ -120,10 +112,9 @@ end
 ---@field MapFrame Border
 ---@field OptionsBox Group
 ---@field OptionsFrame Border
----@field EnlargeButton UICustomLobbyEnlargeButton
+---@field Options UICustomLobbyOptionsPanel
 ---@field OptionsButton UICustomLobbyPlateButton
----@field UnitsButton UICustomLobbyPlateButton         # lit while the list shows the restrictions
----@field UnitsCountObserver LazyVar
+---@field PresetsButton UICustomLobbyPlateButton      # the setup presets (host loads and saves; a client saves only)
 ---@field Meta Group             # "by <author>" + the map's reclaim (mass / energy), "" for most maps
 ---@field HasMeta LazyVar<boolean>
 ---@field MetaAuthor Text
@@ -137,7 +128,6 @@ end
 ---@field RankedObserver LazyVar
 ---@field RestrictionsRankedObserver LazyVar
 ---@field Tools UICustomLobbyPreviewTools
----@field Tabs UICustomLobbyTabs
 ---@field ScenarioObserver LazyVar
 ---@field CanEditSetup LazyVar     # host, and the setup isn't locked by everyone being ready
 local CustomLobbyConfigInterface = ClassUI(Group) {
@@ -178,19 +168,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self.CanEditSetup:Set(function()
             return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
         end)
-        self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview.Surface)
-        self:CreateListButtons()
-        self.Tabs = CustomLobbyTabs.Create(self, {
-            NoStrip = true,
-            Tabs = {
-                { Label = "Options", Create = CustomLobbyOptionsPanel.Create },
-                { Label = "Units", Create = CustomLobbyUnitsPanel.Create },
-            },
-            OnSelect = function(index) self.UnitsButton:SetActive(index == UnitsTab) end,
-        })
+        self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview, true)
+        self.Options = CustomLobbyOptionsPanel.Create(self.OptionsBox)
+        self:CreateButtons()
         self.MapFrame = Style.Frame(self.MapBox)
         self.OptionsFrame = Style.Frame(self.OptionsBox)
-        self.EnlargeButton = CustomLobbyEnlargeButton.Create(self, self.Preview)
 
         self.QualityObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbySlotsDerivedModel.GetTeamsVar(), function(teamsLazy)
@@ -231,36 +213,35 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         Layouter(self.MapBox):AtLeftIn(self):AtRightIn(self):AtTopIn(self, HeadHeight):End()
         self.MapBox.Bottom:Set(function()
-            return self.IsUnranked() and self.Ranked.Bottom() or self.HasMeta() and self.Meta.Bottom() or self.Tools.Bottom()
+            return self.IsUnranked() and self.Ranked.Bottom() or self.HasMeta() and self.Meta.Bottom() or self.Preview.Bottom()
         end)
         self.MapBox.Height:Set(function() return self.MapBox.Bottom() - self.MapBox.Top() end)
 
         Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
-        Layouter(self.Tools)
-            :AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.Preview, Gap):Height(CustomLobbyPreviewTools.Height)
-            :End()
 
         self:LayoutMeta()
         Layouter(self.Ranked):AtHorizontalCenterIn(self):AnchorToBottom(self.Meta, 1):End()
 
-        -- the options take the rest of the column
-        Layouter(self.OptionsBox):AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.MapBox, BoxGap):AtBottomIn(self):End()
-        Layouter(self.OptionsButton)
-            :AtLeftIn(self.OptionsBox):AtRightIn(self.OptionsBox):AtBottomIn(self.OptionsBox):Height(Controls.PlateHeight)
-            :End()
-        Layouter(self.Tabs)
-            :AtLeftIn(self.OptionsBox):AtRightIn(self.OptionsBox)
-            :AtTopIn(self.OptionsBox):AnchorToTop(self.OptionsButton, Gap)
+        -- the buttons stand at the bottom and the options take the rest of the column
+        local buttons = { self.OptionsButton, self.PresetsButton }
+        for index, control in ipairs(buttons) do
+            local button, first = control, index == 1     -- a loop's own variables are shared by its closures
+            Layouter(button):AtBottomIn(self):Height(Controls.PlateHeight):End()
+            button.Width:Set(function() return math.floor((self.Width() - LayoutHelpers.ScaleNumber(ButtonGap)) / 2) end)
+            button.Left:Set(function() return first and self.Left() or self.Right() - button.Width() end)
+        end
+        Layouter(self.OptionsBox)
+            :AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.MapBox, BoxGap):AtBottomIn(self, Controls.PlateHeight + ButtonsGap)
             :End()
     end,
 
-    --- Three-phase init: the interface calls this after sizing the column. Forwards to the tabs
-    --- container (its first panel's grid needs a concrete height) and renders the map's name.
+    --- Three-phase init: the interface calls this after sizing the column. Forwards to the
+    --- options (their grid needs a concrete height) and renders the map's name.
     ---@param self UICustomLobbyConfigInterface
     Initialize = function(self)
         self:RefreshMap()
-        self.Tabs:Initialize()
+        self.Options:Initialize()
     end,
 
     --- Renders the map's name, author and reclaim, straight from the derived scenario model.
@@ -276,37 +257,24 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self:RefreshMeta(scenario and scenario.Info or false)
     end,
 
-    --- Creates the buttons of the lists; the one for the units counts them. For the host they open the editor while the
-    --- setup can be changed. For everyone else the options button is the way to their own UI mods, as in the FAF
-    --- lobby, and the units button shows the restrictions in the list, as a right click does for the host.
+    --- Creates the buttons under the options. The host's one opens the setup of the game while it can be changed;
+    --- for everyone else it is the way to their own UI mods, as in the FAF lobby.
     ---@param self UICustomLobbyConfigInterface
-    CreateListButtons = function(self)
+    CreateButtons = function(self)
         self.OptionsButton = Controls.CreatePlateButton(self, {
             Label = "<LOC _Options>Options", Title = "<LOC _Options>Options",
-            Body = "The host changes the game options, the map and the mods here; the other players pick their own UI mods.",
+            Body = "The host sets up the game here: its map, mods, options and unit restrictions. The other players pick their own UI mods.",
             OnClick = function()
-                self.Tabs:SelectTab(OptionsTab)
                 local dialog = self.CanEditSetup() and CustomLobbyOptionSelect or CustomLobbyModSelect
                 dialog.Open(GetFrame(0))
             end,
         })
-        self.UnitsButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units",
-            Body = "The host restricts units here. For everyone else, and with a right click, it shows the restrictions in place of the options.",
-            OnClick = function(modifiers)
-                if self.CanEditSetup() and not modifiers.Right then
-                    CustomLobbyUnitSelect.Open(GetFrame(0))
-                else
-                    self.Tabs:SelectTab(self.Tabs.ActiveTab == UnitsTab and OptionsTab or UnitsTab)
-                end
-            end,
+        -- a client can save the host's setup for when it hosts itself; the dialog keeps loading to the host
+        self.PresetsButton = Controls.CreatePlateButton(self, {
+            Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets",
+            Body = "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.",
+            OnClick = function() CustomLobbyPresetSelect.Open(GetFrame(0)) end,
         })
-
-        self.UnitsCountObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(restrictionsLazy)
-                local count = restrictionsLazy().Count
-                self.UnitsButton:SetLabel(LOC(self.UnitsButton.Options.Label) .. (count > 0 and " " .. count or ""))
-            end))
     end,
 
     --- Creates the map meta row (author + reclaim) and makes the map name open the map's page. Kept
@@ -355,11 +323,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end
     end,
 
-    --- Lays the meta row out under the preview's buttons (its own method for the same upvalue reason).
+    --- Lays the meta row out under the preview (its own method for the same upvalue reason).
     ---@param self UICustomLobbyConfigInterface
     LayoutMeta = function(self)
         -- the meta row: [by author] [mass + icon] [energy + icon], centred as one group
-        Layouter(self.Meta):AtHorizontalCenterIn(self):AnchorToBottom(self.Tools, 2):End()
+        Layouter(self.Meta):AtHorizontalCenterIn(self):AnchorToBottom(self.Preview, 4):End()
         self.Meta.Height:Set(function() return LayoutHelpers.ScaleNumber(self.HasMeta() and MetaIconSize + 4 or 0) end)
         self.Meta.Width:Set(function() return self:MetaWidth() end)
         Layouter(self.MetaAuthor):AtLeftIn(self.Meta):AtVerticalCenterIn(self.Meta):End()
@@ -440,10 +408,10 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             table.insert(reasons, "sim mods")
         end
         if restrictions > 0 then
-            table.insert(reasons, "restrictions")
+            table.insert(reasons, "units")
         end
         self.IsUnranked:Set(table.getn(reasons) > 0)
-        self.Ranked:SetText(table.getn(reasons) > 0 and ("Unranked — " .. table.concat(reasons, ", ")) or "")
+        self.Ranked:SetText(table.getn(reasons) > 0 and ("Unranked: " .. table.concat(reasons, ", ")) or "")
     end,
 
     ---@param self UICustomLobbyConfigInterface

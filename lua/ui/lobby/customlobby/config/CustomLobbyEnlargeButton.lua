@@ -20,10 +20,12 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The button that opens the large view of the map: four corners, the usual sign for full screen, on
--- the same metal plate as the buttons under the map, in the upper right corner of the
--- map preview. It is only there while the cursor is over the preview, and
--- see-through until the cursor is on the button itself.
+-- The buttons that lie on the map preview, and the one of them that opens the large view of the map: four
+-- corners, the usual sign for full screen.
+--
+-- They are the metal plates of the lobby, but only there while the cursor is over the preview, and
+-- see-through until it is on the button itself, so the map stays visible. `CustomLobbyPreviewTools` places
+-- them and tells them when to show.
 
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
@@ -35,12 +37,90 @@ local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylar
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- unscaled
-local Width, Height = 30, 22
-local Inset = 3
+--- The unscaled size of a button on the map.
+Width, Height = 30, 22
+
 local SignSize, SignArm, SignLine = 10, 3, 1
 
-local IdleAlpha = 0.5
+-- the opacity while the cursor is on the map but not on the button, and of the icon of an overlay that is off
+local IdleAlpha = 0.7
+local OffAlpha = 0.35
+
+-------------------------------------------------------------------------------
+--#region A button on the map
+
+---@class UICustomLobbyMapButton : Group
+---@field Preview UICustomLobbyMapPreview
+---@field Button UICustomLobbyPlateButton
+---@field Shown boolean
+local MapButton = ClassUI(Group) {
+
+    ---@param self UICustomLobbyMapButton
+    ---@param parent Control
+    ---@param preview UICustomLobbyMapPreview
+    ---@param options UICustomLobbyPlateButtonOptions
+    __init = function(self, parent, preview, options)
+        Group.__init(self, parent, "CustomLobbyMapButton")
+        self.Preview = preview
+        self.Shown = false
+
+        self.Button = Controls.CreatePlateButton(self, options)
+        local hit = self.Button.Hit
+        local handleEvent = hit.HandleEvent
+        hit.HandleEvent = function(control, event)
+            local handled = handleEvent(control, event)
+            self.Preview:TrackHover(event)
+            self:Paint()
+            return handled
+        end
+    end,
+
+    ---@param self UICustomLobbyMapButton
+    __post_init = function(self)
+        Layouter(self):Width(Width):Height(Height):Over(self.Preview, 150):End()
+        Layouter(self.Button):Fill(self):End()
+        self:Paint()
+    end,
+
+    ---@param self UICustomLobbyMapButton
+    ---@param shown boolean
+    SetShown = function(self, shown)
+        self.Shown = shown
+        self:Paint()
+    end,
+
+    --- Lights the button of an overlay that is on.
+    ---@param self UICustomLobbyMapButton
+    ---@param active boolean
+    SetActive = function(self, active)
+        self.Button:SetActive(active)
+        self:Paint()
+    end,
+
+    --- Shows or hides the button through its opacity, since a parent's `Show()` would bring it back.
+    ---@param self UICustomLobbyMapButton
+    Paint = function(self)
+        local button = self.Button
+        button:ApplyVisual()
+        local alpha = not self.Shown and 0.0 or button.Hovered and 1.0 or IdleAlpha
+        local on = button.Options.Toggle and button.Active
+        self:SetAlpha(alpha, true)
+        if self.Shown and button.Options.Toggle then
+            button.Icon:SetAlpha(on and 1.0 or OffAlpha, true)
+        end
+        button.Lamp:SetAlpha(on and alpha or 0.0)
+    end,
+}
+
+---@param parent Control
+---@param preview UICustomLobbyMapPreview
+---@param options UICustomLobbyPlateButtonOptions
+---@return UICustomLobbyMapButton
+function CreateMapButton(parent, preview, options)
+    return MapButton(parent, preview, options)
+end
+
+--#endregion
 
 --- The sign for full screen: the four corners of a square.
 ---@param parent Control
@@ -62,68 +142,22 @@ local function CreateSign(parent)
     return sign
 end
 
----@class UICustomLobbyEnlargeButton : Group
----@field Preview UICustomLobbyMapPreview
----@field Button UICustomLobbyPlateButton
----@field Shown boolean
-local CustomLobbyEnlargeButton = ClassUI(Group) {
-
-    ---@param self UICustomLobbyEnlargeButton
-    ---@param parent Control
-    ---@param preview UICustomLobbyMapPreview
-    __init = function(self, parent, preview)
-        Group.__init(self, parent, "CustomLobbyEnlargeButton")
-        self.Preview = preview
-        self.Shown = false
-
-        self.Button = Controls.CreatePlateButton(self, {
-            CreateIcon = CreateSign, IconSize = SignSize,
-            Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
-            OnClick = function()
-                -- the dialog covers the preview, which then can't tell when the cursor leaves
-                self.Preview.Hovered = false
-                self.Button.Hovered = false
-                self:SetShown(false)
-                CustomLobbyLargePreview.Open(GetFrame(0))
-            end,
-        })
-        local hit = self.Button.Hit
-        local handleEvent = hit.HandleEvent
-        hit.HandleEvent = function(control, event)
-            local handled = handleEvent(control, event)
-            self.Preview:TrackHover(event)
-            self:Paint()
-            return handled
-        end
-    end,
-
-    ---@param self UICustomLobbyEnlargeButton
-    __post_init = function(self)
-        Layouter(self):AtRightTopIn(self.Preview, Inset, Inset):Width(Width):Height(Height):Over(self.Preview, 150):End()
-        Layouter(self.Button):Fill(self):End()
-        self.Preview.OnHoverChanged = function(_, hovered) self:SetShown(hovered) end
-        self:Paint()
-    end,
-
-    ---@param self UICustomLobbyEnlargeButton
-    ---@param shown boolean
-    SetShown = function(self, shown)
-        self.Shown = shown
-        self:Paint()
-    end,
-
-    --- Shows or hides the button through its opacity, since a parent's `Show()` would bring it back.
-    ---@param self UICustomLobbyEnlargeButton
-    Paint = function(self)
-        self.Button:ApplyVisual()
-        self:SetAlpha(not self.Shown and 0.0 or self.Button.Hovered and 1.0 or IdleAlpha, true)
-        self.Button.Lamp:SetAlpha(0.0)
-    end,
-}
-
+--- The button that opens the large view of the lobby's map.
 ---@param parent Control
 ---@param preview UICustomLobbyMapPreview
----@return UICustomLobbyEnlargeButton
+---@return UICustomLobbyMapButton
 Create = function(parent, preview)
-    return CustomLobbyEnlargeButton(parent, preview)
+    local button
+    button = MapButton(parent, preview, {
+        CreateIcon = CreateSign, IconSize = SignSize,
+        Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
+        OnClick = function()
+            -- the dialog covers the preview, which then can't tell when the cursor leaves
+            button.Button.Hovered = false
+            preview.Hovered = false
+            preview:OnHoverChanged(false)
+            CustomLobbyLargePreview.Open(GetFrame(0))
+        end,
+    })
+    return button
 end
