@@ -1,0 +1,1 @@
+- Fix the UEF tech 2 support land factory and the Scathis not listing all of their abilities (#7565).
