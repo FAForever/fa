@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changelog_engine as engine  # noqa: E402
@@ -61,6 +62,10 @@ class SelectReleasesTest(unittest.TestCase):
         releases = [entry for entry in releases if entry["name"] != "fafbeta_2026.12.005_2"]
         self.assertEqual(names(engine.select_releases(releases, "fafbeta", set())),
                          ["fafdevelop_2026.12.005_1", "fafbeta_2026.12.010_5"])
+
+    def test_develop_includes_versions_that_only_beta_had(self):
+        releases = [*RELEASES, release("fafbeta_2026.12.007_5", "2026-12-26")]
+        self.assertIn("fafbeta_2026.12.007_5", names(engine.select_releases(releases, "fafdevelop", set())))
 
     def test_versions_of_an_earlier_patch_are_left_out(self):
         self.assertEqual(names(engine.select_releases(RELEASES, "faf", {"2026.12.005", "2026.12.010"})),
@@ -118,6 +123,33 @@ class CollectTest(unittest.TestCase):
     def test_a_release_with_an_empty_summary_is_still_linked(self):
         lines, versions, _ = self.collect(release("fafdevelop_2026.12.005_1", "", {"summary": []}))
         self.assertEqual((lines, versions), ({}, ["2026.12.005"]))
+
+
+class FailureTest(unittest.TestCase):
+
+    def test_a_failing_gh_is_a_warning(self):
+        failures = {
+            "HTTP 502": subprocess.CalledProcessError(1, "gh", stderr="error\nHTTP 502\n"),
+            "CalledProcessError": subprocess.CalledProcessError(1, "gh", stderr=" \n"),
+            "TimeoutExpired": subprocess.TimeoutExpired("gh", engine.GH_TIMEOUT),
+            "No such file": FileNotFoundError("No such file: gh"),
+        }
+        for expected, failure in failures.items():
+            output = io.StringIO()
+            with (self.subTest(expected), contextlib.redirect_stdout(output),
+                  mock.patch.object(sys, "argv", ["changelog_engine.py", "faf"]),
+                  mock.patch.object(engine.subprocess, "run", side_effect=failure)):
+                engine.main()
+            self.assertIn("::warning", output.getvalue())
+            self.assertIn(expected, output.getvalue())
+
+    def test_a_time_out_of_one_release_keeps_the_others(self):
+        good = release("fafdevelop_2026.12.006_2", "", summary("AI", "Good."))
+        read = mock.Mock(side_effect=[subprocess.TimeoutExpired("gh", engine.GH_TIMEOUT), good["notes"]])
+        with contextlib.redirect_stdout(io.StringIO()):
+            lines, _ = engine.collect([("2026.12.005", release("fafdevelop_2026.12.005_1", "")), ("2026.12.006", good)],
+                                      read=read)
+        self.assertEqual(lines, {"ai": ["- Good (engine 2026.12.006)."]})
 
 
 class ChangelogTest(unittest.TestCase):

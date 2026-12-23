@@ -32,6 +32,7 @@ from pathlib import Path
 
 REPOSITORY = "FAForever/scfa-re"
 NOTES_FILE = "faf-notes.json"
+GH_TIMEOUT = 60  # seconds
 
 # The deployment whose engine is used. The executable of FAF Develop is copied
 # to FAF upon a game release, see also docs/deployment.md
@@ -63,12 +64,13 @@ The changes marked with an engine version are part of the game's executable. The
 
 def warn(message, error):
     # A failed `gh` explains itself in its error output
-    reason = (getattr(error, "stderr", None) or repr(error)).strip().splitlines()[-1]
-    print(f"::warning title=Engine notes::{message}: {reason}")
+    lines = (getattr(error, "stderr", None) or "").strip().splitlines()
+    print(f"::warning title=Engine notes::{message}: {lines[-1] if lines else repr(error)}")
 
 
 def gh_api(*args):
-    return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True, encoding="utf-8",
+                          timeout=GH_TIMEOUT).stdout
 
 
 def list_releases():
@@ -116,7 +118,8 @@ def select_releases(releases, deployment, released):
     current = max(deployed, key=lambda entry: entry[2]["published"])[1]
 
     selected = {}
-    # The same version can be released more than once, prefer the last release for this deployment
+    # The executable also has the changes of earlier versions that were only released for another deployment.
+    # The same version can be released more than once, prefer the last release for this deployment.
     for _, version, release in sorted(named, key=lambda entry: (entry[0] == engine_of, entry[2]["published"])):
         if version_key(version) <= version_key(current) and version not in released:
             selected[version] = release
@@ -142,7 +145,7 @@ def collect(releases, read=read_notes):
                 for section in notes["summary"]
                 for note in section["notes"]
             ]
-        except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError) as error:
+        except (subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
             warn(f"The notes of {release['name']} can not be read and are left out", error)
             continue
         for snippet_type, line in found:
@@ -169,7 +172,7 @@ def main():
 
     try:
         releases = list_releases()
-    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
         warn(f"The releases of {REPOSITORY} can not be read, the changelog has no engine notes", error)
         return
 
