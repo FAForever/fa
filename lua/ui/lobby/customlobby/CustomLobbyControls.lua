@@ -22,7 +22,7 @@
 
 -- The lobby's small shared controls, so every tool strip, tab gear and in-row button looks and reacts
 -- the same: a square icon button (`ToolButton`), a small text button (`TextButton`), a dialog's button
--- (`DialogButton`) and search box (`SearchBox`), the FAF lobby's tool buttons (`ArtButton`) and the strip
+-- (`DialogButton`) and search box (`SearchBox`), the metal button in any size (`PlateButton`) and the strip
 -- of a drop-down (`Field`).
 -- Colours, sizes and fonts come from CustomLobbyStyle.
 --
@@ -314,55 +314,198 @@ end
 --#endregion
 
 -------------------------------------------------------------------------------
---#region Art button
+--#region Plate button
 
----@class UICustomLobbyArtButtonOptions
----@field Art FileName            # a folder of button art with the glyph on it, e.g. '/BUTTON/observer/'
----@field Icon? FileName          # a glyph to lay over plain art
----@field Title string            # tooltip title
----@field Body string             # tooltip text
----@field OnClick fun(modifiers: KeyModifiers)
+-- the metal plate in the medium button's 132x44 art, and how much of its sides must not be stretched
+local PlateArt = '/BUTTON/medium/_btn_'
+local PlateLeft, PlateRight, PlateTop, PlateBottom = 16 / 132, 116 / 132, 3 / 44, 40 / 44
+local PlateSide = 24
 
----@class UICustomLobbyArtButton : Button
----@field Glyph? Bitmap
----@field SetArt fun(self: UICustomLobbyArtButton, art: FileName)
----@field SetEnabled fun(self: UICustomLobbyArtButton, enabled: boolean)
+---@class UICustomLobbyPlateButtonOptions
+---@field Label? UnlocalizedString
+---@field Icon? FileName                                 # shown while there is no label
+---@field IconSize? number                               # unscaled (default 18)
+---@field Toggle? boolean                                # a click flips Active before OnClick runs
+---@field Title UnlocalizedString                        # tooltip title
+---@field Body UnlocalizedString                         # tooltip text
+---@field OnClick fun(modifiers: KeyModifiers, active: boolean)
 
---- The size of the FAF lobby's small tool buttons. The visible button is 64 wide, so neighbours overlap.
-ArtButtonWidth = 100
-ArtButtonHeight = 44
+--- The game's metal button in any size: its sides keep their shape and the middle stretches, so buttons
+--- can fill a column or a grid. The owner sizes it.
+---@class UICustomLobbyPlateButton : Group
+---@field Parts table<string, Bitmap>
+---@field Label Text
+---@field Icon Bitmap | false
+---@field Lamp Bitmap            # the lit line along the bottom of a toggle that is on
+---@field Hit Bitmap
+---@field Options UICustomLobbyPlateButtonOptions
+---@field Active boolean
+---@field Enabled boolean
+---@field Hovered boolean
+---@field State string | false
+local PlateButton = Class(Group) {
 
---- One of the FAF lobby's small tool buttons, whose art carries the glyph. Pass `Icon` for a tool that
---- has no art of its own. The owner places it.
----@param parent Control
----@param options UICustomLobbyArtButtonOptions
----@return UICustomLobbyArtButton
-function CreateArtButton(parent, options)
-    local button = UIUtil.CreateButtonStd(parent, options.Art) --[[@as UICustomLobbyArtButton]]
-    LayoutHelpers.SetDimensions(button, ArtButtonWidth, ArtButtonHeight)
-    if options.Icon then
-        button.Glyph = UIUtil.CreateBitmap(button, options.Icon)
-        button.Glyph:DisableHitTest()
-        Layouter(button.Glyph):AtCenterIn(button, -1):Width(22):Height(22):End()
-    end
-    button.OnClick = function(_, modifiers)
-        options.OnClick(modifiers)
-    end
-    button.SetArt = function(self, art)
-        self:SetNewTextures(
-            UIUtil.SkinnableFile(art .. '_btn_up.dds'), UIUtil.SkinnableFile(art .. '_btn_down.dds'),
-            UIUtil.SkinnableFile(art .. '_btn_over.dds'), UIUtil.SkinnableFile(art .. '_btn_dis.dds'))
-        self:ApplyTextures()
-    end
-    button.SetEnabled = function(self, enabled)
-        if enabled then
-            self:Enable()
-        else
-            self:Disable()
+    ---@param self UICustomLobbyPlateButton
+    ---@param parent Control
+    ---@param options UICustomLobbyPlateButtonOptions
+    __init = function(self, parent, options)
+        Group.__init(self, parent, "CustomLobbyPlateButton")
+        self.Options = options
+        self.Active = false
+        self.Enabled = true
+        self.Hovered = false
+        self.State = false
+
+        self.Parts = { l = Bitmap(self), m = Bitmap(self), r = Bitmap(self) }
+        for _, part in self.Parts do
+            part:DisableHitTest()
         end
+        self.Icon = options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
+        if self.Icon then
+            self.Icon:DisableHitTest()
+        end
+        self.Label = UIUtil.CreateText(self, options.Label or "", Style.Size.Tiny, Style.Font.Title)
+        self.Label:DisableHitTest()
+
+        self.Lamp = Bitmap(self)
+        self.Lamp:SetSolidColor(Style.Color.Gold)
+        self.Lamp:DisableHitTest()
+
+        self.Hit = Bitmap(self)
+        self.Hit:SetSolidColor(Style.Color.Transparent)
+        self.Hit.HandleEvent = function(_, event)
+            if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+                self:Press(event.Modifiers)
+                return true
+            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                self.Hovered = event.Type == 'MouseEnter'
+                self:ApplyVisual()
+            end
+            return false
+        end
+        Tooltip.AddControlTooltipManual(self.Hit, options.Title, options.Body)
+    end,
+
+    ---@param self UICustomLobbyPlateButton
+    __post_init = function(self)
+        Layouter(self.Parts.l):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):Width(PlateSide):End()
+        Layouter(self.Parts.r):AtRightIn(self):AtTopIn(self):AtBottomIn(self):Width(PlateSide):End()
+        Layouter(self.Parts.m)
+            :AnchorToRight(self.Parts.l):AnchorToLeft(self.Parts.r):AtTopIn(self):AtBottomIn(self)
+            :End()
+        for _, part in self.Parts do
+            LayoutHelpers.DepthOverParent(part, self, 1)
+        end
+        if self.Icon then
+            local size = self.Options.IconSize or 18
+            Layouter(self.Icon):AtCenterIn(self):Width(size):Height(size):Over(self, 2):End()
+        end
+        Layouter(self.Label):AtCenterIn(self):Over(self, 2):End()
+        Layouter(self.Lamp):AtLeftIn(self, 14):AtRightIn(self, 14):AtBottomIn(self, 3):Height(1):Over(self, 2):End()
+        Layouter(self.Hit):Fill(self):Over(self, 3):End()
+        self:ApplyVisual()
+    end,
+
+    ---@param self UICustomLobbyPlateButton
+    ---@param modifiers KeyModifiers
+    Press = function(self, modifiers)
+        if not self.Enabled then
+            return
+        end
+        PlaySound(Sound({ Cue = "UI_Menu_MouseDown_Sml", Bank = "Interface" }))
+        if self.Options.Toggle then
+            self:SetActive(not self.Active)
+        end
+        self.Options.OnClick(modifiers, self.Active)
+    end,
+
+    --- Paints the plate, the label and the icon for the current state.
+    ---@param self UICustomLobbyPlateButton
+    ApplyVisual = function(self)
+        local state = not self.Enabled and 'dis' or self.Hovered and 'over' or 'up'
+        if state ~= self.State then
+            self.State = state
+            -- where the unstretched sides end in the art
+            local side = PlateSide / 132
+            local span = {
+                l = { PlateLeft, PlateLeft + side },
+                m = { PlateLeft + side, PlateRight - side },
+                r = { PlateRight - side, PlateRight },
+            }
+            for key, part in self.Parts do
+                part:SetTexture(UIUtil.SkinnableFile(PlateArt .. state .. '.dds'))
+                part:SetUV(span[key][1], PlateTop, span[key][2], PlateBottom)
+            end
+        end
+
+        local off = self.Options.Toggle and not self.Active
+        local color = Style.Color.TextBright
+        if not self.Enabled then
+            color = Style.Color.TextFaint
+        elseif off then
+            color = Style.Color.TextMuted
+        elseif self.Options.Toggle then
+            color = Style.Color.Gold
+        end
+        self.Label:SetColor(color)
+        self.Lamp:SetAlpha(self.Enabled and self.Options.Toggle and self.Active and 1.0 or 0.0)
+        if self.Icon then
+            local alpha = not self.Enabled and DisabledAlpha or off and OffAlpha or 1.0
+            self.Icon:SetAlpha(self.Label:GetText() == "" and alpha or 0.0)
+        end
+    end,
+
+    --- Sets the label; an empty one brings back the icon.
+    ---@param self UICustomLobbyPlateButton
+    ---@param label UnlocalizedString
+    SetLabel = function(self, label)
+        self.Label:SetText(LOC(label))
+        self:ApplyVisual()
+    end,
+
+    --- Switches a toggle without calling `OnClick`.
+    ---@param self UICustomLobbyPlateButton
+    ---@param active boolean
+    SetActive = function(self, active)
+        self.Active = active and true or false
+        self:ApplyVisual()
+    end,
+
+    --- A disabled button ignores presses and is dimmed.
+    ---@param self UICustomLobbyPlateButton
+    ---@param enabled boolean
+    SetEnabled = function(self, enabled)
+        self.Enabled = enabled and true or false
+        self:ApplyVisual()
+    end,
+}
+
+---@param parent Control
+---@param options UICustomLobbyPlateButtonOptions
+---@return UICustomLobbyPlateButton
+function CreatePlateButton(parent, options)
+    return PlateButton(parent, options)
+end
+
+--- Lays `buttons` out in a grid of equal columns that fills `area` from `top` down.
+---@param area Control
+---@param buttons UICustomLobbyPlateButton[]
+---@param columns number
+---@param top number           # unscaled, from the area's top
+---@param height number        # unscaled height of a button
+---@param gap number           # unscaled, between the buttons
+function LayoutPlateGrid(area, buttons, columns, top, height, gap)
+    for index, button in ipairs(buttons) do
+        local column = math.mod(index - 1, columns)
+        local row = math.floor((index - 1) / columns)
+        Layouter(button):AtTopIn(area, top + row * (height + gap)):Height(height):End()
+        button.Width:Set(function()
+            return math.floor((area.Width() - (columns - 1) * LayoutHelpers.ScaleNumber(gap)) / columns)
+        end)
+        button.Left:Set(function()
+            return math.floor(area.Left() + column * (area.Width() + LayoutHelpers.ScaleNumber(gap)) / columns)
+        end)
     end
-    Tooltip.AddControlTooltipManual(button, options.Title, options.Body)
-    return button
 end
 
 --#endregion
