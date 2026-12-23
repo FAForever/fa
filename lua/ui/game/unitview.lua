@@ -631,20 +631,22 @@ function UpdateWindow(info)
                         end
                         controls.nextVet:SetText(text)
 
-                    -- show total experience
+                    -- show all the mass that it killed: the experience doesn't count the part of a kill that is worth
+                    -- more than one level
                     else
                         title = 'Mass killed'
                         progress = 1
 
+                        local massKilled = unit:GetStat('VetMassKillCredit', 0).Value
                         local text
-                        if experience >= 1000000 then
-                            text = string.format('%.2fM', experience / 1000000)
-                        elseif experience >= 100000 then
-                            text = string.format('%.0fK', experience / 1000)
-                        elseif experience >= 10000 then
-                            text = string.format('%.1fK', experience / 1000)
+                        if massKilled >= 1000000 then
+                            text = string.format('%.2fM', massKilled / 1000000)
+                        elseif massKilled >= 100000 then
+                            text = string.format('%.0fK', massKilled / 1000)
+                        elseif massKilled >= 10000 then
+                            text = string.format('%.1fK', massKilled / 1000)
                         else
-                            text = experience
+                            text = massKilled
                         end
                         controls.nextVet:SetText(text)
                     end
