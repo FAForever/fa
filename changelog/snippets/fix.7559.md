@@ -1,0 +1,1 @@
+- Fix the mass killed in the unit view being too low for units with five stars (#7559).
