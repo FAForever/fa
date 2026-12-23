@@ -75,8 +75,6 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Skins = import("/lua/skins/skins.lua").skins
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
--- the icon for the compact Logs tab (the game's "log" button glyph)
-local LogsIcon = '/BUTTON/log/_btn_up.dds'
 
 -- the lobby is designed for the 1024x768 floor: the root fills the window, the content is centred and
 -- keeps this size
@@ -85,10 +83,10 @@ local LobbyHeight = 768
 
 -- where the areas lie on the 1024x768 frame art (left, top, width, height)
 local HeaderHeight = 70
-local SlotsRect = { 6, 70, 754, 374 }
-local ChatRect = { 11, 459, 423, 230 }
-local SideRect = { 457, 459, 298, 230 }
-local RightRect = { 771, 44, 240, 660 }
+local SlotsRect = { 6, 70, 796, 374 }
+local ChatRect = { 11, 459, 465, 230 }
+local SideRect = { 499, 459, 298, 230 }
+local RightRect = { 813, 44, 198, 660 }
 local StatusTop = 703
 local LaunchTop = 700
 local SideGap = 12               -- between the tools and the observers under them
@@ -97,7 +95,7 @@ local SideGap = 12               -- between the tools and the observers under th
 -- a centre here and a notch in `BottomNotches`.
 local BottomButtonTop = 727
 local BottomButtonWidth = 84
-local LeaveX, RestoreX, PresetsX, PatchnotesX = 60, 178, 846, 964   -- `RestoreX`: rehost, or load when offline
+local LeaveX, RestoreX, PresetsX, UnitsX, PatchnotesX = 60, 178, 728, 846, 964   -- `RestoreX`: rehost, or load when offline
 
 local TopNotches = {
     { Centre = 112, Width = 96 },     -- the game's version
@@ -109,6 +107,7 @@ local BottomNotches = {
     { Centre = RestoreX, Width = BottomButtonWidth },
     { Centre = 512, Width = 262 },
     { Centre = PresetsX, Width = BottomButtonWidth },
+    { Centre = UnitsX, Width = BottomButtonWidth },
     { Centre = PatchnotesX, Width = BottomButtonWidth },
 }
 
@@ -360,9 +359,10 @@ local CustomLobbyInterface = Class(Group) {
     ---@return UICustomLobbyTab[]
     SocialTabs = function(self)
         local tabs = {
-            -- a compact, icon-only tab: a live feed of this peer's network traffic (host and
-            -- clients each see their own broadcasts / sends / receives)
-            { Label = "Logs", Create = CustomLobbyLogsPanel.Create, Icon = LogsIcon, Compact = true },
+            -- a live feed of this peer's network traffic (host and clients each see their own
+            -- broadcasts / sends / receives)
+            { Label = "Log", Create = CustomLobbyLogsPanel.Create, Compact = true,
+                Body = "Show what the lobby sends and receives. Click again for the chat." },
             { Label = "Chat", Create = CustomLobbyChatPanel.Create, Badge = self.ChatBadge },
         }
         for _, extension in CustomLobbyExtensions.GetSocialTabs() do
@@ -421,7 +421,7 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self.StatusLabel):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, StatusTop):End()
         for x, button in {
             [LeaveX] = self.LeaveButton, [RestoreX] = self.RehostButton,
-            [PresetsX] = self.PresetsButton, [PatchnotesX] = self.PatchnotesButton,
+            [PresetsX] = self.PresetsButton, [UnitsX] = self.Config.UnitsButton, [PatchnotesX] = self.PatchnotesButton,
         } do
             place(button, { x - BottomButtonWidth / 2, BottomButtonTop, BottomButtonWidth, Controls.PlateHeight })
         end

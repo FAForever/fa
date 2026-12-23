@@ -52,9 +52,9 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local RowHeight = 18       -- a section header is one row, an option two: its bar and its value
-local ScrollGap = 28       -- the scrollbar's gutter
-local GridContentWidth = 240 - ScrollGap
-local LabelMaxChars = 28
+local ScrollGap = 18       -- the scrollbar's gutter
+local GridContentWidth = 198 - ScrollGap
+local LabelMaxChars = 24
 
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -133,10 +133,11 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyOptionsPanel
     __post_init = function(self, parent)
         Layouter(self):Fill(parent):End()
-        Layouter(self.HideDefaultsToggle):AtLeftIn(self, 2):AtTopIn(self):End()
+        -- over the frame of the list, as in the FAF lobby; the owner leaves room there
+        Layouter(self.HideDefaultsToggle):AtLeftIn(self, -5):AnchorToTop(self, 9):End()
         Layouter(self.OptionsGrid)
             :AtLeftIn(self):Width(GridContentWidth)
-            :AnchorToBottom(self.HideDefaultsToggle, 2):AtBottomIn(self)
+            :AtTopIn(self):AtBottomIn(self)
             :End()
         Layouter(self.Empty):AtHorizontalCenterIn(self.OptionsGrid):AtTopIn(self.OptionsGrid, 8):End()
     end,
@@ -146,7 +147,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyOptionsPanel
     Initialize = function(self)
         self.Ready = true
-        self.Scrollbar = UIUtil.CreateVertScrollbarFor(self.OptionsGrid)
+        self.Scrollbar = UIUtil.CreateLobbyVertScrollbar(self.OptionsGrid, 2)
         UIUtil.ForwardWheelToScroll(self.OptionsGrid, self.OptionsGrid)
         self:Refresh()
     end,

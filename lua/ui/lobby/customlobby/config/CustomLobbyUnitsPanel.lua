@@ -45,7 +45,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 -- taller rows than a plain text list so each restriction's preset icon reads clearly
 local RowHeight = 34
 local IconSize = 26
-local ScrollbarGap = 28
+local ScrollbarGap = 18
 local LabelColor = Style.Color.TextBody
 local DimColor = Style.Color.TextSecondary
 
@@ -100,7 +100,7 @@ local CustomLobbyUnitsPanel = ClassUI(Group) {
     Initialize = function(self)
         self.Ready = true
         if not self.Scrollbar then
-            self.Scrollbar = UIUtil.CreateVertScrollbarFor(self.Grid)
+            self.Scrollbar = UIUtil.CreateLobbyVertScrollbar(self.Grid, 2)
             UIUtil.ForwardWheelToScroll(self.Grid, self.Grid)
         end
         self:Refresh()

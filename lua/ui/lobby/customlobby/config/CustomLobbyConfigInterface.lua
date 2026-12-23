@@ -31,7 +31,9 @@
 --   ┌ the options or units ────────┐
 --   │ …                            │
 --   └──────────────────────────────┘
---   [   Options   ][    Units    ]    show their list and open its editor
+--   [          Options           ]
+--
+-- The units button is of the same kind; the interface places it in the bottom row.
 --
 -- The preview is the shared bound `CustomLobbyMapPreview` (subscribes to `ScenarioFile`, renders
 -- faction spawns; the engine caches the single current map's texture, so churn is free).
@@ -71,20 +73,16 @@ local NameMaxChars = 30
 local MetaColor = Style.Color.TextSecondary
 local NameColor = Style.Color.TextSecondary
 local HeadHeight = 44            -- the map's name and the match quality, over the preview
-local ButtonGap = 4
+local ToggleRoom = 20             -- the options' checkbox, between the map's buttons and the frame of the list
+local NameRoom = 180             -- how far a long map name may reach out of the column
 local Gap = 10                   -- between the preview, its buttons and the tabs (their frames stand out by 6)
 local AuthorMaxChars = 24
 local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 
---- The buttons under the list. `Open` is for the host while the setup can be changed, `OpenOther` for everyone
---- else: the options button is their way to their own UI mods, as in the FAF lobby.
-local Lists = {
-    { Label = "<LOC _Options>Options", Open = CustomLobbyOptionSelect.Open, OpenOther = CustomLobbyModSelect.Open,
-        Body = "The host changes the game options, the map and the mods here; the other players pick their own UI mods." },
-    { Label = "<LOC tooltipui0211>Units", Open = CustomLobbyUnitSelect.Open, Body = "Show the restricted units. The host changes them here." },
-}
+--- The places of the lists in the tabs.
+local OptionsTab, UnitsTab = 1, 2
 
 --- Formats a resource amount compactly: 1016424 -> "1.0M", 119858 -> "120k", 950 -> "950".
 ---@param amount number
@@ -120,7 +118,8 @@ end
 ---@field PreviewFrame Border
 ---@field EnlargeButton UICustomLobbyEnlargeButton
 ---@field TabsFrame Border
----@field ListButtons UICustomLobbyPlateButton[]    # parallel to `Lists`
+---@field OptionsButton UICustomLobbyPlateButton
+---@field UnitsButton UICustomLobbyPlateButton         # lit while the list shows the restrictions
 ---@field ListObservers LazyVar[]
 ---@field Meta Group             # "by <author>" + the map's reclaim (mass / energy), "" for most maps
 ---@field HasMeta LazyVar<boolean>
@@ -170,15 +169,15 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             return CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked()
         end)
         self.Tools = CustomLobbyPreviewTools.Create(self, self.Preview.Surface)
+        self:CreateListButtons()
         self.Tabs = CustomLobbyTabs.Create(self, {
             NoStrip = true,
             Tabs = {
                 { Label = "Options", Create = CustomLobbyOptionsPanel.Create },
                 { Label = "Units", Create = CustomLobbyUnitsPanel.Create },
             },
-            OnSelect = function(index) self:OnListSelected(index) end,
+            OnSelect = function(index) self.UnitsButton:SetActive(index == UnitsTab) end,
         })
-        self:CreateListButtons()
         self.PreviewFrame = Style.Frame(self.Preview)
         self.EnlargeButton = CustomLobbyEnlargeButton.Create(self, self.Preview)
 
@@ -212,10 +211,10 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     ---@param self UICustomLobbyConfigInterface
     __post_init = function(self)
         -- the map's name and the quality stand over the preview, right-aligned as in the FAF lobby
-        Layouter(self.Name):AtLeftIn(self):AtRightIn(self, 2):AtTopIn(self, -3):End()
+        Layouter(self.Name):AtRightIn(self, 2):AtTopIn(self, -3):End()
         self.Name:SetClipToWidth(true)
         self.Name.Left:Set(function()
-            return math.max(self.Left(), self.Right() - LayoutHelpers.ScaleNumber(2) - self.Name.TextAdvance())
+            return math.max(self.Left() - LayoutHelpers.ScaleNumber(NameRoom), self.Right() - LayoutHelpers.ScaleNumber(2) - self.Name.TextAdvance())
         end)
         Layouter(self.Quality):AtRightIn(self, 2):AtTopIn(self, 22):End()
 
@@ -231,13 +230,10 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         -- the list fills the rest of the column, down to its buttons
         Layouter(self.Tabs)
             :AtLeftIn(self):AtRightIn(self)
-            :AnchorToBottom(self.Ranked, 8):AtBottomIn(self, Controls.PlateHeight + Gap)
+            :AnchorToBottom(self.Ranked, 8 + ToggleRoom):AtBottomIn(self, Controls.PlateHeight + Gap)
             :End()
         self.TabsFrame = Style.Frame(self.Tabs)
-        local row = Group(self, "CustomLobbyListButtons")
-        row:DisableHitTest()
-        Layouter(row):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(Controls.PlateHeight):End()
-        Controls.LayoutPlateGrid(row, self.ListButtons, table.getn(self.ListButtons), 0, Controls.PlateHeight, ButtonGap)
+        Layouter(self.OptionsButton):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(Controls.PlateHeight):End()
     end,
 
     --- Three-phase init: the interface calls this after sizing the column. Forwards to the tabs
@@ -261,49 +257,44 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self:RefreshMeta(scenario and scenario.Info or false)
     end,
 
-    --- Creates the buttons under the list. A click shows the button's list and opens its editor, for whoever
-    --- may use it; a right click only shows the list. Each button counts what is set.
+    --- Creates the buttons of the lists, which count what is set. For the host they open the editor while the
+    --- setup can be changed. For everyone else the options button is the way to their own UI mods, as in the FAF
+    --- lobby, and the units button shows the restrictions in the list, as a right click does for the host.
     ---@param self UICustomLobbyConfigInterface
     CreateListButtons = function(self)
-        self.ListButtons = {}
-        for index, list in ipairs(Lists) do
-            local shown = index
-            local entry = list
-            self.ListButtons[index] = Controls.CreatePlateButton(self, {
-                Label = entry.Label, Title = entry.Label, Body = entry.Body .. " A right click only shows the list.",
-                OnClick = function(modifiers)
-                    self.Tabs:SelectTab(shown)
-                    local open = self.CanEditSetup() and entry.Open or entry.OpenOther
-                    if open and not modifiers.Right then
-                        open(GetFrame(0))
-                    end
-                end,
-            })
-        end
+        self.OptionsButton = Controls.CreatePlateButton(self, {
+            Label = "<LOC _Options>Options", Title = "<LOC _Options>Options",
+            Body = "The host changes the game options, the map and the mods here; the other players pick their own UI mods.",
+            OnClick = function()
+                self.Tabs:SelectTab(OptionsTab)
+                local dialog = self.CanEditSetup() and CustomLobbyOptionSelect or CustomLobbyModSelect
+                dialog.Open(GetFrame(0))
+            end,
+        })
+        self.UnitsButton = Controls.CreatePlateButton(self, {
+            Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units",
+            Body = "The host restricts units here. For everyone else, and with a right click, it shows the restrictions in place of the options.",
+            OnClick = function(modifiers)
+                if self.CanEditSetup() and not modifiers.Right then
+                    CustomLobbyUnitSelect.Open(GetFrame(0))
+                else
+                    self.Tabs:SelectTab(self.Tabs.ActiveTab == UnitsTab and OptionsTab or UnitsTab)
+                end
+            end,
+        })
 
-        --- Puts a count behind a button's label, unless it is "".
-        local function count(index, text)
-            self.ListButtons[index]:SetLabel(LOC(Lists[index].Label) .. (text ~= "" and " " .. text or ""))
+        --- Puts a count behind a button's label, unless it is 0.
+        local function count(button, amount)
+            button:SetLabel(LOC(button.Options.Label) .. (amount > 0 and " " .. amount or ""))
         end
         self.ListObservers = {
             self.Trash:Add(LazyVarDerive(CustomLobbyOptionsDerivedModel.GetOptionsVar(), function(optionsLazy)
-                local changed = optionsLazy().NonDefaultCount
-                count(1, changed > 0 and tostring(changed) or "")
+                count(self.OptionsButton, optionsLazy().NonDefaultCount)
             end)),
             self.Trash:Add(LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(restrictionsLazy)
-                local restricted = restrictionsLazy().Count
-                count(2, restricted > 0 and tostring(restricted) or "")
+                count(self.UnitsButton, restrictionsLazy().Count)
             end)),
         }
-    end,
-
-    --- Lights the button of the list that is shown.
-    ---@param self UICustomLobbyConfigInterface
-    ---@param shown number
-    OnListSelected = function(self, shown)
-        for index, button in ipairs(self.ListButtons) do
-            button:SetActive(index == shown)
-        end
     end,
 
     --- Creates the map meta row (author + reclaim) and makes the map name open the map's page. Kept
