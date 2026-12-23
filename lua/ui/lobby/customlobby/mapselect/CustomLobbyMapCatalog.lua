@@ -301,6 +301,30 @@ local function IsPlayableSkirmish(scenario)
     return first ~= nil and first.armies ~= nil
 end
 
+-- The stock maps shipped with the game, by name — what the type filter, the
+-- hide-obsolete rule (an official map is never obsolete) and the random map option call official. Mirrors the legacy map browser's
+-- `OFFICAL_MAPS` (lua/ui/dialogs/mapselect.lua) so the two agree on what counts as official.
+local OfficialMaps = {
+    ['Burial Mounds'] = true, ['Concord Lake'] = true, ["Drake's Ravine"] = true,
+    ['Emerald Crater'] = true, ["Gentleman's Reef"] = true, ["Ian's Cross"] = true,
+    ['Open Palms'] = true, ['Seraphim Glaciers'] = true, ["Seton's Clutch"] = true,
+    ['Sung Island'] = true, ['The Great Void'] = true, ['Theta Passage'] = true,
+    ['Winter Duel'] = true, ['The Bermuda Locket'] = true, ['Fields of Isis'] = true,
+    ['Canis River'] = true, ['Syrtis Major'] = true, ['Sentry Point'] = true,
+    ["Finn's Revenge"] = true, ['Roanoke Abyss'] = true, ['Alpha 7 Quarantine'] = true,
+    ['Arctic Refuge'] = true, ['Varga Pass'] = true, ['Crossfire Canal'] = true,
+    ['Saltrock Colony'] = true, ['Vya-3 Protectorate'] = true, ['The Scar'] = true,
+    ['Hanna Oasis'] = true, ['Betrayal Ocean'] = true, ['Frostmill Ruins'] = true,
+    ['Four-Leaf Clover'] = true, ['The Wilderness'] = true, ['White Fire'] = true,
+    ['High Noon'] = true, ['Paradise'] = true, ['Blasted Rock'] = true, ['Sludge'] = true,
+    ['Ambush Pass'] = true, ['Four-Corners'] = true, ['The Ditch'] = true,
+    ['Crag Dunes'] = true, ["Williamson's Bridge"] = true, ['Snoey Triangle'] = true,
+    ['Haven Reef'] = true, ['The Dark Heart'] = true, ["Daroza's Sanctuary"] = true,
+    ['Strip Mine'] = true, ['Thawing Glacier'] = true, ['Liberiam Battles'] = true,
+    ['Shards'] = true, ['Shuriken Island'] = true, ['Debris'] = true,
+    ['Flooded Strip Mine'] = true, ['Eye of the Storm'] = true,
+}
+
 --- Every scenario file there is: the installed maps, then the maps that come with a mod.
 ---@return FileName[]
 local function FindScenarioFiles()
@@ -692,6 +716,13 @@ end
 ---@return boolean
 function IsLoaded()
     return GetSingleton():IsLoaded()
+end
+
+--- Whether a map is one of those that came with the game.
+---@param scenario UILobbyScenarioInfo
+---@return boolean
+function IsOfficial(scenario)
+    return OfficialMaps[scenario.name] == true
 end
 
 --- Finds the loaded map whose file path matches `scenarioFile` (case-insensitive), or nil.

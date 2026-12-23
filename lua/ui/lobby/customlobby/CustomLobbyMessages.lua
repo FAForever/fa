@@ -134,6 +134,53 @@ CustomLobbyMessages = {
         end,
     },
 
+    -- The host asks which of these maps a client has, to draw one that everyone has ("Random Map").
+    RequestInstalledMaps = {
+        ---@class UICustomLobbyRequestInstalledMapsMessage : UILobbyReceivedMessage
+        ---@field Maps FileName[]
+
+        ---@param data UICustomLobbyRequestInstalledMapsMessage
+        Validate = function(lobby, data)
+            if type(data.Maps) ~= 'table' then
+                return false, "RequestInstalledMaps has no Maps"
+            end
+            for _, file in data.Maps do
+                if type(file) ~= 'string' then
+                    return false, "RequestInstalledMaps entries must be file names"
+                end
+            end
+            return true
+        end,
+        Accept = function(lobby, data)
+            return RequireFromHost(lobby, data)
+        end,
+        ---@param data UICustomLobbyRequestInstalledMapsMessage
+        Handler = function(lobby, data)
+            CustomLobbyController.ProcessRequestInstalledMaps(lobby, data)
+        end,
+    },
+
+    -- A client's answer to it: the set of those maps it has.
+    ReportInstalledMaps = {
+        ---@class UICustomLobbyReportInstalledMapsMessage : UILobbyReceivedMessage
+        ---@field Maps table<FileName, true>
+
+        ---@param data UICustomLobbyReportInstalledMapsMessage
+        Validate = function(lobby, data)
+            if type(data.Maps) ~= 'table' then
+                return false, "ReportInstalledMaps has no Maps"
+            end
+            return true
+        end,
+        Accept = function(lobby, data)
+            return RequireHost(lobby)
+        end,
+        ---@param data UICustomLobbyReportInstalledMapsMessage
+        Handler = function(lobby, data)
+            CustomLobbyController.ProcessReportInstalledMaps(lobby, data)
+        end,
+    },
+
     -- A seated client asks the host to move it to the observers (Story 60). The host only ever moves
     -- the sender's own seat, so the message carries nothing.
     RequestObserve = {

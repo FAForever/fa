@@ -121,37 +121,6 @@ local AiFilters = {
     { label = "No AI markers", value = 'no' },
 }
 
--- The stock maps shipped with the game, by name — the "official" set the type filter and the
--- hide-obsolete rule use (an official map is never obsolete). Mirrors the legacy map browser's
--- `OFFICAL_MAPS` (lua/ui/dialogs/mapselect.lua) so the two agree on what counts as official.
-local OfficialMaps = {
-    ['Burial Mounds'] = true, ['Concord Lake'] = true, ["Drake's Ravine"] = true,
-    ['Emerald Crater'] = true, ["Gentleman's Reef"] = true, ["Ian's Cross"] = true,
-    ['Open Palms'] = true, ['Seraphim Glaciers'] = true, ["Seton's Clutch"] = true,
-    ['Sung Island'] = true, ['The Great Void'] = true, ['Theta Passage'] = true,
-    ['Winter Duel'] = true, ['The Bermuda Locket'] = true, ['Fields of Isis'] = true,
-    ['Canis River'] = true, ['Syrtis Major'] = true, ['Sentry Point'] = true,
-    ["Finn's Revenge"] = true, ['Roanoke Abyss'] = true, ['Alpha 7 Quarantine'] = true,
-    ['Arctic Refuge'] = true, ['Varga Pass'] = true, ['Crossfire Canal'] = true,
-    ['Saltrock Colony'] = true, ['Vya-3 Protectorate'] = true, ['The Scar'] = true,
-    ['Hanna Oasis'] = true, ['Betrayal Ocean'] = true, ['Frostmill Ruins'] = true,
-    ['Four-Leaf Clover'] = true, ['The Wilderness'] = true, ['White Fire'] = true,
-    ['High Noon'] = true, ['Paradise'] = true, ['Blasted Rock'] = true, ['Sludge'] = true,
-    ['Ambush Pass'] = true, ['Four-Corners'] = true, ['The Ditch'] = true,
-    ['Crag Dunes'] = true, ["Williamson's Bridge"] = true, ['Snoey Triangle'] = true,
-    ['Haven Reef'] = true, ['The Dark Heart'] = true, ["Daroza's Sanctuary"] = true,
-    ['Strip Mine'] = true, ['Thawing Glacier'] = true, ['Liberiam Battles'] = true,
-    ['Shards'] = true, ['Shuriken Island'] = true, ['Debris'] = true,
-    ['Flooded Strip Mine'] = true, ['Eye of the Storm'] = true,
-}
-
---- Whether a scenario is one of the stock/official maps (by name).
----@param scenario UILobbyScenarioInfo
----@return boolean
-local function IsOfficialMap(scenario)
-    return OfficialMaps[scenario.name] == true
-end
-
 -- scenario.save (lowercased) -> has-AI-markers boolean. CheckMapHasMarkers loads the whole save, so
 -- the result is cached: the AI-markers filter touches a map's save at most once per dialog session.
 local MarkerCache = {}
@@ -895,7 +864,7 @@ local CustomLobbyMapSelect = ClassUI(Group) {
         end
 
         -- type: official (stock) vs custom
-        local official = IsOfficialMap(scenario)
+        local official = CustomLobbyMapCatalog.IsOfficial(scenario)
         if self.TypeFilter == 'official' and not official then
             return false
         end

@@ -2746,6 +2746,161 @@ local function BuildGameConfiguration(instance)
     }
 end
 
+-- The "Random Map" option: the map is drawn when the host launches. Everyone must have it, and the
+-- lobby doesn't know what the others have installed, so the host sends a shuffled selection and takes
+-- the first map that nobody lacks.
+
+--- How many maps the host asks the others about.
+local RandomMapCandidates = 60
+
+--- How long the host waits for their answers, in seconds.
+local RandomMapTimeout = 5
+
+--- The answers to the running draw: peer id -> set of map files that peer has. False when none runs.
+---@type table<UILobbyPeerId, table<FileName, true>> | false
+local RandomMapAnswers = false
+
+--- The maps a draw may choose from, in random order: another map than the current one, with every
+--- taken seat.
+---@param official boolean   # only the maps that came with the game
+---@return FileName[]
+local function RandomMapPool(official)
+    local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local lastSeat = 0
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        if launch.Players[slot]() then
+            lastSeat = slot
+        end
+    end
+    local current = string.lower(launch.ScenarioFile() or "")
+    local pool = {}
+    for _, scenario in CustomLobbyMapCatalog.GetScenarios() do
+        if table.getsize(scenario.Configurations.standard.teams[1].armies) >= lastSeat
+            and string.lower(scenario.file) ~= current
+            and (not official or CustomLobbyMapCatalog.IsOfficial(scenario)) then
+            table.insert(pool, Random(1, table.getn(pool) + 1), scenario.file)
+        end
+    end
+    return pool
+end
+
+--- Everyone in the lobby but us.
+---@return UILobbyPeerId[]
+local function OtherPeople()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local people = {}
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.Human and player.OwnerID ~= localId then
+            table.insert(people, player.OwnerID)
+        end
+    end
+    for _, observer in launch.Observers() or {} do
+        if observer.OwnerID ~= localId then
+            table.insert(people, observer.OwnerID)
+        end
+    end
+    return people
+end
+
+--- The first map of `pool` that all of `people` have, or nil while an answer is missing or when there
+--- is no such map.
+---@param pool FileName[]
+---@param people UILobbyPeerId[]
+---@return FileName | nil
+local function CommonMap(pool, people)
+    for _, person in people do
+        if not RandomMapAnswers[person] then
+            return nil
+        end
+    end
+    for _, file in pool do
+        local common = true
+        for _, person in people do
+            common = common and RandomMapAnswers[person][file]
+        end
+        if common then
+            return file
+        end
+    end
+    return nil
+end
+
+--- Draws a map and launches it.
+---@param instance UICustomLobbyInstance
+---@param official boolean
+local function RandomMapThread(instance, official)
+    local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+    CustomLobbyMapCatalog.EnsureLoaded()
+    while not CustomLobbyMapCatalog.IsLoaded() do
+        WaitSeconds(0.1)
+    end
+
+    local people = OtherPeople()
+    local pool = RandomMapPool(official)
+    while table.getn(pool) > RandomMapCandidates do
+        table.remove(pool)
+    end
+    if table.getn(people) > 0 then
+        instance:BroadcastData({ Type = 'RequestInstalledMaps', Maps = pool })
+    end
+
+    local deadline = GetSystemTimeSeconds() + RandomMapTimeout
+    local file = CommonMap(pool, people)
+    while not file and GetSystemTimeSeconds() < deadline and table.getsize(RandomMapAnswers) < table.getn(people) do
+        WaitSeconds(0.1)
+        file = CommonMap(pool, people)
+    end
+    RandomMapAnswers = false
+
+    if not file then
+        BroadcastSystemNotice(instance, "No random map found that everyone has.")
+        return
+    end
+    -- somebody may have left or cancelled ready meanwhile
+    local reason = LaunchBlockReason()
+    if reason then
+        ProcessSystemNotice(instance, { Text = "Not launched: " .. reason .. "." })
+        return
+    end
+    SetMap(instance, file)
+    RequestLaunch(true, true)
+end
+
+--- Host-side: draws the map of the "Random Map" option, then launches. Does nothing while a draw runs.
+---@param instance UICustomLobbyInstance
+---@param official boolean
+function StartRandomMapPick(instance, official)
+    if not RandomMapAnswers then
+        RandomMapAnswers = {}
+        instance.Trash:Add(ForkThread(RandomMapThread, instance, official))
+    end
+end
+
+--- A client tells the host which of its candidates it has.
+---@param instance UICustomLobbyInstance
+---@param data UICustomLobbyRequestInstalledMapsMessage
+function ProcessRequestInstalledMaps(instance, data)
+    local installed = {}
+    for _, file in data.Maps do
+        if DiskGetFileInfo(file) then
+            installed[file] = true
+        end
+    end
+    instance:SendData(data.SenderID, { Type = 'ReportInstalledMaps', Maps = installed })
+end
+
+--- The host notes a client's answer.
+---@param instance UICustomLobbyInstance
+---@param data UICustomLobbyReportInstalledMapsMessage
+function ProcessReportInstalledMaps(instance, data)
+    if RandomMapAnswers then
+        RandomMapAnswers[data.SenderID] = data.Maps
+    end
+end
+
 --- The host launches the game. Host-only — backs the Launch button. Validates readiness, builds
 --- the launch configuration, broadcasts it so every peer launches with the same config, then
 --- launches locally. The engine takes over from here (see `OnGameLaunched`).
@@ -2756,7 +2911,8 @@ end
 --- remaining AutoTeams work — the `manual` marker mode and the spawn-variant resolution — is the
 --- broader USER_STORIES § H slice.)
 ---@param observersConfirmed? boolean    # the host agreed to remove the observers (see below)
-function RequestLaunch(observersConfirmed)
+---@param mapPicked? boolean             # the "Random Map" option has already chosen the map
+function RequestLaunch(observersConfirmed, mapPicked)
     local instance = LobbyInstance
     if not instance then
         return
@@ -2793,6 +2949,13 @@ function RequestLaunch(observersConfirmed)
         BroadcastPlayers(instance)
     end
 
+    if not mapPicked then
+        local choice = (launch.GameOptions() or {}).RandomMap or 'Off'
+        if choice ~= 'Off' then
+            StartRandomMapPick(instance, choice == 'Official')
+            return
+        end
+    end
     -- capture what a rehost restores: the setup ("last game" preset), who sat where, and the map's own
     -- options. Written only once the engine reports the launch (`OnGameLaunched`), so a launch that
     -- fails carries none of it — mods included — into the next lobby (Story 187).
