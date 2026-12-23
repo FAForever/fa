@@ -116,7 +116,7 @@ function OnArmyDefeat(armyID)
     armyID = armyID - 1
     if PingMarkers[armyID] then
         for i, v in PingMarkers[armyID] do
-            UpdateMarker({Action = 'delete', ID = i, Owner = v.Spec.Owner})
+            UpdateMarker({Action = 'delete', ID = i, Owner = armyID})
         end
     end
 end
