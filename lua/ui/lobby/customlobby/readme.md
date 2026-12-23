@@ -243,3 +243,7 @@ does for the lobby a case in `answer`. Then add the type to the table above. A n
 `python scripts/GenerateClientSkins.py <client>/ui/src/design-system/tokens.css <gamedata>/textures.nx2` makes the
 textures and colours of all four themes from the client's design tokens. Run it again when the client changes them.
 The skins are only registered while the lobby is open; the game gets its own back when it closes.
+
+The player can switch to the game's own look ("Vanilla") in the lobby's settings. Its colours and shapes are in
+`CustomLobbyVanilla.lua`, its art is the game's, in the skin of the faction. Until the player chooses, the lobby has the
+client's look if the client started the game with `/lobbylink`, and the game's own otherwise.

@@ -109,6 +109,10 @@ function Capitals(text)
     end))
 end
 
+--- How the looks of `CustomLobbyBox` are drawn where the theme brings no textures for them, by look.
+---@type table<string, UICustomLobbyBoxShape>
+Shapes = {}
+
 --- How far a text centred beside something has to go down to look centred.
 TextDrop = 0
 
@@ -122,6 +126,21 @@ Size = {
     Title    = 18,   -- the lobby's name, panel titles
     Hero     = 18,   -- dialog titles
 }
+
+local ClientSizes = table.copy(Size)
+
+--- Takes the sizes of text, the shapes of boxes and the drop of a look, or the client's without arguments. What is
+--- built already keeps its own.
+---@param sizes? table<string, number>
+---@param shapes? table<string, UICustomLobbyBoxShape>
+---@param textDrop? number
+function SetForm(sizes, shapes, textDrop)
+    for step, size in sizes or ClientSizes do
+        Size[step] = size
+    end
+    Shapes = shapes or {}
+    TextDrop = textDrop or 0
+end
 
 --#endregion
 
@@ -165,9 +184,10 @@ end
 ---@param control Control
 ---@param look? string
 ---@param side? number      # how far it stands out to the left and right, if not 8
+---@param above? number     # the same at the top and bottom
 ---@return UICustomLobbyBox
-function Frame(control, look, side)
-    return import("/lua/ui/lobby/customlobby/customlobbybox.lua").Surround(control, look, side)
+function Frame(control, look, side, above)
+    return import("/lua/ui/lobby/customlobby/customlobbybox.lua").Surround(control, look, side, above)
 end
 
 ---@class UICustomLobbyHoverOverlay : Bitmap

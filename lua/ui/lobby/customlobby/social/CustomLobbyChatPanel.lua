@@ -79,7 +79,6 @@ local EditGap = Style.Space.Md
 -- the feed's font size is the player's lobby setting (Story 152); a row is that plus this much
 local CustomLobbySettings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
 local RowLeading = 5
-local RowFont = Style.Size.Body   -- the input field and its prompt keep the standard size
 
 -- the input: a grey line across the panel and a darker field from there to the panel's bottom
 local FieldHeight = 26
@@ -90,7 +89,6 @@ local WhisperLineColor = Style.Color.WhisperBorder -- the line while whispering 
 local PromptColor = Style.Color.TextFaint          -- the dim "type a message" placeholder
 
 -- the time column (a relative mm:ss stamp at the left of each row, like the Logs tab)
-local TimeFont = Style.Size.Tiny
 local TimeWidth = 30             -- fits "mm:ss"
 local TimeGap = Style.Space.Sm
 local TimeColor = Style.Color.TextMuted
@@ -226,7 +224,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.EditBox:SetText('')
 
         -- a dim placeholder shown while the box is empty (hidden as soon as there's text)
-        self.Prompt = UIUtil.CreateText(self, "<LOC customlobby_0046>Type a message...", RowFont, Style.Font.Body)
+        self.Prompt = UIUtil.CreateText(self, "<LOC customlobby_0046>Type a message...", Style.Size.Body, Style.Font.Body)
         self.Prompt:SetColor(PromptColor)
         self.Prompt:DisableHitTest()
 
@@ -625,7 +623,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         end
 
         if line.Stamp then
-            local time = UIUtil.CreateText(row, line.Stamp, TimeFont, Style.Font.Body)
+            local time = UIUtil.CreateText(row, line.Stamp, Style.Size.Tiny, Style.Font.Body)
             time:SetColor(TimeColor)
             time:DisableHitTest()
             Layouter(time):AtLeftIn(row, TimeLeft):AtVerticalCenterIn(row):End()

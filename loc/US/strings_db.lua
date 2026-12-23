@@ -8376,3 +8376,7 @@ customlobby_0079="Auto-balance leaves a frozen player on their seat and team and
 customlobby_0080="The lobby starts with the preset \"%s\"."
 customlobby_0081="Transparency"
 customlobby_0082="How much of the background shows through the lobby window."
+customlobby_0083="Theme"
+customlobby_0084="The lobby looks like the FAForever client, or like the lobby of the game itself."
+customlobby_0085="FAForever client"
+customlobby_0086="Vanilla"

@@ -95,6 +95,9 @@ local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
 local LaunchWidth, LaunchHeight = 200, 36
 local ButtonWidth = 96
 
+--- Whether the interface is only going to make room for a new one.
+local Rebuilding = false
+
 ---@class UICustomLobbyInterface : Group
 ---@field Trash TrashBag
 ---@field Background UICustomLobbyBackground
@@ -145,7 +148,7 @@ local CustomLobbyInterface = Class(Group) {
 
         self.Trash = TrashBag()
 
-        -- before anything is built, so all of it starts in the client's look
+        -- before anything is built, so all of it starts in the right look
         CustomLobbyTheme.Enter()
         CustomLobbyClientFeatures.Setup(self.Trash)
 
@@ -156,7 +159,7 @@ local CustomLobbyInterface = Class(Group) {
         -- everything below lives in a centered, size-capped content group (see __post_init)
         self.Content = Group(self, "CustomLobbyContent")
 
-        self.Window = CustomLobbyBox.Create(self.Content, 'well')
+        self.Window = CustomLobbyBox.Create(self.Content, 'window')
         self.Bars = { Style.Divider(self.Content), Style.Divider(self.Content) }
 
         self.Header = CustomLobbyHeader.Create(self.Content)
@@ -292,7 +295,7 @@ local CustomLobbyInterface = Class(Group) {
                 local alpha = 1 - transparencyLazy() / 100
                 for _, box in { self.Window, self.SlotsFrame, self.ChatFrame, self.ObserversFrame,
                     self.Tools.AIFrame, self.Config.MapFrame, self.Config.OptionsFrame } do
-                    box:SetAlpha(alpha, true)
+                    box:SetGroundAlpha(alpha)
                 end
             end))
         self.WindowedObserver = self.Trash:Add(
@@ -503,6 +506,9 @@ local CustomLobbyInterface = Class(Group) {
     ---@param self UICustomLobbyInterface
     OnDestroy = function(self)
         self.Trash:Destroy()
+        if Rebuilding then
+            return
+        end
         CustomLobbyTheme.Leave()
         -- the lobby is over (launch or leave): no snow on the next screen, and the window goes back
         -- to the player's display setting
@@ -540,6 +546,15 @@ function SetupSingleton()
     Instance = CustomLobbyInterface(GetFrame(0))
     ModuleTrash:Add(Instance)
     return Instance
+end
+
+--- Builds the interface anew over the same lobby, after its look has changed.
+function Rebuild()
+    if Instance then
+        Rebuilding = true
+        SetupSingleton()
+        Rebuilding = false
+    end
 end
 
 --- Destroys the interface singleton, if there is one (the lobby is over: the game launched).

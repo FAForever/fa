@@ -8556,3 +8556,7 @@ customlobby_0079="Auto-Balance lässt eingefrorene Spieler auf ihrem Platz und i
 customlobby_0080="Die Lobby startet mit der Vorlage „%s“."
 customlobby_0081="Transparenz"
 customlobby_0082="Wie stark der Hintergrund durch das Lobby-Fenster scheint."
+customlobby_0083="Design"
+customlobby_0084="Die Lobby sieht aus wie der FAForever-Client oder wie die Lobby des Spiels selbst."
+customlobby_0085="FAForever-Client"
+customlobby_0086="Vanilla"

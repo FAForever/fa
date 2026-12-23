@@ -36,12 +36,13 @@ local CustomLobbyBackgrounds = import("/lua/ui/lobby/customlobby/customlobbyback
 local Settings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local DialogWidth = 420
-local DialogHeight = 300
+local DialogHeight = 338
 local SliderWidth = 200      -- the skinned slider's width
 local SliderHeight = 42      -- its label and the slider below
 local Inset = Style.Space.Xxl
@@ -122,6 +123,43 @@ local function BackgroundCombo(parent)
     return combo
 end
 
+--- The looks the lobby can have, and their names.
+local Looks = {
+    { Key = 'client', Name = "<LOC customlobby_0085>FAForever client" },
+    { Key = 'vanilla', Name = "<LOC customlobby_0086>Vanilla" },
+}
+
+--- The choice between the client's look and the game's own. The lobby is built anew in the other one, and this dialog
+--- with it.
+---@param parent Control
+---@return Combo
+local function LookCombo(parent)
+    local names, selected = {}, 1
+    for index, look in Looks do
+        names[index] = LOC(look.Name)
+        if look.Key == CustomLobbyTheme.GetLook() then
+            selected = index
+        end
+    end
+    local combo = Controls.CreateCombo(parent, table.getn(Looks))
+    combo:AddItems(names, selected)
+    combo.OnClick = function(_, index)
+        local look = Looks[index].Key
+        if look ~= CustomLobbyTheme.GetLook() then
+            -- not from within the combo, which goes with the dialog
+            ForkThread(function()
+                Close()
+                CustomLobbyTheme.SetLook(look)
+                import("/lua/ui/lobby/customlobby/customlobbyinterface.lua").Rebuild()
+                Open(GetFrame(0))
+            end)
+        end
+    end
+    Tooltip.AddControlTooltipManual(combo, "<LOC customlobby_0083>Theme",
+        "<LOC customlobby_0084>The lobby looks like the FAForever client, or like the lobby of the game itself.")
+    return combo
+end
+
 ---@class UICustomLobbySettingsDialog : Group
 local SettingsContent = ClassUI(Group) {
 
@@ -134,6 +172,10 @@ local SettingsContent = ClassUI(Group) {
 
         self.Title = UIUtil.CreateText(self, "<LOC lobui_0611>Lobby Settings", Style.Size.Title, Style.Font.Title)
         self.Title:SetColor(Style.Color.TextBright)
+
+        self.LookLabel = UIUtil.CreateText(self, "<LOC customlobby_0083>Theme", Style.Size.Label, Style.Font.Body)
+        self.LookLabel:SetColor(Style.Color.TextBody)
+        self.Look = LookCombo(self)
 
         self.BackgroundLabel = UIUtil.CreateText(self, "Background", Style.Size.Label, Style.Font.Body)
         self.BackgroundLabel:SetColor(Style.Color.TextBody)
@@ -163,7 +205,9 @@ local SettingsContent = ClassUI(Group) {
     ---@param self UICustomLobbySettingsDialog
     __post_init = function(self)
         Layouter(self.Title):AtLeftTopIn(self, Inset, Inset):End()
-        Layouter(self.Background):AtRightIn(self, Inset):AnchorToBottom(self.Title, Style.Space.Xl):Width(260):End()
+        Layouter(self.Look):AtRightIn(self, Inset):AnchorToBottom(self.Title, Style.Space.Xl):Width(260):End()
+        Layouter(self.LookLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Look):End()
+        Layouter(self.Background):AtRightIn(self, Inset):AnchorToBottom(self.Look, Style.Space.Xl):Width(260):End()
         Layouter(self.BackgroundLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Background):End()
         Layouter(self.FontSize):AtLeftIn(self, Inset):AnchorToBottom(self.Background, Style.Space.Xl):End()
         Layouter(self.Snowflakes):AtLeftIn(self, Inset):AnchorToBottom(self.FontSize, RowGap):End()

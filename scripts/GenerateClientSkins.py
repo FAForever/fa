@@ -3,7 +3,7 @@
     python scripts/GenerateClientSkins.py <the client's ui/src/design-system/tokens.css> <FAF's gamedata/textures.nx2>
 
 For each theme of the client it writes the textures of a skin (textures/ui/client-<theme>) and the theme's
-colours (lua/ui/lobby/customlobby/CustomLobbyThemes.lua). Run it again when the client changes its tokens.
+colours (lua/ui/lobby/customlobby/CustomLobbyThemes.lua), and the signs of the game's own look (client-vanilla). Run it again when the client changes its tokens.
 Needs Pillow. The signs on the tool buttons are the game's own, taken from the released textures and this repository.
 """
 import io
@@ -169,6 +169,24 @@ TOOLS = ['autobalance', 'closeslots', 'cputest', 'defaultoption', 'observer', 'r
          'lockseats/closed'] + ['autoteam/' + mode for mode in ('tvsb', 'lvsr', 'pvsi', 'manual', 'none')]
 
 
+DOWN = [(6, 9), (12, 15), (18, 9)]
+
+
+def signs(out, text, muted, subtle, accent, rating):
+    """The small signs of lists and tables."""
+    save(stroke(14, DOWN, muted, 1.4), out, 'client', 'chevron.dds')
+    save(stroke(14, DOWN, text, 1.4), out, 'client', 'chevron_over.dds')
+    save(star(16, subtle), out, 'client', 'star.dds')
+    save(star(16, text), out, 'client', 'star_over.dds')
+    save(star(16, rating, True), out, 'client', 'star_on.dds')
+    for state, art, ink in (('off', 'open', subtle), ('on', 'closed', accent)):
+        whole = glyph('lockseats/' + art, ink)
+        whole = whole.crop(whole.getbbox())
+        k = 16 / max(whole.size)
+        small_lock = whole.resize((round(whole.width * k), round(whole.height * k)), Image.LANCZOS)
+        save(paste(blank(18, 18), small_lock, (18 - small_lock.width) // 2, 17 - small_lock.height), out, 'client', 'lock_%s.dds' % state)
+
+
 def mix(c, percent, ground):
     """The client's `color-mix(in srgb, c percent%, ground)`."""
     return over((*c[:3], round(255 * percent / 100)), ground)
@@ -202,18 +220,8 @@ def build(name, t):
     box('primary_up', accent, None)
     box('primary_over', over((*accent[:3], 224), surface), None)
     box('primary_dis', over((*accent[:3], 40), surface), None)
-    down, tick = [(6, 9), (12, 15), (18, 9)], [(20, 6), (9, 17), (4, 12)]
-    save(stroke(14, down, muted, 1.4), out, 'client', 'chevron.dds')
-    save(stroke(14, down, text, 1.4), out, 'client', 'chevron_over.dds')
-    save(star(16, subtle), out, 'client', 'star.dds')
-    save(star(16, text), out, 'client', 'star_over.dds')
-    save(star(16, get('rating'), True), out, 'client', 'star_on.dds')
-    for state, art, ink in (('off', 'open', subtle), ('on', 'closed', accent)):
-        whole = glyph('lockseats/' + art, ink)
-        whole = whole.crop(whole.getbbox())
-        k = 16 / max(whole.size)
-        small_lock = whole.resize((round(whole.width * k), round(whole.height * k)), Image.LANCZOS)
-        save(paste(blank(18, 18), small_lock, (18 - small_lock.width) // 2, 17 - small_lock.height), out, 'client', 'lock_%s.dds' % state)
+    down, tick = DOWN, [(20, 6), (9, 17), (4, 12)]
+    signs(out, text, muted, subtle, accent, get('rating'))
 
     # buttons with a fixed size: the states' fill, border and label strength
     states = {'up': (raised, line, text), 'over': (hover, strong, text),
@@ -325,6 +333,9 @@ def main():
         lines += ["        %s = '%s'," % (role, argb(c)) for role, c in build(name, tokens).items()]
         lines.append('    },')
     lines += ['}', '']
+    # the game's own look has its art from the game, but for these; the colours are CustomLobbyVanilla's
+    signs(os.path.join(ROOT, 'textures', 'ui', 'client-vanilla'), (228, 237, 237, 255), (139, 147, 147, 255), (98, 106, 106, 255),
+          (127, 179, 255, 255), (217, 201, 122, 255))
     with open(os.path.join(ROOT, 'lua', 'ui', 'lobby', 'customlobby', 'CustomLobbyThemes.lua'), 'wb') as f:
         f.write('\n'.join(lines).replace('\n', '\r\n').encode('utf-8'))
 

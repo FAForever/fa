@@ -44,7 +44,6 @@ local ItemHeight = 26
 local MenuPad = 4
 local LabelPadX = 10
 local MinWidth = 130
-local FontSize = Style.Size.Body
 
 --- One row in a context menu.
 ---@class UICustomLobbyContextMenuItem
@@ -92,7 +91,7 @@ local CustomLobbyContextMenu = ClassUI(Group) {
         row.Surface:SetSolidColor(Style.Color.White)
         row.Surface:SetAlpha(0.0)
 
-        row.Label = UIUtil.CreateText(row, entry.label, FontSize, Style.Font.Body)
+        row.Label = UIUtil.CreateText(row, entry.label, Style.Size.Body, Style.Font.Body)
         row.Label:SetColor(enabled and Style.Color.White or Style.Color.TextFaint)
         row.Label:DisableHitTest()
 
