@@ -1,0 +1,1 @@
+- Fix wrong decimal numbers in the statistics that a game sends to the server (#7544).
