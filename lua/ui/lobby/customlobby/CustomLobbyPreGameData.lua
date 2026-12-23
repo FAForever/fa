@@ -65,7 +65,7 @@ local function FindIconMods(uids)
                 Name = mod.name or uid,
                 Author = mod.author or "",
                 Location = mod.location,
-                Identifier = string.lower(Basename(mod.location)),
+                Identifier = string.lower(Basename(mod.location, false)),
                 UID = uid,
             })
         end
