@@ -2260,12 +2260,19 @@ end
 -------------------------------------------------------------------------------
 --#region Launch
 
---- Whether the game options allow observers. The option defaults to allowed, and an unset value
---- (the options dialog was never opened) counts as allowed.
+--- Whether the game options allow observers. An unset value (the options dialog was never opened)
+--- counts as the option's default, which is what the game launches with.
 ---@return boolean
 function ObserversAllowed()
-    local options = CustomLobbyLaunchModel.GetSingleton().GameOptions() or {}
-    return options.AllowObservers ~= false and options.AllowObservers ~= 'false'
+    local OptionUtil = import("/lua/ui/optionutil.lua")
+    local values = CustomLobbyLaunchModel.GetSingleton().GameOptions() or {}
+    for _, option in OptionUtil.GetLobbyOptions() do
+        if option.key == 'AllowObservers' then
+            local allowed = OptionUtil.GetCurrentValueKey(option, values)
+            return allowed ~= false and allowed ~= 'false'
+        end
+    end
+    return true
 end
 
 --- The first pair of important peers without a connection, as a reason, or nil when they are fully
