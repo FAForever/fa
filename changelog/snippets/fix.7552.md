@@ -1,0 +1,1 @@
+- Fix the dialog to kick a player suggesting the reason of a kick in an earlier lobby (#7552).
