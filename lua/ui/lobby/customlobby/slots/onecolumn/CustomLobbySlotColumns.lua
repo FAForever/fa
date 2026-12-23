@@ -61,7 +61,7 @@ local RightCols = {
 
 -- the column headers to draw, with the text and explanation of a tooltip (the flag has none)
 Headers = {
-    { key = 'number', text = "--", title = "Seat", help = "The number of the start position on the map." },
+    { key = 'number', text = "S", title = "Seat", help = "The number of the start position on the map." },
     { key = 'rating', text = "R", title = "<LOC lobui_0750>Rating", help = "The player's rating in this kind of game." },
     { key = 'games', text = "G", title = "Games", help = "How many rated games the player has played." },
     { key = 'color', text = "<LOC lobui_0214>Color" },
