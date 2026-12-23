@@ -84,7 +84,7 @@ local RowFont = Style.Size.Body   -- the input field and its prompt keep the sta
 -- the input: a grey line across the panel and a darker field from there to the panel's bottom
 local FieldHeight = 26
 local FieldInset = 6                               -- horizontal text padding inside the field
-local FieldColor = Style.Color.SurfaceSunken               -- field fill
+local FieldColor = Style.Color.Row               -- field fill
 local FieldLineColor = Style.Color.BorderStrong    -- the line over it
 local WhisperLineColor = Style.Color.WhisperBorder -- the line while whispering (one-off tint)
 local PromptColor = Style.Color.TextFaint          -- the dim "type a message" placeholder
