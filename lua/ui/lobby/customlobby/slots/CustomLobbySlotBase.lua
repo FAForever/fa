@@ -20,8 +20,7 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The behaviour of a single slot, shared by every presentation (the thin CustomLobbySlotRow and the
--- fat CustomLobbySlotCard). It owns *everything except the visible widgets and their layout*:
+-- The behaviour of a single slot, apart from its presentation (the thin CustomLobbySlotRow). It owns *everything except the visible widgets and their layout*:
 --
 --   * one subscription to the derived slots model (the lookup table that already merged this seat's
 --     player / placement / closed flag / CPU benchmark into a ready-to-paint entry),

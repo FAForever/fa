@@ -73,28 +73,18 @@ _3. Slot subsystem_
 flowchart TD
   SI["SlotsInterface"]
   OCS["OneColumnSlots"]
-  TCS["TwoColumnSlots"]
   SRow["SlotRow"]
-  SCard["SlotCard"]
   SB["SlotBase"]
-  TS["TeamScore"]
   DSlots["SlotsDerivedModel"]
   Rules["Rules"]
   Ctrl["Controller"]
 
   SI --> OCS
-  SI --> TCS
-  SI --> Rules
   SI --> Ctrl
   OCS --> SRow
-  TCS --> SCard
-  TCS --> TS
-  TCS --> DSlots
   SRow --> SB
-  SCard --> SB
   SB --> DSlots
   SB --> Ctrl
-  TS --> DSlots
 ```
 
 _Derived layer + its sources_

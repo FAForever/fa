@@ -20,8 +20,8 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The box under the tools, as in the FAF lobby: the summed rating of the teams (when the players chose
--- their teams themselves; two-sided modes show it over the seats) and below it everyone who observes,
+-- The box under the tools, as in the FAF lobby: the summed rating of the teams (of the two sides,
+-- or of the teams the players chose) and below it everyone who observes,
 -- with rating, CPU and ping. The host's rows have an "x" that removes the observer.
 --
 -- Always on screen, so it scrolls instead of growing.

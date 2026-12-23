@@ -111,8 +111,7 @@ end
 --- aren't loaded yet). Returns `resolver, resolved`:
 ---   * `resolver` is nil only when there is no binary mode (`mode` is nil);
 ---   * `resolved` is false when the mode is positional but positions are unavailable — callers that
----     need a definite split (e.g. the team score) hide in that case, while the two-column slot
----     layout still renders both columns and just withholds the side labels until it flips true.
+---     need a definite split (e.g. the team ratings) leave it out until it flips true.
 --- The caller passes the resolved scenario bundle (e.g. from the scenario derived model, or the one
 --- the controller is launching with), so this does no reading itself.
 ---@param mode string | nil                            # a binary mode (tvsb/lvsr/pvsi), or nil

@@ -20,19 +20,12 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The slot subsystem's entry point: the "Players" header over the active *layout body*, plus the
--- shared drag coordinator. The composition root mounts this and fills its area with it.
+-- The slot subsystem's entry point: the column of seats, what lies in its heading row, and the shared drag
+-- coordinator. The composition root mounts this and fills its area with it.
 --
--- One layout is alive at a time, picked by the AutoTeams mode: the one-column layout
--- ([onecolumn/CustomLobbyOneColumnSlots](onecolumn/CustomLobbyOneColumnSlots.lua)) for the non-team
--- modes, and the two-column team layout for the binary modes (left/right, top/bottom, even/odd).
--- (The two-column layout + the AutoTeams-driven swap land in the next step; for now it is always
--- one-column.)
---
--- This selector is the rows' **drag coordinator** (`UICustomLobbySlotCoordinator`) for *every*
--- layout, because it alone needs to hit-test across the rows and float the drag ghost — so the
--- layout bodies stay pure "build + place + reveal" and never duplicate the drag logic. Each body is
--- handed this selector as its rows' coordinator and exposes its `Rows` for the hit-test.
+-- The seats themselves are the *body*, [onecolumn/CustomLobbyOneColumnSlots](onecolumn/CustomLobbyOneColumnSlots.lua).
+-- This is its rows' **drag coordinator** (`UICustomLobbySlotCoordinator`): it hit-tests across the rows and
+-- floats the drag ghost, so the body stays pure "build + place + reveal" and exposes its `Rows` for that.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -44,29 +37,23 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
-local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyOneColumnSlots = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyonecolumnslots.lua")
-local CustomLobbyTwoColumnSlots = import("/lua/ui/lobby/customlobby/slots/twocolumn/customlobbytwocolumnslots.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
-local NoticeHeight = 20           -- as high as the heading row of either layout, which it lies over
-
----@alias UICustomLobbySlotsBody UICustomLobbyOneColumnSlots | UICustomLobbyTwoColumnSlots
+local NoticeHeight = 20           -- as high as the heading row, which it lies over
+local NoticeRight = 345           -- clear of the headings of the columns on the right
 
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
 ---@field Trash TrashBag
 ---@field PinCheck Checkbox                       # the host's switch for pinned seats
 ---@field LockLabel Text                          # "Locked" notice, visible to everyone while pinned
 ---@field DebugButton? UICustomLobbyToolButton      # /debug-only host UI-inspection toggle
----@field Body UICustomLobbySlotsBody | false   # the active layout body
----@field LayoutKind "one" | "two" | false      # which layout Body currently is
----@field Mounted boolean                        # true once __post_init has laid us out
----@field GameOptionsObserver LazyVar
+---@field Body UICustomLobbyOneColumnSlots
 ---@field IsHostObserver LazyVar
 ---@field SlotsPinnedObserver LazyVar
 ---@field HighlightedSlot number | false         # slot currently shown as a drop target
@@ -81,9 +68,6 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.Trash = TrashBag()
         self.HighlightedSlot = false
         self.DragGhost = false
-        self.Mounted = false
-        self.Body = false
-        self.LayoutKind = false
 
         -- lock notice in the heading row: shown to everyone while seating is pinned, so a client can see
         -- seating is host-controlled before it clicks an open slot to no effect
@@ -131,16 +115,7 @@ local CustomLobbySlotsInterface = Class(Group) {
                 self:RefreshPinned()
             end))
 
-        -- the active layout body, picked by the AutoTeams mode (created now, laid out on mount)
-        self:RebuildBody()
-
-        -- a binary AutoTeams mode (left/right, top/bottom, even/odd) swaps in the two-column layout;
-        -- everything else uses one column
-        self.GameOptionsObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyLaunchModel.GetSingleton().GameOptions, function(lazy)
-                lazy()
-                self:OnAutoTeamsChanged()
-            end))
+        self.Body = CustomLobbyOneColumnSlots.Create(self, self)
     end,
 
     ---@param self UICustomLobbySlotsInterface
@@ -149,8 +124,9 @@ local CustomLobbySlotsInterface = Class(Group) {
             Layouter(self.DebugButton):AtLeftIn(self, 240):AtTopIn(self):Width(NoticeHeight):Height(NoticeHeight):End()
         end
 
-        self.Mounted = true
-        self:LayoutBody()
+        Layouter(self.LockLabel):AtRightIn(self, NoticeRight):AtTopIn(self, 3):End()
+        Layouter(self.PinCheck):AtRightIn(self, NoticeRight):AtTopIn(self, 2):Over(self, 20):End()
+        Layouter(self.Body):Fill(self):End()
     end,
 
     --- Shows whether the seats are pinned: the host's switch, and the notice for everyone else.
@@ -171,59 +147,11 @@ local CustomLobbySlotsInterface = Class(Group) {
         end
     end,
 
-    --- The layout kind the current AutoTeams mode calls for: "two" for a binary team mode, else "one".
-    ---@param self UICustomLobbySlotsInterface
-    ---@return "one" | "two"
-    KindForMode = function(self)
-        return CustomLobbyRules.AutoTeamMode(CustomLobbyLaunchModel.GetSingleton().GameOptions()) and "two" or "one"
-    end,
-
-    --- (Re)creates the layout body for the current mode, destroying the previous one. Lays it out
-    --- immediately when already mounted (a live mode switch); otherwise __post_init lays it out.
-    ---@param self UICustomLobbySlotsInterface
-    RebuildBody = function(self)
-        local kind = self:KindForMode()
-        self.LayoutKind = kind
-        if self.Body then
-            self.Body:Destroy()
-        end
-        -- the selector is the rows' coordinator regardless of layout (passed as `self`)
-        if kind == "two" then
-            self.Body = CustomLobbyTwoColumnSlots.Create(self, self)
-        else
-            self.Body = CustomLobbyOneColumnSlots.Create(self, self)
-        end
-        if self.Mounted then
-            self:LayoutBody()
-        end
-    end,
-
-    --- Fills the area with the active body.
-    ---@param self UICustomLobbySlotsInterface
-    LayoutBody = function(self)
-        -- over the one column the right end belongs to its headings, over two the middle to the ratings
-        Layouter(self.LockLabel):AtRightIn(self, self.LayoutKind == 'one' and 345 or 2):AtTopIn(self, 3):End()
-        Layouter(self.PinCheck):AtRightIn(self, self.LayoutKind == 'one' and 345 or 2):AtTopIn(self, 2):Over(self, 20):End()
-        if not self.Body then
-            return
-        end
-        Layouter(self.Body):Fill(self):End()
-    end,
-
-    --- The mode changed: swap the layout body if the kind (one vs two column) flipped. A change
-    --- within the same kind (e.g. lvsr→tvsb) is handled by the body's own re-layout.
-    ---@param self UICustomLobbySlotsInterface
-    OnAutoTeamsChanged = function(self)
-        if self:KindForMode() ~= self.LayoutKind then
-            self:RebuildBody()
-        end
-    end,
-
     ---------------------------------------------------------------------------
     --#region Slot drag coordination (UICustomLobbySlotCoordinator)
     --
     -- A drop resolves to the RequestSwapSlots intent, host-authoritative; the state here is purely
-    -- visual. Rows belong to the active layout body, reached via `self.Body.Rows`.
+    -- visual. Rows belong to the body, reached via `self.Body.Rows`.
 
     --- Only the host can drag, and only a slot that holds a player (you grab a token).
     ---@param self UICustomLobbySlotsInterface

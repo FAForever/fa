@@ -1,8 +1,7 @@
-# Team-aware slot layout (parked)
+# Team-aware slot layout (rejected)
 
-> **Status: parked (2026-06-22)** pending a decision on **where scenario
-> information is stored** — see [Open question](#open-question). Resume once the
-> scenario data model is settled.
+> **Status: rejected.** Built as two columns of cards and removed again: the lobby shows its seats in one
+> column, whatever the teams.
 
 A re-imagining of the CustomLobby players pane so the slot arrangement reflects the
 team structure, instead of every player sharing one flat list with a per-row "team"

@@ -39,12 +39,12 @@
 --   * the **CPU benchmark** (local model, per-peer, never synced and *not part of the game*) — the
 --     sim-performance projection the slot shows as a unit count + green→red headroom indicator;
 --   * the **binary auto-team side** (1/2/false) the seat resolves to, applied once from the rule in
---     `CustomLobbyRules` so the two-column layout reads `entry.Side` instead of re-resolving it.
+--     `CustomLobbyRules`, so a consumer (the balance) reads `entry.Side` instead of re-resolving it.
 -- The slot/faction/CPU formatting that used to live in each slot control now lives here, once, so the
--- presentations (the thin row + the fat card) are pure arrangement over a resolved view.
+-- presentations (the thin row) are pure arrangement over a resolved view.
 --
--- **Two read faces.** Per-seat `Slots` (the rows/cards) and the board's binary auto-team aggregate
--- `Teams` (the team-score strip — side labels + per-side rating totals). Each is deduped by its own
+-- **Two read faces.** Per-seat `Slots` (the rows) and the board's binary auto-team aggregate
+-- `Teams` (side labels + per-side rating totals, for the ratings over the observers and the balance). Each is deduped by its own
 -- signature, so a player's *rating* change re-fires only `Teams` (a total moved) without re-rendering
 -- the rows, and a mode/map change that moves the split re-fires both. The side rule itself stays in
 -- `CustomLobbyRules` (the controller will reuse it at launch); this model only *applies* it once.
@@ -134,7 +134,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field Labels   table | false              # the two side labels {a, b}, or false for a non-binary mode
 ---@field Resolved boolean                     # whether the split is determined (false: positional mode, no map yet)
 ---@field Totals   table                       # accumulated rating per side {a, b}
----@field TeamTotals { Label: string, Total: number }[] | false  # per chosen team, for the non-binary modes (2+ teams), else false
+---@field TeamTotals { Label: string, Total: number }[] | false  # per side, or per chosen team (2+ teams); false while there are none
 ---@field Quality  number | false              # live trueskill match quality in % (CustomLobbyRules.MatchQuality), or false
 
 --#endregion
@@ -439,8 +439,8 @@ end
 
 --- Reactive derived-slots singleton — a `ClassSimple` implementing `Destroyable`, registered in the
 --- session trash so one `CustomLobbySession.Teardown()` frees it. **Read-only** — no write helpers; the
---- controller never touches it. Two read faces over the same board: per-seat `Slots` (the row/card
---- paint these) and the binary auto-team aggregate `Teams` (the team-score strip), each deduped
+--- controller never touches it. Two read faces over the same board: per-seat `Slots` (the rows
+--- paint these) and the binary auto-team aggregate `Teams` (the team ratings), each deduped
 --- independently so a rating-only change re-fires `Teams` but not `Slots`.
 ---@class UICustomLobbySlotsDerivedModel : Destroyable
 ---@field Trash                TrashBag                       # owns the Slots/Teams vars + every observer (freed on Destroy)
@@ -608,13 +608,17 @@ local SlotsModel = ClassSimple {
         end
 
         -- aggregate face (team-score strip): re-publish only when the split or a total moved
+        -- the binary modes have the totals of their two sides, the others the sum of each chosen team
+        local sideTotals = labels and resolved and {
+            { Label = labels[1], Total = math.floor(totalA) },
+            { Label = labels[2], Total = math.floor(totalB) },
+        }
         local teams = {
             Mode = mode or false,
             Labels = labels or false,
             Resolved = resolved,
             Totals = { math.floor(totalA), math.floor(totalB) },
-            -- the binary modes show their two side totals; the others sum each chosen team
-            TeamTotals = (not labels) and CustomLobbyRules.ManualTeamTotals(seated) or false,
+            TeamTotals = sideTotals or ((not labels) and CustomLobbyRules.ManualTeamTotals(seated)) or false,
             Quality = ((not labels) or resolved)
                 and CustomLobbyRules.MatchQuality(seated, (launch.GameOptions() or {}).TeamSpawn) or false,
         }

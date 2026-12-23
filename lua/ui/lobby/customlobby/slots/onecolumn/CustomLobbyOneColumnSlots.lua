@@ -21,13 +21,11 @@
 --******************************************************************************************************
 
 -- The one-column slot layout: every slot stacked in a single full-width column of thin
--- CustomLobbySlotRow rows. Used for the non-team AutoTeams modes (none / manual).
+-- CustomLobbySlotRow rows, whatever the teams.
 --
--- It is a *layout body* under CustomLobbySlotsInterface: that selector owns the "Players" header and
--- is the rows' drag coordinator (it alone needs to hit-test across rows), so this body just builds
+-- It is the body of CustomLobbySlotsInterface, which is the rows' drag coordinator (it alone needs to hit-test across rows), so this body just builds
 -- the rows, stacks them, reveals the active ones (1..SlotCount), and exposes `Rows` for the
--- coordinator. The selector passes
--- itself as the `coordinator` each row is wired to.
+-- coordinator. That interface passes itself as the `coordinator` each row is wired to.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
