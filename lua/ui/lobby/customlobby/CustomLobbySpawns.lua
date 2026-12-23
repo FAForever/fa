@@ -21,7 +21,7 @@
 --******************************************************************************************************
 
 -- Launch-time start positions — the pure kernel behind the `TeamSpawn` option. A port of the legacy
--- lobby's `AssignRandomStartSpots` and its `autobalance_*` helpers (lobby-old.lua), so a game spawns
+-- lobby's `AssignRandomStartSpots` and its `autobalance_*` helpers (the former lobby), so a game spawns
 -- the way it always has. Reads no models: the controller passes the open spots (with the team each
 -- one belongs to) and the seated players, and applies the result to its launch payload.
 --

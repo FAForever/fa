@@ -21,7 +21,7 @@
 --******************************************************************************************************
 
 -- Shared column geometry for the one-column slot *table* — the production-lobby arrangement
--- (lua/ui/lobby/lobby-old.lua `CreateSlotsUI` + the `ColumnLayout` control): a fixed set of columns
+-- (the former lobby's `CreateSlotsUI` + the `ColumnLayout` control): a fixed set of columns
 -- with a wide, flexible Nickname column in the middle. The column header row and every slot row read
 -- these same positions, so the headers line up over the values exactly.
 --

@@ -2146,7 +2146,7 @@ local function ClearServerAIs(instance)
 end
 
 --- What the engine hands the discovery service on `GameConfigRequested`, in the legacy lobby's
---- shape (lobby-old.lua `GameConfigRequested`).
+--- shape (the former lobby's `GameConfigRequested`).
 ---@param instance UICustomLobbyInstance
 ---@return table
 function BuildGameConfigSummary(instance)
@@ -3583,7 +3583,7 @@ end
 
 --- The host renames the game. Host-only — backs a click on the title bar. The title is lobby-room
 --- state (session model): every peer shows it, and the server gets it as `GameOption Title` so the
---- client's game list shows the new name too, as the legacy lobby did (lobby-old.lua `ShowTitleDialog`).
+--- client's game list shows the new name too, as the legacy lobby did (the former lobby's `ShowTitleDialog`).
 ---@param title string
 function RequestSetTitle(title)
     local instance = LobbyInstance
@@ -3617,7 +3617,7 @@ end
 MaxRulesLength = 100
 
 --- The host sets the game's rules: one line of text that everyone sees in the title's tooltip ("" for none).
---- Host-only — backs a right click on the title (lobby-old.lua `ShowRuleDialog`).
+--- Host-only — backs a right click on the title (the former lobby's `ShowRuleDialog`).
 ---@param rules string
 function RequestSetRules(rules)
     local instance = LobbyInstance

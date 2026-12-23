@@ -1,8 +1,7 @@
 --*****************************************************************************
 --* FAF notes:
---* This file is the engine-facing entry point for the custom-game lobby. The
---* original (organically grown) implementation now lives in `lobby-old.lua`;
---* this thin wrapper drives the reactive-MVC rebuild under `customlobby/`.
+--* This file is the engine-facing entry point for the custom-game lobby. It is a
+--* thin wrapper: the lobby itself is under `customlobby/`.
 --*
 --* The engine and the menus call CreateLobby / HostGame / JoinGame /
 --* ConnectToPeer / DisconnectFromPeer on this module, exactly as before, so no

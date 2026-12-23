@@ -251,7 +251,7 @@ function TeamTotals(seated)
 end
 
 --- Trueskill match quality (a percentage, 0..100) of the seated players as they would play now: grouped by their
---- resolved side or chosen team, a player without a team on a team of its own (lobby-old.lua
+--- resolved side or chosen team, a player without a team on a team of its own (the former lobby's
 --- `ShowGameQuality`). `false` when it can't be known: a spawn mode that moves players at launch
 --- (only `fixed` keeps the seats), not exactly two teams, or a player without a rating. More teams than
 --- two would also take trueskill's determinants minutes: their cost grows with the factorial of the count.
