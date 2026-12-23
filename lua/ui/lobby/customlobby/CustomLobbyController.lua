@@ -973,13 +973,6 @@ function OnConnectionToHostEstablished(instance, localId, localName, hostId)
     instance.Trash:Add(ForkThread(PingThread, instance))
 end
 
---- Called when the connection fails.
----@param instance UICustomLobbyInstance
----@param reason string
-function OnConnectionFailed(instance, reason)
-    LOG("CustomLobby: connection failed: " .. tostring(reason))
-end
-
 --- Readable texts for the engine's / our ejection reason keys; anything else is shown as sent.
 local EjectionReasons = {
     KickedByHost = "the host removed you from the lobby",
@@ -1035,16 +1028,37 @@ function CloseDialogs()
     OpenDialogs = {}
 end
 
+--- Tells the player why the lobby is over, and leaves it on OK without asking again. Only the first
+--- reason counts: after an ejection the link to the host closes too.
+---@param instance UICustomLobbyInstance
+---@param text string
+local function LeaveWithNotice(instance, text)
+    if instance.IsOver then
+        return
+    end
+    instance.IsOver = true
+    CloseDialogs()      -- a question about the silent host has its answer now
+    TrackDialog(CustomLobbyDialog.Ask(text, "OK", function()
+        import("/lua/ui/lobby/lobby.lua").Leave(true)
+    end))
+end
+
+--- Called when the connection to the host can't be made, or ends: the host left, for one.
+---@param instance UICustomLobbyInstance
+---@param reason string
+function OnConnectionFailed(instance, reason)
+    LOG("CustomLobby: connection failed: " .. tostring(reason))
+    local strings = import("/lua/ui/lobby/lobbycomm.lua").Strings
+    LeaveWithNotice(instance, LOCF(strings.ConnectionFailed, LOC(strings[reason] or tostring(reason))))
+end
+
 --- Called when the host ejects us (a kick, or a rejected game version). Shows why, and leaves the
 --- lobby on OK through the same escape handler as the Leave button, as the legacy lobby did.
 ---@param instance UICustomLobbyInstance
 ---@param reason string
 function OnEjected(instance, reason)
     LOG("CustomLobby: ejected: " .. tostring(reason))
-    -- this dialog is the prompt: leave without asking again
-    TrackDialog(CustomLobbyDialog.Ask("You left the lobby: " .. EjectionText(reason) .. ".", "OK", function()
-        import("/lua/ui/lobby/lobby.lua").Leave(true)
-    end))
+    LeaveWithNotice(instance, "You left the lobby: " .. EjectionText(reason) .. ".")
 end
 
 --- Called when the engine reports a peer's established connections. Tells the server (the ICE
@@ -1637,7 +1651,7 @@ function HostKeepAliveThread(instance, hostId)
     local threshold = QuietTimeout
     local waiting = false   -- the dialog is open
     local previous = 0
-    while not IsDestroyed(instance) do
+    while not (IsDestroyed(instance) or instance.IsOver) do
         local host = instance:GetPeer(hostId)
         local quiet = (host and host.quiet) or 0
         if not waiting and quiet > threshold then

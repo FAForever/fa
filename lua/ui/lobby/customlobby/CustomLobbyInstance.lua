@@ -55,6 +55,7 @@ end
 
 ---@class UICustomLobbyInstance : moho.lobby_methods
 ---@field Trash TrashBag
+---@field IsOver? boolean      # the player was told why this lobby is over; only leaving is left
 CustomLobbyInstance = Class(MohoLobbyMethods) {
 
     ---@param self UICustomLobbyInstance
