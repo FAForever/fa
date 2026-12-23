@@ -601,13 +601,14 @@ function CreateLocalPlayer(instance)
     player.DIV = GetCommandLineString("/division", player.DIV or "")
     player.SUBDIV = GetCommandLineString("/subdivision", player.SUBDIV or "")
 
-    -- the FAF avatar image: offline there is none, so the slot keeps its dim placeholder box. The real
-    -- client supplies the (locally cached) avatar path; we read it from a `/avatar` argument as the
-    -- plausible hook — the exact delivery is a live concern (Story L168, see PENDING-LIVE-TESTS).
+    -- the file name of the FAF avatar; everyone looks it up in their own cache (CustomLobbyAvatars)
     local avatar = GetCommandLineString("/avatar", "")
     if avatar ~= "" then
         player.Avatar = avatar
     end
+
+    -- the party in the FAF client, the same number for all of its members; the balancer keeps them together
+    player.Party = GetCommandLineNumber("/party", 0)
 
     -- the game build, so the host can turn away a peer whose build would desync (Story 138)
     player.Version, player.GameType, player.Commit = import("/lua/version.lua").GetVersionData()

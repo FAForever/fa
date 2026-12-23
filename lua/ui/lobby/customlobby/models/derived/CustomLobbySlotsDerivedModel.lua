@@ -78,6 +78,7 @@ local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlob
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
+local CustomLobbyAvatars = import("/lua/ui/lobby/customlobby/customlobbyavatars.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local MaxSlots = CustomLobbyLaunchModel.MaxSlots
@@ -97,7 +98,7 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field rating       string              # the player's displayed rating (PL), "" when unrated
 ---@field games        string              # number of games played, "" when none / unknown
 ---@field flag         FileName | false    # country flag texture, false when no country
----@field avatar       FileName | false    # the player's FAF avatar image (a local path from the client), false when none (Story L168)
+---@field avatar       FileName | false    # the player's FAF avatar image in the client's cache, false when none (Story L168)
 ---@field factionIcons FileName[]          # the selected factions as icons (single icon = Random when the full set is allowed)
 
 --- The CPU column's resolved presentation (false when there is no player / no benchmark to show).
@@ -258,8 +259,7 @@ local function BuildPlayerView(player)
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
-        -- a FAF avatar is a local image path the client supplies (live only); false offline → no avatar is shown
-        avatar = (type(player.Avatar) == 'string' and player.Avatar ~= "") and player.Avatar or false,
+        avatar = CustomLobbyAvatars.Resolve(player.Avatar),
         factionIcons = FactionIcons(player),
     }
 end

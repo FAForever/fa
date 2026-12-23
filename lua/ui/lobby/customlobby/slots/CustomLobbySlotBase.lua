@@ -272,7 +272,7 @@ local CustomLobbySlotBase = Class(Group) {
                 self.Flag:SetAlpha(0.0)
             end
         end
-        -- a FAF avatar when the player carries one (a local path from the client, Story L168); hidden otherwise
+        -- a FAF avatar when the player carries one (a file in the client's cache, Story L168); hidden otherwise
         if self.Avatar then
             local avatar = view and view.avatar
             if avatar then

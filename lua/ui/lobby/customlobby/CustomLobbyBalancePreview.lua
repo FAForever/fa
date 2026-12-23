@@ -1019,8 +1019,8 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         self:SetNavArrow(self.NavNext, multiple and self.CandidateIndex < count)
     end,
 
-    --- The status line now carries only situational notes — why it can't balance, or the odd one left
-    --- in place. Quality / win / totals live in the header.
+    --- The status line now carries only situational notes — why it can't balance, the odd one left in
+    --- place, and the parties it keeps together. Quality / win / totals live in the header.
     ---@param self UICustomLobbyBalancePreview
     ---@return string
     StatusLine = function(self)
@@ -1028,10 +1028,22 @@ local CustomLobbyBalancePreview = ClassUI(Group) {
         if result.reason then
             return result.reason
         end
+        local notes = {}
         if result.unassigned then
-            return result.unassigned.name .. " stays put (odd count)"
+            table.insert(notes, result.unassigned.name .. " stays put (odd count)")
         end
-        return ""
+        local parties = {}
+        for side = 1, 2 do
+            for _, player in ipairs(result.sides[side]) do
+                if player.party then
+                    parties[player.party] = (parties[player.party] and parties[player.party] .. " + " or "") .. player.name
+                end
+            end
+        end
+        for _, names in ipairs(parties) do
+            table.insert(notes, "Party: " .. names)
+        end
+        return table.concat(notes, "  ·  ")
     end,
 
     --#endregion

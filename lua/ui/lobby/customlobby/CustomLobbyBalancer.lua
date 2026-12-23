@@ -39,6 +39,8 @@
 --      etc. Who faces whom is decided by rating, never at random.
 --   3. POSITIONS — `ShufflePairsIntoSeats` scatters the pairs across the free mirror rows, so each
 --      pair's *position* is random while the *pairing* stays fixed. Locked players keep their seat.
+-- Players of one party (the FAF client's, `Party` in the player options) stay on one side; a party is only
+-- split when the seats or the locks leave no other way.
 -- Then the chosen split is scored once with trueskill `computeQuality` for the preview.
 --
 -- Ratings: the search + quality use MEAN / DEV; the preview shows MEAN +/- DEV per player, and the
@@ -49,6 +51,9 @@ local Trueskill = import("/lua/ui/lobby/trueskill.lua")
 -- safety cap on the combination search (C(16,8) = 12870 worst case, comfortably under this)
 local MaxBalanceEvaluations = 20000
 
+-- what each player away from their party adds to a split's imbalance, far above any rating sum
+local SplitPartyPenalty = 1000000
+
 --- A player reduced to just what balancing needs (projected from a slots-derived-model entry).
 ---@class UICustomLobbyBalancePlayer
 ---@field ownerId UILobbyPeerId
@@ -57,6 +62,7 @@ local MaxBalanceEvaluations = 20000
 ---@field mean    number          # trueskill mean (search + quality)
 ---@field dev     number          # trueskill deviation
 ---@field locked  boolean         # the host pinned this seat
+---@field party   number | false  # which of the seated parties this player is in (1, 2, …)
 ---@field side    1 | 2           # the seat's resolved auto-team side (current)
 ---@field slot    number          # current seat
 ---@field moved   boolean         # this player's proposed seat differs from its current seat (preview highlight)
@@ -250,11 +256,28 @@ local function Project(slots, locks)
                     mean = entry.Player.MEAN or 1500,
                     dev = entry.Player.DEV or 500,
                     locked = locked,
+                    party = entry.Player.Party or 0,
                     side = side,
                     slot = entry.Slot,
                 })
             end
         end
+    end
+
+    -- number the parties that have at least two of their members here
+    local members = {}
+    for _, bp in ipairs(players) do
+        members[bp.party] = (members[bp.party] or 0) + 1
+    end
+    local numbers = {}
+    local count = 0
+    for _, bp in ipairs(players) do
+        local party = bp.party
+        if party ~= 0 and members[party] > 1 and not numbers[party] then
+            count = count + 1
+            numbers[party] = count
+        end
+        bp.party = numbers[party] or false
     end
     return players, seatSide, seatClosed
 end
@@ -553,10 +576,42 @@ function BuildCandidates(slots, teams, arrangement, locks, count)
     -- heuristic (a wider pool than `count`, so mirror-equivalent splits can be dropped below)
     local goalMean, goalDev = totalMean / 2, totalDev / 2
     local poolSize = math.max(count * 4, 12)
-    local kept = {}                                       -- {value, chosen}, sorted ascending by value
-    local evaluations = 0
     local current = {}
-    local function consider(value)
+    local kept = {}                                       -- {value, splits, chosen}, sorted ascending by value
+
+    -- the side a party is bound to by its pinned members
+    local partySide = {}
+    for _, bp in ipairs(players) do
+        if bp.party and pinned[bp.ownerId] then
+            partySide[bp.party] = seatSide[slotOf[bp.ownerId] or bp.slot] or bp.side
+        end
+    end
+    local partyFree = {}                                  -- free pool index -> party
+    for i = 1, freeCount do
+        partyFree[i] = freePool[i].party or nil
+    end
+    local hasParties = not table.empty(partyFree)
+
+    --- How many free players the current choice puts on another side than the rest of their party.
+    local function CountSplits()
+        local inA = {}
+        for _, index in ipairs(current) do
+            inA[index] = true
+        end
+        local sides = table.copy(partySide)
+        local splits = 0
+        for i, party in partyFree do
+            local side = inA[i] and 1 or 2
+            if not sides[party] then
+                sides[party] = side
+            elseif sides[party] ~= side then
+                splits = splits + 1
+            end
+        end
+        return splits
+    end
+    local evaluations = 0
+    local function consider(value, splits)
         local n = table.getn(kept)
         if n >= poolSize and value >= kept[n].value then
             return
@@ -568,7 +623,7 @@ function BuildCandidates(slots, teams, arrangement, locks, count)
                 break
             end
         end
-        table.insert(kept, pos, { value = value, chosen = table.copy(current) })
+        table.insert(kept, pos, { value = value, splits = splits, chosen = table.copy(current) })
         if table.getn(kept) > poolSize then
             table.remove(kept)
         end
@@ -580,7 +635,9 @@ function BuildCandidates(slots, teams, arrangement, locks, count)
             meanA = meanA + bp.mean
             devA = devA + bp.dev
         end
-        consider(math.abs(devA - goalDev) * 1.2 + math.abs(meanA - goalMean))
+        -- a split party outweighs any difference in rating
+        local splits = hasParties and CountSplits() or 0
+        consider(math.abs(devA - goalDev) * 1.2 + math.abs(meanA - goalMean) + splits * SplitPartyPenalty, splits)
         evaluations = evaluations + 1
     end
     local function choose(startIndex, remaining)
@@ -607,7 +664,8 @@ function BuildCandidates(slots, teams, arrangement, locks, count)
     local plans = {}
     local seen = {}
     for _, entry in ipairs(kept) do
-        if table.getn(plans) >= count then
+        -- no candidate that splits more parties than needed
+        if table.getn(plans) >= count or entry.splits > kept[1].splits then
             break
         end
         local inA = {}
