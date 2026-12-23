@@ -200,7 +200,7 @@ function SetThreatValuesOfUnit(bp, cache, projectileBPs)
                 else -- Unknown weapon threat (mods)
                     cache.UnknownWeaponThreat = cache.UnknownWeaponThreat + dps
                     if ReportIssues then
-                        LOG(" * WARNING: Unknown weapon type on: " .. id .. " with the weapon label: " .. (weapon.Label or "nil") )
+                        LOG(" * WARNING: Unknown weapon type on: " .. tostring(bp.BlueprintId) .. " with the weapon label: " .. (weapon.Label or "nil") )
                     end
                     bp.Warnings = (bp.Warnings or 0) + 1
                 end
