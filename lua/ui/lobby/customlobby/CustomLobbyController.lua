@@ -40,6 +40,7 @@
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyCpuTest = import("/lua/ui/lobby/customlobby/customlobbycputest.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
@@ -1422,7 +1423,7 @@ function ProcessDisconnectPeer(instance, data)
     instance:DisconnectFromPeer(data.PeerID)
 end
 
---- Host records a peer's benchmark (sim-performance history) and re-broadcasts.
+--- Host records a peer's CPU rating and re-broadcasts.
 ---@param instance UICustomLobbyInstance
 ---@param data UICustomLobbyReportCpuBenchmarkMessage
 function ProcessReportCpuBenchmark(instance, data)
@@ -1430,7 +1431,7 @@ function ProcessReportCpuBenchmark(instance, data)
     BroadcastCpuBenchmarks(instance)
 end
 
---- Everyone applies the host's authoritative benchmark snapshot.
+--- Everyone applies the host's snapshot of the CPU ratings.
 ---@param instance UICustomLobbyInstance
 ---@param data UICustomLobbySetCpuBenchmarksMessage
 function ProcessSetCpuBenchmarks(instance, data)
@@ -1609,10 +1610,8 @@ end
 -------------------------------------------------------------------------------
 --#region CPU benchmark
 --
--- We share each peer's stored in-game sim-performance history (the engine's
--- `PerformanceTrackingV2` preference, accumulated over past games) rather than
--- running a live stress test. The host owns the table and broadcasts it; a client
--- sends its own to the host, which reconciles everyone.
+-- Each peer rates its own computer (see CustomLobbyCpuTest). The host owns the table of ratings and
+-- broadcasts it; a client sends its own to the host.
 
 --- Host broadcasts the authoritative benchmark snapshot to everyone.
 ---@param instance UICustomLobbyInstance
@@ -1734,32 +1733,44 @@ function PeerKeepAliveThread(instance)
     end
 end
 
---- Shares the local machine's stored sim-performance benchmark: the host records +
---- broadcasts it; a client sends it to the host. Forked so the brief defer doesn't
---- block the connection callback.
+--- Rates the local machine and shares it: the host records + broadcasts it; a client sends it to the
+--- host. A thread, as a test takes a few seconds.
 ---@param instance UICustomLobbyInstance
-function ShareCpuBenchmarkThread(instance)
-    -- defer briefly so connection negotiation / seating settles first
-    WaitSeconds(2.0)
-    if IsDestroyed(instance) then
-        return
-    end
-
-    -- the machine's in-game sim-performance history (nil on a fresh install)
-    local benchmark = GetPreference('PerformanceTrackingV2')
-    if not benchmark then
-        return
-    end
-
+---@param again? boolean    # test even when there is a rating from before
+function ShareCpuBenchmarkThread(instance, again)
     local localModel = CustomLobbyLocalModel.GetSingleton()
+    local benchmark = not again and CustomLobbyCpuTest.GetSaved()
+    -- let the connections and seats settle; a test on top of them would slow both down
+    if not again then
+        WaitSeconds(benchmark and 2 or 10)
+    end
+    if IsDestroyed(instance) or (not benchmark and localModel.CpuTestRunning()) then
+        return
+    end
 
-    -- show our own data immediately; the host's snapshots reconcile everyone
+    if not benchmark then
+        localModel.CpuTestRunning:Set(true)
+        benchmark = CustomLobbyCpuTest.Run(function() return IsDestroyed(instance) end)
+        if not benchmark then
+            return
+        end
+        localModel.CpuTestRunning:Set(false)
+    end
+
+    -- show our own at once; the host's snapshots reconcile everyone
     CustomLobbyLocalModel.SetCpuBenchmark(localModel, localModel.LocalPeerId(), benchmark)
-
     if localModel.IsHost() then
         BroadcastCpuBenchmarks(instance)
     else
         instance:SendData(localModel.HostID(), { Type = 'ReportCpuBenchmark', CpuBenchmark = benchmark })
+    end
+end
+
+--- Tests the local machine again, for everyone to see.
+function RequestCpuTest()
+    local instance = LobbyInstance
+    if instance then
+        instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance, true))
     end
 end
 

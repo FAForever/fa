@@ -23,7 +23,7 @@
 -- The behaviour of a single slot, apart from its presentation (the thin CustomLobbySlotRow). It owns *everything except the visible widgets and their layout*:
 --
 --   * one subscription to the derived slots model (the lookup table that already merged this seat's
---     player / placement / closed flag / CPU benchmark into a ready-to-paint entry),
+--     player / placement / closed flag / CPU rating into a ready-to-paint entry),
 --   * the click / right-click / drag-to-swap gesture handling and the controller intents,
 --   * the layout-agnostic overlays (background, drop highlight, the full-row click catcher).
 --
@@ -34,11 +34,10 @@
 --   LayoutContents(self)        lay them out; called from this base's `__post_init`.
 --
 -- A presentation just has to provide the standard named controls — `ColorSwatch`, `Name`, `Faction`,
--- `Team`, `Ready`, `Cpu` (Texts) and `CpuIndicator` (Bitmap) — arranged however it likes; the base's
+-- `Team`, `Ready`, `Cpu` (Texts) and `CpuBar` (StatusBar) — arranged however it likes; the base's
 -- `RenderPlayer` / `RenderCpu` paint those from the entry's resolved player / CPU views. The formatting
--- (faction label, `T1`, ready/CPU colours, unit string, the green→red headroom step) lives in the
--- derived model now — see derived/CustomLobbySlotsDerivedModel.lua — so it is single-sourced and the
--- CPU bar restyles consistently across every seat when the unit cap moves. A presentation that needs a
+-- (faction label, `T1`, ready/CPU colours, the CPU rating) lives in the
+-- derived model now — see derived/CustomLobbySlotsDerivedModel.lua — so it is single-sourced. A presentation that needs a
 -- different mapping (e.g. a faction *icon*) can override `RenderPlayer` / `RenderCpu`.
 --
 -- This keeps the drag/intent logic single-sourced; the presentations are pure arrangement.
@@ -53,7 +52,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
-local CustomLobbyPerformancePopover = import("/lua/ui/lobby/customlobby/customlobbyperformancepopover.lua")
+local Tooltip = import("/lua/ui/game/tooltip.lua")
 local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
 local CustomLobbyMenus = import("/lua/ui/lobby/customlobby/customlobbymenus.lua")
 local CustomLobbySlotPickers = import("/lua/ui/lobby/customlobby/slots/customlobbyslotpickers.lua")
@@ -109,10 +108,9 @@ local FactionIconGap = 2
 
 --- A presentation-supplied view of the CPU column (nil = no data, clear it).
 ---@class UICustomLobbySlotCpuView
+---@field rating number | false
 ---@field text string
----@field textColor string
----@field indicatorColor? Color
----@field showIndicator boolean
+---@field textColor Color
 
 ---@class UICustomLobbySlotBase : Group
 ---@field Trash TrashBag
@@ -132,7 +130,7 @@ local FactionIconGap = 2
 ---@field Team Text
 ---@field Ready Bitmap                             # the ready box
 ---@field Cpu Text
----@field CpuIndicator Bitmap
+---@field CpuBar StatusBar
 -- optional controls a presentation may provide (the base paints these when present):
 ---@field FactionIcons? Group            # the selected factions as a strip of small icons
 ---@field FactionIconBitmaps? Bitmap[]   # the icon slots inside FactionIcons
@@ -202,9 +200,8 @@ local CustomLobbySlotBase = Class(Group) {
         self:CreateContents()
 
         -- one subscription to the derived slots table: it already merged this seat's player,
-        -- placement, closed flag and CPU benchmark into a resolved entry. The table is rebuilt whole, so
-        -- this fires for every seat whenever the unit cap (seated count) moves — exactly when a CPU bar
-        -- needs restyling — not only when *this* seat's player changes.
+        -- placement, closed flag and CPU rating into a resolved entry. The table is rebuilt whole, so
+        -- this fires for every seat, not only when *this* seat's player changes.
         self.SlotObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbySlotsDerivedModel.GetSlotsVar(), function(slotsLazy)
                 self:OnSlotChanged(slotsLazy()[slotIndex])
@@ -336,20 +333,16 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param self UICustomLobbySlotBase
     ---@param view UICustomLobbySlotCpuView | nil
     RenderCpu = function(self, view)
-        if not view then
-            self.Cpu:SetText("")
-            self.CpuIndicator:SetAlpha(0.0)
-            return
+        local status = view and view.text or ""
+        self.Cpu:SetText(status)
+        if view then
+            self.Cpu:SetColor(view.textColor)
         end
-
-        self.Cpu:SetText(view.text)
-        self.Cpu:SetColor(view.textColor)
-        if view.showIndicator then
-            self.CpuIndicator:SetSolidColor(view.indicatorColor)
-            self.CpuIndicator:SetAlpha(1.0)
-        else
-            self.CpuIndicator:SetAlpha(0.0)
+        local rating = view and status == "" and view.rating
+        if rating then
+            self.CpuBar:SetValue(rating)
         end
+        self.CpuBar:SetAlpha(rating and 1.0 or 0.0, true)
     end,
 
     --#endregion
@@ -358,7 +351,7 @@ local CustomLobbySlotBase = Class(Group) {
     --#region Rendering (paints the resolved entry; the derived model did the formatting)
 
     --- The seat's resolved entry changed: keep the raw refs interaction needs (the player for
-    --- click/drag, the whole entry for the CPU popover) and paint the pre-resolved player + CPU views.
+    --- click/drag, the whole entry for the CPU tooltip) and paint the pre-resolved player + CPU views.
     ---@param self UICustomLobbySlotBase
     ---@param entry UICustomLobbySlot
     OnSlotChanged = function(self, entry)
@@ -397,7 +390,7 @@ local CustomLobbySlotBase = Class(Group) {
     ---------------------------------------------------------------------------
     --#region Interaction
 
-    --- Routes the CPU hover zone's events: enter shows the popover, exit hides it, a press is a
+    --- Routes the CPU hover zone's events: enter shows the rating, exit hides it, a press is a
     --- click / context like the rest of the row. The presentation attaches this to its hover bitmap.
     ---@param self UICustomLobbySlotBase
     ---@param event KeyEvent
@@ -407,7 +400,7 @@ local CustomLobbySlotBase = Class(Group) {
             self:OnCpuHoverEnter()
             return true
         elseif event.Type == 'MouseExit' then
-            CustomLobbyPerformancePopover.Hide()
+            Tooltip.DestroyMouseoverDisplay()
             return true
         elseif event.Type == 'ButtonPress' then
             if event.Modifiers.Right then
@@ -420,25 +413,16 @@ local CustomLobbySlotBase = Class(Group) {
         return false
     end,
 
-    --- Mouse entered the CPU score: show this player's sim-performance popover. The presentation
-    --- passes the control to anchor the popover to (its CPU label).
+    --- Mouse entered the CPU column: say what this player's rating is.
     ---@param self UICustomLobbySlotBase
     OnCpuHoverEnter = function(self)
-        local entry = self.CurrentEntry
-        if not (entry and entry.Player) then
-            CustomLobbyPerformancePopover.Hide()
-            return
+        local view = self.CurrentEntry and self.CurrentEntry.CpuView
+        if view then
+            Tooltip.CreateMouseoverDisplay(self.CpuBar, {
+                text = LOC("<LOC lobui_0459>CPU Rating: ") .. (view.rating or LOC("<LOC lobui_0458>UnKnown")),
+                body = "<LOC lobui_0322>0=Fastest, 450=Slowest",
+            }, 0, true)
         end
-        -- the entry already carries the owner's raw benchmark + the unit cap the indicator was sized to
-        CustomLobbyPerformancePopover.Show(self:CpuAnchor(), entry.Benchmark or nil, entry.UnitCap or nil)
-    end,
-
-    --- The control the performance popover anchors to (the CPU label). Overridable; defaults to the
-    --- whole row if a presentation has no dedicated CPU control.
-    ---@param self UICustomLobbySlotBase
-    ---@return Control
-    CpuAnchor = function(self)
-        return self.Cpu or self
     end,
 
     --- A press on the row: if the coordinator allows dragging this slot (host, holding
@@ -458,7 +442,7 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param self UICustomLobbySlotBase
     ---@param event KeyEvent
     OnRowContext = function(self, event)
-        CustomLobbyPerformancePopover.Hide()
+        Tooltip.DestroyMouseoverDisplay()
         CustomLobbyContextMenu.Show(CustomLobbyMenus.BuildSlotMenu(self.SlotIndex), event.MouseX, event.MouseY)
     end,
 
@@ -470,8 +454,8 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param event KeyEvent
     BeginDrag = function(self, event)
         -- the press may have started on the CPU hover zone; the captured mouse won't
-        -- fire MouseExit, so dismiss the popover up front
-        CustomLobbyPerformancePopover.Hide()
+        -- fire MouseExit, so dismiss the tooltip up front
+        Tooltip.DestroyMouseoverDisplay()
 
         local startX, startY = event.MouseX, event.MouseY
         local moved = false

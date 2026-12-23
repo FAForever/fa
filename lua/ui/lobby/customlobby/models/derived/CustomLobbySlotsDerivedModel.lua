@@ -34,10 +34,10 @@
 -- models itself. Each entry combines —
 --   * the seated **player** (launch model, synced) — name / colour / faction / team / ready;
 --   * the scenario **placement** (the derived scenario model) — the start spot's map position, i.e.
---     *where* on the map this seat sits, plus the per-player unit cap the map size implies;
+--     *where* on the map this seat sits;
 --   * the **closed** flag (session model, synced lobby-room state, not launched);
---   * the **CPU benchmark** (local model, per-peer, never synced and *not part of the game*) — the
---     sim-performance projection the slot shows as a unit count + green→red headroom indicator;
+--   * the **CPU rating** (local model, per-peer, never synced and *not part of the game*) — the
+--     slot shows it as a bar;
 --   * the **binary auto-team side** (1/2/false) the seat resolves to, applied once from the rule in
 --     `CustomLobbyRules`, so a consumer (the balance) reads `entry.Side` instead of re-resolving it.
 -- The slot/faction/CPU formatting that used to live in each slot control now lives here, once, so the
@@ -49,9 +49,8 @@
 -- the rows, and a mode/map change that moves the split re-fires both. The side rule itself stays in
 -- `CustomLobbyRules` (the controller will reuse it at launch); this model only *applies* it once.
 --
--- **Why one table, not a var per slot.** The CPU indicator's colour depends on the recommended unit
--- cap, which depends on the *total seated count* — so a seat filling anywhere restyles every other
--- seat's CPU bar. A per-slot var would leave those stale (only the changed slot's var fires); a single
+-- **Why one table, not a var per slot.** A seat's side depends on the auto-team mode and the map
+-- as well as on its player, so one change can move every seat. A per-slot var would leave those stale (only the changed slot's var fires); a single
 -- table rebuilt whole keeps the whole board consistent. The user-facing model is literally "the slots,
 -- looked up by index".
 --
@@ -69,7 +68,6 @@
 local Create = import("/lua/lazyvar.lua").Create
 local Derive = import("/lua/lazyvar.lua").Derive
 local GameColors = import("/lua/gamecolors.lua").GameColors
-local Color = import("/lua/shared/color.lua")
 local Factions = import("/lua/factions.lua").Factions
 
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
@@ -100,12 +98,11 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field avatar       FileName | false    # the player's FAF avatar image in the client's cache, false when none (Story L168)
 ---@field factionIcons FileName[]          # the selected factions as icons (all of them when the pick is plain random)
 
---- The CPU column's resolved presentation (false when there is no player / no benchmark to show).
+--- The CPU column's resolved presentation (false when no human sits there).
 ---@class UICustomLobbySlotCpuView
----@field text           string
----@field textColor      string
----@field indicatorColor Color | nil
----@field showIndicator  boolean
+---@field rating    number | false    # 0 (fastest) to 450 (slowest), false while unknown
+---@field text      string            # a status that takes the place of the bar, "" for none
+---@field textColor Color
 
 --- One fully-resolved slot: the merge of player (launch) + placement (scenario) + closed (session) +
 --- CPU benchmark (local). Carries both the ready-to-paint views and the raw refs interaction needs.
@@ -123,8 +120,6 @@ local MaxSlots = CustomLobbyLaunchModel.MaxSlots
 ---@field BadMap     boolean                            # the seated peer lacks the current map installed (Story L141)
 ---@field PlayerView UICustomLobbySlotPlayerView | false
 ---@field CpuView    UICustomLobbySlotCpuView | false
----@field Benchmark  UIPerformanceMetrics | false      # raw metrics for the owner (the hover popover reads this)
----@field UnitCap    number | false                    # recommended cap used for the indicator (popover reads this)
 
 --- The board's binary auto-team aggregate (the team-score strip reads this). Derived once from
 --- `CustomLobbyRules` (the rule's home) over the resolved per-seat `Side`. `Labels` is false unless the
@@ -173,57 +168,6 @@ local function FactionIcons(player)
     return icons
 end
 
---- The sim-rate categories tracked in PerformanceTrackingV2, ordered for the "most-played" pick.
-local PerformanceCategories = { 'Skirmish', 'SkirmishWithAI', 'Campaign' }
-
---- The bucket index for a sim rate (index k holds rate k - 11, so +0 -> 11, -4 -> 7).
----@param rate number
----@return number
-local function BucketForRate(rate)
-    return rate + 11
-end
-
---- The most-played category in a benchmark, by sample count, or nil if none.
----@param metrics UIPerformanceMetrics | nil
----@return table | nil
-local function PickCategory(metrics)
-    if not metrics then
-        return nil
-    end
-    local best, bestSamples = nil, -1
-    for _, key in PerformanceCategories do
-        local c = metrics[key]
-        if c and (c.Samples or 0) > bestSamples then
-            bestSamples = c.Samples or 0
-            best = c
-        end
-    end
-    if not best or bestSamples <= 0 then
-        return nil
-    end
-    return best
-end
-
---- Compact unit count for the slot label (e.g. 1421 -> "1.4k").
----@param value number
----@return string
-local function FormatUnits(value)
-    if value >= 1000 then
-        return string.format("%.1fk", value / 1000)
-    end
-    return tostring(math.floor(value + 0.5))
-end
-
---- Indicator colour for how far the sim has to slow down to sustain the cap: green when +0 already
---- suffices (step 0), fading to red at -4 or worse (step 4).
----@param step number   # sim-rate steps below +0 needed to reach the cap (0..4)
----@return Color
-local function StepColor(step)
-    local t = math.clamp(step / 4, 0.0, 1.0)
-    local hue = (1.0 - t) * 0.333   -- 0.333 turns = green, 0 = red
-    return Color.ColorHSV(hue, 1.0, 0.85, 1.0)
-end
-
 --- The player presentation for a seated player.
 ---@param player UICustomLobbyPlayer
 ---@return UICustomLobbySlotPlayerView
@@ -252,44 +196,6 @@ local function BuildPlayerView(player)
         avatar = CustomLobbyAvatars.Resolve(player.Avatar),
         factionIcons = FactionIcons(player),
     }
-end
-
---- The CPU presentation for a seated player from its shared sim-performance benchmark: the label is the
---- max units the machine handled at full speed (+0), and the indicator is green if that already covers
---- the recommended cap, fading to red the further the sim must slow (down to -4). Returns false when
---- there is no benchmark to show.
----@param metrics UIPerformanceMetrics | nil
----@param cap number | nil
----@return UICustomLobbySlotCpuView | false
-local function BuildCpuView(metrics, cap)
-    local category = PickCategory(metrics)
-    local atZero = category and category[BucketForRate(0)]
-    if not (atZero and atZero.UnitCount) then
-        return { text = "—", textColor = Style.Color.TextSecondary, showIndicator = false }
-    end
-
-    local maxAtZero = atZero.UnitCount.Max or 0
-    local view = { text = FormatUnits(maxAtZero), textColor = Style.Color.TextSecondary, showIndicator = false }
-
-    if cap and cap > 0 then
-        -- how many sim-rate steps below +0 are needed before the machine sustains the cap (0 = fine at
-        -- +0); worst case (red) if even -4 falls short
-        local step = 0
-        if maxAtZero < cap then
-            step = 4
-            for s = 1, 4 do
-                local bucket = category[BucketForRate(-s)]
-                if bucket and bucket.UnitCount and (bucket.UnitCount.Max or 0) >= cap then
-                    step = s
-                    break
-                end
-            end
-        end
-        view.indicatorColor = StepColor(step)
-        view.showIndicator = true
-    end
-
-    return view
 end
 
 --- A ping (ms, our own link to that player) from which the slot shows it, as the legacy lobby showed
@@ -325,13 +231,11 @@ local function BuildConnectedSet(connections, localId)
     return set
 end
 
---- The CPU label for a benchmark (the max units at full speed, "—" without one), with no cap
---- indicator. The observer list shows it beside each name; the slots use `BuildCpuView`.
----@param metrics UIPerformanceMetrics | nil
+--- The CPU rating as the observer list shows it, "" without one.
+---@param rating number | nil
 ---@return string
-function CpuLabel(metrics)
-    local view = BuildCpuView(metrics, nil)
-    return (view and view.text) or "—"
+function CpuLabel(rating)
+    return rating and ("C:" .. rating) or ""
 end
 
 --#endregion
@@ -349,23 +253,21 @@ local Instance = nil
 ---@param player UICustomLobbyPlayer | false
 ---@param closed boolean
 ---@param locked boolean
----@param benchmarks table<UILobbyPeerId, UIPerformanceMetrics>
+---@param benchmarks table<UILobbyPeerId, number>
 ---@param spawns table | nil       # scenario start-spot -> {x, z}
----@param cap number | nil         # recommended unit cap (seated-count × per-player tier)
 ---@param side 1 | 2 | false       # resolved binary auto-team side for this seat
 ---@return UICustomLobbySlot
-local function BuildSlot(slot, player, closed, locked, benchmarks, spawns, cap, side, IsLocalPeer)
+local function BuildSlot(slot, player, closed, locked, benchmarks, spawns, side, IsLocalPeer)
     if not player then
         return {
             Slot = slot, Player = false, Closed = closed, Locked = locked,
             StartSpot = false, Position = false, Side = side,
-            PlayerView = false, CpuView = false, Benchmark = false, UnitCap = false,
+            PlayerView = false, CpuView = false,
             IsLocalPeer = false,
         }
     end
 
     local startSpot = player.StartSpot or false
-    local benchmark = benchmarks[player.OwnerID] or false
     return {
         Slot = slot,
         Player = player,
@@ -375,9 +277,7 @@ local function BuildSlot(slot, player, closed, locked, benchmarks, spawns, cap, 
         Position = (spawns and startSpot and spawns[startSpot]) or false,
         Side = side,
         PlayerView = BuildPlayerView(player),
-        CpuView = BuildCpuView(benchmark or nil, cap),
-        Benchmark = benchmark,
-        UnitCap = cap or false,
+        CpuView = player.Human and { rating = benchmarks[player.OwnerID] or false, text = "", textColor = Style.Color.TextSecondary },
         IsLocalPeer = IsLocalPeer
     }
 end
@@ -400,7 +300,7 @@ local function Signature(slots)
             .. (entry.SpawnMex and "M" or "_")
             .. (entry.Locked and "L" or "_")
             .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.team .. (pv.ready and "R" or "_") .. (pv.human and "H" or "_") .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
-            .. "|" .. (cv and (cv.text .. cv.textColor .. (cv.showIndicator and tostring(cv.indicatorColor) or "0")) or "-")
+            .. "|" .. (cv and (tostring(cv.rating) .. cv.text .. cv.textColor) or "-")
             .. (entry.Connecting and "~" or "")
             .. (entry.BadMap and "!" or "")
             .. "|" .. tostring(entry.StartSpot)
@@ -508,17 +408,6 @@ local SlotsModel = ClassSimple {
 
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
         local spawns = scenario and scenario.Markers and scenario.Markers.Spawns or nil
-        local maxDimension = scenario and scenario.MaxDimension or 0
-
-        -- the recommended cap scales by seated count (same for every seat), so count once up front; we
-        -- feed the inputs to the pure rule (CustomLobbyRules reads no models itself)
-        local seatedCount = 0
-        for slot = 1, MaxSlots do
-            if launch.Players[slot]() then
-                seatedCount = seatedCount + 1
-            end
-        end
-        local cap = CustomLobbyRules.RecommendedUnitCap(seatedCount, maxDimension)
 
         -- the binary auto-team split, applied once here (the rule lives in CustomLobbyRules). A seat's
         -- side is keyed on its start spot, falling back to the slot index when empty so empty cards still
@@ -552,11 +441,11 @@ local SlotsModel = ClassSimple {
             end
             local isLocalPeer = player and player.OwnerID == peerId or false
             slots[slot] = BuildSlot(slot, player, closedSlots[slot] and true or false,
-                lockedSlots[slot] and true or false, benchmarks, spawns, cap, side, isLocalPeer)
+                lockedSlots[slot] and true or false, benchmarks, spawns, side, isLocalPeer)
             -- a poor ping to this player (our own link to them; Stories L37 / L132) rides the CPU column
             local ping = player and not isLocalPeer and pings[player.OwnerID]
             if ping and ping >= PoorPing and slots[slot].CpuView then
-                slots[slot].CpuView.text = slots[slot].CpuView.text .. " · " .. math.floor(ping) .. " ms"
+                slots[slot].CpuView.text = math.floor(ping) .. " ms"
                 slots[slot].CpuView.textColor = PoorPingColor
             end
             -- a seated remote human we don't yet hold a connection to shows "connecting…" in the CPU
@@ -566,7 +455,6 @@ local SlotsModel = ClassSimple {
                 if slots[slot].CpuView then
                     slots[slot].CpuView.text = "connecting…"
                     slots[slot].CpuView.textColor = ConnectingColor
-                    slots[slot].CpuView.showIndicator = false
                 end
             else
                 slots[slot].Connecting = false
@@ -578,7 +466,6 @@ local SlotsModel = ClassSimple {
                 if slots[slot].CpuView then
                     slots[slot].CpuView.text = "no map"
                     slots[slot].CpuView.textColor = BadMapColor
-                    slots[slot].CpuView.showIndicator = false
                 end
             else
                 slots[slot].BadMap = false

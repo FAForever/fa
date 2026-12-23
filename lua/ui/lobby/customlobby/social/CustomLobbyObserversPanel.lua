@@ -48,7 +48,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local RowHeight = 17
 local ScrollGap = 26
 local RatingWidth = 40
-local CpuWidth = 92    -- "3.9k · 120 ms"
+local CpuWidth = 92    -- "C:180 · 120 ms"
 local RemoveWidth = 16
 
 ---@class UICustomLobbyObserversPanel : Group
@@ -171,7 +171,7 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         local cpuText = CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId])
         local ping = data.Pings[ownerId]
         if ping and ownerId ~= data.LocalId then
-            cpuText = cpuText .. " · " .. math.floor(ping) .. " ms"
+            cpuText = cpuText .. (cpuText ~= "" and " · " or "") .. math.floor(ping) .. " ms"
         end
         local cpu = UIUtil.CreateText(row, cpuText, Style.Size.Small, Style.Font.Body)
         cpu:SetColor((ping and ping >= CustomLobbySlotsDerivedModel.PoorPing) and Style.Color.Warning or Style.Color.TextSecondary)

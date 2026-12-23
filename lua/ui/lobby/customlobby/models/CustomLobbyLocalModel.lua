@@ -57,7 +57,8 @@ local Instance = nil
 ---@field HostID        LazyVar<UILobbyPeerId>                                      # the host's peer id
 ---@field IsHost        LazyVar<boolean>                                            # whether this client is the host
 ---@field SinglePlayer  LazyVar<boolean>                                            # whether this is an offline skirmish, which nobody can join
----@field CpuBenchmarks LazyVar<table<UILobbyPeerId, UIPerformanceMetrics>>         # peer id -> in-game sim-performance history (see /lua/system/performance.lua)
+---@field CpuBenchmarks LazyVar<table<UILobbyPeerId, number>>    # peer id -> CPU rating, 0 (fastest) to 450 (slowest)
+---@field CpuTestRunning LazyVar<boolean>                         # our own CPU test is running
 ---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
 ---@field PeerMods      LazyVar<table<UILobbyPeerId, table<string, true>>>         # host-side: peer id -> the sim mods it has installed (`SetAvailableMods`)
 ---@field Pings         LazyVar<table<UILobbyPeerId, number>>                      # our own ping (ms) to each connected peer, from the engine's peer list
@@ -71,6 +72,7 @@ local LocalModel = ClassSimple {
         self.IsHost        = Create(false)
         self.SinglePlayer  = Create(false)
         self.CpuBenchmarks = Create({})
+        self.CpuTestRunning = Create(false)
         self.PeerConnections = Create({})
         self.PeerMods      = Create({})
         self.Pings         = Create({})
@@ -113,10 +115,10 @@ end
 -------------------------------------------------------------------------------
 --#region Write helpers
 
---- Records a peer's in-game sim-performance history / benchmark (copy-then-Set).
+--- Records a peer's CPU rating (copy-then-Set).
 ---@param model UICustomLobbyLocalModel
 ---@param ownerId UILobbyPeerId
----@param benchmark UIPerformanceMetrics
+---@param benchmark number
 function SetCpuBenchmark(model, ownerId, benchmark)
     local all = table.copy(model.CpuBenchmarks())
     all[ownerId] = benchmark

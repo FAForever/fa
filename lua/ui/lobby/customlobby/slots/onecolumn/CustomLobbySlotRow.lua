@@ -22,16 +22,18 @@
 
 -- The thin slot presentation: one full-width, single-line row used by the one-column layout —
 --
---   1  de  1200  340  PlayerName      ▾   ▣ ▾  Cybran ▾  1 ▾  ▢ 1.4k  ☑
+--   1  de  1200  340  PlayerName      ▾   ▣ ▾  Cybran ▾  1 ▾  ▬▬──  ☑
 --
 -- It is pure arrangement over CustomLobbySlotBase: it builds the widgets, lays them out in a row,
 -- and assigns the base's normalised player / CPU views to them. All behaviour (subscriptions, CPU
--- math, drag-to-swap, intents) lives in the base.
+-- rating, drag-to-swap, intents) lives in the base.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local StatusBar = import("/lua/maui/statusbar.lua").StatusBar
+local CustomLobbyCpuTest = import("/lua/ui/lobby/customlobby/customlobbycputest.lua")
 local CustomLobbySlotBase = import("/lua/ui/lobby/customlobby/slots/customlobbyslotbase.lua").SlotBase
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
@@ -48,7 +50,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 ---@field Games Text
 ---@field FactionIcons Group
 ---@field Cpu Text
----@field CpuIndicator Bitmap
+---@field CpuBar StatusBar
 ---@field Team Text
 ---@field Ready Bitmap
 ---@field CpuHover Bitmap
@@ -86,12 +88,10 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         self:CreateFactionIcons()
 
         self.Cpu = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
-        -- a small square left of the CPU label: green when the machine sustains the
-        -- recommended unit cap at full speed, fading to red the more the sim must slow
-        self.CpuIndicator = Bitmap(self)
-        self.CpuIndicator:SetSolidColor(Style.Color.Positive)
-        self.CpuIndicator:SetAlpha(0.0)
-        self.CpuIndicator:DisableHitTest()
+        -- the CPU rating: the shorter the bar, the faster the computer
+        self.CpuBar = StatusBar(self, 0, CustomLobbyCpuTest.MaxRating, false, false,
+            UIUtil.UIFile('/game/unit_bmp/bar_black_bmp.dds'), UIUtil.UIFile('/game/unit_bmp/bar_purple_bmp.dds'), true)
+        self.CpuBar:DisableHitTest(true)
         self.Team = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
         self.Ready = Bitmap(self)
         self.Ready:SetAlpha(0.0)
@@ -122,14 +122,14 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.Name):Left(Columns.NameLeftEdge(self)):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self):End()
         self.Name:SetClipToWidth(true)
 
-        -- right group: avatar · color · faction · team · cpu(+indicator) · ready
+        -- right group: avatar · color · faction · team · cpu · ready
         Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(16):AtVerticalCenterIn(self):End()
         Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color', 6)):AtVerticalCenterIn(self):Width(30):Height(12):End()
         Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction', 6)):AtVerticalCenterIn(self):End()
         self:LayoutFactionIcons()
         Layouter(self.Team):Left(Columns.LeftEdge(self, 'team', 8)):AtVerticalCenterIn(self):End()
-        Layouter(self.CpuIndicator):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self):Width(8):Height(12):End()
-        Layouter(self.Cpu):AnchorToRight(self.CpuIndicator, 4):AtVerticalCenterIn(self):End()
+        Layouter(self.CpuBar):Left(Columns.LeftEdge(self, 'cpu')):Width(Columns.Width('cpu')):AtVerticalCenterIn(self):End()
+        Layouter(self.Cpu):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self):End()
         Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):AtVerticalCenterIn(self):Width(28):Height(28):End()
 
         Layouter(self.Fields.name)
@@ -140,20 +140,10 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         end
         Layouter(self.MenuZone):AtRightIn(self.Fields.name):AtTopIn(self.Fields.name):Width(26):Height(20):Over(self, 20):End()
 
-        Layouter(self.CpuHover):Fill(self.Cpu):Over(self, 20):End()
+        Layouter(self.CpuHover):Left(Columns.LeftEdge(self, 'cpu')):Width(Columns.Width('cpu')):AtTopIn(self):AtBottomIn(self):Over(self, 20):End()
         Layouter(self.ColorZone):Fill(self.Fields.color):Over(self, 20):End()
         Layouter(self.FactionZone):Fill(self.Fields.faction):Over(self, 20):End()
         Layouter(self.TeamZone):Fill(self.Fields.team):Over(self, 20):End()
-    end,
-
-    --- A status ("connecting…", "no map") has no bar and is wider than a score, so it takes the bar's place.
-    ---@param self UICustomLobbySlotRow
-    ---@param view UICustomLobbySlotCpuView | nil
-    RenderCpu = function(self, view)
-        CustomLobbySlotBase.RenderCpu(self, view)
-        local indent = (view and view.showIndicator) and LayoutHelpers.ScaleNumber(12) or 0
-        local columnLeft = Columns.LeftEdge(self, 'cpu')
-        self.Cpu.Left:Set(function() return columnLeft() + indent end)
     end,
 }
 

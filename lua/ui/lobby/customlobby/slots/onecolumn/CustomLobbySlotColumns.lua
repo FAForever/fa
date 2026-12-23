@@ -25,7 +25,7 @@
 -- with a wide, flexible Nickname column in the middle. The column header row and every slot row read
 -- these same positions, so the headers line up over the values exactly.
 --
---   --  Flag  R  G  Nickname …  Avatar  Color  Faction  Team  CPU  Ready
+--   S  Flag  R  G  Nickname …  Avatar  Color  Faction  Team  CPU  Ready
 --
 -- The left group (#, flag, rating, games) is pinned to the left edge; the right group (color, faction,
 -- team, cpu, ready) to the right edge; the Nickname fills the gap between them, so the table adapts to
@@ -67,7 +67,7 @@ Headers = {
     { key = 'color', text = "<LOC lobui_0214>Color" },
     { key = 'faction', text = "<LOC lobui_0215>Faction" },
     { key = 'team', text = "<LOC lobui_0216>Team" },
-    { key = 'cpu', text = "<LOC lobui_0450>CPU", title = "CPU", help = "How many units the player's computer handled at full game speed. Point at a value for the details." },
+    { key = 'cpu', text = "<LOC lobui_0450>CPU", title = "CPU", help = "How long the player's computer takes for a test: the shorter the bar, the faster it is." },
     { key = 'ready', text = "<LOC lobui_0218>Ready" },
 }
 

@@ -27,9 +27,9 @@
 --   │ [ Fill ] [ Clear ]        [ teams v ] │
 --   └──────────────────────────────────────┘
 --        [defaults] [ random map ] [auto teams]
---        [ seats  ] [  observe   ] [ balance  ]
+--     [ seats ] [ observe ] [ CPU test ] [ balance ]
 --
--- Everyone else gets the observe button only. Every button calls a controller intent; the panel holds no
+-- Everyone else gets the observe and CPU test buttons only. Every button calls a controller intent; the panel holds no
 -- state of its own.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
@@ -57,8 +57,8 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local AIBoxHeight = 60
-local FirstRow, SecondRow = 63, 106     -- the tops of the two rows of buttons
-local ButtonStep = 81
+local FirstRow, SecondRow = 66, 109     -- the tops of the two rows of buttons
+local FirstStep, SecondStep = 81, 73    -- from button to button
 
 --- The panel's unscaled height, for the host and for everyone else.
 HostHeight = 147
@@ -108,6 +108,8 @@ end
 ---@field SeatsButton UICustomLobbyArtButton
 ---@field BalanceButton UICustomLobbyArtButton
 ---@field ObserveButton UICustomLobbyArtButton
+---@field CpuTestButton UICustomLobbyArtButton
+---@field CpuTestObserver LazyVar
 ---@field IsHostObserver LazyVar
 ---@field AutoTeamsObserver LazyVar
 ---@field BalanceObserver LazyVar
@@ -123,6 +125,7 @@ local CustomLobbyTools = Class(Group) {
         Group.__init(self, parent, "CustomLobbyTools")
         self.Trash = TrashBag()
         self.Host = Group(self, "CustomLobbyHostTools")
+        self.Host:DisableHitTest()     -- it lies over the buttons that everyone has
         self:CreateAIBox()
         self:CreateHostButtons()
 
@@ -136,6 +139,11 @@ local CustomLobbyTools = Class(Group) {
                 end
             end,
         })
+        self.CpuTestButton = Controls.CreateArtButton(self, {
+            Art = '/BUTTON/cputest/',
+            Title = "<LOC lobui_0425>Run CPU Benchmark Test", Body = "<LOC lobui_0426>Recalculates your CPU rating.",
+            OnClick = function() CustomLobbyController.RequestCpuTest() end,
+        })
     end,
 
     ---@param self UICustomLobbyTools
@@ -148,20 +156,23 @@ local CustomLobbyTools = Class(Group) {
         Layouter(self.ClearButton):AtLeftIn(self.AIBox, 106):AtTopIn(self.AIBox, 27):Width(129):Height(30):End()
         Layouter(self.TeamCount):AtRightIn(self.AIBox, 8):AtTopIn(self.AIBox, 32):Width(44):End()
 
-        --- Places a button in a row, by its distance from the middle in steps.
-        local function place(button, top, step)
-            Layouter(button):AtHorizontalCenterIn(self, step * ButtonStep):AtTopIn(self, top):End()
+        --- Places a button in a row, by its distance from the middle.
+        local function place(button, top, offset)
+            Layouter(button):AtHorizontalCenterIn(self, offset):AtTopIn(self, top):End()
         end
-        place(self.DefaultsButton, FirstRow, -1)
+        place(self.DefaultsButton, FirstRow, -FirstStep)
         place(self.RandomMapButton, FirstRow, 0)
-        place(self.AutoTeamsButton, FirstRow, 1)
-        place(self.SeatsButton, SecondRow, -1)
-        place(self.ObserveButton, SecondRow, 0)
-        place(self.BalanceButton, SecondRow, 1)
+        place(self.AutoTeamsButton, FirstRow, FirstStep)
+        place(self.SeatsButton, SecondRow, -1.5 * SecondStep)
+        place(self.ObserveButton, SecondRow, -0.5 * SecondStep)
+        place(self.CpuTestButton, SecondRow, 0.5 * SecondStep)
+        place(self.BalanceButton, SecondRow, 1.5 * SecondStep)
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
-        self.ObserveButton.Top:Set(function()
-            return self.Top() + LayoutHelpers.ScaleNumber(isHost() and SecondRow or -4)
-        end)
+        for _, button in { self.ObserveButton, self.CpuTestButton } do
+            button.Top:Set(function()
+                return self.Top() + LayoutHelpers.ScaleNumber(isHost() and SecondRow or -4)
+            end)
+        end
 
         self:Observe()
     end,
@@ -277,6 +288,10 @@ local CustomLobbyTools = Class(Group) {
         self.Seated:Set(function() return CustomLobbyOwnSeat.Get() ~= nil end)
         self.SeatedObserver = self.Trash:Add(LazyVarDerive(self.Seated, function(seatedLazy)
             self.ObserveButton:SetEnabled(seatedLazy())
+        end))
+
+        self.CpuTestObserver = self.Trash:Add(LazyVarDerive(localModel.CpuTestRunning, function(runningLazy)
+            self.CpuTestButton:SetEnabled(not runningLazy())
         end))
 
         -- the setup is locked once everyone is ready

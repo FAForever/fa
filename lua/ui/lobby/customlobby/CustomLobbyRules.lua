@@ -21,8 +21,8 @@
 --******************************************************************************************************
 
 -- Game-rule derivations — the pure kernel behind the lobby's display hints and (eventually) the
--- host's launch-time team assignment. These are **pure functions**: every input is passed in (the map
--- size, the seated count, the AutoTeams mode, the resolved scenario), so this module reads no models
+-- host's launch-time team assignment. These are **pure functions**: every input is passed in (the
+-- AutoTeams mode, the resolved scenario), so this module reads no models
 -- and holds no state. Callers own reading the state — the slots derived model applies these reactively
 -- to publish `Side` / `Teams`, and the controller can apply the same kernel at launch with its own
 -- inputs (without depending on a view-facing derived model). The model stays the source of truth.
@@ -30,31 +30,6 @@
 -- Static reference data (not a model): the ordered real-faction list, used to map a scenario's
 -- per-spot faction *keys* to their faction indices.
 local Factions = import("/lua/factions.lua").Factions
-
---- Units-per-player tier from the map's largest dimension (51.2 ogrids = 1 km), i.e.
---- 250 / 375 / 500 for 5x5 / 10x10 / 20x20-or-larger. Unknown size (0) → the top tier.
----@param maxDimension number
----@return number
-local function UnitsPerPlayer(maxDimension)
-    if maxDimension > 0 and maxDimension <= 256 then
-        return 250                                  -- 5x5
-    elseif maxDimension > 0 and maxDimension <= 512 then
-        return 375                                  -- 10x10
-    end
-    return 500                                      -- 20x20 or larger / not yet known
-end
-
---- The recommended total-unit ceiling for `seatedCount` players on a map of `maxDimension` ogrids
---- (0 = unknown → top tier). Returns nil when there are no players to scale by.
----@param seatedCount number
----@param maxDimension number
----@return number | nil
-function RecommendedUnitCap(seatedCount, maxDimension)
-    if not seatedCount or seatedCount < 1 then
-        return nil
-    end
-    return UnitsPerPlayer(maxDimension or 0) * seatedCount
-end
 
 -------------------------------------------------------------------------------
 --#region Auto-team sides

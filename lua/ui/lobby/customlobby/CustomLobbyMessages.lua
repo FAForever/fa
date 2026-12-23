@@ -517,14 +517,14 @@ CustomLobbyMessages = {
         end,
     },
 
-    -- A client reports its in-game sim-performance history (the rich benchmark).
+    -- A client reports its CPU rating.
     ReportCpuBenchmark = {
         ---@class UICustomLobbyReportCpuBenchmarkMessage : UILobbyReceivedMessage
-        ---@field CpuBenchmark UIPerformanceMetrics
+        ---@field CpuBenchmark number
 
         ---@param data UICustomLobbyReportCpuBenchmarkMessage
         Validate = function(lobby, data)
-            if type(data.CpuBenchmark) ~= 'table' then
+            if type(data.CpuBenchmark) ~= 'number' then
                 return false, "ReportCpuBenchmark has no CpuBenchmark"
             end
             return true
@@ -541,7 +541,7 @@ CustomLobbyMessages = {
     -- The host's authoritative snapshot of everyone's benchmarks.
     SetCpuBenchmarks = {
         ---@class UICustomLobbySetCpuBenchmarksMessage : UILobbyReceivedMessage
-        ---@field CpuBenchmarks table<UILobbyPeerId, UIPerformanceMetrics>
+        ---@field CpuBenchmarks table<UILobbyPeerId, number>
 
         ---@param data UICustomLobbySetCpuBenchmarksMessage
         Validate = function(lobby, data)
