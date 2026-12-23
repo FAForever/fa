@@ -20,9 +20,8 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The box under the tools, as in the FAF lobby: the summed rating of each team (of the two sides,
--- or of the teams the players chose) and below it everyone who observes,
--- with rating, CPU and ping. The host's rows have an "x" that removes the observer.
+-- The box under the tools, as in the FAF lobby: the summed rating of each team
+-- (`Team 1: 2236`) and below it everyone who observes, with rating, CPU and ping. The host's rows have an "x" that removes the observer.
 --
 -- Always on screen, so it scrolls instead of growing.
 
@@ -74,7 +73,7 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         self.Data = self.Trash:Add(LazyVarCreate())
         self.Data:Set(function()
             return {
-                Teams = CustomLobbySlotsDerivedModel.GetTeamsVar()().TeamTotals or {},
+                Teams = CustomLobbySlotsDerivedModel.GetTeamsVar()().TeamTotals,
                 Observers = model.Observers() or {},
                 IsHost = localModel.IsHost(),
                 LocalId = localModel.LocalPeerId(),
@@ -105,7 +104,7 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
     Render = function(self, data)
         local rows = {}
         for _, team in data.Teams do
-            table.insert(rows, self:CreateTextRow(team.Label .. ": " .. tostring(team.Total), Style.Color.TextBody))
+            table.insert(rows, self:CreateTextRow("Team " .. team.Team .. ": " .. team.Total, Style.Color.TextBody))
         end
         local count = table.getn(data.Observers)
         if count > 0 then
@@ -113,8 +112,6 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
             for _, observer in data.Observers do
                 table.insert(rows, self:CreateObserverRow(observer, data))
             end
-        elseif table.empty(rows) then
-            table.insert(rows, self:CreateTextRow(LOC("<LOC customlobby_0044>No observers"), Style.Color.TextFaint))
         end
 
         local _, _, top = self.Grid:GetScrollValues("Vert")

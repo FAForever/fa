@@ -229,25 +229,25 @@ local function TeamKey(seat)
     return team > 1 and team or false
 end
 
---- The summed rating per chosen team, in team order — the strength readout for the non-binary modes
---- (the binary ones already show the two side totals). `false` unless at least two teams are seated.
----@param seated { Player: UICustomLobbyPlayer, Team?: number }[]
----@return { Label: string, Total: number }[] | false
-function ManualTeamTotals(seated)
-    local totals = {}
+--- The summed rating of each team, in team order: the first two always, any further one while somebody is on it.
+--- The two sides of a binary mode are teams 1 and 2; a player without a team counts for none.
+---@param seated { Player: UICustomLobbyPlayer, Side: number | false, Team?: number }[]
+---@return { Team: number, Total: number }[]
+function TeamTotals(seated)
+    local totals = { 0, 0 }
     for _, seat in seated do
-        local team = TeamKey(seat)
-        if team then
+        local team = seat.Side or (seat.Team or seat.Player.Team or 1) - 1
+        if team > 0 then
             totals[team] = (totals[team] or 0) + (seat.Player.PL or 0)
         end
     end
     local list = {}
-    for team = 2, 9 do
+    for team = 1, 8 do
         if totals[team] then
-            table.insert(list, { Label = "Team " .. (team - 1), Total = math.floor(totals[team]) })
+            table.insert(list, { Team = team, Total = math.floor(totals[team]) })
         end
     end
-    return table.getn(list) >= 2 and list or false
+    return list
 end
 
 --- Trueskill match quality (a percentage, 0..100) of the seated players as they would play now: grouped by their
