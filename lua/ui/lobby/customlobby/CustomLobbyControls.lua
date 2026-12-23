@@ -716,10 +716,10 @@ end
 -------------------------------------------------------------------------------
 --#region Field
 
----@alias UICustomLobbyFieldState 'up' | 'over' | 'dis'
+---@alias UICustomLobbyFieldState 'up' | 'lit' | 'over' | 'dis'
 
 --- What marks a value in a table that can be changed: an arrow ('up'), and a box around it under the cursor
---- ('over'). There is nothing at all while it can't be ('dis'), so the table stays calm. Only the look; the owner
+--- ('over'), or only a brighter arrow ('lit'). There is nothing at all while it can't be ('dis'), so the table stays calm. Only the look; the owner
 --- handles the clicks.
 ---@class UICustomLobbyField : Group
 ---@field Box UICustomLobbyBox
@@ -762,7 +762,7 @@ local Field = Class(Group) {
             return
         end
         self.State = state
-        self.Arrow:SetTexture(UIUtil.SkinnableFile(state == 'over' and '/client/chevron_over.dds' or '/client/chevron.dds'))
+        self.Arrow:SetTexture(UIUtil.SkinnableFile((state == 'over' or state == 'lit') and '/client/chevron_over.dds' or '/client/chevron.dds'))
         self:SetShown(self.Shown)
     end,
 }

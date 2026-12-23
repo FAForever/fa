@@ -108,6 +108,7 @@ end
 ---@field CanEdit LazyVar<boolean>
 ---@field Editable boolean              # what `CanEdit` was when the rows were made
 ---@field ValueList Combo | false       # the open list of an option's values
+---@field ValueField UICustomLobbyField | false     # marks the row whose list is open
 ---@field EditObserver LazyVar
 ---@field OptionsObserver LazyVar
 ---@field RestrictionsObserver LazyVar
@@ -128,6 +129,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.CanEdit = canEdit
         self.Editable = canEdit() and true or false
         self.ValueList = false
+        self.ValueField = false
 
         self.HideDefaultsToggle = Controls.CreateCheckbox(self, "<LOC customlobby_0051>Only changed options", true, Style.Size.Small)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
@@ -389,13 +391,11 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             if not field then
                 return false
             end
-            if event.Type == 'MouseEnter' then
-                field:SetState('over')
-            elseif event.Type == 'MouseExit' then
-                field:SetState('up')
+            if (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.ValueField ~= field then
+                field:SetState(event.Type == 'MouseEnter' and 'lit' or 'up')
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 Tooltip.DestroyMouseoverDisplay()
-                self:OpenValueList(row, option)
+                self:OpenValueList(row, option, field)
                 return true
             end
             return false
@@ -408,7 +408,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyOptionsPanel
     ---@param row Group
     ---@param option UICustomLobbyOption
-    OpenValueList = function(self, row, option)
+    ---@param field UICustomLobbyField
+    OpenValueList = function(self, row, option, field)
         self:CloseValueList()
 
         local schema = option.Option
@@ -446,6 +447,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             end
         end
         self.ValueList = combo
+        self.ValueField = field
+        field:SetState('over')
         EscapeHandler.PushEscapeHandler(function() self:CloseValueList() end)
 
         -- after this click, which would close the list again
@@ -465,6 +468,10 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             return
         end
         self.ValueList = false
+        if not IsDestroyed(self.ValueField) then
+            self.ValueField:SetState('up')
+        end
+        self.ValueField = false
         EscapeHandler.PopEscapeHandler()
         if IsDestroyed(combo) then
             return
