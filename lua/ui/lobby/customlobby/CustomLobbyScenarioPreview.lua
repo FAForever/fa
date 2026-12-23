@@ -55,10 +55,10 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
-local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
-local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
-local WreckIcon = "/scx_menu/lan-game-lobby/mappreview/wreckage.dds"
-local CivilianIcon = "/icons/presets/eng-civilans.dds"
+-- the marks on the map, in every even size (scripts/GenerateMapMarkers.py): the engine leaves out pixels when it
+-- shrinks an icon, so they are drawn as they are
+local MarkerTexture = "/lobby/markers/%s-%d.dds"
+local SmallestMarker, LargestMarker = 4, 20      -- in pixels
 
 -- The icons are small dots on the lobby's preview, so that the map stays visible, and grow with the preview.
 -- Each has its size on a preview of `SmallPreview` and on one of `LargePreview`.
@@ -67,7 +67,7 @@ local MassSize = { 4, 10 }
 local HydroSize = { 6, 14 }
 local WreckSize = { 4, 11 }
 local CivilianSize = { 4, 11 }
-local SpawnSize = 14
+local SpawnSize = 16         -- as large as its texture
 local SpreadSteps = 30       -- at most, to move spawn icons apart
 
 --- What can be shown over the map. The slopes are a picture by the client (`CustomLobbyMapSlopes`), the last three
@@ -101,10 +101,9 @@ end
 ---@field MarkerTrash TrashBag                  # resource + wreck icons (rebuilt on SetScenario)
 ---@field SpawnTrash TrashBag                   # spawn icons (rebuilt on SetScenario / SetSpawnData)
 ---@field Preview MapPreview
----@field MassTemplate Bitmap                   # hidden; resource markers share its texture
----@field EnergyTemplate Bitmap
----@field WreckTemplate Bitmap
----@field CivilianTemplate Bitmap
+---@field Templates table<FileName, Bitmap>     # hidden, by texture; the markers share it
+---@field SizeObserver? LazyVar
+---@field Resized boolean                       # drawn anew in the next frame, as the preview got another size
 ---@field MaskBitmaps table<UICustomLobbyOverlay, Bitmap>
 ---@field Slopes Bitmap
 ---@field SlopesMap LazyVar<string | false>    # the folder of the map whose slopes are shown
@@ -180,10 +179,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             function() return CustomLobbyMapSlopes.FileOf(slopesMap()) end,
             function(fileLazy) self:ShowSlopes(fileLazy()) end))
 
-        self.MassTemplate = self:CreateTemplateBitmap(MassIcon)
-        self.EnergyTemplate = self:CreateTemplateBitmap(EnergyIcon)
-        self.WreckTemplate = self:CreateTemplateBitmap(WreckIcon)
-        self.CivilianTemplate = self:CreateTemplateBitmap(CivilianIcon)
+        self.Templates = {}
+        self.Resized = false
     end,
 
     ---@param self UICustomLobbyScenarioPreview
@@ -207,6 +204,18 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
                 end
                 self.Ready = true
                 self:Render()
+                -- the icons are placed for the size the preview has now
+                local preview = self.Preview
+                local drawn = preview.Width()
+                self.SizeObserver = self.Trash:Add(LazyVarDerive(
+                    function() return preview.Width() end,
+                    function(widthLazy)
+                        local width = widthLazy()
+                        if width ~= drawn then
+                            drawn = width
+                            self:RenderResized()
+                        end
+                    end))
             end
         ))
     end,
@@ -289,15 +298,31 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
 
         -- a map that is generated to be explored has a placeholder for its picture and keeps the rest to itself
         if self.Markers and info.size and not info.hidePreviewMarkers then
-            self.ResourceIcons = self:BuildMarkers(self.Markers.MassPoints, self.MassTemplate, MassSize)
-            for _, icon in self:BuildMarkers(self.Markers.HydroPoints, self.EnergyTemplate, HydroSize) do
+            self.ResourceIcons = self:BuildMarkers(self.Markers.MassPoints, 'mass', MassSize)
+            for _, icon in self:BuildMarkers(self.Markers.HydroPoints, 'hydro', HydroSize) do
                 table.insert(self.ResourceIcons, icon)
             end
-            self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, self.WreckTemplate, WreckSize)
-            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, self.CivilianTemplate, CivilianSize)
+            self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, 'wreck', WreckSize)
+            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, 'civilian', CivilianSize)
         end
         self:RenderSpawns()
         self:ApplyVisibility()
+    end,
+
+    --- Draws the scenario anew once the preview has its new size. While a window is dragged there are many of them.
+    ---@param self UICustomLobbyScenarioPreview
+    RenderResized = function(self)
+        if self.Resized then
+            return
+        end
+        self.Resized = true
+        self.Trash:Add(ForkThread(function()
+            WaitFrames(1)
+            if not IsDestroyed(self) then
+                self.Resized = false
+                self:Render()
+            end
+        end))
     end,
 
     --- Rebuilds only the spawn icons (resources/wrecks untouched).
@@ -424,13 +449,15 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     --- Places one icon on each of `points`.
     ---@param self UICustomLobbyScenarioPreview
     ---@param points Vector2[]
-    ---@param template Bitmap
+    ---@param name string                          # of the texture
     ---@param sizes { [1]: number, [2]: number }   # on a small and on a large preview
     ---@return Bitmap[]
-    BuildMarkers = function(self, points, template, sizes)
+    BuildMarkers = function(self, points, name, sizes)
         local width = self.Preview.Width() / LayoutHelpers.ScaleNumber(1)
         local grown = math.max(0, math.min(1, (width - SmallPreview) / (LargePreview - SmallPreview)))
-        local iconSize = math.floor(sizes[1] + grown * (sizes[2] - sizes[1]) + 0.5)
+        local wanted = LayoutHelpers.ScaleNumber(sizes[1] + grown * (sizes[2] - sizes[1]))
+        local iconSize = math.max(SmallestMarker, math.min(LargestMarker, 2 * math.floor(wanted / 2 + 0.5)))
+        local template = self:TemplateOf(string.format(MarkerTexture, name, iconSize))
         local size = self.ScenarioInfo.size
         local icons = {}
         for _, point in points do
@@ -479,6 +506,19 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         return spot
     end,
 
+    --- The hidden bitmap with a texture, which is loaded on the first use.
+    ---@param self UICustomLobbyScenarioPreview
+    ---@param texture FileName
+    ---@return Bitmap
+    TemplateOf = function(self, texture)
+        local template = self.Templates[texture]
+        if not template then
+            template = self:CreateTemplateBitmap(texture)
+            self.Templates[texture] = template
+        end
+        return template
+    end,
+
     --- Loads an overlay texture once into a hidden template bitmap that markers share from.
     --- Given a dummy position (unanchored Left/Right are circular) and locked hidden so a parent
     --- Show() can't reveal it.
@@ -499,13 +539,14 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     --- A small marker sharing its texture with a template (loaded once).
     ---@param self UICustomLobbyScenarioPreview
     ---@param template Bitmap
-    ---@param size number
+    ---@param size number     # in pixels
     ---@return Bitmap
     CreateMarkerIcon = function(self, template, size)
         -- a plain colour, not the theme's: when that changed it would paint over the shared texture
         local icon = UIUtil.CreateBitmapColor(self, 'ffffffff')
         icon:DisableHitTest()
-        Layouter(icon):Width(size):Height(size):End()
+        icon.Width:Set(size)
+        icon.Height:Set(size)
         icon:ShareTextures(template)
         icon.Depth:Set(function() return self.Preview.Depth() + 5 end)
         return icon
@@ -524,11 +565,11 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         local xOffset, xFactor, yOffset, yFactor = 0, 1, 0, 1
         if mapWidth > mapHeight then
             local ratio = mapHeight / mapWidth
-            yOffset = ((size / ratio) - size) / 4
+            yOffset = size * (1 - ratio) / 2
             yFactor = ratio
         else
             local ratio = mapWidth / mapHeight
-            xOffset = ((size / ratio) - size) / 4
+            xOffset = size * (1 - ratio) / 2
             xFactor = ratio
         end
 
@@ -536,7 +577,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             yOffset + (pz / mapHeight) * (size - 2) * yFactor
     end,
 
-    --- Centres an overlay control on a map coordinate.
+    --- Centres an overlay control on a map coordinate, on whole pixels: between two of them it would blur.
     ---@param self UICustomLobbyScenarioPreview
     ---@param icon Control
     ---@param mapWidth number
@@ -545,8 +586,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---@param pz number
     PlaceMarker = function(self, icon, mapWidth, mapHeight, px, pz)
         local x, y = self:PointOnPreview(mapWidth, mapHeight, px, pz)
-        icon.Left:Set(function() return self.Preview.Left() + x - 0.5 * icon.Width() end)
-        icon.Top:Set(function() return self.Preview.Top() + y - 0.5 * icon.Height() end)
+        icon.Left:Set(function() return math.floor(self.Preview.Left() + x - 0.5 * icon.Width() + 0.5) end)
+        icon.Top:Set(function() return math.floor(self.Preview.Top() + y - 0.5 * icon.Height() + 0.5) end)
     end,
 
     --#endregion
