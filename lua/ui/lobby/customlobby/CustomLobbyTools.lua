@@ -41,7 +41,7 @@ local BitmapCombo = import("/lua/ui/controls/combo.lua").BitmapCombo
 local CustomLobbyAITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
 local CustomLobbyBalancePreview = import("/lua/ui/lobby/customlobby/customlobbybalancepreview.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
-local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
@@ -57,12 +57,13 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local AIBoxHeight = 60
-local FirstRow, SecondRow = 66, 109     -- the tops of the two rows of buttons
-local ButtonStep = 73                   -- from button to button
+local FirstRow, SecondRow = 71, 110     -- the tops of the two rows of buttons, whose art has a margin of 6
+local GuestRow = -14
+local ButtonStep = 82                   -- from button to button: the four are as wide as the box over them
 
 --- The panel's unscaled height, for the host and for everyone else.
-HostHeight = 147
-GuestHeight = 38
+HostHeight = 148
+GuestHeight = 24
 
 --- What the team count offers. The index is the number of teams plus one, the first being none.
 local TeamIcons = {
@@ -106,8 +107,8 @@ end
 ---@field AIBox Group
 ---@field AIFrame Border
 ---@field AICombo Combo
----@field FillButton Button
----@field ClearButton Button
+---@field FillButton UICustomLobbyPlateButton
+---@field ClearButton UICustomLobbyPlateButton
 ---@field TeamCount BitmapCombo
 ---@field DefaultsButton UICustomLobbyArtButton
 ---@field AutoTeamsButton UICustomLobbyArtButton
@@ -160,10 +161,10 @@ local CustomLobbyTools = Class(Group) {
         Layouter(self.Host):Fill(self):End()
         Layouter(self.AIBox):AtLeftIn(self.Host):AtRightIn(self.Host):AtTopIn(self.Host):Height(AIBoxHeight):End()
         self.AIFrame = Style.Frame(self.AIBox)
-        Layouter(self.AICombo):AtLeftIn(self.AIBox, 7):AtRightIn(self.AIBox, 7):AtTopIn(self.AIBox, 5):End()
-        Layouter(self.FillButton):AtLeftIn(self.AIBox, -4):AtTopIn(self.AIBox, 27):Width(129):Height(30):End()
-        Layouter(self.ClearButton):AtLeftIn(self.AIBox, 106):AtTopIn(self.AIBox, 27):Width(129):Height(30):End()
-        Layouter(self.TeamCount):AtRightIn(self.AIBox, 8):AtTopIn(self.AIBox, 32):Width(44):End()
+        Layouter(self.AICombo):AtLeftIn(self.AIBox):AtRightIn(self.AIBox):AtTopIn(self.AIBox):End()
+        Layouter(self.FillButton):AtLeftIn(self.AIBox):AtBottomIn(self.AIBox):Width(118):Height(28):End()
+        Layouter(self.ClearButton):AnchorToRight(self.FillButton, 6):AtBottomIn(self.AIBox):Width(118):Height(28):End()
+        Layouter(self.TeamCount):AtRightIn(self.AIBox):AtBottomIn(self.AIBox, 2):Width(48):End()
 
         --- Places a button in a row, by its distance from the middle.
         local function place(button, top, offset)
@@ -178,9 +179,16 @@ local CustomLobbyTools = Class(Group) {
         place(self.CpuTestButton, SecondRow, 0.5 * ButtonStep)
         place(self.BalanceButton, SecondRow, 1.5 * ButtonStep)
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
-        for _, button in { self.ObserveButton, self.CpuTestButton } do
+        for i, control in { self.ObserveButton, self.CpuTestButton } do
+            local index, button = i, control
             button.Top:Set(function()
-                return self.Top() + LayoutHelpers.ScaleNumber(isHost() and SecondRow or -4)
+                return self.Top() + LayoutHelpers.ScaleNumber(isHost() and SecondRow or GuestRow)
+            end)
+            -- without the host's buttons they start the row
+            local offset = index == 1 and -0.5 or 0.5
+            button.Left:Set(function()
+                local step = LayoutHelpers.ScaleNumber((isHost() and offset or offset - 1) * ButtonStep)
+                return self.Left() + math.floor((self.Width() - button.Width()) / 2 + step)
             end)
         end
 
@@ -204,18 +212,20 @@ local CustomLobbyTools = Class(Group) {
         Tooltip.AddControlTooltipManual(self.AICombo, "<LOC lobui_0461>Choose AI for autofilling",
             "The AI that Fill Slots seats. To seat a single AI, use the menu of an empty seat.")
 
-        self.FillButton = UIUtil.CreateButtonStd(self.AIBox, '/BUTTON/medium/', "<LOC customlobby_0008>Fill Slots", 12)
-        self.FillButton.OnClick = function()
-            local aiType = aiTypes[self.AICombo:GetItem()]
-            if aiType then
-                CustomLobbyController.RequestFillEmptySlotsWithAI(aiType.Key)
-            end
-        end
-        Tooltip.AddControlTooltipManual(self.FillButton, "<LOC customlobby_0008>Fill Slots", "Put the chosen AI on every open, empty seat.")
-
-        self.ClearButton = UIUtil.CreateButtonStd(self.AIBox, '/BUTTON/medium/', "<LOC customlobby_0009>Clear Slots", 12)
-        self.ClearButton.OnClick = function() CustomLobbyController.RequestRemoveAllAIs() end
-        Tooltip.AddControlTooltipManual(self.ClearButton, "<LOC customlobby_0009>Clear Slots", "Remove every AI.")
+        self.FillButton = Controls.CreatePlateButton(self.AIBox, {
+            Label = "<LOC customlobby_0008>Fill Slots", Title = "<LOC customlobby_0008>Fill Slots",
+            Body = "Put the chosen AI on every open, empty seat.",
+            OnClick = function()
+                local aiType = aiTypes[self.AICombo:GetItem()]
+                if aiType then
+                    CustomLobbyController.RequestFillEmptySlotsWithAI(aiType.Key)
+                end
+            end,
+        })
+        self.ClearButton = Controls.CreatePlateButton(self.AIBox, {
+            Label = "<LOC customlobby_0009>Clear Slots", Title = "<LOC customlobby_0009>Clear Slots", Body = "Remove every AI.",
+            OnClick = function() CustomLobbyController.RequestRemoveAllAIs() end,
+        })
 
         self.TeamCount = BitmapCombo(self.AIBox, TeamIcons, 1, false, nil, "UI_Tab_Rollover_01", "UI_Tab_Click_01")
         self.TeamCount.OnClick = function(_, index)
@@ -230,7 +240,7 @@ local CustomLobbyTools = Class(Group) {
             Art = '/BUTTON/defaultoption/',
             Title = "<LOC customlobby_0007>Defaults", Body = "Set every game option back to its default. Everyone is set to not ready.",
             OnClick = function()
-                CustomLobbyDialog.Ask("<LOC options_0002>Are you sure you want to reset to default values?",
+                CustomLobbyQuestion.Ask("<LOC options_0002>Are you sure you want to reset to default values?",
                     "<LOC _Yes>Yes", function() CustomLobbyController.RequestResetGameOptions() end, "<LOC _Cancel>Cancel")
             end,
         })

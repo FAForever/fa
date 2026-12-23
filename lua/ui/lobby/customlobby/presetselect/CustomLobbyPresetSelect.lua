@@ -46,6 +46,7 @@ local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -114,6 +115,7 @@ end
 ---@field DetailArea Group
 ---@field ActionArea Group
 ---@field Title Text
+---@field ListFrame UICustomLobbyBox
 ---@field PresetList ItemList
 ---@field Scrollbar Scrollbar
 ---@field DetailList ItemList
@@ -148,9 +150,10 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         self.Title:DisableHitTest()
 
         --#region preset list (left)
+        self.ListFrame = Style.Frame(self.ListArea, 'well', 0)
         self.PresetList = ItemList(self.ListArea)
         self.PresetList:SetFont(Style.Font.Body, Style.Size.Label)
-        self.PresetList:SetColors(Style.Color.TextBody, Style.Color.SurfaceSunken,
+        self.PresetList:SetColors(Style.Color.TextBody, Style.Color.Transparent,
             Style.Color.White, Style.Color.Selected, Style.Color.White, Style.Color.RowHover)
         self.PresetList:ShowMouseoverItem(true)
         self.PresetList.OnClick = function(control, row, event)
@@ -348,7 +351,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
     --- Prompts for a name and saves the current lobby setup as a preset.
     ---@param self UICustomLobbyPresetSelect
     PromptSave = function(self)
-        CustomLobbyDialog.Prompt("Name this preset", nil, function(name)
+        CustomLobbyQuestion.Prompt("Name this preset", nil, function(name)
             if name == "" then
                 return
             end
@@ -364,7 +367,7 @@ local CustomLobbyPresetSelect = ClassUI(Group) {
         if not oldName or oldName == CustomLobbyPresets.LastGamePresetName then
             return
         end
-        CustomLobbyDialog.Prompt("Rename preset", oldName, function(newName)
+        CustomLobbyQuestion.Prompt("Rename preset", oldName, function(newName)
             if CustomLobbyPresets.RenamePreset(oldName, newName) then
                 self:RefreshList(newName)
             end

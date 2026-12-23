@@ -36,10 +36,11 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local ItemHeight = 22
+local ItemHeight = 26
 local MenuPad = 4
 local LabelPadX = 10
 local MinWidth = 130
@@ -58,8 +59,7 @@ local FontSize = Style.Size.Body
 ---@field Label Text
 
 ---@class UICustomLobbyContextMenu : Group
----@field Border Bitmap
----@field Background Bitmap
+---@field Background UICustomLobbyBox
 ---@field Rows UICustomLobbyContextMenuRow[]
 local CustomLobbyContextMenu = ClassUI(Group) {
 
@@ -69,13 +69,7 @@ local CustomLobbyContextMenu = ClassUI(Group) {
     __init = function(self, parent, entries)
         Group.__init(self, parent, "CustomLobbyContextMenu")
 
-        self.Border = Bitmap(self)
-        self.Border:SetSolidColor(Style.Color.BorderStrong)
-        self.Border:DisableHitTest()
-
-        self.Background = Bitmap(self)
-        self.Background:SetSolidColor(Style.Color.Popup)
-        self.Background:DisableHitTest()
+        self.Background = CustomLobbyBox.Create(self, 'menu')
 
         self.Rows = {}
         for i = 1, table.getn(entries) do
@@ -143,10 +137,7 @@ local CustomLobbyContextMenu = ClassUI(Group) {
         self.Width:Set(math.max(LayoutHelpers.ScaleNumber(MinWidth), widest + LayoutHelpers.ScaleNumber(LabelPadX * 2)))
         self.Height:Set(LayoutHelpers.ScaleNumber(MenuPad * 2 + rowCount * ItemHeight))
 
-        Layouter(self.Border):Fill(self):End()
-        Layouter(self.Background)
-            :AtLeftIn(self, 1):AtRightIn(self, 1):AtTopIn(self, 1):AtBottomIn(self, 1)
-            :End()
+        Layouter(self.Background):Fill(self):End()
 
         for i = 1, rowCount do
             local row = self.Rows[i]

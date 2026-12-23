@@ -108,7 +108,6 @@ local MapButton = ClassUI(Group) {
         if self.Shown and button.Options.Toggle then
             button.Icon:SetAlpha(on and 1.0 or OffAlpha, true)
         end
-        button.Lamp:SetAlpha(on and alpha or 0.0)
     end,
 }
 

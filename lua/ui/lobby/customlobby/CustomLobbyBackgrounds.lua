@@ -41,7 +41,7 @@ BackgroundsDir = '/textures/ui/common/lobby/backgrounds'
 CustomBackgroundsDir = '/textures/ui/common/lobby/custom-backgrounds'
 
 --- The prefs key the chosen background path is stored under (this machine only).
-local PrefsKey = "customlobby_background"
+local PrefsKey = 'customlobby_client_background'
 
 --- Reactive handle to the selected background path, or false for "no background" (the solid
 --- backdrop). Lazily created + seeded from prefs on first access (see GetSelectedLazy).
@@ -107,17 +107,11 @@ end
 
 --- The selected-path LazyVar, created + seeded on first call. Subscribe with `Derive` to react to
 --- background changes. Seeding rule: an explicit stored value (a path, or `false` for "None") is
---- honoured; with nothing stored yet we default to the first discovered image so a fresh lobby
---- shows a backdrop rather than a black frame.
+--- honoured; with nothing stored yet there is no image, only the plain backdrop of the theme.
 ---@return LazyVar
 function GetSelectedLazy()
     if not SelectedLazy then
-        local stored = Prefs.GetFromCurrentProfile(PrefsKey)
-        if stored == nil then
-            local all = Discover()
-            stored = all[1] and all[1].Path or false
-        end
-        SelectedLazy = LazyVarCreate(stored or false)
+        SelectedLazy = LazyVarCreate(Prefs.GetFromCurrentProfile(PrefsKey) or false)
     end
     return SelectedLazy
 end

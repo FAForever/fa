@@ -444,7 +444,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---@param size number
     ---@return Bitmap
     CreateMarkerIcon = function(self, template, size)
-        local icon = UIUtil.CreateBitmapColor(self, Style.Color.White)
+        -- a plain colour, not the theme's: when that changed it would paint over the shared texture
+        local icon = UIUtil.CreateBitmapColor(self, 'ffffffff')
         icon:DisableHitTest()
         Layouter(icon):Width(size):Height(size):End()
         icon:ShareTextures(template)

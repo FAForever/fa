@@ -50,7 +50,7 @@ local function FactionPainting()
 end
 
 --- The backdrop shown when no image is selected, or a selected file can't be read.
-local FallbackColor = Style.Color.BackdropDeep
+local FallbackColor = Style.Color.Bar
 
 --- What lies over an image that may be bright.
 local ShadeColor = 'a0000000'
@@ -101,8 +101,8 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
             local image = imageLazy()
             if image ~= self.Image then
                 self.Image = image
-                -- the faction paintings are dark already
-                self.Shade:SetAlpha(selected() == Backgrounds.FactionBackground and 0 or 1)
+                -- the faction paintings are dark already, and the plain colour is the theme's
+                self.Shade:SetAlpha((not image or selected() == Backgrounds.FactionBackground) and 0 or 1)
                 self:SetBackground(image)
             end
         end))
@@ -170,6 +170,8 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         if path then
             local width, height = GetTextureDimensions(path)
             if width and height and width > 0 and height > 0 then
+                -- off the theme's colour first, which would paint over the image when it changes
+                self:SetSolidColor('00000000')
                 self:SetTexture(path)
                 self.AspectLazy:Set({ Width = width, Height = height })
                 return

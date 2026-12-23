@@ -44,6 +44,7 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local scaled = LayoutHelpers.ScaleNumber
@@ -56,8 +57,6 @@ local Swatch = 22            -- colour grid cell
 local SwatchGap = 4
 local SwatchesPerRow = 8
 
-local BorderColor = Style.Color.BorderStrong
-local FillColor = Style.Color.Popup
 local HoverColor = Style.Color.OverlayHover
 local CheckOn = Style.Color.Positive
 local CheckOff = Style.Color.Transparent
@@ -103,7 +102,7 @@ local function CreateCover()
     return cover
 end
 
---- Builds an empty framed panel (border + dark fill) of the given unscaled size, parented to the
+--- Builds an empty framed panel of the given unscaled size, parented to the
 --- frame. Children anchor into it; the caller positions it via `Mount`.
 ---@param width number
 ---@param height number
@@ -113,14 +112,7 @@ local function CreatePanel(width, height)
     panel.Width:Set(scaled(width))
     panel.Height:Set(scaled(height))
 
-    local border = Bitmap(panel)
-    border:SetSolidColor(BorderColor)
-    border:DisableHitTest()
-    local fill = Bitmap(panel)
-    fill:SetSolidColor(FillColor)
-    fill:DisableHitTest()
-    Layouter(border):Fill(panel):End()
-    Layouter(fill):AtLeftIn(panel, 1):AtRightIn(panel, 1):AtTopIn(panel, 1):AtBottomIn(panel, 1):End()
+    Layouter(CustomLobbyBox.Create(panel, 'menu')):Fill(panel):End()
     return panel
 end
 

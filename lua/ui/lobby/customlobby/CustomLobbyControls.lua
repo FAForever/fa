@@ -22,7 +22,7 @@
 
 -- The lobby's small shared controls, so every tool strip, tab gear and in-row button looks and reacts
 -- the same: a square icon button (`ToolButton`), a small text button (`TextButton`), a dialog's button
--- (`DialogButton`) and search box (`SearchBox`), the metal button in any size (`PlateButton`) and the strip
+-- (`DialogButton`) and search box (`SearchBox`), the client's button in any size (`PlateButton`) and the box
 -- of a drop-down (`Field`).
 -- Colours, sizes and fonts come from CustomLobbyStyle.
 --
@@ -41,6 +41,7 @@ local AddUnicodeCharToEditText = import("/lua/utf.lua").AddUnicodeCharToEditText
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -189,7 +190,8 @@ end
 
 --- A small labelled button for use inside rows. The owner sizes it and sets `OnPress`.
 ---@class UICustomLobbyTextButton : Group
----@field Bg Bitmap
+---@field Bg UICustomLobbyBox
+---@field Hit Bitmap
 ---@field Label Text
 ---@field OnPress? fun()
 local TextButton = Class(Group) {
@@ -199,22 +201,23 @@ local TextButton = Class(Group) {
     ---@param label string
     __init = function(self, parent, label)
         Group.__init(self, parent, "CustomLobbyTextButton")
-        self.Bg = Bitmap(self)
-        self.Bg:SetSolidColor(Style.Color.Button)
+        self.Bg = CustomLobbyBox.Create(self, 'ghost_up')
+        self.Hit = Bitmap(self)
+        self.Hit:SetSolidColor(Style.Color.Transparent)
         self.Label = UIUtil.CreateText(self, label, Style.Size.Small, Style.Font.Body)
         self.Label:SetColor(Style.Color.TextBright)
         self.Label:DisableHitTest()
-        self.Bg.HandleEvent = function(control, event)
+        self.Hit.HandleEvent = function(_, event)
             if event.Type == 'ButtonPress' then
                 if self.OnPress then
                     self.OnPress()
                 end
                 return true
             elseif event.Type == 'MouseEnter' then
-                control:SetSolidColor(Style.Color.ButtonHover)
+                self.Bg:SetLook('ghost_over')
                 return true
             elseif event.Type == 'MouseExit' then
-                control:SetSolidColor(Style.Color.Button)
+                self.Bg:SetLook('ghost_up')
                 return true
             end
             return false
@@ -224,6 +227,7 @@ local TextButton = Class(Group) {
     ---@param self UICustomLobbyTextButton
     __post_init = function(self)
         Layouter(self.Bg):Fill(self):End()
+        Layouter(self.Hit):Fill(self):Over(self, 5):End()
         Layouter(self.Label):AtCenterIn(self):End()
     end,
 
@@ -256,7 +260,7 @@ end
 ---@param body? string        # tooltip text; the label is its title
 ---@return Button
 function CreateDialogButton(parent, label, onClick, body)
-    local button = UIUtil.CreateButtonWithDropshadow(parent, '/BUTTON/medium/', label)
+    local button = UIUtil.CreateButtonStd(parent, '/BUTTON/medium/', label, Style.Size.Body)
     button.OnClick = function(_, modifiers)
         onClick(modifiers)
     end
@@ -267,7 +271,26 @@ function CreateDialogButton(parent, label, onClick, body)
 end
 
 --- The height of a search box, and what its field adds over and under it.
-SearchHeight, SearchMargin = 16, 3
+SearchHeight, SearchMargin = 18, 3
+
+--- The checkbox of the game with a plain label, without the shadow it has elsewhere.
+---@param parent Control
+---@param label UnlocalizedString
+---@param labelRight boolean
+---@param size? number
+---@return Checkbox
+function CreateCheckbox(parent, label, labelRight, size)
+    local box = UIUtil.CreateCheckbox(parent, '/CHECKBOX/', label, labelRight, size or Style.Size.Small)
+    if box.label then
+        local label = box.label
+        label:SetDropShadow(false)
+        -- it centres its text by itself, which may be on half a pixel and blurs it then
+        label:SetCenteredVertically(false)
+        label.Height:Set(function() return math.floor(label.FontAscent() + label.FontDescent()) end)
+        label.Top:Set(function() return math.floor(box.Top() + (box.Height() - label.Height()) / 2) end)
+    end
+    return box
+end
 
 --- A search field: `onChange` runs on every edit, `onEnter` on Enter. Esc empties it, and closes the
 --- dialog when it is empty already. The owner places it; its field reaches `SearchMargin` over and under it,
@@ -285,8 +308,9 @@ function CreateSearchBox(parent, text, body, onChange, onEnter, title)
     box:SetFont(Style.Font.Body, Style.Size.Label)
     box:SetForegroundColor(Style.Color.TextBright)
     box:ShowBackground(false)
+    local look = CustomLobbyBox.Create(box, 'field')
     local field = Bitmap(box)
-    field:SetSolidColor(Style.Color.SurfaceRaised)
+    field:SetSolidColor(Style.Color.Transparent)
     field.HandleEvent = function(_, event)
         if event.Type == 'ButtonPress' then
             box:AcquireFocus()
@@ -294,8 +318,10 @@ function CreateSearchBox(parent, text, body, onChange, onEnter, title)
         end
         return false
     end
-    Layouter(field):AtLeftIn(box, -4):AtRightIn(box):AtTopIn(box, -SearchMargin):AtBottomIn(box, -SearchMargin)
+    Layouter(field):AtLeftIn(box, -8):AtRightIn(box):AtTopIn(box, -SearchMargin):AtBottomIn(box, -SearchMargin)
         :Under(box):End()
+    Layouter(look):Fill(field):End()
+    look.Depth:Set(function() return field.Depth() - 0.5 end)
     box:SetText(text)
     box.OnTextChanged = function()
         onChange()
@@ -323,7 +349,9 @@ function CreateSearchBox(parent, text, body, onChange, onEnter, title)
     box.OnLoseKeyboardFocus = function()
         CustomLobbyDialog.RestoreFocus()
     end
-    Tooltip.AddControlTooltipManual(box, title or "<LOC customlobby_0033>Search", body)
+    if body ~= "" then
+        Tooltip.AddControlTooltipManual(box, title or "<LOC customlobby_0033>Search", body)
+    end
     return box
 end
 
@@ -331,11 +359,6 @@ end
 
 -------------------------------------------------------------------------------
 --#region Plate button
-
--- the metal plate in the medium button's 132x44 art, and how much of its sides must not be stretched
-local PlateArt = '/BUTTON/medium/_btn_'
-local PlateLeft, PlateRight, PlateTop, PlateBottom = 16 / 132, 116 / 132, 3 / 44, 40 / 44
-local PlateSide = 24
 
 --- The usual unscaled height of a plate button.
 PlateHeight = 32
@@ -346,23 +369,21 @@ PlateHeight = 32
 ---@field IconSize? number                               # unscaled (default 20)
 ---@field CreateIcon? fun(parent: Control): Control    # builds the icon, for one that is no texture
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
----@field Title UnlocalizedString                        # tooltip title
----@field Body UnlocalizedString                         # tooltip text
+---@field Primary? boolean                               # the one way forward: filled with the accent colour
+---@field Title? UnlocalizedString                       # tooltip title; without one there is no tooltip
+---@field Body? UnlocalizedString                        # tooltip text
 ---@field OnClick fun(modifiers: KeyModifiers, active: boolean)
 
---- The game's metal button in any size: its sides keep their shape and the middle stretches, so buttons
---- can fill a column or a grid. The owner sizes it.
+--- The client's button in any size. The owner sizes it.
 ---@class UICustomLobbyPlateButton : Group
----@field Parts table<string, Bitmap>
+---@field Plate UICustomLobbyBox
 ---@field Label Text
 ---@field Icon Bitmap | false
----@field Lamp Bitmap            # the lit line along the bottom of an active button
 ---@field Hit Bitmap
 ---@field Options UICustomLobbyPlateButtonOptions
 ---@field Active boolean
 ---@field Enabled boolean
 ---@field Hovered boolean
----@field State string | false
 local PlateButton = Class(Group) {
 
     ---@param self UICustomLobbyPlateButton
@@ -374,23 +395,15 @@ local PlateButton = Class(Group) {
         self.Active = false
         self.Enabled = true
         self.Hovered = false
-        self.State = false
 
-        self.Parts = { l = Bitmap(self), m = Bitmap(self), r = Bitmap(self) }
-        for _, part in self.Parts do
-            part:DisableHitTest()
-        end
+        self.Plate = CustomLobbyBox.Create(self, options.Primary and 'primary_up' or 'ghost_up')
         self.Icon = options.CreateIcon and options.CreateIcon(self)
             or options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
         if self.Icon then
             self.Icon:DisableHitTest()
         end
-        self.Label = UIUtil.CreateText(self, options.Label or "", Style.Size.Tiny, Style.Font.Button)
+        self.Label = UIUtil.CreateText(self, options.Label or "", Style.Size.Body, Style.Font.Button)
         self.Label:DisableHitTest()
-
-        self.Lamp = Bitmap(self)
-        self.Lamp:SetSolidColor(Style.Color.Gold)
-        self.Lamp:DisableHitTest()
 
         self.Hit = Bitmap(self)
         self.Hit:SetSolidColor(Style.Color.Transparent)
@@ -404,28 +417,19 @@ local PlateButton = Class(Group) {
             end
             return false
         end
-        Tooltip.AddControlTooltipManual(self.Hit, options.Title, options.Body)
+        if options.Title then
+            Tooltip.AddControlTooltipManual(self.Hit, options.Title, options.Body)
+        end
     end,
 
     ---@param self UICustomLobbyPlateButton
     __post_init = function(self)
-        Layouter(self.Parts.l):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):End()
-        Layouter(self.Parts.r):AtRightIn(self):AtTopIn(self):AtBottomIn(self):End()
-        for _, side in { self.Parts.l, self.Parts.r } do
-            side.Width:Set(function() return math.min(LayoutHelpers.ScaleNumber(PlateSide), math.floor(self.Width() / 2)) end)
-        end
-        Layouter(self.Parts.m)
-            :AnchorToRight(self.Parts.l):AnchorToLeft(self.Parts.r):AtTopIn(self):AtBottomIn(self)
-            :End()
-        for _, part in self.Parts do
-            LayoutHelpers.DepthOverParent(part, self, 1)
-        end
+        Layouter(self.Plate):Fill(self):Over(self, 1):End()
         if self.Icon then
             local size = self.Options.IconSize or 20
             Layouter(self.Icon):AtCenterIn(self):Width(size):Height(size):Over(self, 2):End()
         end
         Layouter(self.Label):AtCenterIn(self):Over(self, 2):End()
-        Layouter(self.Lamp):AtLeftIn(self, 14):AtRightIn(self, 14):AtBottomIn(self, 3):Height(1):Over(self, 2):End()
         Layouter(self.Hit):Fill(self):Over(self, 3):End()
         self:ApplyVisual()
     end,
@@ -446,33 +450,18 @@ local PlateButton = Class(Group) {
     --- Paints the plate, the label and the icon for the current state.
     ---@param self UICustomLobbyPlateButton
     ApplyVisual = function(self)
-        local state = not self.Enabled and 'dis' or self.Hovered and 'over' or 'up'
-        if state ~= self.State then
-            self.State = state
-            -- where the unstretched sides end in the art
-            local side = PlateSide / 132
-            local span = {
-                l = { PlateLeft, PlateLeft + side },
-                m = { PlateLeft + side, PlateRight - side },
-                r = { PlateRight - side, PlateRight },
-            }
-            for key, part in self.Parts do
-                part:SetTexture(UIUtil.SkinnableFile(PlateArt .. state .. '.dds'))
-                part:SetUV(span[key][1], PlateTop, span[key][2], PlateBottom)
-            end
-        end
+        local options = self.Options
+        local off = options.Toggle and not self.Active
+        local lit = self.Hovered or options.Toggle and self.Active
+        self.Plate:SetLook((options.Primary and 'primary_' or 'ghost_') .. (not self.Enabled and 'dis' or lit and 'over' or 'up'))
 
-        local off = self.Options.Toggle and not self.Active
-        local color = Style.Color.TextBright
+        local color = options.Primary and Style.Color.TextInverse or Style.Color.TextBright
         if not self.Enabled then
             color = Style.Color.TextFaint
         elseif off then
             color = Style.Color.TextMuted
-        elseif self.Options.Toggle then
-            color = Style.Color.Gold
         end
         self.Label:SetColor(color)
-        self.Lamp:SetAlpha(self.Enabled and self.Active and 1.0 or 0.0)
         if self.Icon then
             local alpha = not self.Enabled and DisabledAlpha or off and OffAlpha or 1.0
             self.Icon:SetAlpha(alpha, true)
@@ -600,8 +589,12 @@ end
 ---@param rows number     # shown at once when it is open
 ---@return Combo
 function CreateCombo(parent, rows)
-    local combo = Combo(parent, Style.Size.Label, rows, nil, nil, "UI_Tab_Rollover_01", "UI_Tab_Click_01")
+    local combo = Combo(parent, Style.Size.Label, rows, nil, nil, "UI_Tab_Rollover_01", "UI_Tab_Click_01", nil, nil, false)
     LayoutHelpers.AtVerticalCenterIn(combo._text, combo._btnMid, Style.TextDrop)
+    LayoutHelpers.AtLeftIn(combo._text, combo._btnLeft, 9)
+    combo._text:SetDropShadow(false)
+    combo._list:SetColors(Style.Color.TextBody, Style.Color.Popup, Style.Color.TextBright, Style.Color.RowHover,
+        Style.Color.TextBright, Style.Color.RowHover)
     return combo
 end
 
@@ -612,26 +605,11 @@ end
 
 ---@alias UICustomLobbyFieldState 'up' | 'over' | 'dis'
 
---- Cuts a rectangle out of a texture, in its pixels.
----@param bitmap Bitmap
----@param width number
----@param left number
----@param top number
----@param right number
----@param bottom number
-local function Crop(bitmap, width, left, top, right, bottom)
-    bitmap:SetUV(left / width, top / 20, right / width, bottom / 20)
-end
-
---- The dark strip of a drop-down behind a value: with an arrow while the value can be changed ('up',
---- 'over'), without it otherwise ('dis'). Only the look; the owner handles the clicks.
----
---- The game's art has a transparent margin around each of its pieces and a rim inside the left one, which
---- show as a seam where the pieces meet. So the strip is the middle piece and the slanted end only, both cut
---- out of their margins, with the arrow cut out of the end that has one.
+--- What marks a value in a table that can be changed: an arrow ('up'), and a box around it under the cursor
+--- ('over'). There is nothing at all while it can't be ('dis'), so the table stays calm. Only the look; the owner
+--- handles the clicks.
 ---@class UICustomLobbyField : Group
----@field Fill Bitmap
----@field Slant Bitmap
+---@field Box UICustomLobbyBox
 ---@field Arrow Bitmap
 ---@field Shown boolean
 ---@field State UICustomLobbyFieldState | false
@@ -641,8 +619,7 @@ local Field = Class(Group) {
     ---@param parent Control
     __init = function(self, parent)
         Group.__init(self, parent, "CustomLobbyField")
-        self.Fill = Bitmap(self)
-        self.Slant = Bitmap(self)
+        self.Box = CustomLobbyBox.Create(self, 'field_over')
         self.Arrow = Bitmap(self)
         self.Shown = true
         self.State = false
@@ -652,9 +629,8 @@ local Field = Class(Group) {
 
     ---@param self UICustomLobbyField
     __post_init = function(self)
-        Layouter(self.Slant):AtRightIn(self, 6):AtTopIn(self, 1):AtBottomIn(self, 2):Width(17):End()
-        Layouter(self.Fill):AtLeftIn(self, 1):AnchorToLeft(self.Slant):AtTopIn(self, 1):AtBottomIn(self, 2):End()
-        Layouter(self.Arrow):AtRightIn(self, 1):AtTopIn(self, 6):Width(9):Height(5):End()
+        Layouter(self.Box):Fill(self):End()
+        Layouter(self.Arrow):AtRightIn(self, 5):AtVerticalCenterIn(self):Width(14):Height(14):Over(self, 2):End()
     end,
 
     --- Shows or hides the strip through its opacity: `Show()` of the row would bring back a hidden one.
@@ -662,8 +638,7 @@ local Field = Class(Group) {
     ---@param shown boolean
     SetShown = function(self, shown)
         self.Shown = shown
-        self.Fill:SetAlpha(shown and 1.0 or 0.0)
-        self.Slant:SetAlpha(shown and 1.0 or 0.0)
+        self.Box:SetAlpha(shown and self.State == 'over' and 1.0 or 0.0, true)
         self.Arrow:SetAlpha(shown and self.State ~= 'dis' and 1.0 or 0.0)
     end,
 
@@ -674,14 +649,7 @@ local Field = Class(Group) {
             return
         end
         self.State = state
-        local art = '/widgets/drop-down/drop_btn_'
-        local strip = art .. (state == 'over' and 'over' or 'dis')
-        self.Fill:SetTexture(UIUtil.UIFile(strip .. '_m.dds'))
-        Crop(self.Fill, 8, 0, 1, 8, 18)
-        self.Slant:SetTexture(UIUtil.UIFile(strip .. '_r.dds'))
-        Crop(self.Slant, 24, 1, 1, 18, 18)
-        self.Arrow:SetTexture(UIUtil.UIFile(art .. (state == 'over' and 'over' or 'up') .. '_r.dds'))
-        Crop(self.Arrow, 24, 14, 6, 23, 11)
+        self.Arrow:SetTexture(UIUtil.SkinnableFile(state == 'over' and '/client/chevron_over.dds' or '/client/chevron.dds'))
         self:SetShown(self.Shown)
     end,
 }

@@ -57,6 +57,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -537,7 +538,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
     ---@param tooltipBody string
     ---@return Checkbox
     CreateToggle = function(self, label, initial, onChange, tooltipTitle, tooltipBody)
-        local checkbox = UIUtil.CreateCheckbox(self.FilterArea, '/CHECKBOX/', label, true, 12)
+        local checkbox = Controls.CreateCheckbox(self.FilterArea, label, true, 12)
         checkbox:SetCheck(initial, true)
         checkbox.OnCheck = function(control, checked)
             onChange(checked)
@@ -978,7 +979,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
     --- Prompts for a name and saves the current selection as a preset.
     ---@param self UICustomLobbyModSelect
     PromptSavePreset = function(self)
-        CustomLobbyDialog.Prompt("Name this preset", nil, function(name)
+        CustomLobbyQuestion.Prompt("Name this preset", nil, function(name)
             if name == "" then
                 return
             end

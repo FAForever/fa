@@ -53,18 +53,18 @@ local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/mo
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 41       -- a plate with the option's name and under it its value
+local RowHeight = 25       -- the option's name on the left, its value on the right
 local HeadHeight = 24      -- the checkbox over the list
 local ScrollGap = 18       -- the scrollbar's gutter
-local GridContentWidth = 198 - ScrollGap
+local MaxValueShare = 0.55     -- how much of the row a long value may take
 local LabelMaxChars = 24
 
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local SpecialColor = Style.Color.Warning      -- marker + label tint for a map/mod option
-local NormalColor = Style.Color.TextSecondary
-local ValueColor = Style.Color.White
-local PlateColor = Style.Color.Panel
+local NormalColor = Style.Color.TextMuted
+local ValueColor = Style.Color.TextBody
 
 --- The collapsed categories, by category key (Story 178). Module-level so it survives the panel
 --- being destroyed and rebuilt on every tab switch; per player, never synced.
@@ -112,7 +112,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.HideDefaults = HideDefaults
         self.Scrollbar = false
 
-        self.HideDefaultsToggle = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC customlobby_0051>Only changed options", true, 11)
+        self.HideDefaultsToggle = Controls.CreateCheckbox(self, "<LOC customlobby_0051>Only changed options", true, Style.Size.Small)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
         self.HideDefaultsToggle.OnCheck = function(control, checked)
             self.HideDefaults = checked
@@ -122,7 +122,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         Tooltip.AddControlTooltipManual(self.HideDefaultsToggle, "<LOC customlobby_0051>Only changed options",
             "Show only the options that have been changed from their default value.")
 
-        self.OptionsGrid = Grid(self, GridContentWidth, RowHeight)
+        -- the one column is as wide as the grid (the rows bind to it), so the item width doesn't matter
+        self.OptionsGrid = Grid(self, 1, RowHeight)
         self.Empty = UIUtil.CreateText(self, "All options at default", Style.Size.Body, Style.Font.Body)
         self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
@@ -142,7 +143,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         Layouter(self):Fill(parent):End()
         Layouter(self.HideDefaultsToggle):AtLeftIn(self):AtTopIn(self):End()
         Layouter(self.OptionsGrid)
-            :AtLeftIn(self):Width(GridContentWidth)
+            :AtLeftIn(self):AtRightIn(self, ScrollGap)
             :AtTopIn(self, HeadHeight)
             :End()
         -- the list ends with a whole option
@@ -235,7 +236,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@return Group
     CreateSectionHeader = function(self, header)
         local row = Group(self.OptionsGrid)
-        LayoutHelpers.SetDimensions(row, GridContentWidth, RowHeight)
+        LayoutHelpers.SetHeight(row, RowHeight)
+        row.Width:Set(function() return self.OptionsGrid.Width() end)
 
         local hover = Style.HoverOverlay(row)
         Layouter(hover):Fill(row):End()
@@ -249,7 +251,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         local label = UIUtil.CreateText(row, title, Style.Size.Tiny, Style.Font.Body)
         label:SetColor(Style.Color.TextMuted)
         label:DisableHitTest()
-        Layouter(label):AtLeftIn(row, 5):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row):AtVerticalCenterIn(row):End()
 
         local marker = UIUtil.CreateText(row, header.Collapsed and "+" or "–", Style.Size.Tiny, Style.Font.Body)
         marker:SetColor(Style.Color.TextFaint)
@@ -280,30 +282,26 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         return row
     end,
 
-    --- Builds an option: a plate with its name (after a marker if a map or mod brings it) and under it, on
-    --- the right, its value. Both have their help as tooltip. Everything is pre-resolved on the bundle.
+    --- Builds an option: its name (after a marker if a map or mod brings it) and on the right its value. Both have their help as tooltip. Everything is pre-resolved on the bundle.
     ---@param self UICustomLobbyOptionsPanel
     ---@param option UICustomLobbyOption
     ---@return Group
     CreateOptionRow = function(self, option)
         local row = Group(self.OptionsGrid)
-        LayoutHelpers.SetDimensions(row, GridContentWidth, RowHeight)
+        LayoutHelpers.SetHeight(row, RowHeight)
+        row.Width:Set(function() return self.OptionsGrid.Width() end)
 
-        local plate = Bitmap(row)
-        plate:SetSolidColor(PlateColor)
-        plate:DisableHitTest()
-        Layouter(plate):AtLeftIn(row):AtRightIn(row):AtTopIn(row):AtBottomIn(row, 1):End()
         local line = Style.Divider(row)
         Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
 
-        local labelLeft = 6
+        local labelLeft = 0
         if option.Origin then
             local marker = Bitmap(row)
             marker:SetSolidColor(SpecialColor)
-            Layouter(marker):AtLeftIn(row, 6):AtTopIn(row, 6):Width(8):Height(8):End()
+            Layouter(marker):AtLeftIn(row, 1):AtVerticalCenterIn(row):Width(6):Height(6):End()
             local prefix = (option.Origin.Kind == 'scenario') and "Map: " or "Mod: "
             Tooltip.AddControlTooltipManual(marker, "Source", prefix .. option.Origin.Name)
-            labelLeft = 18
+            labelLeft = 13
         end
 
         local label = UIUtil.CreateText(row, option.Label, Style.Size.Body, Style.Font.Body)
@@ -313,9 +311,6 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         else
             label:DisableHitTest()
         end
-        Layouter(label):AtLeftIn(row, labelLeft):AtRightIn(row, 4):AtTopIn(row, 4):End()
-        label:SetClipToWidth(true)
-
         local value = UIUtil.CreateText(row, option.ValueText, Style.Size.Body, Style.Font.Body)
         value:SetColor(ValueColor)
         if option.ValueHelp then
@@ -323,11 +318,13 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         else
             value:DisableHitTest()
         end
-        Layouter(value):AtRightIn(row, 6):AtTopIn(row, 20):End()
+        Layouter(value):AtRightIn(row, 2):AtVerticalCenterIn(row):End()
         value:SetClipToWidth(true)
         value.Left:Set(function()
-            return math.max(row.Left() + LayoutHelpers.ScaleNumber(6), value.Right() - value.TextAdvance())
+            return value.Right() - math.min(value.TextAdvance(), math.floor(row.Width() * MaxValueShare))
         end)
+        Layouter(label):AtLeftIn(row, labelLeft):AnchorToLeft(value, 8):AtVerticalCenterIn(row):End()
+        label:SetClipToWidth(true)
         return row
     end,
 

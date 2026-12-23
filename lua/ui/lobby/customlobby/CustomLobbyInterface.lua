@@ -25,30 +25,31 @@
 -- only model it reads directly is IsHost (for the action-bar buttons) and SlotCount (to size the
 -- slot area); the slot rows + their drag coordination live in CustomLobbySlotsInterface.
 --
--- The arrangement is the FAF lobby's, on its 1024x768 frame art (`CustomLobbyFrame`), with a notch in
--- its line for every button that stands there:
+-- The arrangement is the FAF lobby's, in the FAF client's style: a window of its own with a bar at the top and the
+-- bottom, and between them the areas as cards that share whatever room the window has:
 --
---   ┌ Header ─ version · title · rules ── factions ───────────── settings ─┐
---   ├──────────────────────────────────────────────────┬───────────────────┤
---   │ SlotsArea (up to 16 rows)                         │ RightArea          │
---   │                                                   │   map name, quality│
---   │                                                   │   preview + tools  │
---   ├───────────────────────────┬──────────────────────┤   facts            │
---   │ ChatArea (chat, logs,      │ Tools (host) and     │   options / mods / │
---   │   tabs of mods)            │ observers            │   units            │
---   ├───────────────────────────┴──────────────────────┴───────────────────┤
---   │ status line                                                           │
---   │ exit  rehost or load   Launch / Ready                      patchnotes │
---   └──────────────────────────────────────────────────────────────────────┘
+--   ┌ Header ─ title · version ────── factions ───────── client · settings ─┐
+--   │ ┌ SlotsArea (up to 16 rows) ──────────────────┐ ┌ RightArea ─────────┐ │
+--   │ │                                             │ │ map name, quality  │ │
+--   │ │                                             │ │ preview, facts     │ │
+--   │ └─────────────────────────────────────────────┘ └────────────────────┘ │
+--   │ ┌ ChatArea ───────────────┐ Tools (host)        ┌ options ───────────┐ │
+--   │ │ chat, tabs of mods      │ ┌ observers ──────┐ │                    │ │
+--   │ └─────────────────────────┘ └─────────────────┘ └────────────────────┘ │
+--   │                                                 [Options] [Presets]    │
+--   ├────────────────────────────────────────────────────────────────────────┤
+--   │                              status line                               │
+--   │ exit  rehost or load       Launch / Ready                   patchnotes │
+--   └────────────────────────────────────────────────────────────────────────┘
 --
 -- Every area is a component of its own; this one only places them and owns the bottom row.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
-local Tooltip = import("/lua/ui/game/tooltip.lua")
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 
 local Group = import("/lua/maui/group.lua").Group
+local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyHeader = import("/lua/ui/lobby/customlobby/customlobbyheader.lua")
 local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
 local CustomLobbyTools = import("/lua/ui/lobby/customlobby/customlobbytools.lua")
@@ -56,7 +57,8 @@ local CustomLobbyBackground = import("/lua/ui/lobby/customlobby/customlobbybackg
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
-local CustomLobbyFrame = import("/lua/ui/lobby/customlobby/customlobbyframe.lua")
+local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
+local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
@@ -70,65 +72,50 @@ local CustomLobbyObserversPanel = import("/lua/ui/lobby/customlobby/social/custo
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
-local Skins = import("/lua/skins/skins.lua").skins
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
--- the lobby is designed for the 1024x768 floor: the root fills the window, the content is centred and
--- keeps this size
-local LobbyWidth = 1024
-local LobbyHeight = 768
+-- the lobby's window fills the screen up to this size, and is centred on a larger one
+local LobbyWidth, LobbyHeight = 1440, 900
 
--- where the areas lie on the 1024x768 frame art (left, top, width, height)
-local HeaderHeight = 56
-local SlotsRect = { 6, 56, 796, 374 }
-local ChatRect = { 11, 441, 465, 248 }
-local SideRect = { 499, 441, 298, 248 }
-local RightRect = { 813, 36, 198, 653 }
-local StatusTop = 703
-local LaunchTop = 700
-local SideGap = 12               -- between the tools and the observers under them
+-- unscaled. An area lies 8 inside the card that `Style.Frame` puts behind it, so between two areas are 16 more
+-- than between their cards.
+local HeaderHeight, FooterHeight = 52, 72
+local Margin = 20                -- from the window's edge to an area
+local Gap = 26                   -- between two areas
+local SideWidth = 298            -- the tools and the observers
+local SideGap = 24               -- between the tools and the observers under them
 
--- the bottom row: the centres of its buttons, each in a notch of the frame. TO ADD A BUTTON: give it
--- a centre here and a notch in `BottomNotches`.
-local BottomButtonTop = 727
-local BottomButtonWidth = 84
-local LeaveX, RestoreX, PatchnotesX = 60, 178, 964   -- `RestoreX`: rehost, or load when offline
+-- the shares of the areas that grow with the window, and the least they need
+local RightShare, RightMin, RightMax = 0.24, 256, 320
+local LowerShare, LowerMin = 0.36, 250
 
-local TopNotches = {
-    { Centre = 112, Width = 96 },     -- the game's version
-    { Centre = 512, Width = 262 },    -- the factions
-    { Centre = 958, Width = 96 },     -- the settings
-}
-local BottomNotches = {
-    { Centre = LeaveX, Width = BottomButtonWidth },
-    { Centre = RestoreX, Width = BottomButtonWidth },
-    { Centre = 512, Width = 262 },
-    { Centre = PatchnotesX, Width = BottomButtonWidth },
-}
+local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
+local LaunchWidth, LaunchHeight = 200, 36
+local ButtonWidth = 96
 
 ---@class UICustomLobbyInterface : Group
 ---@field Trash TrashBag
 ---@field Background UICustomLobbyBackground
 ---@field Content Group
----@field Frame UICustomLobbyFrame
+---@field Window UICustomLobbyBox      # what everything lies on
+---@field Bars Bitmap[]               # the lines under the header and over the bottom row
 ---@field Header UICustomLobbyHeader
 ---@field SlotsArea Group
 ---@field Slots UICustomLobbySlotsInterface
 ---@field ChatArea Group
----@field ChatFrame Border
+---@field SlotsFrame UICustomLobbyBox
+---@field ChatFrame UICustomLobbyBox
 ---@field ChatTabs UICustomLobbyTabs
 ---@field ChatBadge LazyVar        # unread chat lines, for the Chat tab's pill
 ---@field Tools UICustomLobbyTools
 ---@field Observers UICustomLobbyObserversPanel
----@field ObserversFrame Border
+---@field ObserversFrame UICustomLobbyBox
 ---@field RightArea Group
 ---@field Config UICustomLobbyConfigInterface
----@field SkinKey LazyVar
----@field SkinObserver LazyVar      # the skin follows our faction
 ---@field StatusLabel Text
----@field LaunchButton Button
----@field ReadyButton Button     # in the launch button's place for everyone but the host
+---@field LaunchButton UICustomLobbyPlateButton
+---@field ReadyButton UICustomLobbyPlateButton     # in the launch button's place for everyone but the host
 ---@field OwnReady LazyVar<'ready' | 'unready' | 'unseated'>
 ---@field OwnReadyObserver LazyVar
 ---@field LeaveButton UICustomLobbyPlateButton
@@ -156,33 +143,23 @@ local CustomLobbyInterface = Class(Group) {
 
         self.Trash = TrashBag()
 
-        -- full-window background image (cover-fit, keeps aspect ratio); subscribes to the per-peer
+        -- before anything is built, so all of it starts in the client's look
+        CustomLobbyTheme.Enter()
+
+        -- full-window background image behind the window (cover-fit, keeps aspect ratio); subscribes to the per-peer
         -- selection itself. A solid backdrop shows through when no image is chosen.
         self.Background = CustomLobbyBackground.Create(self)
 
         -- everything below lives in a centered, size-capped content group (see __post_init)
         self.Content = Group(self, "CustomLobbyContent")
 
-        -- the frame art under everything
-        self.Frame = CustomLobbyFrame.Create(self.Content, self, TopNotches, BottomNotches)
+        self.Window = CustomLobbyBox.Create(self.Content, 'well')
+        self.Bars = { Style.Divider(self.Content), Style.Divider(self.Content) }
 
         self.Header = CustomLobbyHeader.Create(self.Content)
         self.SlotsArea = Group(self.Content, "SlotsArea")
         self.ChatArea = Group(self.Content, "ChatArea")
         self.RightArea = Group(self.Content, "RightArea")
-
-        -- the skin of the frames and buttons follows our faction, as the background does
-        self.SkinKey = self.Trash:Add(LazyVarCreate('random'))
-        self.SkinKey:Set(function() return CustomLobbyOwnSeat.FactionKey() end)
-        self.SkinObserver = self.Trash:Add(LazyVarDerive(self.SkinKey, function(keyLazy)
-            local key = keyLazy()
-            if UIUtil.GetCurrentSkinName() ~= key and Skins[key] then
-                UIUtil.SetCurrentSkin(key)
-            end
-            -- the shared controls (drop-downs, tooltips, input boxes) take this one; a skin sets it anew
-            UIUtil.bodyFont:Set(UIUtil.buttonFont())
-            Tooltip.SetTitleSize(Style.Size.Label)
-        end))
 
         -- leaving disconnects and returns to the menu via the escape handler lobby.lua registered (one
         -- teardown, shared with the Esc key)
@@ -192,6 +169,7 @@ local CustomLobbyInterface = Class(Group) {
         })
 
         self.Slots = CustomLobbySlotsInterface.Create(self.SlotsArea)
+        self.SlotsFrame = Style.Frame(self.SlotsArea)
 
         --#region chat, tools and observers
         -- unread chat count (lines since the Chat tab was last viewed; the panel marks the feed seen
@@ -217,23 +195,21 @@ local CustomLobbyInterface = Class(Group) {
         --#endregion
 
         --#region bottom row: status + launch
-        self.StatusLabel = UIUtil.CreateText(self.Content, "", Style.Size.Small, Style.Font.Label, true)
+        self.StatusLabel = UIUtil.CreateText(self.Content, "", Style.Size.Small, Style.Font.Label)
         self.StatusLabel:SetColor(Style.Color.TextSecondary)
         self.StatusLabel:DisableHitTest()
 
-        self.LaunchButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/large/', "<LOC tooltipui0173>Launch Game")
-        self.LaunchButton.OnClick = function(button, modifiers)
-            CustomLobbyController.RequestLaunch()
-        end
-
+        self.LaunchButton = Controls.CreatePlateButton(self.Content, {
+            Primary = true, Label = "<LOC tooltipui0173>Launch Game", Title = "Launch",
+            Body = "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the button says what is still missing.",
+            OnClick = function() CustomLobbyController.RequestLaunch() end,
+        })
         -- everyone else gets ready where the host launches
-        self.ReadyButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/large/', "<LOC lobui_0218>Ready")
-        self.ReadyButton.OnClick = function()
-            CustomLobbyController.RequestSetReady(self.OwnReady() ~= 'ready')
-        end
-        Tooltip.AddControlTooltipManual(self.ReadyButton, "<LOC lobui_0218>Ready",
-            "Tell the host that you are ready to start. Your seat is locked until you take it back.")
-        Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the button says what is still missing.")
+        self.ReadyButton = Controls.CreatePlateButton(self.Content, {
+            Primary = true, Label = "<LOC lobui_0218>Ready", Title = "<LOC lobui_0218>Ready",
+            Body = "Tell the host that you are ready to start. Your seat is locked until you take it back.",
+            OnClick = function() CustomLobbyController.RequestSetReady(self.OwnReady() ~= 'ready') end,
+        })
         self:CreateBottomButtons()
         --#endregion
 
@@ -248,12 +224,8 @@ local CustomLobbyInterface = Class(Group) {
         end)
         self.OwnReadyObserver = self.Trash:Add(LazyVarDerive(self.OwnReady, function(readyLazy)
             local ready = readyLazy()
-            self.ReadyButton.label:SetText(ready == 'ready' and LOC("<LOC customlobby_0045>Not ready") or LOC("<LOC lobui_0218>Ready"))
-            if ready == 'unseated' then
-                self.ReadyButton:Disable()
-            else
-                self.ReadyButton:Enable()
-            end
+            self.ReadyButton:SetLabel(ready == 'ready' and "<LOC customlobby_0045>Not ready" or "<LOC lobui_0218>Ready")
+            self.ReadyButton:SetEnabled(ready ~= 'unseated')
         end))
         self.HostIDObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyLocalModel.GetSingleton().HostID, function(hostLazy)
@@ -371,50 +343,17 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self):Fill(parent):End()
         -- self.Background lays itself out cover-fit against this root (see CustomLobbyBackground)
 
-        -- centred content, capped at the 1024x768 design size (fills the frame at the minimum
-        -- resolution; centred with a backdrop border on anything larger)
         self.Content.Width:Set(function() return math.min(self.Width(), LayoutHelpers.ScaleNumber(LobbyWidth)) end)
         self.Content.Height:Set(function() return math.min(self.Height(), LayoutHelpers.ScaleNumber(LobbyHeight)) end)
         Layouter(self.Content):AtCenterIn(self):End()
+        Layouter(self.Window):Fill(self.Content):End()
+        -- under the cards, which lie between their area and the content
+        self.Window.Depth:Set(function() return self.Content.Depth() end)
+        Layouter(self.Bars[1]):AtLeftIn(self.Content):AtRightIn(self.Content):AtTopIn(self.Content, HeaderHeight):Height(1):End()
+        Layouter(self.Bars[2]):AtLeftIn(self.Content):AtRightIn(self.Content):AtBottomIn(self.Content, FooterHeight):Height(1):End()
 
-        Layouter(self.Frame):AtCenterIn(self):End()
-
-        --- Places a control on the frame art.
-        local function place(control, rect)
-            Layouter(control)
-                :AtLeftIn(self.Content, rect[1]):AtTopIn(self.Content, rect[2]):Width(rect[3]):Height(rect[4])
-                :End()
-        end
-        Layouter(self.Header):AtLeftIn(self.Content):AtRightIn(self.Content):AtTopIn(self.Content):Height(HeaderHeight):End()
-        place(self.SlotsArea, SlotsRect)
-        place(self.ChatArea, ChatRect)
-        place(self.RightArea, RightRect)
-        Layouter(self.Slots):Fill(self.SlotsArea):End()
-        Layouter(self.ChatTabs):Fill(self.ChatArea):End()
-        Layouter(self.Config):Fill(self.RightArea):End()
-
-        -- the tools stand over the observers, and the host has more of them
-        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
-        place(self.Tools, SideRect)
-        self.Tools.Height:Set(function()
-            return LayoutHelpers.ScaleNumber(isHost() and CustomLobbyTools.HostHeight or CustomLobbyTools.GuestHeight)
-        end)
-        place(self.Observers, SideRect)
-        self.Observers.Top:Set(function() return self.Tools.Bottom() + LayoutHelpers.ScaleNumber(SideGap) end)
-        self.Observers.Height:Set(function()
-            return self.Content.Top() + LayoutHelpers.ScaleNumber(SideRect[2] + SideRect[4]) - self.Observers.Top()
-        end)
-
-        Layouter(self.StatusLabel):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, StatusTop):End()
-        for x, button in {
-            [LeaveX] = self.LeaveButton, [RestoreX] = self.RehostButton, [PatchnotesX] = self.PatchnotesButton,
-        } do
-            place(button, { x - BottomButtonWidth / 2, BottomButtonTop, BottomButtonWidth, Controls.PlateHeight })
-        end
-        Layouter(self.LoadButton):Fill(self.RehostButton):End()
-        for _, button in { self.LaunchButton, self.ReadyButton } do
-            Layouter(button):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, LaunchTop):End()
-        end
+        self:LayoutAreas()
+        self:LayoutBottomRow()
 
         -- size-dependent children build their scrollbars / first render now that they're sized
         -- (three-phase init)
@@ -424,6 +363,65 @@ local CustomLobbyInterface = Class(Group) {
         self.ChatTabs:Initialize()
         self.Observers:Initialize()
         self.Config:Initialize()
+    end,
+
+    --- The areas between the two bars. The right column and the lower row get a share of the window, the players'
+    --- table the rest.
+    ---@param self UICustomLobbyInterface
+    LayoutAreas = function(self)
+        local scaled = LayoutHelpers.ScaleNumber
+        local content = self.Content
+        Layouter(self.Header):AtLeftIn(content):AtRightIn(content):AtTopIn(content):Height(HeaderHeight):End()
+
+        Layouter(self.RightArea):AtRightIn(content, Margin):AtTopIn(content, HeaderHeight + Margin):AtBottomIn(content, FooterHeight + Margin - 8):End()
+        self.RightArea.Left:Set(function()
+            local width = math.max(scaled(RightMin), math.min(scaled(RightMax), math.floor(content.Width() * RightShare)))
+            return self.RightArea.Right() - width
+        end)
+        Layouter(self.Config):Fill(self.RightArea):End()
+
+        -- the row of the chat, whose height follows from the window's
+        Layouter(self.ChatArea):AtLeftIn(content, Margin):AtBottomIn(content, FooterHeight + Margin):End()
+        self.ChatArea.Height:Set(function()
+            local room = content.Height() - scaled(HeaderHeight + FooterHeight + 2 * Margin + Gap)
+            return math.max(scaled(LowerMin), math.floor(room * LowerShare))
+        end)
+        self.ChatArea.Top:Set(function() return self.ChatArea.Bottom() - self.ChatArea.Height() end)
+        self.ChatArea.Right:Set(function() return self.Tools.Left() - scaled(Gap) end)
+        Layouter(self.ChatTabs):Fill(self.ChatArea):End()
+
+        Layouter(self.SlotsArea):AtLeftIn(content, Margin):AtTopIn(content, HeaderHeight + Margin)
+            :AnchorToTop(self.ChatArea, Gap):AnchorToLeft(self.RightArea, Gap):End()
+        Layouter(self.Slots):Fill(self.SlotsArea):End()
+
+        -- the tools stand over the observers, and the host has more of them
+        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
+        Layouter(self.Tools):AnchorToLeft(self.RightArea, Gap):Width(SideWidth):End()
+        self.Tools.Top:Set(function() return self.ChatArea.Top() end)
+        self.Tools.Height:Set(function()
+            return scaled(isHost() and CustomLobbyTools.HostHeight or CustomLobbyTools.GuestHeight)
+        end)
+        Layouter(self.Observers):AnchorToLeft(self.RightArea, Gap):Width(SideWidth):AnchorToBottom(self.Tools, SideGap):End()
+        self.Observers.Bottom:Set(function() return self.ChatArea.Bottom() end)
+    end,
+
+    ---@param self UICustomLobbyInterface
+    LayoutBottomRow = function(self)
+        --- Centres a button in the height of the big one.
+        local function inRow(button)
+            return Layouter(button):AtBottomIn(self.Content, FooterHeight - LaunchTop - (LaunchHeight + Controls.PlateHeight) / 2)
+                :Width(ButtonWidth):Height(Controls.PlateHeight)
+        end
+        inRow(self.LeaveButton):AtLeftIn(self.Content, Margin - 8):End()
+        inRow(self.RehostButton):AnchorToRight(self.LeaveButton, 8):End()
+        inRow(self.PatchnotesButton):AtRightIn(self.Content, Margin - 8):End()
+        Layouter(self.LoadButton):Fill(self.RehostButton):End()
+
+        Layouter(self.StatusLabel):AtHorizontalCenterIn(self.Content):AtBottomIn(self.Content, FooterHeight - StatusTop - 16):End()
+        for _, button in { self.LaunchButton, self.ReadyButton } do
+            Layouter(button):AtHorizontalCenterIn(self.Content):AtBottomIn(self.Content, FooterHeight - LaunchTop - LaunchHeight)
+                :Width(LaunchWidth):Height(LaunchHeight):End()
+        end
     end,
 
     --- Says who is in charge, or that we are still connecting to them.
@@ -483,19 +481,17 @@ local CustomLobbyInterface = Class(Group) {
         end
         if reason == "" then
             self.StatusLabel:SetText(LOC("<LOC customlobby_0049>Ready to launch."))
-            self.LaunchButton:Enable()
+            self.LaunchButton:SetEnabled(true)
         else
             self.StatusLabel:SetText(LOC("<LOC customlobby_0050>Can't launch: ") .. reason .. ".")
-            self.LaunchButton:Disable()
+            self.LaunchButton:SetEnabled(false)
         end
     end,
 
     ---@param self UICustomLobbyInterface
     OnDestroy = function(self)
-        -- the menus keep the skin's own font
-        UIUtil.bodyFont:Set(Skins[UIUtil.GetCurrentSkinName()].bodyFont)
-        Tooltip.SetTitleSize(nil)
         self.Trash:Destroy()
+        CustomLobbyTheme.Leave()
         -- the lobby is over (launch or leave): no snow on the next screen, and the window goes back
         -- to the player's display setting
         import("/lua/ui/events/snowflake.lua").Clear()

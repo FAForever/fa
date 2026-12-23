@@ -65,11 +65,6 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local scaled = LayoutHelpers.ScaleNumber
 
--- the row art of the FAF lobby: an empty seat, a seated player, our own seat
-RowTexture = '/SLOT/slot-dis.dds'
-local PlayerRowTexture = '/SLOT/slot-player_other.dds'
-local OwnRowTexture = '/SLOT/slot-player.dds'
-
 -- the box in the ready column
 local ReadyTexture = '/CHECKBOX/s_up.dds'
 local NotReadyTexture = '/CHECKBOX/d_up.dds'
@@ -157,7 +152,7 @@ local CustomLobbySlotBase = Class(Group) {
         self.MapHovered = false
 
         self.Background = Bitmap(self)
-        self.Background:SetTexture(UIUtil.UIFile(RowTexture))
+        self.Background:SetSolidColor(Style.Color.Row)
         self.Background:DisableHitTest()
 
         self.HoverOverlay = Style.HoverOverlay(self)
@@ -267,7 +262,7 @@ local CustomLobbySlotBase = Class(Group) {
         self.Name:SetColor(view.nameColor)
         self.Team:SetText(view.team)
         -- an AI is always ready and has no box
-        self.Ready:SetTexture(UIUtil.UIFile(view.ready and ReadyTexture or NotReadyTexture))
+        self.Ready:SetTexture(UIUtil.SkinnableFile(view.ready and ReadyTexture or NotReadyTexture))
         self.Ready:SetAlpha(view.human and 1.0 or 0.0)
         self:RenderExtras(view)
     end,
@@ -382,11 +377,8 @@ local CustomLobbySlotBase = Class(Group) {
     ---@param self UICustomLobbySlotBase
     RenderBackground = function(self)
         local entry = self.CurrentEntry
-        local texture = RowTexture
-        if entry and entry.Player then
-            texture = entry.IsLocalPeer and OwnRowTexture or PlayerRowTexture
-        end
-        self.Background:SetTexture(UIUtil.UIFile(texture))
+        local own = entry and entry.Player and entry.IsLocalPeer
+        self.Background:SetSolidColor(own and Style.Color.RowOwn or Style.Color.Row)
         self.HoverOverlay:SetHovered(self.Hovered or self.MapHovered)
     end,
 
@@ -650,6 +642,8 @@ local CustomLobbySlotBase = Class(Group) {
             if event.Type == 'ButtonPress' then
                 self:OnRowContext(event)
                 return true
+            elseif (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.Fields.name.State ~= 'dis' then
+                self.Fields.name:SetState(event.Type == 'MouseEnter' and 'over' or 'up')
             end
             return false
         end

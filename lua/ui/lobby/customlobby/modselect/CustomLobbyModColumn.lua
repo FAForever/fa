@@ -36,7 +36,7 @@ local CustomLobbyModCatalog = import("/lua/ui/lobby/customlobby/modselect/custom
 local CustomLobbyModList = import("/lua/ui/lobby/customlobby/modselect/customlobbymodlist.lua")
 local CustomLobbyPickerColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbypickercolumn.lua").CustomLobbyPickerColumn
 local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
-local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -247,7 +247,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
         local entries = { {
             label = LOC("<LOC customlobby_0069>Save selection..."),
             action = function()
-                CustomLobbyDialog.Prompt("Name this preset", nil, function(name)
+                CustomLobbyQuestion.Prompt("Name this preset", nil, function(name)
                     if name ~= "" then
                         ModUtilities.SavePreset(name, self.Selection)
                     end

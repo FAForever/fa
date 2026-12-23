@@ -144,12 +144,10 @@ local function NameColor(player)
     local localModel = CustomLobbyLocalModel.GetSingleton()
     if not player.Human then
         return Style.Color.NameAI
-    elseif player.OwnerID == localModel.HostID() then
-        return Style.Color.NameHost
     elseif player.OwnerID == localModel.LocalPeerId() then
-        return Style.Color.NameOwn
+        return player.OwnerID == localModel.HostID() and Style.Color.NameHost or Style.Color.NameOwn
     end
-    return Style.Color.NamePlayer
+    return player.OwnerID == localModel.HostID() and Style.Color.NameHost or Style.Color.NamePlayer
 end
 
 --- The picked factions as a list of small icons, so a random pick is legible as the factions it is
@@ -299,8 +297,8 @@ local function Signature(slots)
             .. "|" .. (entry.Closed and "C" or "_")
             .. (entry.SpawnMex and "M" or "_")
             .. (entry.Locked and "L" or "_")
-            .. "|" .. (pv and (pv.colorHex .. pv.name .. pv.nameColor .. pv.team .. (pv.ready and "R" or "_") .. (pv.human and "H" or "_") .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
-            .. "|" .. (cv and (tostring(cv.rating) .. cv.text .. cv.textColor) or "-")
+            .. "|" .. (pv and (tostring(pv.colorHex) .. pv.name .. tostring(pv.nameColor) .. pv.team .. (pv.ready and "R" or "_") .. (pv.human and "H" or "_") .. pv.rating .. pv.games .. tostring(pv.flag) .. tostring(pv.avatar) .. table.concat(pv.factionIcons, ",")) or "-")
+            .. "|" .. (cv and (tostring(cv.rating) .. cv.text .. tostring(cv.textColor)) or "-")
             .. (entry.Connecting and "~" or "")
             .. (entry.BadMap and "!" or "")
             .. "|" .. tostring(entry.StartSpot)

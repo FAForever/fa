@@ -42,7 +42,7 @@ local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customl
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyCpuTest = import("/lua/ui/lobby/customlobby/customlobbycputest.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
-local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 
@@ -1043,7 +1043,7 @@ local function LeaveWithNotice(instance, text)
     end
     instance.IsOver = true
     CloseDialogs()      -- a question about the silent host has its answer now
-    TrackDialog(CustomLobbyDialog.Ask(text, "OK", function()
+    TrackDialog(CustomLobbyQuestion.Ask(text, "OK", function()
         import("/lua/ui/lobby/lobby.lua").Leave(true)
     end))
 end
@@ -1685,7 +1685,7 @@ function HostKeepAliveThread(instance, hostId)
         if not waiting and quiet > threshold then
             waiting = true
             LOG("CustomLobby: the host has been silent for " .. math.floor(quiet / 1000) .. " s")
-            TrackDialog(CustomLobbyDialog.Ask("The connection to the host timed out.",
+            TrackDialog(CustomLobbyQuestion.Ask("The connection to the host timed out.",
                 "Keep trying", function()
                     local now = instance:GetPeer(hostId)
                     threshold = ((now and now.quiet) or 0) + QuietTimeout
@@ -3053,7 +3053,7 @@ function RequestLaunch(observersConfirmed, mapPicked)
     local observers = launch.Observers() or {}
     if not ObserversAllowed() and table.getn(observers) > 0 then
         if not observersConfirmed then
-            TrackDialog(CustomLobbyDialog.Ask(
+            TrackDialog(CustomLobbyQuestion.Ask(
                 "Observers are not allowed in this game. Launching removes the " .. table.getn(observers)
                     .. " observer(s) from the lobby. Continue?",
                 "<LOC tooltipui0173>Launch Game", function() RequestLaunch(true) end,

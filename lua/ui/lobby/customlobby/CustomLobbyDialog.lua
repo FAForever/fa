@@ -155,10 +155,11 @@ end
 -------------------------------------------------------------------------------
 --#region Dialogs
 
---- A dialog's content. Both methods are optional.
+--- A dialog's content. All methods are optional.
 ---@class UICustomLobbyDialogContent : Control
 ---@field Initialize? fun(self: UICustomLobbyDialogContent)                    # runs once it is mounted and centred, so it may read geometry
 ---@field OnDialogKey? fun(self: UICustomLobbyDialogContent, keyCode: number, event: KeyEvent)
+---@field TakeFocus? fun(self: UICustomLobbyDialogContent): boolean            # takes the keyboard for a part of its own, or returns false
 
 --- Holds the one open instance of a dialog.
 ---@class UICustomLobbyDialogHandle
@@ -176,6 +177,7 @@ local Handle = ClassSimple {
     ---@param parent Control | nil
     ---@param build fun(parent: Control, close: fun()): UICustomLobbyDialogContent
     ---@param onClosed? fun()
+    ---@return Popup
     Open = function(self, parent, build, onClosed)
         self:Close()
         parent = parent or GetFrame(0)
@@ -194,7 +196,13 @@ local Handle = ClassSimple {
                 content:OnDialogKey(keyCode, event)
             end
         end
-        Track(popup, CatchKeys(popup, onKey), function()
+        local catchKeys = CatchKeys(popup, onKey)
+        local function takeFocus()
+            if not (content.TakeFocus and content:TakeFocus()) then
+                catchKeys()
+            end
+        end
+        Track(popup, takeFocus, function()
             if self.Popup == popup then
                 self.Popup = false
             end
@@ -206,6 +214,7 @@ local Handle = ClassSimple {
         if content.Initialize then
             content:Initialize()
         end
+        return popup
     end,
 
     --- Closes the dialog if it is open.
@@ -222,63 +231,6 @@ local Handle = ClassSimple {
 ---@return UICustomLobbyDialogHandle
 function CreateHandle()
     return Handle()
-end
-
---- Asks for one line of text. `onInput` gets it on Enter or OK; returning true keeps the prompt open.
---- Esc, Cancel and a click outside dismiss it.
----@param title string
----@param text? string        # the text to start from
----@param onInput fun(text: string): boolean | nil
----@return InputDialog
-function Prompt(title, text, onInput)
-    local dialog = UIUtil.CreateInputDialog(GetFrame(0), title, function(_, input)
-        return onInput(input or "")
-    end, nil, text)
-    dialog.inputBox:SetFont(UIUtil.bodyFont, 12)
-    -- the text box would only clear itself on Esc
-    dialog.inputBox.OnEscPressed = function()
-        EscapeHandler.HandleEsc(false)
-        return true
-    end
-    Track(dialog, function() dialog.inputBox:AcquireFocus() end)
-    return dialog
-end
-
---- Asks a question with one or two buttons. Enter presses the first; Esc the second, or the only one.
---- The dialog closes before the button's callback runs.
----@param text string
----@param okText string
----@param onOk? fun()
----@param cancelText? string
----@param onCancel? fun()
----@return Popup
-function Ask(text, okText, onOk, cancelText, onCancel)
-    local popup
-    local answered = false
-
-    local function answer(callback)
-        return function()
-            if answered then
-                return
-            end
-            answered = true
-            popup:Close()
-            if callback then
-                callback()
-            end
-        end
-    end
-    local ok = answer(onOk)
-    local cancel = cancelText and answer(onCancel) or ok
-
-    popup = UIUtil.QuickDialog(GetFrame(0), text, okText, ok, cancelText, cancelText and cancel or nil, nil, nil, false)
-    popup.OnEscapePressed = cancel
-    Track(popup, CatchKeys(popup, function(_, event)
-        if event.KeyCode == UIUtil.VK_ENTER then
-            ok()
-        end
-    end))
-    return popup
 end
 
 --#endregion

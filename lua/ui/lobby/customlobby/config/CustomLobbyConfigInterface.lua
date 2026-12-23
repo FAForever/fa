@@ -20,11 +20,11 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The lobby's right column: the map's name, a box for the map, one for the options, and under it the two buttons
--- for the setup. The frames go around the map and the list only.
+-- The lobby's right column: a card for the map, one for the options, and under it the two buttons for the setup.
 --
---                    Seton's Clutch     map name (opens the map's page) and match quality
 --   ┌ map ─────────────────────────┐
+--   │ Seton's Clutch               │    opens the map's page
+--   │ Game quality: 80%            │    only for two teams
 --   │ preview (square, bound)      │    its buttons lie on it (CustomLobbyPreviewTools)
 --   │ by <author>  1.2M  300k      │    only for a map that declares them
 --   │ Unranked - ...               │    only for a game that is
@@ -66,12 +66,11 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local NameMaxChars = 30
 local MetaColor = Style.Color.TextSecondary
-local NameColor = Style.Color.TextSecondary
-local HeadHeight = 42            -- the map's name and the match quality, over the map's box
-local NameRoom = 180             -- how far a long map name may reach out of the column
-local ButtonGap = 4
-local ButtonsGap = 11            -- between the box of the options and the buttons under it
-local BoxGap = 16                -- between the boxes, whose frames stand out by 6 each
+local NameColor = Style.Color.TextBright
+local HeadHeight = 46            -- the map's name and the match quality, over the preview
+local ButtonGap = 8
+local ButtonsGap = 18            -- between the options and the buttons under them
+local BoxGap = 26                -- between the areas, whose cards stand out by 8 each
 local AuthorMaxChars = 24
 local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
@@ -146,10 +145,10 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
 
-        self.Name = UIUtil.CreateText(self, "", Style.Size.Title, Style.Font.Label, true)
+        self.Name = UIUtil.CreateText(self, "", Style.Size.Title, Style.Font.Title)
         self.Name:SetColor(NameColor)
-        self.Quality = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Label, true)
-        self.Quality:SetColor(Style.Color.TextBody)
+        self.Quality = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Label)
+        self.Quality:SetColor(Style.Color.TextMuted)
         Tooltip.AddControlTooltipManual(self.Quality, "Match quality",
             "How likely an even game is, by the players' ratings (Trueskill). It shows for two teams only, and not when a spawn mode moves players at launch.")
 
@@ -203,21 +202,21 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
     ---@param self UICustomLobbyConfigInterface
     __post_init = function(self)
-        -- the map's name and the quality stand over the preview, right-aligned as in the FAF lobby
-        Layouter(self.Name):AtRightIn(self, 2):AtTopIn(self, -1):End()
-        self.Name:SetClipToWidth(true)
-        self.Name.Left:Set(function()
-            return math.max(self.Left() - LayoutHelpers.ScaleNumber(NameRoom), self.Right() - LayoutHelpers.ScaleNumber(2) - self.Name.TextAdvance())
-        end)
-        Layouter(self.Quality):AtRightIn(self, 2):AtTopIn(self, 18):End()
-
-        Layouter(self.MapBox):AtLeftIn(self):AtRightIn(self):AtTopIn(self, HeadHeight):End()
+        Layouter(self.MapBox):AtLeftIn(self):AtRightIn(self):AtTopIn(self):End()
         self.MapBox.Bottom:Set(function()
             return self.IsUnranked() and self.Ranked.Bottom() or self.HasMeta() and self.Meta.Bottom() or self.Preview.Bottom()
         end)
         self.MapBox.Height:Set(function() return self.MapBox.Bottom() - self.MapBox.Top() end)
 
-        Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox):End()
+        -- the map's name and the quality stand over the preview
+        Layouter(self.Name):AtLeftIn(self.MapBox, 2):AtTopIn(self.MapBox, -2):End()
+        self.Name:SetClipToWidth(true)
+        self.Name.Width:Set(function()
+            return math.min(self.Name.TextAdvance(), self.MapBox.Width() - LayoutHelpers.ScaleNumber(2))
+        end)
+        Layouter(self.Quality):AtLeftIn(self.MapBox, 2):AtTopIn(self.MapBox, 22):End()
+
+        Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox, HeadHeight):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
 
         self:LayoutMeta()
@@ -227,9 +226,10 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         local buttons = { self.OptionsButton, self.PresetsButton }
         for index, control in ipairs(buttons) do
             local button, first = control, index == 1     -- a loop's own variables are shared by its closures
-            Layouter(button):AtBottomIn(self):Height(Controls.PlateHeight):End()
-            button.Width:Set(function() return math.floor((self.Width() - LayoutHelpers.ScaleNumber(ButtonGap)) / 2) end)
-            button.Left:Set(function() return first and self.Left() or self.Right() - button.Width() end)
+            Layouter(button):AtBottomIn(self):Height(Controls.PlateHeight):End()     -- they are as wide as the cards
+            local outset = LayoutHelpers.ScaleNumber(8)
+            button.Width:Set(function() return math.floor((self.Width() + 2 * outset - LayoutHelpers.ScaleNumber(ButtonGap)) / 2) end)
+            button.Left:Set(function() return first and self.Left() - outset or self.Right() + outset - button.Width() end)
         end
         Layouter(self.OptionsBox)
             :AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.MapBox, BoxGap):AtBottomIn(self, Controls.PlateHeight + ButtonsGap)

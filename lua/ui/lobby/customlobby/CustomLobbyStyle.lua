@@ -26,9 +26,8 @@
 -- fill `ff141a20` here, `ff1a2630` there). This collapses each role to **one** named token.
 --
 -- Not a model and not on the wire — pure reference data (plus a couple of trivial control factories).
--- The look is the FAF lobby's: near-black glass over the faction painting, the metal bracket frames of
--- `/scx_menu/lan-game-lobby/` (`Frame`), grey bars, pale cyan text. The frames, buttons and tooltips
--- follow the skin of our faction; the colours here don't, so text stays readable in every skin.
+-- The look is the FAF client's: flat surfaces a step apart, hairlines, round corners, its font sizes and its
+-- colours, in whichever of its themes the player uses (`CustomLobbyTheme`).
 --
 -- Usage:
 --     local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -42,74 +41,28 @@
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
+local Themes = import("/lua/ui/lobby/customlobby/customlobbythemes.lua")
 
 -------------------------------------------------------------------------------
 --#region Colour tokens (aarrggbb)
 
---- Semantic colour roles. One canonical value each — pick the token by what it *means*, not its hue.
-Color = {
-    -- Surfaces — the grey ramp, darkest (input wells) to lightest (raised/hover).
-    SurfaceSunken  = 'ff0a0b0d',   -- input fields, wells (text sits in them)
-    BackdropDeep   = 'ff000000',   -- the deepest backdrop behind panels
-    Surface        = 'ff17191c',   -- a panel / card fill
-    SurfaceRaised  = 'ff2a2d30',   -- a raised or hovered surface, a selected row
-    Panel          = '90000000',   -- the backdrop of a main-screen panel; lets the lobby image glimmer
-    Row            = '66000000',   -- a slot row / card
-    RowHover       = 'ff26292c',
-    RowOwn         = 'ff303437',   -- the local player's own row
-    Popup          = 'f8000000',   -- the fill of a menu / popover / picker
-    Selected       = 'ff565d60',   -- a selected row, the active tab, a toggle that is on
-    Button         = 'ff2a2d30',   -- a small text button
-    ButtonHover    = 'ff44494c',
-    Badge          = 'ff3a3e41',   -- a count pill
-    Scrim          = 'd0000000',   -- the translucent backdrop behind a modal / popover
-    Transparent    = '00000000',
+--- The colour roles, by what they mean: surfaces, borders, text, accents, player names, overlays. Each is a
+--- LazyVar over the theme's colour, which a control takes like any other colour and follows when the theme
+--- changes. The values are the FAF client's (`CustomLobbyThemes`).
+---@type table<string, LazyVar<Color>>
+Color = {}
+for role, color in Themes.Themes[Themes.Default] do
+    Color[role] = LazyVarCreate(color)
+end
 
-    -- Borders.
-    BorderSubtle   = 'ff333333',   -- a faint divider / input border
-    Border         = 'ff43494c',   -- the default control border
-    BorderStrong   = 'ff8a9696',   -- an emphasised / focused border
-
-    -- Text — bright to faint.
-    White          = 'ffffffff',   -- player names, a tint that keeps a texture's own colour
-    Black          = 'ff000000',   -- text on a bright marker, the letterbox behind a map
-    TextBright     = 'ffe4eded',   -- headings, the on-dark emphasis
-    TextBody       = 'ffbadbdb',   -- normal body text
-    TextSecondary  = 'ffb9bfb9',   -- labels, secondary text (the most-used role)
-    TextMuted      = 'ff8b9393',   -- timestamps, hints, a pending line
-    TextFaint      = 'ff626a6a',   -- placeholder, disabled text
-    TextInverse    = 'ff000000',   -- text ON a bright accent fill
-
-    -- Accents.
-    Accent         = 'ff7fb3ff',   -- the primary highlight (light blue) — selection, focus, links
-    AccentStrong   = 'ff4060cc',   -- an active / pressed accent
-    AccentSoft     = 'ffaecbff',   -- a soft accent tint
-    Gold           = 'ffd9c97a',   -- a warm highlight — flags, "moved", a notable value
-    Warning        = 'ffd0a24c',   -- a caution amber
-    Positive       = 'ff7ad97a',   -- ready / success green
-    Negative       = 'ffcc4040',   -- danger / error red
-    NegativeSoft   = 'ffff6b6b',   -- error text on a dark surface
-    NegativeFill   = 'ff7a2d2d',   -- the fill of something forbidden (a restricted unit)
-    Rejected       = 'ff8a5a52',   -- a chat line the host dropped
-    WhisperBorder  = 'ff6a5680',   -- the chat field's border while whispering
-    Whisper        = 'ffc9a6e0',   -- private chat (a soft violet, distinct from the blue accent)
-
-    -- Player names, by who it is (the FAF lobby's code).
-    NameHost       = 'ffffc726',
-    NameOwn        = 'ff8f8fff',
-    NamePlayer     = 'ff64d264',
-    NameAI         = 'ffdbdbb9',
-    SeatClosed     = 'ffdc143c',   -- "Closed" on a closed seat
-    SeatSpawnMex   = 'ff3fa548',   -- a closed seat that spawns mass
-
-    -- Overlays — translucent white, laid over a surface.
-    OverlayHover   = '22ffffff',   -- a faint hover highlight
-    OverlayPress   = '33ffffff',   -- a stronger pressed highlight
-
-    -- Markers — the numbered start spots on a map preview.
-    Marker         = 'cc1c2228',
-    MarkerMuted    = '661c2228',   -- a closed spot
-}
+--- Takes the colours of a theme.
+---@param colors table<string, Color>
+function SetColors(colors)
+    for role, color in colors do
+        Color[role]:Set(color)
+    end
+end
 
 --#endregion
 
@@ -129,27 +82,26 @@ Space = {
     Xxxl = 24,
 }
 
---- The type families. All text has the game's own font, the one of the button faces.
+--- The type families: the client's font for everything, which the lobby's skin brings.
 Font = {
-    Body  = UIUtil.buttonFont,
-    Label = UIUtil.buttonFont,   -- headings of the main screen, column labels and player names
-    Title = UIUtil.buttonFont,   -- titles and section headings of the dialogs
-    Button = UIUtil.buttonFont,
+    Body  = UIUtil.bodyFont,
+    Label = UIUtil.bodyFont,
+    Title = UIUtil.bodyFont,
+    Button = UIUtil.bodyFont,
     Fixed = UIUtil.fixedFont,
 }
 
---- The font has more room under its letters than over them: a text centred beside something goes down this much.
-TextDrop = 1
+--- How far a text centred beside something has to go down to look centred.
+TextDrop = 0
 
---- The type-size scale (point sizes passed to `UIUtil.CreateText`). The game's font has lines of one pixel
---- up to 12 points and of two from 13 on, which looks bold in anything but a title. So all text is 12 at most.
+--- The type-size scale (what is passed to `UIUtil.CreateText`), as the client has it.
 Size = {
-    Tiny     = 11,   -- timestamps, tiny meta
+    Tiny     = 12,   -- timestamps, tiny meta
     Small    = 12,   -- dense secondary text
-    Body     = 12,   -- normal body text
-    Label    = 12,   -- control labels, list rows
-    Subtitle = 12,   -- section / tab headers
-    Title    = 18,   -- the lobby's and the map's name, panel titles
+    Body     = 13,   -- normal body text
+    Label    = 13,   -- control labels, list rows
+    Subtitle = 13,   -- section / tab headers
+    Title    = 18,   -- the lobby's name, panel titles
     Hero     = 18,   -- dialog titles
 }
 
@@ -190,14 +142,14 @@ function Divider(parent)
     return bitmap
 end
 
---- The FAF lobby's metal bracket frame around `control`. It lies outside the control (about 6px), takes
---- no clicks and follows the skin.
+--- The surface under an area: a card of the lobby, or another look of `CustomLobbyBox`. It stands out by 8 on
+--- every side and takes no clicks.
 ---@param control Control
----@return Border
-function Frame(control)
-    local border = UIUtil.SurroundWithBorder(control, '/scx_menu/lan-game-lobby/frame/')
-    border:DisableHitTest(true)
-    return border
+---@param look? string
+---@param side? number      # how far it stands out to the left and right, if not 8
+---@return UICustomLobbyBox
+function Frame(control, look, side)
+    return import("/lua/ui/lobby/customlobby/customlobbybox.lua").Surround(control, look, side)
 end
 
 ---@class UICustomLobbyHoverOverlay : Bitmap

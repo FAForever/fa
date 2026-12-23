@@ -278,7 +278,7 @@ local Popover = ClassUI(Group) {
             }
         end
 
-        self.Obsolete = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC customlobby_0032>Hide old versions", true, 11)
+        self.Obsolete = Controls.CreateCheckbox(self, "<LOC customlobby_0032>Hide old versions", true, 11)
         self.Obsolete:SetCheck(filter.HideObsolete, true)
         self.Obsolete.OnCheck = function(_, checked)
             filter.HideObsolete = checked

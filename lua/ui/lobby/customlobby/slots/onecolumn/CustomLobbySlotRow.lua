@@ -40,6 +40,9 @@ local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslo
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
+--- The unscaled height of the boxes around the values that can be changed.
+local FieldHeight = 20
+
 ---@class UICustomLobbySlotRow : UICustomLobbySlotBase
 ---@field SlotNumber Text
 ---@field Avatar Bitmap
@@ -133,12 +136,12 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):AtVerticalCenterIn(self):Width(28):Height(28):End()
 
         Layouter(self.Fields.name)
-            :Left(Columns.NameLeftEdge(self, -6)):Right(Columns.NameFieldRightEdge(self)):AtVerticalCenterIn(self):Height(20)
+            :Left(Columns.NameLeftEdge(self, -6)):Right(Columns.NameFieldRightEdge(self)):AtVerticalCenterIn(self):Height(FieldHeight)
             :End()
         for _, kind in { 'color', 'faction', 'team' } do
-            Layouter(self.Fields[kind]):Left(Columns.LeftEdge(self, kind)):Width(Columns.Width(kind)):AtVerticalCenterIn(self):Height(20):End()
+            Layouter(self.Fields[kind]):Left(Columns.LeftEdge(self, kind)):Width(Columns.Width(kind)):AtVerticalCenterIn(self):Height(FieldHeight):End()
         end
-        Layouter(self.MenuZone):AtRightIn(self.Fields.name):AtTopIn(self.Fields.name):Width(26):Height(20):Over(self, 20):End()
+        Layouter(self.MenuZone):AtRightIn(self.Fields.name):AtTopIn(self.Fields.name):Width(26):Height(FieldHeight):Over(self, 20):End()
 
         Layouter(self.CpuHover):Left(Columns.LeftEdge(self, 'cpu')):Width(Columns.Width('cpu')):AtTopIn(self):AtBottomIn(self):Over(self, 20):End()
         Layouter(self.ColorZone):Fill(self.Fields.color):Over(self, 20):End()

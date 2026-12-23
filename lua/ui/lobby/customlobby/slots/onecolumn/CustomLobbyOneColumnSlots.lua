@@ -35,16 +35,17 @@ local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbySlotRow = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotrow.lua")
-local RowTexture = import("/lua/ui/lobby/customlobby/slots/customlobbyslotbase.lua").RowTexture
 local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
 
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local SlotHeight = 22
-local ColumnHeaderHeight = 22     -- the column-label row above the slot rows (production table header)
+-- a row gets as much height as the table has for it, within reason
+local MinRowHeight, MaxRowHeight = 20, 30
+local ColumnHeaderHeight = 24     -- the column labels over the rows
 
 ---@class UICustomLobbyOneColumnSlots : Group
 ---@field Trash TrashBag
@@ -52,7 +53,8 @@ local ColumnHeaderHeight = 22     -- the column-label row above the slot rows (p
 ---@field Header Group                   # the column-label row, on the same columns as the slot rows
 ---@field NameHeader Text
 ---@field HeaderLabels table<string, Text>
----@field Strips Bitmap[]
+---@field Lines Bitmap[]                # a hairline under each row
+---@field RowHeight LazyVar<number>      # scaled
 ---@field Rows UICustomLobbySlotBase[]
 ---@field SlotCountObserver LazyVar
 local CustomLobbyOneColumnSlots = Class(Group) {
@@ -70,8 +72,8 @@ local CustomLobbyOneColumnSlots = Class(Group) {
         self.Header = Group(self, "CustomLobbySlotColumnHeader")
         self.HeaderLabels = {}
         local function makeHeader(text)
-            local label = UIUtil.CreateText(self.Header, text, Style.Size.Label, Style.Font.Label, true)
-            label:SetColor(Style.Color.TextBody)
+            local label = UIUtil.CreateText(self.Header, text, Style.Size.Small, Style.Font.Label)
+            label:SetColor(Style.Color.TextMuted)
             return label
         end
         self.NameHeader = makeHeader("<LOC NICKNAME>Nickname")
@@ -86,12 +88,18 @@ local CustomLobbyOneColumnSlots = Class(Group) {
             self.HeaderLabels[col.key] = label
         end
 
-        -- the art of all rows, so the ones past the map's seats stay visible as empty strips
-        self.Strips = {}
+        self.Lines = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-            self.Strips[slot] = UIUtil.CreateBitmap(self, RowTexture)
-            self.Strips[slot]:DisableHitTest()
+            self.Lines[slot] = Style.Divider(self)
         end
+
+        local slotCount = CustomLobbySessionModel.GetSingleton().SlotCount
+        self.RowHeight = self.Trash:Add(LazyVarCreate(1))
+        self.RowHeight:Set(function()
+            local room = self.Height() - LayoutHelpers.ScaleNumber(ColumnHeaderHeight)
+            return math.max(LayoutHelpers.ScaleNumber(MinRowHeight),
+                math.min(LayoutHelpers.ScaleNumber(MaxRowHeight), math.floor(room / math.max(1, slotCount()))))
+        end)
 
         self.Rows = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
@@ -118,22 +126,17 @@ local CustomLobbyOneColumnSlots = Class(Group) {
         end
         self.HeaderLabels.ready:SetCenteredHorizontally(true)     -- wider than its column
 
-        for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-            Layouter(self.Strips[slot])
-                :AtLeftIn(self):AtRightIn(self):AtTopIn(self, ColumnHeaderHeight + (slot - 1) * SlotHeight):Height(SlotHeight - 1)
-                :End()
-        end
-
         -- stack the rows top-to-bottom under the header (slot i sits under slot i-1)
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             local row = self.Rows[slot]
-            local builder = Layouter(row):AtLeftIn(self):AtRightIn(self):Height(SlotHeight)
+            local builder = Layouter(row):AtLeftIn(self):AtRightIn(self):Height(function() return self.RowHeight() end)
             if slot == 1 then
                 builder:AnchorToBottom(self.Header, 0)
             else
                 builder:AnchorToBottom(self.Rows[slot - 1], 0)
             end
             builder:End()
+            Layouter(self.Lines[slot]):AtLeftIn(self):AtRightIn(self):AtBottomIn(row):Height(1):End()
         end
     end,
 
@@ -142,7 +145,7 @@ local CustomLobbyOneColumnSlots = Class(Group) {
     ---@param count number
     OnSlotCountChanged = function(self, count)
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-            self.Strips[slot]:SetAlpha(slot <= count and 0.0 or 0.6)
+            self.Lines[slot]:SetAlpha(slot < count and 1.0 or 0.0)
             if slot <= count then
                 self.Rows[slot]:Show()
             else

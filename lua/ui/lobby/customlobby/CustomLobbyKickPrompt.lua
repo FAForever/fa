@@ -25,13 +25,13 @@
 -- legacy lobby's `lastKickMessage` pref) and offered again next time. Cancelling kicks nobody.
 
 local Prefs = import("/lua/user/prefs.lua")
-local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 
 --- The pref holding the last kick message (the legacy lobby's key, so it carries over).
 local LastMessageKey = 'lastKickMessage'
 
 --- The open prompt, or false; it hangs off frame 0, so the lobby closes it with the rest (`Close`).
----@type InputDialog | false
+---@type Popup | false
 local Instance = false
 
 --- Asks the host to confirm removing `name`, with an optional message, then runs `kick(message)`.
@@ -41,7 +41,7 @@ local Instance = false
 function Open(name, kick)
     Close()
     local last = Prefs.GetFromCurrentProfile(LastMessageKey) or ""
-    Instance = CustomLobbyDialog.Prompt("Remove " .. tostring(name) .. "? Message (optional):", last,
+    Instance = CustomLobbyQuestion.Prompt("Remove " .. tostring(name) .. "? Message (optional):", last,
         function(message)
             Instance = false
             Prefs.SetToCurrentProfile(LastMessageKey, message)

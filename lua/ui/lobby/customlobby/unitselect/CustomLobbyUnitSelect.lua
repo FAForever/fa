@@ -82,7 +82,9 @@ local TileSize = 48
 local TileGap = 4
 local TileStride = TileSize + TileGap
 local TileIconInset = 2
-local TileIdle = Style.Color.Surface      -- an unselected tile's background
+local TileIdle = Style.Color.Transparent      -- an unselected tile's background
+local PresetIdle = Style.Color.IconGround  -- the same for a preset, whose icon is white
+local PresetSelected = Style.Color.Rejected
 local TileHover = Style.Color.SurfaceRaised
 local TileSelected = Style.Color.NegativeFill  -- a restricted preset/unit is lit red (forbidden)
 local TileIconDim = 0.55         -- icon alpha when not restricted
@@ -106,7 +108,7 @@ local FactionPresetKeys = {
 }
 
 -- faction-tab chrome
-local TabBgIdle = Style.Color.SurfaceSunken
+local TabBgIdle = Style.Color.Transparent
 local TabBgActive = Style.Color.Selected
 local TabBgHover = Style.Color.SurfaceRaised
 
@@ -206,9 +208,9 @@ local IconTile = ClassUI(Group) {
 
     ---@param self UICustomLobbyIconTile
     ApplyVisual = function(self)
-        local bg = TileIdle
+        local bg = self.DimWhenSelected and TileIdle or PresetIdle
         if self.Selected then
-            bg = TileSelected
+            bg = self.DimWhenSelected and TileSelected or PresetSelected
         elseif self.Hovered then
             bg = TileHover
         end

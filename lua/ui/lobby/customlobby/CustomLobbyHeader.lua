@@ -20,9 +20,8 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The strip along the top of the lobby, arranged like the FAF lobby's: the game version and the game's
--- title on the left, the faction emblems in the middle, the settings button on the
--- right. (The map's name and the match quality stand over the map: CustomLobbyConfigInterface.)
+-- The strip along the top of the lobby: the game's title and the game version on the left, the faction emblems in
+-- the middle, and on the right whether the client is connected, and the settings button. (The map's name and the match quality stand over the map: CustomLobbyConfigInterface.)
 --
 -- The host clicks the title to rename the game and right-clicks it to write the rules, which its tooltip
 -- shows. Both are session state, so everyone sees them.
@@ -33,7 +32,7 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
-local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyFactionBar = import("/lua/ui/lobby/customlobby/customlobbyfactionbar.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
@@ -46,11 +45,8 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local DefaultTitle = "Custom game"      -- shown until the host renames the game
 
---- The middle of the frame's notch for the version.
-local VersionCentre = 110
-
---- What the title leaves free on the right, for the emblems.
-local TextRight = 626
+--- The least room between the title and the emblems.
+local TitleGap = 16
 
 ---@class UICustomLobbyHeader : Group
 ---@field Trash TrashBag
@@ -68,7 +64,7 @@ local CustomLobbyHeader = Class(Group) {
         self.Trash = TrashBag()
 
         local version, gametype, commit = import("/lua/version.lua").GetVersionData()
-        self.Version = UIUtil.CreateText(self, LOC("<LOC lobui_0466>Game version ") .. version, 9, Style.Font.Body, true)
+        self.Version = UIUtil.CreateText(self, LOC("<LOC lobui_0466>Game version ") .. version, Style.Size.Small, Style.Font.Body)
         self.Version:SetColor(Style.Color.TextFaint)
         Tooltip.AddControlTooltipManual(self.Version, "<LOC lobui_0467>Version control", string.format(
             LOC("<LOC lobui_0468>Game version: %s\nGame type: %s\nCommit hash: %s"), version, gametype, string.sub(commit, 1, 8)))
@@ -84,6 +80,7 @@ local CustomLobbyHeader = Class(Group) {
             end,
         })
 
+
         local session = CustomLobbySessionModel.GetSingleton()
         self.TitleObserver = self.Trash:Add(LazyVarDerive(session.Title, function(titleLazy)
             local title = titleLazy()
@@ -93,25 +90,27 @@ local CustomLobbyHeader = Class(Group) {
 
     ---@param self UICustomLobbyHeader
     __post_init = function(self)
-        Layouter(self.Version):AtTopIn(self, 3):End()
-        self.Version.Left:Set(function()
-            return math.floor(self.Left() + LayoutHelpers.ScaleNumber(VersionCentre) - self.Version.Width() / 2)
-        end)
-        Layouter(self.Title):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 19):End()
+        Layouter(self.Factions):AtHorizontalCenterIn(self):AtVerticalCenterIn(self):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
+        Layouter(self.Title):AtLeftIn(self, 16):AtVerticalCenterIn(self):End()
         self.Title:SetClipToWidth(true)
-        Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 11):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
-        Layouter(self.SettingsButton):AtRightIn(self, 18):AtTopIn(self, 6):Width(96):Height(Controls.PlateHeight):End()
+        -- the version stands behind the title, which gives way to it
+        self.Title.Width:Set(function()
+            local room = self.Factions.Left() - self.Title.Left() - self.Version.Width() - LayoutHelpers.ScaleNumber(2 * TitleGap)
+            return math.max(1, math.min(self.Title.TextAdvance(), room))
+        end)
+        Layouter(self.Version):AnchorToRight(self.Title, 12):AtVerticalCenterIn(self, 2):End()
+        Layouter(self.SettingsButton):AtRightIn(self, 12):AtVerticalCenterIn(self):Width(112):Height(Controls.PlateHeight):End()
     end,
 
     --- The title: it lights up under the host's cursor, and its tooltip has the rules.
     ---@param self UICustomLobbyHeader
     CreateTitle = function(self)
-        self.Title = UIUtil.CreateText(self, DefaultTitle, Style.Size.Title, Style.Font.Label, true)
-        self.Title:SetColor(Style.Color.TextSecondary)
+        self.Title = UIUtil.CreateText(self, DefaultTitle, Style.Size.Title, Style.Font.Title)
+        self.Title:SetColor(Style.Color.TextBright)
         self.Title.HandleEvent = function(control, event)
             local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
             if event.Type == 'MouseEnter' then
-                control:SetColor(isHost and Style.Color.White or Style.Color.TextSecondary)
+                control:SetColor(isHost and Style.Color.TextSecondary or Style.Color.TextBright)
                 local rules = CustomLobbySessionModel.GetSingleton().Rules()
                 local body = LOC("<LOC lobui_0464>Game Rules") .. ": " .. (rules ~= "" and rules or "-")
                 if isHost then
@@ -119,7 +118,7 @@ local CustomLobbyHeader = Class(Group) {
                 end
                 Tooltip.CreateMouseoverDisplay(control, { text = control:GetText(), body = body }, nil, true)
             elseif event.Type == 'MouseExit' then
-                control:SetColor(Style.Color.TextSecondary)
+                control:SetColor(Style.Color.TextBright)
                 Tooltip.DestroyMouseoverDisplay()
             elseif event.Type == 'ButtonPress' and isHost then
                 Tooltip.DestroyMouseoverDisplay()
@@ -136,14 +135,14 @@ local CustomLobbyHeader = Class(Group) {
 
     ---@param self UICustomLobbyHeader
     OpenRenameDialog = function(self)
-        CustomLobbyDialog.Prompt("Game title", CustomLobbySessionModel.GetSingleton().Title(), function(title)
+        CustomLobbyQuestion.Prompt("Game title", CustomLobbySessionModel.GetSingleton().Title(), function(title)
             CustomLobbyController.RequestSetTitle(title)
         end)
     end,
 
     ---@param self UICustomLobbyHeader
     OpenRulesDialog = function(self)
-        CustomLobbyDialog.Prompt("<LOC lobui_0464>Game Rules", CustomLobbySessionModel.GetSingleton().Rules(), function(rules)
+        CustomLobbyQuestion.Prompt("<LOC lobui_0464>Game Rules", CustomLobbySessionModel.GetSingleton().Rules(), function(rules)
             CustomLobbyController.RequestSetRules(rules)
         end)
     end,

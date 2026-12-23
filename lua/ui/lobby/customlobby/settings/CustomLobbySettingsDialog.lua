@@ -85,7 +85,7 @@ end
 ---@param tooltip string
 ---@return Checkbox
 local function CheckRow(parent, label, name, tooltip)
-    local box = UIUtil.CreateCheckbox(parent, '/CHECKBOX/', label, false, 12)
+    local box = Controls.CreateCheckbox(parent, label, false, 12)
     box:SetCheck(Settings.Get(name)() and true or false, true)
     box.OnCheck = function(_, checked)
         Settings.Set(name, checked)

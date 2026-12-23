@@ -39,7 +39,7 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyInterface = import("/lua/ui/lobby/customlobby/customlobbyinterface.lua")
-local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
@@ -165,7 +165,7 @@ function Leave(confirmed)
             return
         end
         local text = HasCommandLineArg("/gpgnet") and "Leave the lobby and quit the game?" or "<LOC lobby_0000>Exit game lobby?"
-        LeavePrompt = CustomLobbyDialog.Ask(text, "<LOC _Yes>Yes", function() Leave(true) end, "<LOC _No>No")
+        LeavePrompt = CustomLobbyQuestion.Ask(text, "<LOC _Yes>Yes", function() Leave(true) end, "<LOC _No>No")
         return
     end
     CloseLeavePrompt()

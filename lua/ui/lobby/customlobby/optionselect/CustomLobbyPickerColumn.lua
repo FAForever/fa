@@ -53,7 +53,7 @@ local ButtonGap = 4
 
 ---@class UICustomLobbyPickerColumnOptions
 ---@field Title UnlocalizedString
----@field Tall? boolean            # the body takes the whole column: no tabs, search or buttons
+---@field Tall? boolean            # the body takes the whole column, without a frame: no tabs, search or buttons
 
 ---@class UICustomLobbyPickerColumn : Group
 ---@field Trash TrashBag
@@ -61,7 +61,7 @@ local ButtonGap = 4
 ---@field Header Text
 ---@field Count Text
 ---@field Body Group
----@field BodyFrame Border
+---@field BodyFrame? UICustomLobbyBox
 ---@field Tabs UICustomLobbyPlateButton[]
 ---@field ActiveTab number
 ---@field Search? Edit
@@ -95,7 +95,10 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         self.SearchRow = Group(self, "SearchRow")
         self.Body = Group(self, "Body")
         self.FooterRow = Group(self, "FooterRow")
-        self.BodyFrame = Style.Frame(self.Body)
+        if not self.Tall then
+            -- as wide as the rows over and under it
+            self.BodyFrame = Style.Frame(self.Body, 'well', 0)
+        end
     end,
 
     ---@param self UICustomLobbyPickerColumn
@@ -113,7 +116,7 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         Controls.LayoutPlateGrid(self.TabRow, self.Tabs, math.max(1, table.getn(self.Tabs)), 0, TabHeight, ButtonGap)
         Controls.LayoutPlateGrid(self.FooterRow, self.Footer, math.max(1, table.getn(self.Footer)), 0, FooterHeight, ButtonGap)
         if self.Search then
-            Layouter(self.Search):AtLeftIn(self.SearchRow, 4):AtVerticalCenterIn(self.SearchRow):Height(Controls.SearchHeight):End()
+            Layouter(self.Search):AtLeftIn(self.SearchRow, 8):AtVerticalCenterIn(self.SearchRow):Height(Controls.SearchHeight):End()
             if self.Tool then
                 Layouter(self.Tool):AtRightIn(self.SearchRow):AtTopIn(self.SearchRow):AtBottomIn(self.SearchRow):Width(78):End()
                 Layouter(self.Search):AnchorToLeft(self.Tool, 6):End()

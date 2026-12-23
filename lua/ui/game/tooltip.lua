@@ -23,9 +23,17 @@ local createThread = false
 --- The point size of a tooltip's title, unless the caller gives one.
 local TitleSize = 14
 
----@param size number | nil     # nil for the usual one
-function SetTitleSize(size)
-    TitleSize = size or 14
+--- The fill behind a tooltip's description, and the colour of its text.
+local BodyColor, TextColor = 'FF000202', 'FFCCCCCC'
+
+--- Changes how tooltips look, beyond the colours of the skin. Without arguments they look as usual.
+---@param titleSize? number
+---@param bodyColor? Color
+---@param textColor? Color
+function SetStyle(titleSize, bodyColor, textColor)
+    TitleSize = titleSize or 14
+    BodyColor = bodyColor or 'FF000202'
+    TextColor = textColor or 'FFCCCCCC'
 end
 
 -- creates a tooltip box from ID table and with optional parameters
@@ -233,7 +241,7 @@ function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize,
     if text or desc then
         -- using Bitmap instead of Group so we do not need to create tooltip.extbg = Bitmap(tooltip)
         local tooltip = Bitmap(parent)
-        tooltip:SetSolidColor('FF000202') -- #FF000202 -- #E5B06AFF
+        tooltip:SetSolidColor(BodyColor)
         tooltip.Depth:Set(function() return parent.Depth() + 10000 end)
 
         if text then
@@ -291,7 +299,7 @@ function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize,
                     tooltip.desc[i].Width:Set(tooltip.desc[1].Width)
                     LayoutHelpers.Below(tooltip.desc[index], tooltip.desc[index-1])
                 end
-                tooltip.desc[i]:SetColor('FFCCCCCC') -- #FFCCCCCC
+                tooltip.desc[i]:SetColor(TextColor)
             end
             -- removed tooltip.extbg Bitmap because it is redundant by tooltip Bitmap
         end
