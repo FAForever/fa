@@ -175,15 +175,21 @@ function Divider(parent)
     return bitmap
 end
 
---- A faint hover-highlight overlay `Bitmap` (filled `OverlayHover`, hit-test disabled, hidden). The
---- caller fills it over a row/button and shows/hides it on MouseEnter/MouseExit.
+---@class UICustomLobbyHoverOverlay : Bitmap
+---@field SetHovered fun(self: UICustomLobbyHoverOverlay, hovered: boolean)
+
+--- A faint hover-highlight overlay, off at first. The caller fills it over a row/button and switches it
+--- with `SetHovered` on MouseEnter/MouseExit. It changes colour rather than visibility, because a grid
+--- shows everything in its rows when it lays them out.
 ---@param parent Control
----@return Bitmap
+---@return UICustomLobbyHoverOverlay
 function HoverOverlay(parent)
-    local bitmap = Bitmap(parent)
-    bitmap:SetSolidColor(Color.OverlayHover)
+    local bitmap = Bitmap(parent) --[[@as UICustomLobbyHoverOverlay]]
+    bitmap.SetHovered = function(self, hovered)
+        self:SetSolidColor(hovered and Color.OverlayHover or Color.Transparent)
+    end
+    bitmap:SetHovered(false)
     bitmap:DisableHitTest()
-    bitmap:Hide()
     return bitmap
 end
 

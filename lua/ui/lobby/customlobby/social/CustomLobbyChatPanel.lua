@@ -628,9 +628,9 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             row:EnableHitTest()
             row.HandleEvent = function(_, event)
                 if event.Type == 'MouseEnter' then
-                    highlight:Show()
+                    highlight:SetHovered(true)
                 elseif event.Type == 'MouseExit' then
-                    highlight:Hide()
+                    highlight:SetHovered(false)
                 elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                     CustomLobbyChatController.SetRecipient(line.ClickId)
                     self.EditBox:AcquireFocus()

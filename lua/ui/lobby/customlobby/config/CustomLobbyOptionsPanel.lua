@@ -221,9 +221,9 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         row:EnableHitTest()
         row.HandleEvent = function(_, event)
             if event.Type == 'MouseEnter' then
-                hover:Show()
+                hover:SetHovered(true)
             elseif event.Type == 'MouseExit' then
-                hover:Hide()
+                hover:SetHovered(false)
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 Collapsed[header.Key] = not Collapsed[header.Key]
                 -- the rebuild destroys this row, so not from inside its own event handler
