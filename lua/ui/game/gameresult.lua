@@ -9,6 +9,19 @@ local UIUtil = import("/lua/ui/uiutil.lua")
 
 local sessionInfo = SessionGetScenarioInfo()
 
+-- this module's state lives as long as the session's UI state, so this resets with each session
+local sessionEndLogged = false
+
+--- Logs `Session end: <reason>` for tooling that reads the log, at most once per session
+---@param reason string
+function LogSessionEnd(reason)
+    if sessionEndLogged then
+        return
+    end
+    sessionEndLogged = true
+    LOG("Session end: ", reason)
+end
+
 local OtherArmyResultStrings = {
     victory = '<LOC usersync_0001>%s wins!',
     defeat = '<LOC usersync_0002>%s has been defeated!',
@@ -45,7 +58,7 @@ function DoGameResult(armyIndex, result)
         return
     end
 
-    LOG("Session end: ", result)
+    LogSessionEnd(result)
 
     -- the autorun module is only loaded when the game was started with `/autorun`
     if HasCommandLineArg('/autorun') and import("/lua/AutorunSession.lua").ExitOnEnd() then
