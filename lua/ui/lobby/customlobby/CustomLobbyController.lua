@@ -3261,6 +3261,9 @@ end
 --- Keeps somebody else's lobby as our own last game: map, options, mods, restrictions and seats. We can
 --- then host a copy of it, with the FAF client's "Rehost last game" or the Rehost button of a new lobby.
 function CopyLobby()
+    if not CustomLobbyLaunchModel.GetSingleton().ScenarioFile() then
+        return      -- still connecting: there is nothing to copy, and the last game must survive that
+    end
     local ok, err = pcall(function()
         CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, BuildSetupSnapshot())
         CustomLobbyPresets.SaveLastRoster(BuildRosterSnapshot())

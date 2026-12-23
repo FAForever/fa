@@ -125,6 +125,7 @@ local ActionHeight = 68          -- the full-width action bar at the very bottom
 ---@field LoadButton Button      # host-only: open the engine's save/load dialog to load a skirmish save
 ---@field RehostButton Button    # the host restores the last launched game, a client copies this lobby
 ---@field IsHostObserver LazyVar
+---@field HostIDObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
 ---@field LaunchBlockObserver LazyVar
 ---@field SnowflakesObserver LazyVar  # lobby setting: snowflakes over the window
@@ -287,6 +288,11 @@ local CustomLobbyInterface = Class(Group) {
             end))
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
+        self.HostIDObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyLocalModel.GetSingleton().HostID, function(hostLazy)
+                self:OnHostChanged(hostLazy())
+            end)
+        )
         self.IsHostObserver = self.Trash:Add(
             LazyVarDerive(localModel.IsHost, function(isHostLazy)
                 self:OnIsHostChanged(isHostLazy())
@@ -456,13 +462,26 @@ local CustomLobbyInterface = Class(Group) {
         self.Config:Initialize()
     end,
 
+    --- Says who is in charge, or that we are still connecting to them.
+    ---@param self UICustomLobbyInterface
+    ---@param hostId UILobbyPeerId
+    OnHostChanged = function(self, hostId)
+        if CustomLobbyLocalModel.GetSingleton().IsHost() then
+            self.StatusLabel:SetText("You are the host.")
+        elseif hostId == "-1" then
+            self.StatusLabel:SetText("Connecting to the host...")
+        else
+            self.StatusLabel:SetText("The host controls the game.")
+        end
+    end,
+
     --- Tracks host status: updates the status line and shows the host-only Launch button only to the
     --- host. (Options editing lives on the right-column config gears, host-gated there; the
     --- right-column options summary stays read-only-visible to everyone.)
     ---@param self UICustomLobbyInterface
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
-        self.StatusLabel:SetText(isHost and "You are the host." or "The host controls the game.")
+        self:OnHostChanged(CustomLobbyLocalModel.GetSingleton().HostID())
         if not isHost then
             self.Title:SetColor(TitleColor)
         end
