@@ -113,7 +113,7 @@ local CustomLobbyHeader = Class(Group) {
         Layouter(self.Rules):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 45):End()
         self.Rules:SetClipToWidth(true)
         Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 16):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
-        Layouter(self.SettingsButton):AtRightIn(self, 40):AtTopIn(self, 3):End()
+        Layouter(self.SettingsButton):AtRightIn(self, 44):AtTopIn(self, 1):End()
     end,
 
     --- A line of text the host can click; it lights up under the host's cursor.

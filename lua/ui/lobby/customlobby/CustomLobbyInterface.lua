@@ -28,18 +28,21 @@
 -- The arrangement is the FAF lobby's, on its 1024x768 frame art (`Frame`, continued to the window's
 -- edges by `FrameLeft` / `FrameRight`):
 --
---   ┌ Header ─ version · title · rules ── factions ───────────── settings ─┐
---   ├──────────────────────────────────────────────────┬───────────────────┤
---   │ SlotsArea (up to 16 rows, or two columns of       │ RightArea          │
---   │   cards for a two-sided team mode)                │   map name, quality│
---   │                                                   │   preview + tools  │
---   ├───────────────────────────┬──────────────────────┤   facts            │
---   │ ChatArea (chat, logs,      │ Tools (host) and     │   options / mods / │
---   │   tabs of mods)            │ observers            │   units            │
---   ├───────────────────────────┴──────────────────────┴───────────────────┤
---   │ status line                                                           │
---   │ Exit  Load            Launch              Rehost  Presets  Patchnotes  │
---   └──────────────────────────────────────────────────────────────────────┘
+--   ┌──── version ──────────── factions ──────────────── Settings ─┐
+--   │ title, rules                                                  │
+--   │ ┌ slots ────────────────────────────────┐ ┌ map ───────────┐ │
+--   │ │ up to 16 rows, or two columns of cards │ │ preview, tools │ │
+--   │ └────────────────────────────────────────┘ └────────────────┘ │
+--   │ ┌ chat ───────────────┐ ┌ seats, observers ┐ ┌ options ────┐ │
+--   │ └─────────────────────┘ └──────────────────┘ └─────────────┘ │
+--   └──── Exit ─────────────── Launch / Ready ───────── Patchnotes ─┘
+--
+-- Two rules hold it together:
+--   * The metal buttons sit in the notches of the frame art, one in each, and there are no others: Settings
+--     at the top; Exit, Launch and Patchnotes at the bottom.
+--   * Everything else is in one of the five panels, on two shared rows. A panel is built the same way each
+--     time: title or tabs, content, cells at the foot (`Controls.CreateTitleBar`, `CreateCell`). A button
+--     belongs into the panel whose content it changes.
 --
 -- Every area is a component of its own; this one only places them and owns the bottom row.
 
@@ -58,7 +61,6 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
-local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbySlotsInterface = import("/lua/ui/lobby/customlobby/slots/customlobbyslotsinterface.lua")
@@ -68,7 +70,6 @@ local CustomLobbyChatPanel = import("/lua/ui/lobby/customlobby/social/customlobb
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyObserversPanel = import("/lua/ui/lobby/customlobby/social/customlobbyobserverspanel.lua")
 local CustomLobbyLogsPanel = import("/lua/ui/lobby/customlobby/social/customlobbylogspanel.lua")
-local CustomLobbyPresetSelect = import("/lua/ui/lobby/customlobby/presetselect/customlobbypresetselect.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -86,16 +87,19 @@ local LobbyHeight = 768
 
 -- where the areas lie on the 1024x768 frame art (left, top, width, height)
 local HeaderHeight = 70
-local SlotsRect = { 6, 70, 754, 374 }
-local ChatRect = { 11, 459, 423, 230 }
-local SideRect = { 457, 459, 298, 230 }
-local RightRect = { 771, 44, 240, 667 }
-local StatusTop = 698
-local SideGap = 14               -- between the tools and the observers under them
+local TopRow, TopRowHeight = 70, CustomLobbyConfigInterface.MapHeight
+local BottomRow = TopRow + TopRowHeight + CustomLobbyConfigInterface.PanelGap
+local BottomRowHeight = 237
+local SlotsRect = { 11, TopRow, 715, TopRowHeight }
+local ChatRect = { 11, BottomRow, 423, BottomRowHeight }
+local SideRect = { 449, BottomRow, 277, BottomRowHeight }
+local RightRect = { 742, TopRow, CustomLobbyConfigInterface.Width, BottomRow + BottomRowHeight - TopRow }
 
--- the centres of the bottom row's buttons
-local ButtonsTop = 721
-local LeaveX, LoadX, RehostX, PresetsX, PatchnotesX = 80, 190, 710, 820, 930
+-- the bottom row: the buttons in the notches of the frame art, by their centres
+local LeaveX, PatchnotesX = 110, 914
+local ButtonsTop = 724
+local LaunchTop = 700
+local StatusTop = 703
 
 ---@class UICustomLobbyInterface : Group
 ---@field Trash TrashBag
@@ -108,22 +112,22 @@ local LeaveX, LoadX, RehostX, PresetsX, PatchnotesX = 80, 190, 710, 820, 930
 ---@field SlotsArea Group
 ---@field Slots UICustomLobbySlotsInterface
 ---@field ChatArea Group
----@field ChatFrame Border
 ---@field ChatTabs UICustomLobbyTabs
 ---@field ChatBadge LazyVar        # unread chat lines, for the Chat tab's pill
 ---@field Tools UICustomLobbyTools
 ---@field Observers UICustomLobbyObserversPanel
----@field ObserversFrame Border
+---@field SideArea Group
+---@field SlotsHeading UICustomLobbyTitleBar
 ---@field RightArea Group
 ---@field Config UICustomLobbyConfigInterface
 ---@field SkinKey LazyVar
 ---@field SkinObserver LazyVar      # the skin follows our faction
 ---@field StatusLabel Text
 ---@field LaunchButton Button
----@field PresetsButton Button   # opens the setup-presets dialog (host loads/saves; a client may save only)
----@field LoadButton Button      # host-only: open the engine's save/load dialog to load a skirmish save
+---@field ReadyButton Button     # in the launch button's place for everyone but the host
+---@field OwnReady LazyVar<'ready' | 'unready' | 'unseated'>
+---@field OwnReadyObserver LazyVar
 ---@field PatchnotesButton Button
----@field RehostButton Button    # the host restores the last launched game, a client copies this lobby
 ---@field IsHostObserver LazyVar
 ---@field HostIDObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
@@ -160,8 +164,11 @@ local CustomLobbyInterface = Class(Group) {
         end
 
         self.Header = CustomLobbyHeader.Create(self.Content)
-        self.SlotsArea = Group(self.Content, "SlotsArea")
-        self.ChatArea = Group(self.Content, "ChatArea")
+        self.SlotsArea = Style.Panel(self.Content, "SlotsArea")
+        -- behind the headings, like the title of the other panels
+        self.SlotsHeading = Controls.CreateTitleBar(self.SlotsArea, "")
+        self.ChatArea = Style.Panel(self.Content, "ChatArea")
+        self.SideArea = Style.Panel(self.Content, "SideArea")
         self.RightArea = Group(self.Content, "RightArea")
 
         -- the skin of the frames and buttons follows our faction, as the background does
@@ -191,14 +198,12 @@ local CustomLobbyInterface = Class(Group) {
             return unread > 0 and tostring(unread) or ""
         end)
         self.ChatTabs = CustomLobbyTabs.Create(self.ChatArea, { Tabs = self:SocialTabs() })
-        self.ChatFrame = Style.Frame(self.ChatArea)
 
-        self.Tools = CustomLobbyTools.Create(self.Content)
-        self.Observers = CustomLobbyObserversPanel.Create(self.Content)
-        self.ObserversFrame = Style.Frame(self.Observers)
+        self.Tools = CustomLobbyTools.Create(self.SideArea)
+        self.Observers = CustomLobbyObserversPanel.Create(self.SideArea)
         --#endregion
 
-        --#region right column: the map preview + facts line + read-only options summary
+        --#region right column: the map and the setup
         self.Config = CustomLobbyConfigInterface.Create(self.RightArea)
         --#endregion
 
@@ -212,42 +217,14 @@ local CustomLobbyInterface = Class(Group) {
             CustomLobbyController.RequestLaunch()
         end
 
-        -- host-only: save / load named setup presets (map, options, mods, restrictions)
-        self.PresetsButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/medium/', "<LOC lobui_0424>Presets")
-        self.PresetsButton.OnClick = function(button, modifiers)
-            CustomLobbyPresetSelect.Open(GetFrame(0))
+        -- everyone else gets ready where the host launches
+        self.ReadyButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/large/', "<LOC lobui_0218>Ready")
+        self.ReadyButton.OnClick = function()
+            CustomLobbyController.RequestSetReady(self.OwnReady() ~= 'ready')
         end
-        Tooltip.AddControlTooltipManual(self.PresetsButton, "<LOC lobui_0424>Presets",
-            "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.")
-
-        -- the host restores the last launched game (setup, AIs and seats); a client keeps this lobby as
-        -- its last game, to host a copy of it
-        self.RehostButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/medium/', "<LOC tooltipui0696>Rehost")
-        self.RehostButton.OnClick = function(button, modifiers)
-            if CustomLobbyLocalModel.GetSingleton().IsHost() then
-                CustomLobbyController.RequestRehost()
-            else
-                CustomLobbyController.CopyLobby()
-            end
-        end
-        Tooltip.AddControlTooltipManual(self.RehostButton, "Rehost",
-            "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join. A client keeps this lobby with it, to host the same game after leaving.")
-        Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the buttons says what is still missing.")
-
-        -- host-only: load a saved skirmish game (the engine's save/load dialog relaunches into it,
-        -- as the legacy lobby's single-player Load button did — Story L160)
-        self.LoadButton = UIUtil.CreateButtonWithDropshadow(self.Content, '/BUTTON/medium/', "<LOC lobui_0176>Load")
-        self.LoadButton.OnClick = function(button, modifiers)
-            -- loading a save relaunches into it, which would drop any connected peer — so, like the
-            -- legacy lobby's single-player-only Load button, only offer it when hosting alone
-            if self:HasOtherPeers() then
-                CustomLobbyDialog.Ask("Loading a saved game is only available when you are hosting alone.", "OK")
-                return
-            end
-            import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0))
-        end
-        Tooltip.AddControlTooltipManual(self.LoadButton, "Load game",
-            "Load a saved skirmish game (host only, when alone). The game relaunches into the save.")
+        Tooltip.AddControlTooltipManual(self.ReadyButton, "<LOC lobui_0218>Ready",
+            "Tell the host that you are ready to start. Your seat is locked until you take it back.")
+        Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the button says what is still missing.")
 
         self.PatchnotesButton = Controls.CreateDialogButton(self.Content, "<LOC tooltipui2000>Patchnotes",
             function() import("/lua/ui/lobby/changelog/changelogdialog.lua").CreateChangelogDialog(GetFrame(0)) end,
@@ -255,6 +232,23 @@ local CustomLobbyInterface = Class(Group) {
         --#endregion
 
         local localModel = CustomLobbyLocalModel.GetSingleton()
+        self.OwnReady = self.Trash:Add(LazyVarCreate('unseated'))
+        self.OwnReady:Set(function()
+            local slot, player = CustomLobbyOwnSeat.Get()
+            if not (slot and player) then
+                return 'unseated'
+            end
+            return player.Ready and 'ready' or 'unready'
+        end)
+        self.OwnReadyObserver = self.Trash:Add(LazyVarDerive(self.OwnReady, function(readyLazy)
+            local ready = readyLazy()
+            self.ReadyButton.label:SetText(ready == 'ready' and LOC("<LOC customlobby_0045>Not ready") or LOC("<LOC lobui_0218>Ready"))
+            if ready == 'unseated' then
+                self.ReadyButton:Disable()
+            else
+                self.ReadyButton:Enable()
+            end
+        end))
         self.HostIDObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyLocalModel.GetSingleton().HostID, function(hostLazy)
                 self:OnHostChanged(hostLazy())
@@ -369,30 +363,25 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self.ChatTabs):Fill(self.ChatArea):End()
         Layouter(self.Config):Fill(self.RightArea):End()
 
-        -- the host has more tools, the others more room for the observers
-        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
-        place(self.Tools, SideRect)
-        self.Tools.Height:Set(function()
-            return LayoutHelpers.ScaleNumber(isHost() and CustomLobbyTools.HostHeight or CustomLobbyTools.GuestHeight)
-        end)
-        place(self.Observers, SideRect)
-        self.Observers.Top:Set(function() return self.Tools.Bottom() + LayoutHelpers.ScaleNumber(SideGap) end)
-        self.Observers.Height:Set(function()
-            return self.Content.Top() + LayoutHelpers.ScaleNumber(SideRect[2] + SideRect[4]) - self.Observers.Top()
-        end)
+        Layouter(self.SlotsHeading):AtLeftIn(self.SlotsArea):AtRightIn(self.SlotsArea):AtTopIn(self.SlotsArea):Height(Controls.TitleHeight):End()
 
-        Layouter(self.StatusLabel):AtLeftIn(self.Content, ChatRect[1]):AtRightIn(self.Content, 1024 - ChatRect[1] - ChatRect[3]):AtTopIn(self.Content, StatusTop):End()
-        self.StatusLabel:SetClipToWidth(true)
-        for x, button in {
-            [LeaveX] = self.LeaveButton, [LoadX] = self.LoadButton, [RehostX] = self.RehostButton,
-            [PresetsX] = self.PresetsButton, [PatchnotesX] = self.PatchnotesButton,
-        } do
+        -- the host has the tools over the observers, the others only those
+        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
+        place(self.SideArea, SideRect)
+        Layouter(self.Tools):AtLeftIn(self.SideArea):AtRightIn(self.SideArea):AtTopIn(self.SideArea):Height(CustomLobbyTools.Height):End()
+        Layouter(self.Observers):AtLeftIn(self.SideArea):AtRightIn(self.SideArea):AtBottomIn(self.SideArea):End()
+        self.Observers.Top:Set(function() return isHost() and self.Tools.Bottom() or self.SideArea.Top() end)
+
+        for x, button in { [LeaveX] = self.LeaveButton, [PatchnotesX] = self.PatchnotesButton } do
             -- Lua 5.0 shares the loop's variables between its rounds
             local centre, control = x, button
             Layouter(button):AtTopIn(self.Content, ButtonsTop):End()
             control.Left:Set(function() return self.Content.Left() + LayoutHelpers.ScaleNumber(centre) - control.Width() / 2 end)
         end
-        Layouter(self.LaunchButton):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, 696):End()
+        for _, button in { self.LaunchButton, self.ReadyButton } do
+            Layouter(button):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, LaunchTop):End()
+        end
+        Layouter(self.StatusLabel):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, StatusTop):Over(self.Content, 20):End()
 
         -- size-dependent children build their scrollbars / first render now that they're sized
         -- (three-phase init)
@@ -409,11 +398,11 @@ local CustomLobbyInterface = Class(Group) {
     ---@param hostId UILobbyPeerId
     OnHostChanged = function(self, hostId)
         if CustomLobbyLocalModel.GetSingleton().IsHost() then
-            self.StatusLabel:SetText("You are the host.")
+            self.StatusLabel:SetText(LOC("<LOC customlobby_0047>You are the host."))
         elseif hostId == "-1" then
             self.StatusLabel:SetText("Connecting to the host...")
         else
-            self.StatusLabel:SetText("The host controls the game.")
+            self.StatusLabel:SetText(LOC("<LOC customlobby_0048>The host controls the game."))
         end
     end,
 
@@ -424,13 +413,10 @@ local CustomLobbyInterface = Class(Group) {
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
         self:OnHostChanged(CustomLobbyLocalModel.GetSingleton().HostID())
-        -- Presets shows for everyone: a client can Save the host's current setup as a local preset for
-        -- when it hosts later (Story L175). Loading a preset is still host-only (gated in the dialog).
-        self.PresetsButton:Show()
-        self.RehostButton:Show()
         if isHost then
             self.LaunchButton:Show()
-            self.LoadButton:Show()
+            self.ReadyButton:Hide()
+            self.Tools:Show()
             -- the launch-block line replaces the plain host line once it exists (observer order
             -- between the two isn't guaranteed)
             if self.LaunchBlock then
@@ -438,24 +424,9 @@ local CustomLobbyInterface = Class(Group) {
             end
         else
             self.LaunchButton:Hide()
-            self.LoadButton:Hide()
+            self.ReadyButton:Show()
+            self.Tools:Hide()
         end
-    end,
-
-    --- Whether anyone other than the local (host) peer is in the lobby — a seated human elsewhere or
-    --- any observer. Used to keep the single-player-only Load button from dropping connected peers.
-    ---@param self UICustomLobbyInterface
-    ---@return boolean
-    HasOtherPeers = function(self)
-        local launch = CustomLobbyLaunchModel.GetSingleton()
-        local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
-        for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-            local player = launch.Players[slot]()
-            if player and player.Human and player.OwnerID ~= localId then
-                return true
-            end
-        end
-        return table.getn(launch.Observers()) > 0
     end,
 
     --- Shows the host why the game can't launch yet, in the status line, and disables Launch until
@@ -467,10 +438,10 @@ local CustomLobbyInterface = Class(Group) {
             return
         end
         if reason == "" then
-            self.StatusLabel:SetText("Ready to launch.")
+            self.StatusLabel:SetText(LOC("<LOC customlobby_0049>Ready to launch."))
             self.LaunchButton:Enable()
         else
-            self.StatusLabel:SetText("Can't launch: " .. reason .. ".")
+            self.StatusLabel:SetText(LOC("<LOC customlobby_0050>Can't launch: ") .. reason .. ".")
             self.LaunchButton:Disable()
         end
     end,

@@ -20,9 +20,10 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The box under the tools, as in the FAF lobby: the summed rating of the teams (when the players chose
--- their teams themselves; two-sided modes show it over the seats) and below it everyone who observes,
--- with rating, CPU and ping. The host's rows have an "x" that removes the observer.
+-- The observers, the lower part of the panel with the host's tools (the whole of it for everyone else):
+-- the title with their number, the summed rating of the teams (when the players chose their teams
+-- themselves; two-sided modes show it over the seats), everyone who observes with rating, CPU and ping, and
+-- at the foot the button to join them. The host's rows have an "x" that removes the observer.
 --
 -- Always on screen, so it scrolls instead of growing.
 
@@ -35,6 +36,7 @@ local Grid = import("/lua/maui/grid.lua").Grid
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
@@ -52,6 +54,10 @@ local CpuWidth = 92    -- "3.9k · 120 ms"
 local RemoveWidth = 16
 
 ---@class UICustomLobbyObserversPanel : Group
+---@field TitleBar UICustomLobbyTitleBar
+---@field ObserveButton UICustomLobbyCell
+---@field Seated LazyVar
+---@field SeatedObserver LazyVar
 ---@field Grid Grid
 ---@field Scrollbar Scrollbar | false
 ---@field Trash TrashBag
@@ -65,6 +71,23 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         Group.__init(self, parent, "CustomLobbyObserversPanel")
         self.Trash = TrashBag()
         self.Scrollbar = false
+        self.TitleBar = Controls.CreateTitleBar(self, "<LOC lobui_0275>Observers")
+        self.ObserveButton = Controls.CreateCell(self, {
+            Label = "<LOC lobui_0288>Become observer",
+            Title = "<LOC lobui_0288>Become observer", Body = "Leave your seat and watch the game.",
+            OnClick = function()
+                local slot = CustomLobbyOwnSeat.Get()
+                if slot then
+                    CustomLobbyController.RequestMoveToObserver(slot)
+                end
+            end,
+        })
+        self.Seated = self.Trash:Add(LazyVarCreate(false))
+        self.Seated:Set(function() return CustomLobbyOwnSeat.Get() ~= nil end)
+        self.SeatedObserver = self.Trash:Add(LazyVarDerive(self.Seated, function(seatedLazy)
+            self.ObserveButton:SetEnabled(seatedLazy())
+        end))
+
         -- one column whose rows follow the grid's width
         self.Grid = Grid(self, 1, RowHeight)
 
@@ -86,7 +109,12 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
 
     ---@param self UICustomLobbyObserversPanel
     __post_init = function(self)
-        Layouter(self.Grid):AtLeftIn(self, 4):AtRightIn(self, ScrollGap):AtTopIn(self, 2):AtBottomIn(self, 2):End()
+        Layouter(self.TitleBar):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(Controls.TitleHeight):End()
+        Layouter(self.ObserveButton):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(Controls.CellHeight):End()
+        Layouter(self.Grid)
+            :AtLeftIn(self, 6):AtRightIn(self, ScrollGap)
+            :AnchorToBottom(self.TitleBar, 3):AnchorToTop(self.ObserveButton, 3)
+            :End()
     end,
 
     --- Builds the scrollbar and the first rows. The owner calls it once the panel has its size.
@@ -111,13 +139,12 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
             end
         end
         local count = table.getn(data.Observers)
-        if count > 0 then
-            table.insert(rows, self:CreateTextRow(LOC("<LOC lobui_0275>Observers") .. " (" .. count .. ")", Style.Color.TextSecondary))
-            for _, observer in data.Observers do
-                table.insert(rows, self:CreateObserverRow(observer, data))
-            end
-        elseif table.empty(rows) then
-            table.insert(rows, self:CreateTextRow("No observers", Style.Color.TextFaint))
+        self.TitleBar.Label:SetText(LOC("<LOC lobui_0275>Observers") .. (count > 0 and " (" .. count .. ")" or ""))
+        for _, observer in data.Observers do
+            table.insert(rows, self:CreateObserverRow(observer, data))
+        end
+        if table.empty(rows) then
+            table.insert(rows, self:CreateTextRow("<LOC customlobby_0044>No observers", Style.Color.TextFaint))
         end
 
         local _, _, top = self.Grid:GetScrollValues("Vert")

@@ -82,7 +82,7 @@ local RowLeading = 5
 local RowFont = Style.Size.Body   -- the input field and its prompt keep the standard size
 
 -- the input field: a bordered, filled box at the bottom so it's clear where to type
-local FieldHeight = 24
+local FieldHeight = 26
 local FieldInset = 5                               -- horizontal text padding inside the field
 local FieldColor = Style.Color.SurfaceSunken       -- field fill
 local FieldBorderColor = Style.Color.BorderSubtle  -- field 1px border
@@ -231,7 +231,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         self.EditBox:SetText('')
 
         -- a dim placeholder shown while the box is empty (hidden as soon as there's text)
-        self.Prompt = UIUtil.CreateText(self, "Type a message…", RowFont, Style.Font.Body)
+        self.Prompt = UIUtil.CreateText(self, "<LOC customlobby_0046>Type a message...", RowFont, Style.Font.Body)
         self.Prompt:SetColor(PromptColor)
         self.Prompt:DisableHitTest()
 
@@ -337,8 +337,8 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
         Layouter(self):Fill(parent):End()
         -- the input field (border + inset fill) pinned to the bottom
         Layouter(self.EditFrame)
-            :AtLeftIn(self, Pad):AtRightIn(self, Pad)
-            :AtBottomIn(self, Pad):Height(FieldHeight)
+            :AtLeftIn(self):AtRightIn(self)
+            :AtBottomIn(self):Height(FieldHeight)
             :End()
         Layouter(self.EditField)
             :AtLeftIn(self.EditFrame, 1):AtRightIn(self.EditFrame, 1)
@@ -419,7 +419,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
             self.Prompt:SetText("Whisper to " .. name .. "…  (Esc to cancel)")
             self.EditFrame:SetSolidColor(WhisperBorderColor)
         else
-            self.Prompt:SetText("Type a message…")
+            self.Prompt:SetText(LOC("<LOC customlobby_0046>Type a message..."))
             self.EditFrame:SetSolidColor(FieldBorderColor)
         end
     end,
