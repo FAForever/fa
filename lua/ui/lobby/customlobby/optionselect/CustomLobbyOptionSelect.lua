@@ -75,6 +75,10 @@ local NameHeight = 24
 local LineBottom = 64           -- of the line over the buttons
 local ButtonWidth, ButtonHeight, ButtonGap = 130, 32, 6
 
+-- Seconds. Maps picked faster than this one after the other, as with a held arrow key, are only shown once the player
+-- rests on one: their preview and options take longer than the key needs to repeat, and the engine keeps every preview.
+local RestTime = 0.12
+
 --- How the columns share the width: mods, map, picked map, options.
 local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
 
@@ -95,6 +99,9 @@ local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
 ---@field LobbyOptions ScenarioOption[]
 ---@field MapOptions ScenarioOption[]
 ---@field ModOptions ScenarioOption[]
+---@field PendingMap UILobbyScenarioInfo | false    # picked, but not shown yet
+---@field PickedAt number                          # when the last map was picked
+---@field MapThread thread | false
 ---@field WasReset boolean
 ---@field OnConfirmCb fun(result: UICustomLobbyOptionSelectResult)
 ---@field Title Text
@@ -123,6 +130,9 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.Trash = TrashBag()
         self.OnConfirmCb = onConfirm
         self.WasReset = false
+        self.PendingMap = false
+        self.PickedAt = 0
+        self.MapThread = false
 
         self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(MaxWidth, MaxHeight)
 
@@ -247,10 +257,41 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         end
     end,
 
-    --- Swaps the options of the previous map for those of the picked one, which have the values of its last game.
+    --- Shows the picked map: once its row is lit, or when the player rests on one while going through them quickly.
     ---@param self UICustomLobbyOptionSelect
     ---@param scenario UILobbyScenarioInfo
     OnMapPicked = function(self, scenario)
+        local now = GetSystemTimeSeconds()
+        local quick = now - self.PickedAt < RestTime
+        self.PickedAt = now
+        self.PendingMap = scenario
+        if self.MapThread then
+            return
+        end
+        self.MapThread = self.Trash:Add(ForkThread(function()
+            WaitFrames(2)
+            while (quick or self.PickedAt > now) and GetSystemTimeSeconds() - self.PickedAt < RestTime do
+                WaitFrames(1)
+            end
+            self.MapThread = false
+            self:ApplyPendingMap()
+        end))
+    end,
+
+    --- Takes over the map that was picked last, if that is still to be done.
+    ---@param self UICustomLobbyOptionSelect
+    ApplyPendingMap = function(self)
+        local scenario = self.PendingMap
+        self.PendingMap = false
+        if scenario and scenario.file ~= self.ScenarioFile then
+            self:ApplyMap(scenario)
+        end
+    end,
+
+    --- Swaps the options of the previous map for those of the picked one, which have the values of its last game.
+    ---@param self UICustomLobbyOptionSelect
+    ---@param scenario UILobbyScenarioInfo
+    ApplyMap = function(self, scenario)
         self.ScenarioFile = scenario.file
         local options = CustomLobbyMapCatalog.LoadOptions(scenario.file)
         self:DropValues(self.MapOptions, {})
@@ -307,6 +348,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
     ---@param self UICustomLobbyOptionSelect
     Confirm = function(self)
+        self:ApplyPendingMap()
         if self.MapDetails.Problem then
             return
         end

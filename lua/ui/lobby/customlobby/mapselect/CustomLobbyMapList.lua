@@ -244,7 +244,7 @@ local CustomLobbyMapList = ClassUI(Group) {
         self:CalcVisible()
     end,
 
-    --- Selects an item by index (1-based) and repaints; does not scroll (see ShowItem).
+    --- Selects an item by index (1-based) and repaints; does not scroll (see ShowSelection).
     ---@param self UICustomLobbyMapList
     ---@param index number | false
     SetSelection = function(self, index)
@@ -259,20 +259,19 @@ local CustomLobbyMapList = ClassUI(Group) {
         return self.Selected and self.Items[self.Selected] or nil
     end,
 
-    --- Scrolls so item `index` (1-based) is within the visible window.
+    --- Selects an item by index (1-based) and scrolls so that it is within the visible window, with one repaint.
     ---@param self UICustomLobbyMapList
-    ---@param index number
-    ShowItem = function(self, index)
-        if self.PoolCount == 0 then
-            return
+    ---@param index number | false
+    ShowSelection = function(self, index)
+        if index and self.PoolCount > 0 then
+            if index <= self.ScrollTop then
+                self.ScrollTop = index - 1
+            elseif index > self.ScrollTop + self.PoolCount then
+                self.ScrollTop = index - self.PoolCount
+            end
+            self:ClampTop()
         end
-        if index <= self.ScrollTop then
-            self.ScrollTop = index - 1
-        elseif index > self.ScrollTop + self.PoolCount then
-            self.ScrollTop = index - self.PoolCount
-        end
-        self:ClampTop()
-        self:CalcVisible()
+        self:SetSelection(index)
     end,
 
     --- Paints a single row to reflect its data + selection/hover state. Private.

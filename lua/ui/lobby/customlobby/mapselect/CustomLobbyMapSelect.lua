@@ -192,11 +192,7 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
     --- Lights the picked map's row and scrolls to it.
     ---@param self UICustomLobbyMapSelect
     ShowPicked = function(self)
-        local row = self:PickedRow()
-        self.List:SetSelection(row or false)
-        if row then
-            self.List:ShowItem(row)
-        end
+        self.List:ShowSelection(self:PickedRow() or false)
     end,
 
     ---@param self UICustomLobbyMapSelect
