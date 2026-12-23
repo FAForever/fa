@@ -188,7 +188,7 @@ JSON, `{ "type": <name>, "payload": <object> }`. Nothing of it reaches the serve
 | Direction | Carried by |
 |---|---|
 | lobby to client | `GpgNetSend('LobbyLink', <json>)`; the client takes it off the line before its ICE adapter sees it |
-| client to lobby | the GPGNet command `ConnectToPeer 'LobbyLink' <json> 0` |
+| client to lobby | the GPGNet command `ConnectToPeer 'LobbyLink' <json> <left>`; the engine reads into a buffer of 4096 bytes and drops the connection over what doesn't fit, so a long message comes in parts of about 1 kB, each with the number of those `left` |
 
 1. A client that knows the link starts a custom game with `/lobbylink`.
 2. The lobby opens the link with `Hello`, naming the types it understands.

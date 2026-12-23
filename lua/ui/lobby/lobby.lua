@@ -273,7 +273,7 @@ end
 --- client's to the lobby comes this way too, with the link's name as address and the message as name.
 function ConnectToPeer(addressAndPort, name, uid)
     if addressAndPort == CustomLobbyClientLink.Command then
-        CustomLobbyClientLink.Receive(name)
+        CustomLobbyClientLink.Receive(name, uid)
         return
     end
     LOG("CustomLobby: ConnectToPeer " .. tostring(name) .. " (" .. tostring(uid) .. ") at " .. tostring(addressAndPort))

@@ -25,8 +25,10 @@
 -- client anyway. Nobody else sees them: the client takes them off that line, so the server never gets one.
 --
 --   lobby -> client   `GpgNetSend('LobbyLink', <json>)`
---   client -> lobby   the GPGNet command `ConnectToPeer 'LobbyLink' <json> 0`, the only one with a text that the engine
---                     hands to Lua while a lobby is open (`ConnectToPeer` in /lua/ui/lobby/lobby.lua)
+--   client -> lobby   the GPGNet command `ConnectToPeer 'LobbyLink' <json> <left>`, the only one with a text that the
+--                     engine hands to Lua while a lobby is open (`ConnectToPeer` in /lua/ui/lobby/lobby.lua). The
+--                     engine reads into a buffer of 4096 bytes and drops the connection over what doesn't fit, so
+--                     a long text comes in small parts, each with the number of those left
 --
 -- A client that knows the link starts the game with `/lobbylink`. Only then does the lobby open it with `Hello`, since
 -- any other client would pass the message on to the server; and the client only answers a `Hello`, since any other
@@ -69,7 +71,11 @@ local function Transmit(type, payload)
     if not ok then
         WARN("CustomLobby: can't send " .. type .. " to the client: " .. tostring(message))
     elseif GpgNetActive() then
-        GpgNetSend(Command, message)
+        -- raises when the client is gone but the engine hasn't noticed
+        local sent, err = pcall(GpgNetSend, Command, message)
+        if not sent then
+            WARN("CustomLobby: can't send " .. type .. " to the client: " .. tostring(err))
+        end
     end
 end
 
@@ -133,9 +139,20 @@ local function OnHello(payload)
     })
 end
 
---- Takes a message from the client. Whatever is wrong with it only costs a line in the log.
+--- The parts of a long message that came so far.
+---@type string[]
+local Parts = {}
+
+--- Takes a message from the client, or a part of one. Whatever is wrong with it only costs a line in the log.
 ---@param text string
-function Receive(text)
+---@param left? number | string     # how many parts are still to come
+function Receive(text, left)
+    table.insert(Parts, text)
+    if (tonumber(left) or 0) > 0 then
+        return
+    end
+    text = table.concat(Parts)
+    Parts = {}
     local decoded, message = pcall(json.decode, text)
     if not decoded or type(message) ~= 'table' or type(message.type) ~= 'string' then
         WARN("CustomLobby: unreadable message from the client")
@@ -165,5 +182,6 @@ function Reset()
         Transmit('Goodbye')
     end
     Handlers = {}
+    Parts = {}
     Peer:Set(false)
 end
