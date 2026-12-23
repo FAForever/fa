@@ -145,7 +145,7 @@ def collect(releases, read=read_notes):
                 for section in notes["summary"]
                 for note in section["notes"]
             ]
-        except (subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
             warn(f"The notes of {release['name']} can not be read and are left out", error)
             continue
         for snippet_type, line in found:

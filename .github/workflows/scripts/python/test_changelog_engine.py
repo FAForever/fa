@@ -143,13 +143,16 @@ class FailureTest(unittest.TestCase):
             self.assertIn("::warning", output.getvalue())
             self.assertIn(expected, output.getvalue())
 
-    def test_a_time_out_of_one_release_keeps_the_others(self):
+    def test_a_failure_of_one_release_keeps_the_others(self):
         good = release("fafdevelop_2026.12.006_2", "", summary("AI", "Good."))
-        read = mock.Mock(side_effect=[subprocess.TimeoutExpired("gh", engine.GH_TIMEOUT), good["notes"]])
-        with contextlib.redirect_stdout(io.StringIO()):
-            lines, _ = engine.collect([("2026.12.005", release("fafdevelop_2026.12.005_1", "")), ("2026.12.006", good)],
-                                      read=read)
-        self.assertEqual(lines, {"ai": ["- Good (engine 2026.12.006)."]})
+        for failure in (subprocess.TimeoutExpired("gh", engine.GH_TIMEOUT), FileNotFoundError("No such file: gh")):
+            read = mock.Mock(side_effect=[failure, good["notes"]])
+            output = io.StringIO()
+            with self.subTest(repr(failure)), contextlib.redirect_stdout(output):
+                lines, _ = engine.collect([("2026.12.005", release("fafdevelop_2026.12.005_1", "")),
+                                           ("2026.12.006", good)], read=read)
+                self.assertEqual(lines, {"ai": ["- Good (engine 2026.12.006)."]})
+                self.assertIn("::warning", output.getvalue())
 
 
 class ChangelogTest(unittest.TestCase):
