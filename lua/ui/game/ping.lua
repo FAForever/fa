@@ -1,4 +1,5 @@
 local UIUtil = import("/lua/ui/uiutil.lua")
+local SendThroughSim = import("/lua/ui/game/chat/ChatController.lua").SendThroughSim
 
 ---@alias PingType 'Alert' | 'Move' | 'Attack' | 'Marker'
 
@@ -154,12 +155,16 @@ function DoPing(pingType)
                 cameraSettings.Heading = 3.1415927410126
                 cameraSettings.Focus = position
 
-                SessionSendChatMessage(GetAlliedAndObserverClients(), {
+                local msg = {
                     to = 'allies',
                     text = tostring(name),
                     camera = cameraSettings,
                     Chat = true,
-                })
+                }
+
+                -- replays only know the messages that went through the sim
+                SendThroughSim(msg)
+                SessionSendChatMessage(GetAlliedAndObserverClients(), msg)
             end)
         end
 
