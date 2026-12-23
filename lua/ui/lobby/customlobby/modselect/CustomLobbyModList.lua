@@ -44,11 +44,11 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 26
 
 local EdgeWidth = 3        -- the bar at the start of a row whose mod is on
 
@@ -144,18 +144,19 @@ local CustomLobbyModList = ClassUI(Group) {
             return
         end
 
-        local count = math.floor(self.Height() / LayoutHelpers.ScaleNumber(RowHeight))
+        local rowHeight = CustomLobbyView.GetRowHeight()
+        local count = math.floor(self.Height() / LayoutHelpers.ScaleNumber(rowHeight))
         if count < 1 then
             count = 1
         end
         for i = 1, count do
             self.Rows[i] = self:CreateRow(i)
-            local top = (i - 1) * RowHeight
+            local top = (i - 1) * rowHeight
             Layouter(self.Rows[i])
                 :AtLeftIn(self)
                 :AtRightIn(self, self.Compact and CompactScrollGap or 0)
                 :AtTopIn(self, top)
-                :Height(RowHeight)
+                :Height(rowHeight)
                 :End()
         end
         -- set the pool count only once the whole pool exists, so a build error never leaves

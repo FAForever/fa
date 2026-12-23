@@ -45,11 +45,12 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 26
+local WideRow = 300        -- unscaled: from here on a row says "players" instead of "p"
 local StarSize = 16
 local StarHit = 24         -- the room around it that takes the click
 local ScrollGap = 18       -- the scrollbar's gutter, inside the list
@@ -135,18 +136,19 @@ local CustomLobbyMapList = ClassUI(Group) {
             return
         end
 
-        local count = math.floor(self.Height() / LayoutHelpers.ScaleNumber(RowHeight))
+        local rowHeight = CustomLobbyView.GetRowHeight()
+        local count = math.floor(self.Height() / LayoutHelpers.ScaleNumber(rowHeight))
         if count < 1 then
             count = 1
         end
         for i = 1, count do
             self.Rows[i] = self:CreateRow(i)
-            local top = (i - 1) * RowHeight
+            local top = (i - 1) * rowHeight
             Layouter(self.Rows[i])
                 :AtLeftIn(self)
                 :AtRightIn(self, ScrollGap)
                 :AtTopIn(self, top)
-                :Height(RowHeight)
+                :Height(rowHeight)
                 :End()
         end
         -- set the pool count only once the whole pool exists, so a build error never leaves
@@ -191,7 +193,7 @@ local CustomLobbyMapList = ClassUI(Group) {
         Layouter(row.Edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
         Layouter(row.Line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
         Layouter(row.Star):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(StarSize):Height(StarSize):Over(row, 5):End()
-        Layouter(row.StarHit):AtCenterIn(row.Star):Width(StarHit):Height(RowHeight):Over(row, 6):End()
+        Layouter(row.StarHit):AtCenterIn(row.Star):Width(StarHit):Height(StarHit):Over(row, 6):End()
         Layouter(row.Meta):AnchorToLeft(row.Star, 6):AtVerticalCenterIn(row):End()
         Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
         row.Name:SetClipToWidth(true)
@@ -300,8 +302,12 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Name:SetText(LOC(scenario.name) or "?")
 
         local players = ArmyCount(scenario)
-        local size = CustomLobbyMapCatalog.SizeInKm(scenario) or "?"
-        row.Meta:SetText(size .. "km  ·  " .. players .. "p")
+        local width, height = CustomLobbyMapCatalog.SizeInKm(scenario)
+        if self.Width() >= LayoutHelpers.ScaleNumber(WideRow) then
+            row.Meta:SetText(players .. " " .. LOC("<LOC _Players>Players") .. "  ·  " .. (width or "?") .. " x " .. (height or "?") .. " km")
+        else
+            row.Meta:SetText((width or "?") .. "km  ·  " .. players .. "p")
+        end
 
         -- the outermost texels stay with a border of 0
         local star = self.IsFavorite(scenario) and 'star_on' or row._starHover and 'star_over' or 'star'

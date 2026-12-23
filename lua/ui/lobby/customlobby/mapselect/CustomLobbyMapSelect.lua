@@ -65,7 +65,7 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
     ---@param scenarioFile FileName | false     # the map to start on
     ---@param onPicked fun(scenario: UILobbyScenarioInfo)
     __init = function(self, parent, scenarioFile, onPicked)
-        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC customlobby_0066>Map" })
+        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC customlobby_0066>Map", Sign = 'maps' })
         self.PickedFile = scenarioFile and string.lower(scenarioFile)
         self.OnPicked = onPicked
         self.Scenarios = CustomLobbyMapCatalog.GetScenarios()
@@ -81,14 +81,14 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
         }, function() self:Populate() end)
         self:SelectTab(saved.favorites and FavoritesTab or AllTab)
         self:SetSearch(saved.search or "", "Filter the list by map name or author.", function() self:Populate() end, {
-            Label = "<LOC customlobby_0056>Filter", Title = "<LOC customlobby_0056>Filter",
+            Sign = 'filter', Label = "<LOC customlobby_0056>Filter", Title = "<LOC customlobby_0056>Filter",
             Body = "Filter the list by size, player count and kind of map.",
             OnClick = function()
                 CustomLobbyMapFilter.Open(self.Tool, self.Filter, function() self:Populate() end)
             end,
         })
         self:SetFooter({ {
-            Label = "<LOC lobui_0501>Random", Title = "<LOC lobui_0501>Random", Body = "Pick a random map of the list above.",
+            Sign = 'refresh', Label = "<LOC lobui_0501>Random", Title = "<LOC lobui_0501>Random", Body = "Pick a random map of the list above.",
             OnClick = function() self:PickRandom() end,
         } })
 

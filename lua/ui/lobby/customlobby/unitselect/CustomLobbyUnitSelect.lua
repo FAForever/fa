@@ -76,7 +76,7 @@ local TitleHeight = 32
 local FiltersHeight = 32
 local FilterGap = 4
 local FilterGroupGap = 16
-local SearchWidth = 200
+local SearchWidth = 180
 local ActionHeight = 44
 local BoardGutter = 20       -- the same beside the units
 local SearchDelay = 0.15     -- the units wait this long for the next letter
@@ -348,7 +348,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         Layouter(self.PresetArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.TitleArea, Pad):End()
         self:PlacePresets()
         Layouter(self.FiltersArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.PresetArea, Pad):Height(FiltersHeight):End()
-        Layouter(self.Search):AtLeftIn(self.FiltersArea, 8):AtVerticalCenterIn(self.FiltersArea):Width(SearchWidth):End()
+        Layouter(self.Search):AtLeftIn(self.FiltersArea, Controls.SearchInset):AtVerticalCenterIn(self.FiltersArea):Width(SearchWidth):End()
         Layouter(self.SearchHint):AtLeftIn(self.Search):AtVerticalCenterIn(self.Search):Over(self.Search, 2):End()
         Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ActionHeight):End()
         Layouter(self.UnitArea)

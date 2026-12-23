@@ -97,7 +97,7 @@ local LowerShare, LowerMin = 0.36, 250
 
 local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
 local LaunchWidth, LaunchHeight = 200, 36
-local ButtonWidth = 96
+local ButtonWidth = 116
 
 --- Whether the interface is only going to make room for a new one.
 local Rebuilding = false
@@ -176,7 +176,7 @@ local CustomLobbyInterface = Class(Group) {
         -- leaving disconnects and returns to the menu via the escape handler lobby.lua registered (one
         -- teardown, shared with the Esc key)
         self.LeaveButton = Controls.CreatePlateButton(self.Content, {
-            Label = "<LOC tooltipui0285>Exit", Title = "<LOC tooltipui0285>Exit", Body = "Leave the lobby.",
+            Sign = 'logout', Label = "<LOC tooltipui0285>Exit", Title = "<LOC tooltipui0285>Exit", Body = "Leave the lobby.",
             OnClick = function() EscapeHandler.HandleEsc(false) end,
         })
 
@@ -330,7 +330,7 @@ local CustomLobbyInterface = Class(Group) {
         -- the host restores the last launched game (setup, AIs and seats); a client keeps this lobby as
         -- its last game, to host a copy of it
         self.RehostButton = Controls.CreatePlateButton(self.Content, {
-            Label = "<LOC tooltipui0696>Rehost", Title = "<LOC tooltipui0696>Rehost",
+            Sign = 'refresh', Label = "<LOC tooltipui0696>Rehost", Title = "<LOC tooltipui0696>Rehost",
             Body = "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join. A client keeps this lobby with it, to host the same game after leaving.",
             OnClick = function()
                 if CustomLobbyLocalModel.GetSingleton().IsHost() then
@@ -342,12 +342,12 @@ local CustomLobbyInterface = Class(Group) {
         })
         -- loading a save relaunches into it, which only an offline game can do
         self.LoadButton = Controls.CreatePlateButton(self.Content, {
-            Label = "<LOC lobui_0176>Load", Title = "<LOC lobui_0176>Load",
+            Sign = 'folder', Label = "<LOC lobui_0176>Load", Title = "<LOC lobui_0176>Load",
             Body = "Load a saved skirmish game. The game relaunches into the save.",
             OnClick = function() import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0)) end,
         })
         self.PatchnotesButton = Controls.CreatePlateButton(self.Content, {
-            Label = "<LOC tooltipui2000>Patchnotes", Title = "<LOC tooltipui2000>Patchnotes", Body = "What the last game versions changed.",
+            Sign = 'changelog', Label = "<LOC tooltipui2000>Patchnotes", Title = "<LOC tooltipui2000>Patchnotes", Body = "What the last game versions changed.",
             OnClick = function() import("/lua/ui/lobby/customlobby/customlobbypatchnotes.lua").Open(GetFrame(0)) end,
         })
     end,

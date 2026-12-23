@@ -62,7 +62,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param selection UIModSelection
     ---@param onChanged fun(selection: UIModSelection)
     __init = function(self, parent, selection, onChanged)
-        CustomLobbyPickerColumn.__init(self, parent, { Title = "Mods" })
+        CustomLobbyPickerColumn.__init(self, parent, { Title = "Mods", Sign = 'mods' })
         self.Selection = table.copy(selection)
         self.ListedFirst = self.Selection
         self.OnChanged = onChanged
@@ -75,7 +75,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
             { Title = "Sim", Body = "The mods of the game. They change it for everyone, so every player needs them, and the game is unranked." },
         }, function() self:Relist() end)
         self:SetSearch("", "Filter the list by mod name or author.", function() self:Relist() end, {
-            Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets", Body = "Save this selection of mods, or load a saved one.",
+            Sign = 'folder', Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets", Body = "Save this selection of mods, or load a saved one.",
             OnClick = function() self:OpenPresets() end,
         })
         self:SetFooter({

@@ -22,7 +22,7 @@
 
 -- The frame that every column of the options dialog is built on, after the hosting dialog of the FAF client:
 --
---   Title                 count
+--   sign Title            count
 --   [ tab ][ tab ]
 --   search            [ tool ]
 --   ┌ Body ─────────────────┐
@@ -48,22 +48,25 @@ local TabTop, TabHeight = 20, 30
 local ToolTop, ToolHeight = 60, 24
 local BodyTop = 95
 local FrameGap = 3           -- between the body and its frame, whose corners are round
-local TallBodyTop = 26       -- of a column without tabs and search
+local TallBodyTop = 24       -- of a column without tabs and search
+local TallInset = 10         -- between its frame and its body
 local FooterHeight = 30
 local BodyBottom = FooterHeight + 11
 local ButtonGap = 4
 
 ---@class UICustomLobbyPickerColumnOptions
 ---@field Title UnlocalizedString
----@field Tall? boolean            # the body takes the whole column, without a frame of its own: no tabs, search or buttons
+---@field Sign string               # the client's icon before the title, see `CustomLobbyControls.CreateSign`
+---@field Tall? boolean            # the body takes the whole column: no tabs, search or buttons
 
 ---@class UICustomLobbyPickerColumn : Group
 ---@field Trash TrashBag
 ---@field Tall boolean
+---@field Sign UICustomLobbySign
 ---@field Header Text
 ---@field Count Text
 ---@field Body Group
----@field BodyFrame? UICustomLobbyBox
+---@field BodyFrame UICustomLobbyBox
 ---@field TabLine Bitmap
 ---@field Tabs UICustomLobbyListTab[]
 ---@field ActiveTab number
@@ -88,6 +91,7 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         self.Footer = {}
 
         Style.Frame(self)
+        self.Sign = Controls.CreateSign(self, options.Sign, Style.Color.TextMuted)
         self.Header = Controls.CreateCaption(self, options.Title)
         self.Count = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Body)
         self.Count:SetColor(Style.Color.TextSecondary)
@@ -98,28 +102,25 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         self.SearchRow = Group(self, "SearchRow")
         self.Body = Group(self, "Body")
         self.FooterRow = Group(self, "FooterRow")
-        if not self.Tall then
-            self.BodyFrame = CustomLobbyBox.Create(self, 'well')
-        end
+        self.BodyFrame = CustomLobbyBox.Create(self, 'well')
     end,
 
     ---@param self UICustomLobbyPickerColumn
     __post_init = function(self)
-        Layouter(self.Header):AtLeftIn(self):AtTopIn(self, 2):End()
+        Layouter(self.Header):AnchorToRight(self.Sign, Controls.SignGap):AtTopIn(self, 2):End()
+        Layouter(self.Sign):AtLeftIn(self):AtVerticalCenterIn(self.Header):End()
         Layouter(self.Count):AtRightIn(self):AtVerticalCenterIn(self.Header):End()
         Layouter(self.TabRow):AtLeftIn(self):AtRightIn(self):AtTopIn(self, TabTop):Height(TabHeight):End()
         Layouter(self.SearchRow):AtLeftIn(self):AtRightIn(self):AtTopIn(self, ToolTop):Height(ToolHeight):End()
         Layouter(self.FooterRow):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(FooterHeight):End()
-        local inset = self.Tall and 0 or FrameGap
+        local inset = self.Tall and TallInset or FrameGap
         Layouter(self.Body)
             :AtLeftIn(self, inset):AtRightIn(self, inset)
-            :AtTopIn(self, self.Tall and TallBodyTop or BodyTop):AtBottomIn(self, self.Tall and 0 or BodyBottom)
+            :AtTopIn(self, self.Tall and TallBodyTop + inset or BodyTop):AtBottomIn(self, self.Tall and inset or BodyBottom)
             :End()
-        if self.BodyFrame then
-            Layouter(self.BodyFrame)
-                :AtLeftIn(self):AtRightIn(self):AtTopIn(self.Body, -FrameGap):AtBottomIn(self.Body, -FrameGap)
-                :Under(self.Body):End()
-        end
+        Layouter(self.BodyFrame)
+            :AtLeftIn(self):AtRightIn(self):AtTopIn(self.Body, -inset):AtBottomIn(self.Body, -inset)
+            :Under(self.Body):End()
 
         Layouter(self.TabLine):AtLeftIn(self.TabRow):AtRightIn(self.TabRow):AtBottomIn(self.TabRow):Height(1):End()
         if table.empty(self.Tabs) then
@@ -128,9 +129,9 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         Controls.LayoutPlateGrid(self.TabRow, self.Tabs, math.max(1, table.getn(self.Tabs)), 0, TabHeight, ButtonGap)
         Controls.LayoutPlateGrid(self.FooterRow, self.Footer, math.max(1, table.getn(self.Footer)), 0, FooterHeight, ButtonGap)
         if self.Search then
-            Layouter(self.Search):AtLeftIn(self.SearchRow, 8):AtVerticalCenterIn(self.SearchRow):Height(Controls.SearchHeight):End()
+            Layouter(self.Search):AtLeftIn(self.SearchRow, Controls.SearchInset):AtVerticalCenterIn(self.SearchRow):Height(Controls.SearchHeight):End()
             if self.Tool then
-                Layouter(self.Tool):AtRightIn(self.SearchRow):AtTopIn(self.SearchRow):AtBottomIn(self.SearchRow):Width(78):End()
+                Layouter(self.Tool):AtRightIn(self.SearchRow):AtTopIn(self.SearchRow):AtBottomIn(self.SearchRow):Width(self.Tool.Sign and 92 or 78):End()
                 Layouter(self.Search):AnchorToLeft(self.Tool, 6):End()
             else
                 Layouter(self.Search):AtRightIn(self.SearchRow):End()

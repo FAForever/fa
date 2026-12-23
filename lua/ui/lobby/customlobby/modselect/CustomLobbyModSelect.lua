@@ -459,7 +459,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
         --#region filters
         Layouter(self.FilterTitle):AtLeftIn(self.FilterArea):AtTopIn(self.FilterArea):End()
         Layouter(self.SearchLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.Search):End()
-        Layouter(self.Search):AnchorToRight(self.SearchLabel, 12):AtRightIn(self.FilterArea):AnchorToBottom(self.FilterTitle, 8 + Controls.SearchMargin):Height(Controls.SearchHeight):End()
+        Layouter(self.Search):AnchorToRight(self.SearchLabel, Controls.SearchInset + 4):AtRightIn(self.FilterArea):AnchorToBottom(self.FilterTitle, 8 + Controls.SearchMargin):Height(Controls.SearchHeight):End()
         Layouter(self.GameToggle):AtLeftIn(self.FilterArea):AnchorToBottom(self.Search, 12):End()
         Layouter(self.UIToggle):AnchorToRight(self.GameToggle, 16):AtVerticalCenterIn(self.GameToggle):End()
         Layouter(self.UnavailableToggle):AnchorToRight(self.UIToggle, 16):AtVerticalCenterIn(self.UIToggle):End()

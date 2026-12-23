@@ -38,7 +38,8 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local Pad = 8
+local Pad = 2
+local NameGap = 12           -- under the preview
 local FactHeight = 18
 local ScrollGap = 18
 
@@ -101,7 +102,7 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
     ---@param self UICustomLobbyMapDetails
     ---@param parent Control
     __init = function(self, parent)
-        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC customlobby_0057>Selected map", Tall = true })
+        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC customlobby_0057>Selected map", Sign = 'info', Tall = true })
         self.Problem = false
         self.Url = false
 
@@ -150,7 +151,7 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
         local body = self.Body
         Layouter(self.Preview):AtLeftIn(body):AtRightIn(body):AtTopIn(body):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
-        Layouter(self.Name):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Preview, Pad):End()
+        Layouter(self.Name):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Preview, NameGap):End()
         self.Name:SetClipToWidth(true)
         for _, fact in self.Facts do
             Layouter(fact.Label):AtLeftIn(body, Pad):End()

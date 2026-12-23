@@ -43,12 +43,13 @@ local OptionUtil = import("/lua/ui/optionutil.lua")
 local CustomLobbyPickerColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbypickercolumn.lua").CustomLobbyPickerColumn
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 30
+local MinRowHeight = 30          -- unscaled; a drop-down stands in it
 local ScrollGap = 18
 local EdgeWidth = 3            -- the bar at the start of a changed option's row
 local LabelLeft = 14
@@ -66,6 +67,7 @@ local AllTab, ChangedTab = 1, 2
 ---@field Sections UICustomLobbyOptionSection[]
 ---@field Values table<string, any>
 ---@field Grid Grid
+---@field RowHeight number          # unscaled
 ---@field Scrollbar Scrollbar | false
 ---@field Empty Text
 ---@field Ready boolean
@@ -79,7 +81,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param onUnits fun()                        # opens the unit restrictions
     ---@param onReset fun()
     __init = function(self, parent, width, values, onUnits, onReset)
-        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC _Options>Options" })
+        CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC _Options>Options", Sign = 'settings' })
         self.ContentWidth = width - ScrollGap - 6     -- the body stands in its frame by 3
         self.Sections = {}
         self.Values = values
@@ -93,7 +95,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
         self:SetSearch("", "Filter the options by name.", function() self:Relist() end)
         self:SetFooter({
             {
-                Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units", Body = "Restrict units.",
+                Sign = 'units', Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units", Body = "Restrict units.",
                 OnClick = onUnits,
             },
             {
@@ -102,7 +104,8 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
             },
         })
 
-        self.Grid = Grid(self.Body, self.ContentWidth, RowHeight)
+        self.RowHeight = math.max(MinRowHeight, CustomLobbyView.GetRowHeight())
+        self.Grid = Grid(self.Body, self.ContentWidth, self.RowHeight)
         self.Empty = UIUtil.CreateText(self.Body, "<LOC customlobby_0068>No options found", Style.Size.Body, Style.Font.Body)
         self.Empty:SetColor(Style.Color.TextSecondary)
         self.Empty:DisableHitTest()
@@ -208,7 +211,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@return Group
     CreateHeading = function(self, title)
         local row = Group(self.Grid)
-        LayoutHelpers.SetDimensions(row, self.ContentWidth, RowHeight)
+        LayoutHelpers.SetDimensions(row, self.ContentWidth, self.RowHeight)
         local label = Controls.CreateCaption(row, title)
         Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row, 2):End()
         local line = Style.Divider(row)
@@ -221,7 +224,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@return Group
     CreateRow = function(self, option)
         local row = Group(self.Grid)
-        LayoutHelpers.SetDimensions(row, self.ContentWidth, RowHeight)
+        LayoutHelpers.SetDimensions(row, self.ContentWidth, self.RowHeight)
 
         local ground = Bitmap(row)
         ground:SetSolidColor(Style.Color.RowChanged)

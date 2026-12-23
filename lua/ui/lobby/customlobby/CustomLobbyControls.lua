@@ -40,6 +40,7 @@ local Combo = import("/lua/ui/controls/combo.lua").Combo
 local AddUnicodeCharToEditText = import("/lua/utf.lua").AddUnicodeCharToEditText
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 
@@ -307,8 +308,60 @@ function CreateCaption(parent, label)
     return caption
 end
 
+--- One of the client's icons, in the colour of the text it stands with.
+---@class UICustomLobbySign : Bitmap
+---@field Tint LazyVar | false
+local Sign = Class(Bitmap) {
+
+    ---@param self UICustomLobbySign
+    ---@param parent Control
+    ---@param name string       # of a file in /textures/ui/common/client/icons
+    __init = function(self, parent, name)
+        Bitmap.__init(self, parent)
+        self.Tint = false
+        -- the outermost texels stay with a border of 0
+        self:SetTexture(UIUtil.UIFile('/client/icons/' .. name .. '.dds'), 0)
+        self:DisableHitTest()
+        Layouter(self):Width(SignSize):Height(SignSize):End()
+    end,
+
+    --- Follows a colour of the style.
+    ---@param self UICustomLobbySign
+    ---@param color LazyVar<Color>
+    SetTint = function(self, color)
+        if self.Tint then
+            self.Tint:Destroy()
+        end
+        self.Tint = LazyVarDerive(color, function(colorLazy) self:SetColorMask(colorLazy()) end)
+    end,
+
+    ---@param self UICustomLobbySign
+    OnDestroy = function(self)
+        if self.Tint then
+            self.Tint:Destroy()
+            self.Tint = false
+        end
+    end,
+}
+
+--- The unscaled size of a sign, and the gap to its text.
+SignSize, SignGap = 14, 7
+
+---@param parent Control
+---@param name string
+---@param color LazyVar<Color>
+---@return UICustomLobbySign
+function CreateSign(parent, name, color)
+    local sign = Sign(parent, name)
+    sign:SetTint(color)
+    return sign
+end
+
 --- The height of a search box, and what its field adds over and under it.
 SearchHeight, SearchMargin = 18, 3
+
+--- The room left of a search box's text, for its sign. The owner keeps it free.
+SearchInset = 28
 
 --- The checkbox of the game with a plain label, without the shadow it has elsewhere.
 ---@param parent Control
@@ -358,7 +411,11 @@ function CreateSearchBox(parent, text, body, onChange, onEnter, title)
         end
         return false
     end
-    Layouter(field):AtLeftIn(box, -8):AtRightIn(box):AtTopIn(box, -SearchMargin):AtBottomIn(box, -SearchMargin)
+    if not title then
+        local sign = CreateSign(box, 'search', Style.Color.TextFaint)
+        Layouter(sign):AtLeftIn(field, 8):AtVerticalCenterIn(box):Over(box, 2):End()
+    end
+    Layouter(field):AtLeftIn(box, title and -8 or -SearchInset):AtRightIn(box):AtTopIn(box, -SearchMargin):AtBottomIn(box, -SearchMargin)
         :Under(box):End()
     Layouter(look):Fill(field):End()
     look.Depth:Set(function() return field.Depth() - 0.5 end)
@@ -407,6 +464,7 @@ PlateHeight = 32
 ---@field Label? UnlocalizedString
 ---@field Icon? FileName                                 # one of the game's icons, instead of a label
 ---@field IconSize? number                               # unscaled (default 20)
+---@field Sign? string                                  # one of the client's icons before the label, see `CreateSign`
 ---@field CreateIcon? fun(parent: Control): Control    # builds the icon, for one that is no texture
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
 ---@field IsIdle? fun(): boolean                         # a toggle that isn't dimmed while this holds: a filter, while none of its group is on
@@ -420,6 +478,7 @@ PlateHeight = 32
 ---@field Plate UICustomLobbyBox
 ---@field Label Text
 ---@field Icon Bitmap | false
+---@field Sign UICustomLobbySign | false
 ---@field Hit Bitmap
 ---@field Options UICustomLobbyPlateButtonOptions
 ---@field Active boolean
@@ -445,6 +504,7 @@ local PlateButton = Class(Group) {
         end
         self.Label = UIUtil.CreateText(self, options.Label or "", Style.Size.Body, Style.Font.Button)
         self.Label:DisableHitTest()
+        self.Sign = options.Sign and CreateSign(self, options.Sign, Style.Color.TextBright) or false
 
         self.Hit = Bitmap(self)
         self.Hit:SetSolidColor(Style.Color.Transparent)
@@ -471,6 +531,11 @@ local PlateButton = Class(Group) {
             Layouter(self.Icon):AtCenterIn(self):Width(size):Height(size):Over(self, 2):End()
         end
         Layouter(self.Label):AtCenterIn(self):Over(self, 2):End()
+        if self.Sign then
+            -- the two stand in the middle together
+            Layouter(self.Label):AtHorizontalCenterIn(self, (SignSize + SignGap) / 2):End()
+            Layouter(self.Sign):AnchorToLeft(self.Label, SignGap):AtVerticalCenterIn(self):Over(self, 2):End()
+        end
         Layouter(self.Hit):Fill(self):Over(self, 3):End()
         self:ApplyVisual()
     end,
@@ -503,6 +568,9 @@ local PlateButton = Class(Group) {
             color = Style.Color.TextMuted
         end
         self.Label:SetColor(color)
+        if self.Sign then
+            self.Sign:SetTint(color)
+        end
         if self.Icon then
             local alpha = not self.Enabled and DisabledAlpha or off and OffAlpha or 1.0
             self.Icon:SetAlpha(alpha, true)

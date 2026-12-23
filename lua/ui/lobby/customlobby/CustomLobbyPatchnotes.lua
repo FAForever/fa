@@ -340,7 +340,7 @@ local Patchnotes = ClassUI(Group) {
             OnClick = function() OpenURL(BugUrl) end,
         })
         self.ClientButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC customlobby_0074>View in the client", Title = "<LOC customlobby_0074>View in the client",
+            Sign = 'globe', Label = "<LOC customlobby_0074>View in the client", Title = "<LOC customlobby_0074>View in the client",
             Body = "<LOC customlobby_0075>Opens these patchnotes in your FAF client. This needs a client that is connected to the lobby.",
             OnClick = function()
                 CustomLobbyClientFeatures.OpenPatchnotes(ChangelogOverview.Overview.Changelogs[self.Picked].Version)

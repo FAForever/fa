@@ -39,6 +39,9 @@ local Settings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
 local FullWidth, FullHeight = 1920, 1080
 local MaxFactor = 2
 
+local LowRow, HighRow = 28, 34
+local RoomyHeight = 860          -- unscaled, of the game's window
+
 --- The scale of the game's options, while the lobby is open.
 ---@type number | false
 local GameFactor = false
@@ -58,6 +61,13 @@ function Pick(compact, dynamic)
         return compact
     end
     return dynamic
+end
+
+--- The unscaled height of a row in a dialog's list: lower where only few would fit.
+---@return number
+function GetRowHeight()
+    local low = IsCompact() or LayoutHelpers.InvScaleNumber(GetFrame(0).Height()) < RoomyHeight
+    return low and LowRow or HighRow
 end
 
 --- The scale for the view and the size of the game's window. It goes in halves: the game's font has thick strokes at

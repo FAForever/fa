@@ -282,7 +282,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     ---@param self UICustomLobbyConfigInterface
     CreateButtons = function(self)
         self.OptionsButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC _Options>Options", Title = "<LOC _Options>Options",
+            Sign = 'settings', Label = "<LOC _Options>Options", Title = "<LOC _Options>Options",
             Body = "The host sets up the game here: its map, mods, options and unit restrictions. The other players pick their own UI mods.",
             OnClick = function()
                 local dialog = self.CanEditSetup() and CustomLobbyOptionSelect or CustomLobbyModSelect
@@ -291,7 +291,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         })
         -- a client can save the host's setup for when it hosts itself; the dialog keeps loading to the host
         self.PresetsButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets",
+            Sign = 'folder', Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets",
             Body = "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.",
             OnClick = function() CustomLobbyPresetSelect.Open(GetFrame(0)) end,
         })
