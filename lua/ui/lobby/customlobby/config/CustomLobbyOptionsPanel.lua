@@ -50,6 +50,7 @@ local Grid = import("/lua/maui/grid.lua").Grid
 
 local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyoptionsderivedmodel.lua")
 
+local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
@@ -212,6 +213,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         for _, item in CustomLobbyRestrictionsDerivedModel.GetRestrictions().Items do
             table.insert(restricted, {
                 Label = item.Name, Help = item.Tooltip, ValueText = LOC("<LOC customlobby_0064>Restricted"),
+                OnClick = function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
             })
         end
         if table.getn(restricted) > 0 then
@@ -357,9 +359,15 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             field:SetState('up')
         end
 
-        local valueZone = self:CreateRowZone(row, field, option)
+        local hover = false
+        if option.OnClick then
+            hover = Style.HoverOverlay(row)
+            Layouter(hover):Fill(row):End()
+        end
+
+        local valueZone = self:CreateRowZone(row, field, option, hover)
         Layouter(valueZone):Left(valueLeft):AtRightIn(row):AtTopIn(row):AtBottomIn(row):Over(row, 5):End()
-        local labelZone = self:CreateRowZone(row, field, option)
+        local labelZone = self:CreateRowZone(row, field, option, hover)
         Layouter(labelZone):AtLeftIn(row):AnchorToLeft(valueZone):AtTopIn(row):AtBottomIn(row):Over(row, 5):End()
         if option.ValueHelp then
             Tooltip.AddControlTooltipManual(valueZone, option.ValueText, option.ValueHelp)
@@ -378,17 +386,26 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         return row
     end,
 
-    --- A part of an option's row that takes the mouse: it carries a tooltip and, with a field, opens the values.
+    --- A part of an option's row that takes the mouse: it carries a tooltip and, with a field, opens the values. The row
+    --- of a restricted unit has no values, a click on it opens the unit restrictions.
     ---@param self UICustomLobbyOptionsPanel
     ---@param row Group
     ---@param field UICustomLobbyField | false
     ---@param option UICustomLobbyOption
+    ---@param hover Bitmap | false
     ---@return Bitmap
-    CreateRowZone = function(self, row, field, option)
+    CreateRowZone = function(self, row, field, option, hover)
         local zone = Bitmap(row)
         zone:SetSolidColor(Style.Color.Transparent)
         zone.HandleEvent = function(_, event)
-            if not field then
+            if hover and (event.Type == 'MouseEnter' or event.Type == 'MouseExit') then
+                hover:SetHovered(event.Type == 'MouseEnter')
+                return false
+            elseif hover and event.Type == 'ButtonPress' and event.Modifiers.Left then
+                Tooltip.DestroyMouseoverDisplay()
+                option.OnClick()
+                return true
+            elseif not field then
                 return false
             end
             if (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.ValueField ~= field then
