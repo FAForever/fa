@@ -2335,6 +2335,12 @@ function LaunchBlockReason()
     if not import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenarioVar()() then
         return "the map is not installed"
     end
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.BadMap then
+            return player.PlayerName .. " does not have the map"
+        end
+    end
 
     -- with observers disallowed only the host watching blocks: the others are removed at launch,
     -- after the host confirms (RequestLaunch), as in the legacy lobby (Story 63)
@@ -2344,6 +2350,8 @@ function LaunchBlockReason()
             if observer.OwnerID == localId then
                 return "the host must take a slot while observers are not allowed"
             end
+        elseif observer.BadMap then
+            return observer.PlayerName .. " does not have the map"
         elseif not table.find(important, observer.OwnerID) then
             table.insert(important, observer.OwnerID)
         end
