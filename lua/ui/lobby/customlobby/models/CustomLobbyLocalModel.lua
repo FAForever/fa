@@ -56,6 +56,7 @@ local Instance = nil
 ---@field LocalPeerId   LazyVar<UILobbyPeerId>                                      # this client's peer id
 ---@field HostID        LazyVar<UILobbyPeerId>                                      # the host's peer id
 ---@field IsHost        LazyVar<boolean>                                            # whether this client is the host
+---@field SinglePlayer  LazyVar<boolean>                                            # whether this is an offline skirmish, which nobody can join
 ---@field CpuBenchmarks LazyVar<table<UILobbyPeerId, UIPerformanceMetrics>>         # peer id -> in-game sim-performance history (see /lua/system/performance.lua)
 ---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
 ---@field PeerMods      LazyVar<table<UILobbyPeerId, table<string, true>>>         # host-side: peer id -> the sim mods it has installed (`SetAvailableMods`)
@@ -68,6 +69,7 @@ local LocalModel = ClassSimple {
         self.LocalPeerId   = Create("-1")
         self.HostID        = Create("-1")
         self.IsHost        = Create(false)
+        self.SinglePlayer  = Create(false)
         self.CpuBenchmarks = Create({})
         self.PeerConnections = Create({})
         self.PeerMods      = Create({})

@@ -30,15 +30,15 @@
 --
 --   ┌ Header ─ version · title · rules ── factions ───────────── settings ─┐
 --   ├──────────────────────────────────────────────────┬───────────────────┤
---   │ SlotsArea (up to 16 rows, or two columns of       │ RightArea          │
---   │   cards for a two-sided team mode)                │   map name, quality│
+--   │ SlotsArea (up to 16 rows)                         │ RightArea          │
+--   │                                                   │   map name, quality│
 --   │                                                   │   preview + tools  │
 --   ├───────────────────────────┬──────────────────────┤   facts            │
 --   │ ChatArea (chat, logs,      │ Tools (host) and     │   options / mods / │
 --   │   tabs of mods)            │ observers            │   units            │
 --   ├───────────────────────────┴──────────────────────┴───────────────────┤
 --   │ status line                                                           │
---   │ exit  rehost  load     Launch / Ready              presets  patchnotes │
+--   │ exit  rehost or load   Launch / Ready              presets  patchnotes │
 --   └──────────────────────────────────────────────────────────────────────┘
 --
 -- Every area is a component of its own; this one only places them and owns the bottom row.
@@ -58,7 +58,6 @@ local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyFrame = import("/lua/ui/lobby/customlobby/customlobbyframe.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
-local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbySlotsInterface = import("/lua/ui/lobby/customlobby/slots/customlobbyslotsinterface.lua")
@@ -98,7 +97,7 @@ local SideGap = 12               -- between the tools and the observers under th
 -- a centre here and a notch in `BottomNotches`.
 local BottomButtonTop = 727
 local BottomButtonWidth = 84
-local LeaveX, RehostX, LoadX, PresetsX, PatchnotesX = 60, 178, 296, 846, 964
+local LeaveX, RestoreX, PresetsX, PatchnotesX = 60, 178, 846, 964   -- `RestoreX`: rehost, or load when offline
 
 local TopNotches = {
     { Centre = 112, Width = 96 },     -- the game's version
@@ -107,8 +106,7 @@ local TopNotches = {
 }
 local BottomNotches = {
     { Centre = LeaveX, Width = BottomButtonWidth },
-    { Centre = RehostX, Width = BottomButtonWidth },
-    { Centre = LoadX, Width = BottomButtonWidth },
+    { Centre = RestoreX, Width = BottomButtonWidth },
     { Centre = 512, Width = 262 },
     { Centre = PresetsX, Width = BottomButtonWidth },
     { Centre = PatchnotesX, Width = BottomButtonWidth },
@@ -139,8 +137,9 @@ local BottomNotches = {
 ---@field OwnReady LazyVar<'ready' | 'unready' | 'unseated'>
 ---@field OwnReadyObserver LazyVar
 ---@field LeaveButton UICustomLobbyPlateButton
----@field RehostButton UICustomLobbyPlateButton       # the host restores the last launched game, a client copies this lobby
----@field LoadButton UICustomLobbyPlateButton         # host only: load a skirmish save
+---@field RehostButton UICustomLobbyPlateButton       # online only: the host restores the last launched game, a client copies this lobby
+---@field LoadButton UICustomLobbyPlateButton         # offline only, in the rehost button's place: load a skirmish save
+---@field SinglePlayerObserver LazyVar
 ---@field PresetsButton UICustomLobbyPlateButton      # the setup presets (host loads and saves; a client saves only)
 ---@field PatchnotesButton UICustomLobbyPlateButton
 ---@field IsHostObserver LazyVar
@@ -267,6 +266,11 @@ local CustomLobbyInterface = Class(Group) {
                 self:OnIsHostChanged(isHostLazy())
             end))
 
+        self.SinglePlayerObserver = self.Trash:Add(
+            LazyVarDerive(localModel.SinglePlayer, function(singlePlayerLazy)
+                self:OnSinglePlayerChanged(singlePlayerLazy())
+            end))
+
         -- why the host can't launch yet ("" when it can). The function reads only model LazyVars
         -- (seats, readiness, observers, options, connections), so it re-evaluates on its own.
         self.LaunchBlock = self.Trash:Add(LazyVarCreate())
@@ -330,17 +334,11 @@ local CustomLobbyInterface = Class(Group) {
                 end
             end,
         })
-        -- loading a save relaunches into it, which would drop any connected peer
+        -- loading a save relaunches into it, which only an offline game can do
         self.LoadButton = Controls.CreatePlateButton(self.Content, {
             Label = "<LOC lobui_0176>Load", Title = "<LOC lobui_0176>Load",
-            Body = "Load a saved skirmish game (host only, when alone). The game relaunches into the save.",
-            OnClick = function()
-                if self:HasOtherPeers() then
-                    CustomLobbyDialog.Ask("Loading a saved game is only available when you are hosting alone.", "OK")
-                    return
-                end
-                import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0))
-            end,
+            Body = "Load a saved skirmish game. The game relaunches into the save.",
+            OnClick = function() import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0)) end,
         })
         -- a client can save the host's setup for when it hosts itself; the dialog keeps loading to the host
         self.PresetsButton = Controls.CreatePlateButton(self.Content, {
@@ -419,11 +417,12 @@ local CustomLobbyInterface = Class(Group) {
 
         Layouter(self.StatusLabel):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, StatusTop):End()
         for x, button in {
-            [LeaveX] = self.LeaveButton, [RehostX] = self.RehostButton, [LoadX] = self.LoadButton,
+            [LeaveX] = self.LeaveButton, [RestoreX] = self.RehostButton,
             [PresetsX] = self.PresetsButton, [PatchnotesX] = self.PatchnotesButton,
         } do
             place(button, { x - BottomButtonWidth / 2, BottomButtonTop, BottomButtonWidth, Controls.PlateHeight })
         end
+        Layouter(self.LoadButton):Fill(self.RehostButton):End()
         for _, button in { self.LaunchButton, self.ReadyButton } do
             Layouter(button):AtHorizontalCenterIn(self.Content):AtTopIn(self.Content, LaunchTop):End()
         end
@@ -458,7 +457,6 @@ local CustomLobbyInterface = Class(Group) {
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
         self:OnHostChanged(CustomLobbyLocalModel.GetSingleton().HostID())
-        self.LoadButton:SetEnabled(isHost)
         if isHost then
             self.LaunchButton:Show()
             self.ReadyButton:Hide()
@@ -473,20 +471,17 @@ local CustomLobbyInterface = Class(Group) {
         end
     end,
 
-    --- Whether anyone other than the local (host) peer is in the lobby — a seated human elsewhere or
-    --- any observer. Used to keep the single-player-only Load button from dropping connected peers.
+    --- An offline game can load a save, an online one can be rehosted.
     ---@param self UICustomLobbyInterface
-    ---@return boolean
-    HasOtherPeers = function(self)
-        local launch = CustomLobbyLaunchModel.GetSingleton()
-        local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
-        for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-            local player = launch.Players[slot]()
-            if player and player.Human and player.OwnerID ~= localId then
-                return true
-            end
+    ---@param singlePlayer boolean
+    OnSinglePlayerChanged = function(self, singlePlayer)
+        if singlePlayer then
+            self.RehostButton:Hide()
+            self.LoadButton:Show()
+        else
+            self.LoadButton:Hide()
+            self.RehostButton:Show()
         end
-        return table.getn(launch.Observers()) > 0
     end,
 
     --- Shows the host why the game can't launch yet, in the status line, and disables Launch until

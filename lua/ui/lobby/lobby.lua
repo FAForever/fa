@@ -247,6 +247,7 @@ function HostGame(desiredGameName, scenarioFileName, inSinglePlayer)
     end
     local scenario = string.gsub(scenarioFileName, ".v%d%d%d%d_scenario.lua", "_scenario.lua") --[[@as FileName]]
     CustomLobbyLaunchModel.SetScenario(CustomLobbyLaunchModel.GetSingleton(), scenario)
+    CustomLobbyLocalModel.GetSingleton().SinglePlayer:Set(inSinglePlayer and true or false)
     -- the discovery service reads the name back through GameConfigRequested
     Instance.GameName = Instance:MakeValidGameName(desiredGameName or '')
     Instance:HostGame()
