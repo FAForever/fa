@@ -43,7 +43,7 @@ local ItemHeight = 22
 local MenuPad = 4
 local LabelPadX = 10
 local MinWidth = 130
-local FontSize = 13
+local FontSize = Style.Size.Body
 
 --- One row in a context menu.
 ---@class UICustomLobbyContextMenuItem

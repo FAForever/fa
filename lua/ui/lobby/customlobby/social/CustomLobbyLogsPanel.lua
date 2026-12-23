@@ -68,12 +68,12 @@ local ColGap = 3
 local ButtonWidth = 48
 local ButtonHeight = 20
 
--- font sizes per column (the message type is the one you read, so it's the largest)
-local TimeFont = 12
-local KindFont = 16
-local PeerFont = 14
-local NameFont = 14
-local TitleFont = 14
+-- font sizes per column
+local TimeFont = Style.Size.Tiny
+local KindFont = Style.Size.Body
+local PeerFont = Style.Size.Body
+local NameFont = Style.Size.Body
+local TitleFont = Style.Size.Subtitle
 
 -- fixed column widths (left → right); the name column is flexible and fills whatever is left
 local TimeWidth = 30

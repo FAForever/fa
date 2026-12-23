@@ -32,8 +32,8 @@
 --
 -- The **flexible** tabs divide the strip evenly across the available width. A tab may instead be
 -- `Compact = true`: a fixed narrow width, excluded from the division (the flexible tabs share what's
--- left) — for a small utility tab. A tab may show an `Icon` (a texture) centred *instead* of its
--- label (paired with Compact, a tidy icon-only tab with no distracting text).
+-- left) — for a small utility tab. It is a metal button that lights up while its content shows; a second
+-- click goes back to the first flexible tab.
 --
 -- A flexible tab may carry an optional `Badge` LazyVar (a string): when non-empty it renders a small
 -- grey count pill to the right of the label; and an optional `Action` (`{ Create, Visible? }`): a
@@ -52,11 +52,12 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local TabHeight = 22
+local TabHeight = 24
 local TabGap = 2
 
 -- the strip has no bar of its own: the label's colour says which tab is open
@@ -77,9 +78,8 @@ local BadgeTextColor = Style.Color.TextBright
 -- the per-tab action button (e.g. a config gear), square, sitting left of the label
 local ActionSize = 18
 
--- a compact (utility) tab: fixed narrow width, and the size of its centred icon
-local CompactWidth = 28
-local TabIconSize = 16
+-- the width of a compact (utility) tab
+local CompactWidth = 56
 
 ---@class UICustomLobbyTabAction
 ---@field Create fun(parent: Control): Control # builds the action control (the owner wires its click)
@@ -90,8 +90,8 @@ local TabIconSize = 16
 ---@field Create fun(parent: Control): Control
 ---@field Badge? LazyVar # optional count-badge text (a string; "" hides the pill)
 ---@field Action? UICustomLobbyTabAction # optional button inside the tab, left of the label
----@field Icon? FileName # optional centred icon (a UIFile path) shown instead of the label (tidy with Compact)
----@field Compact? boolean # fixed narrow width, excluded from the even division (a utility tab)
+---@field Compact? boolean # a metal button of a fixed width, excluded from the even division (a utility tab)
+---@field Body? string # the tooltip of a compact tab
 ---@field Weight? number # flexible tabs share width in proportion to this (default 1); ignored for Compact
 
 ---@class UICustomLobbyTabsOptions
@@ -105,8 +105,8 @@ local TabIconSize = 16
 
 ---@class UICustomLobbyTabButton : Group
 ---@field Bg Bitmap
----@field Label? Text # present only for a text tab (absent when the tab uses an Icon)
----@field Icon? Bitmap # present only when the tab defines an Icon
+---@field Label? Text # absent on a compact tab
+---@field Plate? UICustomLobbyPlateButton # present only on a compact tab
 ---@field Badge? UICustomLobbyTabBadge # present only when the tab defines a Badge LazyVar
 ---@field BadgeObserver? LazyVar # strong ref to the badge observer (kept alive; see /lua/ui/CLAUDE.md § 3)
 ---@field Action? Control # present only when the tab defines an Action
@@ -121,6 +121,7 @@ local TabIconSize = 16
 ---@field TabButtons UICustomLobbyTabButton[]
 ---@field NoStrip boolean
 ---@field ActiveTab number
+---@field HomeTab number      # the one it opens on
 ---@field CurrentPanel Control | false
 local CustomLobbyTabs = ClassUI(Group) {
 
@@ -142,6 +143,7 @@ local CustomLobbyTabs = ClassUI(Group) {
                 break
             end
         end
+        self.HomeTab = self.ActiveTab
         self.CurrentPanel = false
 
         self.TabStripArea = Group(self, "CustomLobbyTabsStrip")
@@ -220,9 +222,9 @@ local CustomLobbyTabs = ClassUI(Group) {
     ---@param self UICustomLobbyTabs
     ---@param button UICustomLobbyTabButton
     LayoutButtonContent = function(self, button)
-        -- an icon tab is just a centred glyph (no label/action/pill cluster)
-        if button.Icon then
-            Layouter(button.Icon):AtCenterIn(button):Width(TabIconSize):Height(TabIconSize):End()
+        -- a compact tab is just its button (no label/action/pill cluster)
+        if button.Plate then
+            Layouter(button.Plate):Fill(button):End()
             return
         end
 
@@ -301,6 +303,9 @@ local CustomLobbyTabs = ClassUI(Group) {
             if button.Label then
                 button.Label:SetColor(i == index and TabActiveText or TabIdleText)
             end
+            if button.Plate then
+                button.Plate:SetActive(i == index)
+            end
         end
 
         if self.CurrentPanel then
@@ -333,11 +338,11 @@ local CustomLobbyTabs = ClassUI(Group) {
         button.Bg = Bitmap(button)
         button.Bg:SetSolidColor(TabIdleColor)
 
-        if tab.Icon then
-            -- an icon tab: a centred glyph instead of the text label (and no badge/action cluster)
-            button.Icon = UIUtil.CreateBitmap(button, tab.Icon)
-            button.Icon:DisableHitTest()
-            button.Bg.HandleEvent = self:MakeTabEvent(button, index)
+        if tab.Compact then
+            button.Plate = Controls.CreatePlateButton(button, {
+                Label = label, Title = label, Body = tab.Body or "",
+                OnClick = function() self:SelectTab(self.ActiveTab == index and self.HomeTab or index) end,
+            })
             return button
         end
 
@@ -394,7 +399,7 @@ local CustomLobbyTabs = ClassUI(Group) {
     end,
 
     --- The tab background's event handler: click selects the tab, hover tints it (unless active).
-    --- Shared by text and icon tabs. Private.
+    --- Private.
     ---@param self UICustomLobbyTabs
     ---@param button UICustomLobbyTabButton
     ---@param index number
