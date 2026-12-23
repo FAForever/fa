@@ -272,6 +272,11 @@ GridReclaim = Class(Grid) {
             end
         end
 
+        -- remove remainder of the cache
+        for k = head, table.getn(candidates) do
+            candidates[k] = nil
+        end
+
         return candidates, head - 1
     end,
 
