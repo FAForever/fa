@@ -40,7 +40,7 @@ UAL0401 = ClassUnit(AWalkingLandUnit) {
                         self:TurnBodyToTarget(target)
                     end
                 else
-                    -- the engine ends a ground attack order once the first weapon has fired enough shots at it
+                    -- no entity, so we fire at the ground: the engine ends the order once the first weapon has fired enough
                     local dummy = self.unit:GetWeaponByLabel('DummyWeapon')
                     if dummy then
                         dummy:FireWeapon()
