@@ -81,11 +81,11 @@ local LobbyWidth = 1024
 local LobbyHeight = 768
 
 -- where the areas lie on the 1024x768 frame art (left, top, width, height)
-local HeaderHeight = 70
-local SlotsRect = { 6, 70, 796, 374 }
-local ChatRect = { 11, 459, 465, 230 }
-local SideRect = { 499, 459, 298, 230 }
-local RightRect = { 813, 44, 198, 660 }
+local HeaderHeight = 56
+local SlotsRect = { 6, 56, 796, 374 }
+local ChatRect = { 11, 441, 465, 248 }
+local SideRect = { 499, 441, 298, 248 }
+local RightRect = { 813, 36, 198, 668 }
 local StatusTop = 703
 local LaunchTop = 700
 local SideGap = 12               -- between the tools and the observers under them

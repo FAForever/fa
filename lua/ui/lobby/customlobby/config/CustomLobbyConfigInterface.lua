@@ -72,7 +72,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local NameMaxChars = 30
 local MetaColor = Style.Color.TextSecondary
 local NameColor = Style.Color.TextSecondary
-local HeadHeight = 44            -- the map's name and the match quality, over the preview
+local HeadHeight = 38            -- the map's name and the match quality, over the preview
 local ToggleRoom = 20             -- the options' checkbox, between the map's buttons and the frame of the list
 local NameRoom = 180             -- how far a long map name may reach out of the column
 local Gap = 10                   -- between the preview, its buttons and the tabs (their frames stand out by 6)
@@ -211,12 +211,12 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     ---@param self UICustomLobbyConfigInterface
     __post_init = function(self)
         -- the map's name and the quality stand over the preview, right-aligned as in the FAF lobby
-        Layouter(self.Name):AtRightIn(self, 2):AtTopIn(self, -3):End()
+        Layouter(self.Name):AtRightIn(self, 2):AtTopIn(self, -1):End()
         self.Name:SetClipToWidth(true)
         self.Name.Left:Set(function()
             return math.max(self.Left() - LayoutHelpers.ScaleNumber(NameRoom), self.Right() - LayoutHelpers.ScaleNumber(2) - self.Name.TextAdvance())
         end)
-        Layouter(self.Quality):AtRightIn(self, 2):AtTopIn(self, 22):End()
+        Layouter(self.Quality):AtRightIn(self, 2):AtTopIn(self, 18):End()
 
         Layouter(self.Preview):AtLeftIn(self):AtRightIn(self):AtTopIn(self, HeadHeight):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)

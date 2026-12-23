@@ -3441,11 +3441,11 @@ function RequestSetTitle(title)
     BroadcastSystemNotice(instance, "Host renamed the game to \"" .. clean .. "\".")
 end
 
---- The longest rules text the header has room for.
+--- The longest rules text.
 MaxRulesLength = 100
 
---- The host sets the game's rules: one line of text under the title that everyone sees ("" for none).
---- Host-only — backs a click on that line (lobby-old.lua `ShowRuleDialog`).
+--- The host sets the game's rules: one line of text that everyone sees in the title's tooltip ("" for none).
+--- Host-only — backs a right click on the title (lobby-old.lua `ShowRuleDialog`).
 ---@param rules string
 function RequestSetRules(rules)
     local instance = LobbyInstance

@@ -20,12 +20,12 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The strip along the top of the lobby, arranged like the FAF lobby's: the game version, the game's
--- title and the host's rules on the left, the faction emblems in the middle, the settings button on the
+-- The strip along the top of the lobby, arranged like the FAF lobby's: the game version and the game's
+-- title on the left, the faction emblems in the middle, the settings button on the
 -- right. (The map's name and the match quality stand over the map: CustomLobbyConfigInterface.)
 --
--- The host clicks the title to rename the game and the rules line to set the rules; both are session
--- state, so everyone sees them.
+-- The host clicks the title to rename the game and right-clicks it to write the rules, which its tooltip
+-- shows. Both are session state, so everyone sees them.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -49,20 +49,16 @@ local DefaultTitle = "Custom game"      -- shown until the host renames the game
 --- The middle of the frame's notch for the version.
 local VersionCentre = 110
 
---- What the title and the rules leave free on the right, for the emblems.
+--- What the title leaves free on the right, for the emblems.
 local TextRight = 626
 
 ---@class UICustomLobbyHeader : Group
 ---@field Trash TrashBag
 ---@field Version Text
 ---@field Title Text
----@field Rules Text
----@field RulesColor Color
 ---@field Factions UICustomLobbyFactionBar
 ---@field SettingsButton UICustomLobbyPlateButton
 ---@field TitleObserver LazyVar
----@field RulesObserver LazyVar
----@field IsHostObserver LazyVar
 local CustomLobbyHeader = Class(Group) {
 
     ---@param self UICustomLobbyHeader
@@ -70,7 +66,6 @@ local CustomLobbyHeader = Class(Group) {
     __init = function(self, parent)
         Group.__init(self, parent, "CustomLobbyHeader")
         self.Trash = TrashBag()
-        self.RulesColor = Style.Color.TextSecondary
 
         local version, gametype, commit = import("/lua/version.lua").GetVersionData()
         self.Version = UIUtil.CreateText(self, LOC("<LOC lobui_0466>Game version ") .. version, 9, Style.Font.Body, true)
@@ -78,13 +73,7 @@ local CustomLobbyHeader = Class(Group) {
         Tooltip.AddControlTooltipManual(self.Version, "<LOC lobui_0467>Version control", string.format(
             LOC("<LOC lobui_0468>Game version: %s\nGame type: %s\nCommit hash: %s"), version, gametype, string.sub(commit, 1, 8)))
 
-        self.Title = self:CreateHostLine(DefaultTitle, Style.Size.Title, function() self:OpenRenameDialog() end)
-        Tooltip.AddControlTooltipManual(self.Title, "Game title",
-            "The game's name, as the FAF game list shows it. The host can click it to rename the game.")
-
-        self.Rules = self:CreateHostLine("", Style.Size.Tiny, function() self:OpenRulesDialog() end)
-        Tooltip.AddControlTooltipManual(self.Rules, "<LOC lobui_0464>Game Rules",
-            "What the host expects of the players. The host can click it to write the rules.")
+        self:CreateTitle()
 
         self.Factions = CustomLobbyFactionBar.Create(self)
 
@@ -100,14 +89,6 @@ local CustomLobbyHeader = Class(Group) {
             local title = titleLazy()
             self.Title:SetText(title ~= "" and title or DefaultTitle)
         end))
-        self.RulesObserver = self.Trash:Add(LazyVarDerive(session.Rules, function(rulesLazy)
-            self:RenderRules(rulesLazy())
-        end))
-        self.IsHostObserver = self.Trash:Add(LazyVarDerive(CustomLobbyLocalModel.GetSingleton().IsHost, function(isHostLazy)
-            isHostLazy()
-            self.Title:SetColor(Style.Color.TextSecondary)
-            self:RenderRules(session.Rules())
-        end))
     end,
 
     ---@param self UICustomLobbyHeader
@@ -118,50 +99,39 @@ local CustomLobbyHeader = Class(Group) {
         end)
         Layouter(self.Title):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 19):End()
         self.Title:SetClipToWidth(true)
-        Layouter(self.Rules):AtLeftIn(self, 8):AtRightIn(self, TextRight):AtTopIn(self, 45):End()
-        self.Rules:SetClipToWidth(true)
-        Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 16):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
+        Layouter(self.Factions):AtLeftIn(self, 400):AtTopIn(self, 11):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
         Layouter(self.SettingsButton):AtRightIn(self, 18):AtTopIn(self, 6):Width(96):Height(Controls.PlateHeight):End()
     end,
 
-    --- A line of text the host can click; it lights up under the host's cursor.
+    --- The title: it lights up under the host's cursor, and its tooltip has the rules.
     ---@param self UICustomLobbyHeader
-    ---@param text string
-    ---@param size number
-    ---@param onClick fun()
-    ---@return Text
-    CreateHostLine = function(self, text, size, onClick)
-        local line = UIUtil.CreateText(self, text, size, Style.Font.Label, true)
-        line:SetColor(Style.Color.TextSecondary)
-        line.HandleEvent = function(control, event)
-            if not CustomLobbyLocalModel.GetSingleton().IsHost() then
-                return false
-            end
+    CreateTitle = function(self)
+        self.Title = UIUtil.CreateText(self, DefaultTitle, Style.Size.Title, Style.Font.Label, true)
+        self.Title:SetColor(Style.Color.TextSecondary)
+        self.Title.HandleEvent = function(control, event)
+            local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
             if event.Type == 'MouseEnter' then
-                control:SetColor(Style.Color.White)
+                control:SetColor(isHost and Style.Color.White or Style.Color.TextSecondary)
+                local rules = CustomLobbySessionModel.GetSingleton().Rules()
+                local body = LOC("<LOC lobui_0464>Game Rules") .. ": " .. (rules ~= "" and rules or "-")
+                if isHost then
+                    body = body .. "\n\nClick to rename the game, right-click to write the rules."
+                end
+                Tooltip.CreateMouseoverDisplay(control, { text = control:GetText(), body = body }, nil, true)
             elseif event.Type == 'MouseExit' then
-                control:SetColor(control == self.Rules and self.RulesColor or Style.Color.TextSecondary)
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
-                onClick()
+                control:SetColor(Style.Color.TextSecondary)
+                Tooltip.DestroyMouseoverDisplay()
+            elseif event.Type == 'ButtonPress' and isHost then
+                Tooltip.DestroyMouseoverDisplay()
+                if event.Modifiers.Right then
+                    self:OpenRulesDialog()
+                else
+                    self:OpenRenameDialog()
+                end
                 return true
             end
             return false
         end
-        return line
-    end,
-
-    --- Shows the rules, or that there are none (in yellow for the host, who may add some).
-    ---@param self UICustomLobbyHeader
-    ---@param rules string
-    RenderRules = function(self, rules)
-        local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
-        self.RulesColor = Style.Color.TextSecondary
-        if rules == "" then
-            rules = isHost and LOC("<LOC lobui_0420>No rules: Click to add rules") or LOC("<LOC lobui_0421>No rules")
-            self.RulesColor = isHost and Style.Color.NameHost or Style.Color.TextMuted
-        end
-        self.Rules:SetText(rules)
-        self.Rules:SetColor(self.RulesColor)
     end,
 
     ---@param self UICustomLobbyHeader

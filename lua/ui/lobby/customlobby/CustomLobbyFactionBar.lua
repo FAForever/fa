@@ -51,7 +51,7 @@ Width = 4 * 56
 Height = 48
 local CellWidth = 56
 local IdleSize = 24
-local PickedSize = 60
+local PickedSize = 48
 local IdleAlpha = 0.5
 local ForbiddenAlpha = 0.15
 
