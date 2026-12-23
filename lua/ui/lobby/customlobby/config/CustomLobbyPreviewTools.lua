@@ -28,11 +28,17 @@
 -- buttons share the row's width. TO ADD AN OVERLAY: append it to `Overlays` and teach
 -- CustomLobbyScenarioPreview to draw its `Kind`.
 
+local UIUtil = import("/lua/ui/uiutil.lua")
+local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
+
 local Group = import("/lua/maui/group.lua").Group
+local CivilianColor = import("/lua/gamecolors.lua").GameColors.CivilianArmyColor
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
-local CustomLobbyScenarioPreview = import("/lua/ui/lobby/customlobby/customlobbyscenariopreview.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+
+local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
@@ -40,6 +46,19 @@ local Gap = 4
 
 --- The unscaled height of the row.
 Height = 28
+
+--- The sign for civilians, as a building of theirs looks on the game's zoomed out map: a square in the
+--- colour of the civilian army with a black edge. The button sizes it.
+---@param parent Control
+---@return Bitmap
+local function CreateCivilianIcon(parent)
+    local icon = UIUtil.CreateBitmapColor(parent, Style.Color.Black)
+    icon:DisableHitTest()
+    local fill = UIUtil.CreateBitmapColor(icon, CivilianColor)
+    fill:DisableHitTest()
+    Layouter(fill):FillFixedBorder(icon, 1):Over(icon, 1):End()
+    return icon
+end
 
 --- An overlay's button.
 ---@class UICustomLobbyOverlayTool
@@ -63,8 +82,8 @@ local Overlays = {
         Title = "Mass & hydrocarbon", Body = "Show or hide the mass and hydrocarbon deposit icons.",
     },
     {
-        Kind = 'civilians', Size = 14, On = true,
-        CreateIcon = function(parent) return CustomLobbyScenarioPreview.CreateCivilianIcon(parent, 14) end,
+        Kind = 'civilians', Size = 14, On = false,
+        CreateIcon = CreateCivilianIcon,
         Title = "Civilians", Body = "Show or hide where civilian buildings and units stand.",
         Available = function(scenario) return scenario.Markers.Civilians[1] end,
     },
