@@ -26,18 +26,19 @@
 --   Patchnotes                                   x
 --   ┌ versions ────────┐ ┌ notes ────────────────┐
 --   │ 3841 Patch  date │ │ # Heading             │
---   │ 3840 Hotfix date │ │ - what changed        │
+--   │ 3840 Hotfix date │ │ [icon] Unit           │
+--   │                  │ │ - Health: 500 -> 600  │
 --   └──────────────────┘ └───────────────────────┘
 --   [Report a bug]                [View in client]
 --
--- The notes come with the game (/lua/ui/lobby/changelog/generated), as lines of Markdown. `ParseNotes` turns them into
--- paragraphs, and the view wraps those to its width. The FAF lobby and the main menu have a dialog of their own for
+-- The notes come with the game (/lua/ui/lobby/changelog/generated), as lines of Markdown. `CustomLobbyPatchParser` turns
+-- them into blocks, and the view wraps those to its width. They look as in the client: a unit has its picture, and the
+-- new value of a change is green where it is good for the unit and red where it is bad. The FAF lobby and the main menu have a dialog of their own for
 -- the same files (/lua/ui/lobby/changelog/ChangelogDialog.lua).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Prefs = import("/lua/user/prefs.lua")
-local WrapText = import("/lua/maui/text.lua").WrapText
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
@@ -45,6 +46,8 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local ChangelogOverview = import("/lua/ui/lobby/changelog/generated/overview.lua")
 local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyClientLink = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
+local CustomLobbyPatchParser = import("/lua/ui/lobby/customlobby/patchnotes/customlobbypatchparser.lua")
+local CustomLobbyUnitArt = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitart.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -65,68 +68,121 @@ local ScrollGap = 18
 
 local VersionHeight, LineHeight = 30, 20
 local IndentWidth = 16
+local HeadingSize = 15
+-- a unit's caption takes some lines, and each of them draws its part of the pictures
+local CaptionLines = 3
+local PictureSize = 48
+local PictureTop = (CaptionLines * LineHeight - PictureSize) / 2
+local PictureGap = 4
 
 local BugUrl = "http://discord.gg/pK94Dk9hNz"
 --- The game version whose notes the player has seen, shared with the other changelog dialog.
 local SeenKey = "LobbyChangelog"
 
 -------------------------------------------------------------------------------
---#region Notes
+--#region Lines
+--
+-- The view is a list with rows of one height, so the notes are cut into lines first.
 
----@class UICustomLobbyNoteBlock
+--- A stretch of text in one look.
+---@class UICustomLobbyNoteRun
 ---@field Text string
----@field Heading number | false     # its level
----@field Indent number              # of a point of a list, 0 = none
+---@field Color LazyVar<Color>
+---@field Struck? boolean
 
---- From this length on a line of prose was broken by the source's width, so the next one continues it.
-local BrokenLineLength = 80
+--- What a line has of a run, placed. In the screen's pixels.
+---@class UICustomLobbyNotePiece
+---@field Run UICustomLobbyNoteRun
+---@field Text string
+---@field Left number
+---@field Width number
 
---- The text of a line of Markdown without its marks.
----@param line string
----@return string
-local function StripMarks(line)
-    line = string.gsub(line, "%s*{%%%s*endunit%s*%%}", ":")     -- the name of a unit, which has its icon on the website
-    line = string.gsub(line, "{%%.-%%}%s*", "")
-    line = string.gsub(line, "!%[.-%]%(.-%)", "")
-    line = string.gsub(line, "%[(.-)%]%(.-%)", "%1")
-    line = string.gsub(line, "%*%*", "")
-    return (string.gsub(line, "`", ""))
+---@class UICustomLobbyNoteLine
+---@field Pieces UICustomLobbyNotePiece[]
+---@field Size number
+---@field Indent number
+---@field Point boolean             # whether a point starts here
+---@field Divider boolean
+---@field Units string[] | false    # blueprint ids whose pictures it has a part of
+---@field Part number               # which of the lines of the caption it is
+
+---@param pieces? UICustomLobbyNotePiece[]
+---@param size? number
+---@return UICustomLobbyNoteLine
+local function CreateLine(pieces, size)
+    return { Pieces = pieces or {}, Size = size or Style.Size.Label, Indent = 0, Point = false, Divider = false, Units = false, Part = 0 }
 end
 
---- Joins the lines of a changelog into headings, paragraphs and points. An empty text is an empty line.
----@param lines string[]
----@return UICustomLobbyNoteBlock[]
-function ParseNotes(lines)
-    local blocks = {}
-    local open = false      -- the block a following line may continue
-    local before = ""
-    for _, raw in lines do
-        local line = StripMarks(raw)
-        local _, _, marks, heading = string.find(line, "^(#+)%s+(.*)$")
-        local _, _, space, point = string.find(line, "^(%s*)[-*]%s+(.*)$")
-        local _, _, text = string.find(line, "^%s*(.-)%s*$")
-        if heading then
-            table.insert(blocks, { Text = heading, Heading = string.len(marks), Indent = 0 })
-            open = false
-        elseif point then
-            open = { Text = point, Heading = false, Indent = math.floor(string.len(space) / 2) + 1 }
-            table.insert(blocks, open)
-        elseif text == "" then
-            open = false
-            -- one empty line at a time, and none at the start or between points
-            local last = blocks[table.getn(blocks)]
-            if last and last.Text ~= "" then
-                table.insert(blocks, { Text = "", Heading = false, Indent = 0 })
+--- Breaks runs of text into lines.
+---@param runs UICustomLobbyNoteRun[]
+---@param width number
+---@param advance fun(text: string): number
+---@return UICustomLobbyNotePiece[][]
+local function WrapRuns(runs, width, advance)
+    local space = advance("a a") - 2 * advance("a")
+    local lines, pieces = {}, {}
+    for _, run in runs do
+        for word in string.gfind(run.Text, "%S+") do
+            local last = pieces[table.getn(pieces)]
+            local extends = last and last.Run == run
+            local text = extends and last.Text .. " " .. word or word
+            local left = extends and last.Left or last and last.Left + last.Width + space or 0
+            local size = advance(text)
+            if last and left + size > width then
+                table.insert(lines, pieces)
+                pieces, extends, text, left, size = {}, false, word, 0, advance(word)
             end
-        elseif open and (open.Indent > 0 or string.len(before) >= BrokenLineLength) then
-            open.Text = open.Text .. " " .. text
-        else
-            open = { Text = text, Heading = false, Indent = 0 }
-            table.insert(blocks, open)
+            if extends then
+                last.Text, last.Width = text, size
+            else
+                table.insert(pieces, { Run = run, Text = text, Left = left, Width = size })
+            end
         end
-        before = raw
     end
-    return blocks
+    table.insert(lines, pieces)
+    return lines
+end
+
+--- The runs of a block's text.
+---@param block UICustomLobbyNoteBlock
+---@return UICustomLobbyNoteRun[]
+local function RunsOf(block)
+    local change = block.Change
+    if not change then
+        return { { Text = block.Text, Color = block.Kind == 'heading' and Style.Color.TextBright or Style.Color.TextBody } }
+    end
+    local color = block.Verdict == 'buff' and Style.Color.Positive or block.Verdict == 'nerf' and Style.Color.NegativeSoft
+        or Style.Color.TextBright
+    return {
+        { Text = change.Label .. ":", Color = Style.Color.TextBody },
+        { Text = change.Old, Color = Style.Color.TextMuted, Struck = true },
+        { Text = "->", Color = Style.Color.TextFaint },
+        { Text = change.New, Color = color },
+    }
+end
+
+--- What each unit stands on in its picture, which only its blueprint says.
+---@type table<string, string | false>
+local Grounds = {}
+
+--- The ground behind a unit's icon in the game's construction menu: 'land', 'air', 'sea' or 'amph'.
+---@param id string
+---@return string | false
+local function GroundOf(id)
+    if Grounds[id] == nil then
+        Grounds[id] = false
+        local file = string.format("/units/%s/%s_unit.bp", id, id)
+        if DiskGetFileInfo(file) then
+            -- the rest of a blueprint calls functions that are of no interest here
+            local environment = setmetatable({
+                UnitBlueprint = function(blueprint)
+                    Grounds[id] = blueprint.General and blueprint.General.Icon or false
+                end,
+            }, { __index = function() return function(value) return value end end })
+            pcall(doscript, file, environment)
+        end
+    end
+    return Grounds[id]
 end
 
 --#endregion
@@ -274,25 +330,8 @@ local Patchnotes = ClassUI(Group) {
         self.Versions.PaintRow = function(row, version, index) self:PaintVersion(row, version, index) end
         Style.Frame(self.Versions)
         self.Notes = List(self, LineHeight)
-        self.Notes.CreateRow = function(list)
-            local row = Group(list)
-            row.Text = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
-            row.Point = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
-            row.Point:SetColor(Style.Color.TextMuted)
-            Layouter(row.Text):AtLeftIn(row):AtVerticalCenterIn(row):End()
-            Layouter(row.Point):AtLeftIn(row):AtVerticalCenterIn(row):End()
-            row:DisableHitTest(true)
-            return row
-        end
-        self.Notes.PaintRow = function(row, line)
-            local indent = LayoutHelpers.ScaleNumber(line.Indent * IndentWidth)
-            row.Text:SetFont(Style.Font.Body, line.Size)
-            row.Text:SetText(line.Text)
-            row.Text:SetColor(line.Heading and Style.Color.TextBright or Style.Color.TextBody)
-            row.Text.Left:Set(function() return row.Left() + indent end)
-            row.Point:SetText(line.Point and "•" or "")
-            row.Point.Left:Set(function() return row.Left() + indent - LayoutHelpers.ScaleNumber(11) end)
-        end
+        self.Notes.CreateRow = function(list) return self:CreateNoteRow(list) end
+        self.Notes.PaintRow = function(row, line) self:PaintNoteLine(row, line) end
         Style.Frame(self.Notes)
 
         self.Line = Style.Divider(self)
@@ -408,33 +447,194 @@ local Patchnotes = ClassUI(Group) {
         self.Versions:CalcVisible()
         local patch = import(version.Path).Changelog
         local notes = patch and (patch[LOC("<LOC ChangelogDescriptionIdentifier>")] or patch.Description) or {}
-        self.Notes:SetItems(self:WrapNotes(ParseNotes(notes)))
+        self.Notes:SetItems(self:WrapNotes(CustomLobbyPatchParser.Parse(notes)))
     end,
 
-    --- Breaks the paragraphs into the lines of the view.
+    --- Breaks the blocks into the lines of the view.
     ---@param self UICustomLobbyPatchnotes
     ---@param blocks UICustomLobbyNoteBlock[]
-    ---@return { Text: string, Size: number, Heading: boolean, Indent: number, Point: boolean }[]
+    ---@return UICustomLobbyNoteLine[]
     WrapNotes = function(self, blocks)
+        ---@type UICustomLobbyNoteLine[]
         local lines = {}
         local measure = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
         measure:SetAlpha(0.0)
+        local advance = function(text) return measure:GetStringAdvance(text) end
         local room = self.Notes.Width() - LayoutHelpers.ScaleNumber(ScrollGap + 4)
-        for _, block in blocks do
-            local size = block.Heading and (block.Heading == 1 and Style.Size.Title or 15) or Style.Size.Label
+        for index, block in ipairs(blocks) do
+            local size = block.Kind == 'heading' and (block.Level == 1 and Style.Size.Title or HeadingSize)
+                or block.Kind == 'unit' and HeadingSize or Style.Size.Label
             measure:SetFont(Style.Font.Body, size)
-            local width = room - LayoutHelpers.ScaleNumber(block.Indent * IndentWidth)
-            local wrapped = block.Text == "" and { "" }
-                or WrapText(block.Text, width, function(text) return measure:GetStringAdvance(text) end)
-            for place, text in ipairs(wrapped) do
-                table.insert(lines, {
-                    Text = text, Size = size, Heading = block.Heading and true or false, Indent = block.Indent,
-                    Point = block.Indent > 0 and place == 1,
-                })
+            if block.Kind == 'space' then
+                -- a line ends what belongs to a unit
+                local follower = blocks[index + 1]
+                local line = CreateLine()
+                line.Divider = follower and follower.Kind == 'unit' and blocks[index - 1].Kind ~= 'heading' or false
+                table.insert(lines, line)
+            elseif block.Kind == 'unit' then
+                self:AddCaption(lines, block, room, advance)
+            else
+                local width = room - LayoutHelpers.ScaleNumber(block.Indent * IndentWidth)
+                for place, pieces in ipairs(WrapRuns(RunsOf(block), width, advance)) do
+                    local line = CreateLine(pieces, size)
+                    line.Indent = block.Indent
+                    line.Point = block.Kind == 'point' and place == 1
+                    table.insert(lines, line)
+                end
             end
         end
         measure:Destroy()
         return lines
+    end,
+
+    --- Adds a unit's caption: its pictures, and beside them its name.
+    ---@param self UICustomLobbyPatchnotes
+    ---@param lines UICustomLobbyNoteLine[]
+    ---@param block UICustomLobbyNoteBlock
+    ---@param room number
+    ---@param advance fun(text: string): number
+    AddCaption = function(self, lines, block, room, advance)
+        local runs = { { Text = block.Text, Color = Style.Color.TextBright } }
+        local units = {}
+        for _, id in block.Units do
+            if DiskGetFileInfo('/textures/ui/common/icons/units/' .. id .. '_icon.dds') then
+                table.insert(units, id)
+            end
+        end
+        if not units[1] then
+            for _, pieces in WrapRuns(runs, room, advance) do
+                table.insert(lines, CreateLine(pieces, HeadingSize))
+            end
+            return
+        end
+        local left = LayoutHelpers.ScaleNumber(table.getn(units) * (PictureSize + PictureGap) + 8)
+        local wrapped = WrapRuns(runs, room - left, advance)
+        -- the name is in the middle, over two lines at the most
+        local first = table.getn(wrapped) > 1 and 1 or 2
+        for part = 1, CaptionLines do
+            local pieces = wrapped[part - first + 1] or {}
+            for _, piece in pieces do
+                piece.Left = piece.Left + left
+            end
+            local line = CreateLine(pieces, HeadingSize)
+            line.Units, line.Part = units, part
+            table.insert(lines, line)
+        end
+    end,
+
+    --- A row of the notes. It gets its texts and pictures when a line needs them (`PaintNoteLine`).
+    ---@param self UICustomLobbyPatchnotes
+    ---@param list UICustomLobbyPatchnotesList
+    ---@return Group
+    CreateNoteRow = function(self, list)
+        local row = Group(list)
+        row.Texts, row.Strokes, row.Pictures = {}, {}, {}
+        row.Point = UIUtil.CreateText(row, "•", Style.Size.Label, Style.Font.Body)
+        row.Point:SetColor(Style.Color.TextMuted)
+        row.Divider = Style.Divider(row)
+        Layouter(row.Point):AtLeftIn(row):AtVerticalCenterIn(row):End()
+        Layouter(row.Divider):AtLeftIn(row):AtRightIn(row):AtVerticalCenterIn(row):Height(1):End()
+        row:DisableHitTest(true)
+        return row
+    end,
+
+    ---@param self UICustomLobbyPatchnotes
+    ---@param row Group
+    ---@param line UICustomLobbyNoteLine
+    PaintNoteLine = function(self, row, line)
+        local indent = LayoutHelpers.ScaleNumber(line.Indent * IndentWidth)
+        row.Point:SetHidden(not line.Point)
+        row.Point.Left:Set(function() return row.Left() + indent - LayoutHelpers.ScaleNumber(11) end)
+        row.Divider:SetHidden(not line.Divider)
+
+        for index, piece in ipairs(line.Pieces) do
+            local text = row.Texts[index]
+            if not text then
+                text = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
+                text:DisableHitTest()
+                Layouter(text):AtLeftIn(row):AtVerticalCenterIn(row):End()
+                row.Texts[index] = text
+            end
+            local left = indent + piece.Left
+            text:SetFont(Style.Font.Body, line.Size)
+            text:SetText(piece.Text)
+            text:SetColor(piece.Run.Color)
+            text.Left:Set(function() return row.Left() + left end)
+            text:Show()
+            self:PaintStroke(row, index, piece, left)
+        end
+        for index = table.getn(line.Pieces) + 1, table.getn(row.Texts) do
+            row.Texts[index]:Hide()
+            if row.Strokes[index] then
+                row.Strokes[index]:Hide()
+            end
+        end
+        self:PaintPictures(row, line)
+    end,
+
+    --- Strikes an old value through.
+    ---@param self UICustomLobbyPatchnotes
+    ---@param row Group
+    ---@param index number
+    ---@param piece UICustomLobbyNotePiece
+    ---@param left number
+    PaintStroke = function(self, row, index, piece, left)
+        local stroke = row.Strokes[index]
+        if not piece.Run.Struck then
+            if stroke then
+                stroke:Hide()
+            end
+            return
+        end
+        if not stroke then
+            stroke = Bitmap(row)
+            stroke:SetSolidColor(Style.Color.TextMuted)
+            stroke:DisableHitTest()
+            Layouter(stroke):AtLeftIn(row):AtVerticalCenterIn(row):Height(1):Over(row, 5):End()
+            row.Strokes[index] = stroke
+        end
+        local width = piece.Width
+        stroke.Left:Set(function() return row.Left() + left end)
+        stroke.Width:Set(width)
+        stroke:Show()
+    end,
+
+    --- Draws the part of the units' pictures that is in this row: the ground, and the unit on it.
+    ---@param self UICustomLobbyPatchnotes
+    ---@param row Group
+    ---@param line UICustomLobbyNoteLine
+    PaintPictures = function(self, row, line)
+        local units = line.Units or {}
+        local lineTop = (line.Part - 1) * LineHeight
+        local top = math.max(PictureTop, lineTop)
+        local bottom = math.min(PictureTop + PictureSize, lineTop + LineHeight)
+        for index, id in ipairs(units) do
+            local picture = row.Pictures[index]
+            if not picture then
+                picture = { Ground = Bitmap(row), Icon = Bitmap(row) }
+                for level, part in ipairs({ picture.Ground, picture.Icon }) do
+                    part:DisableHitTest()
+                    Layouter(part):AtLeftIn(row, (index - 1) * (PictureSize + PictureGap)):AtTopIn(row):Width(PictureSize):Over(row, level):End()
+                end
+                row.Pictures[index] = picture
+            end
+            local ground = GroundOf(id)
+            picture.Ground:SetHidden(not ground)
+            if ground then
+                picture.Ground:SetTexture(UIUtil.UIFile('/icons/units/' .. ground .. '_up.dds'), 0)
+            end
+            picture.Icon:SetTexture(CustomLobbyUnitArt.GetIcon('/textures/ui/common/icons/units/' .. id .. '_icon.dds'), 0)
+            picture.Icon:Show()
+            for _, part in { picture.Ground, picture.Icon } do
+                LayoutHelpers.AtTopIn(part, row, top - lineTop)
+                LayoutHelpers.SetHeight(part, bottom - top)
+                part:SetUV(0, (top - PictureTop) / PictureSize, 1, (bottom - PictureTop) / PictureSize)
+            end
+        end
+        for index = table.getn(units) + 1, table.getn(row.Pictures) do
+            row.Pictures[index].Ground:Hide()
+            row.Pictures[index].Icon:Hide()
+        end
     end,
 
     --- The up and down keys walk through the versions.
