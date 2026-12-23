@@ -47,7 +47,6 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CountryTooltips = import("/lua/ui/help/tooltips-country.lua").tooltip
 local SetUtils = import("/lua/system/setutils.lua")
 local JSON = import("/lua/system/dkson.lua").json
-local UTF =  import("/lua/utf.lua")
 -- Uveso - aitypes inside aitypes.lua are now also available as a function.
 local aitypes
 local AIKeys = {}
@@ -287,7 +286,7 @@ local GUI
 local localPlayerID
 ---@type GameData | WatchedGameData
 local gameInfo
-local lastKickMessage = UTF.UnescapeString(Prefs.GetFromCurrentProfile('lastKickMessage') or "")
+local lastKickMessage = ""
 
 local defaultMode =(HasCommandLineArg("/windowed") and "windowed") or Prefs.GetFromCurrentProfile('options').primary_adapter
 local windowedMode = defaultMode == "windowed" or (HasCommandLineArg("/windowed"))
@@ -655,15 +654,15 @@ local function DoSlotBehavior(slot, key, name)
     elseif key == 'remove_to_kik' then
         if gameInfo.PlayerOptions[slot].Human then
             local kickMessage = function(self, str)
-                local msg
-
-                msg = "\n Kicked by host. \n Reason: " .. str
+                local msg = "KickedByHost"
+                if str ~= "" then
+                    msg = "\n Kicked by host. \n Reason: " .. str
+                end
 
                 SendSystemMessage("lobui_0756", gameInfo.PlayerOptions[slot].PlayerName)
                 lobbyComm:EjectPeer(gameInfo.PlayerOptions[slot].OwnerID, msg)
 
-                -- Save message for next time
-                Prefs.SetToCurrentProfile('lastKickMessage', UTF.EscapeString(str))
+                -- Suggest the same reason for the next one in this lobby
                 lastKickMessage = str
             end
 
@@ -697,6 +696,7 @@ function Reset()
     singlePlayer = false
     GUI = nil
     localPlayerID = nil
+    lastKickMessage = ""
     availableMods = {}
     selectedUIMods = Mods.GetSelectedUIMods()
     selectedSimMods = Mods.GetSelectedSimMods()
