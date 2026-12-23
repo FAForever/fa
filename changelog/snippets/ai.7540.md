@@ -1,0 +1,1 @@
+- Fix the navigational mesh reporting too much threat for destinations nearby, which made AI platoons act as if their way was blocked (#7540).
