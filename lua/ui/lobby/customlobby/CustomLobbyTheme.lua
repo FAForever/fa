@@ -129,7 +129,6 @@ local function Wear()
     if GetLook() == 'vanilla' then
         Style.SetColors(Vanilla.Colors)
         Style.SetForm(Vanilla.Sizes, Vanilla.Shapes, Vanilla.TextDrop)
-        Tooltip.SetStyle(Style.Size.Label)
         local faction = LazyVarCreate()
         faction:Set(CustomLobbyOwnSeat.FactionKey)
         FactionObserver = LazyVarDerive(faction, function(factionLazy) WearFaction(factionLazy()) end)
@@ -141,11 +140,11 @@ local function Wear()
     UIUtil.SetCurrentSkin(SkinName(Current))
     -- the skin's own only counts when the player wants fonts in the colour of the faction
     UIUtil.fontColor:Set(color.TextBody)
-    Tooltip.SetStyle(Style.Size.Label, color.Surface, color.TextBody)
 end
 
 --- Puts the lobby into its look. The interface calls it before it builds anything.
 function Enter()
+    Tooltip.SetBuilder(import("/lua/ui/lobby/customlobby/customlobbytooltip.lua").Create)
     local saved = Prefs.GetFromCurrentProfile(ThemeKey)
     if saved and Themes.Themes[saved] then
         Current = saved
@@ -175,7 +174,7 @@ function Leave()
         FactionObserver = false
     end
     UIUtil.SetCurrentSkin(PreviousSkin)
-    Tooltip.SetStyle()
+    Tooltip.SetBuilder()
     PreviousSkin = false
     for theme in Themes.Themes do
         Skins[SkinName(theme)] = nil

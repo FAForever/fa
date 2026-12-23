@@ -20,20 +20,14 @@ local Keymapping = import("/lua/keymap/defaultkeymap.lua").defaultKeyMap
 local mouseoverDisplay = false
 local createThread = false
 
---- The point size of a tooltip's title, unless the caller gives one.
-local TitleSize = 14
+--- Builds the tooltips instead of `CreateExtendedToolTip`, if an interface has its own.
+---@type (fun(parent: Control, text: string, desc: string, width?: number): Control?) | false
+local Builder = false
 
---- The fill behind a tooltip's description, and the colour of its text.
-local BodyColor, TextColor = 'FF000202', 'FFCCCCCC'
-
---- Changes how tooltips look, beyond the colours of the skin. Without arguments they look as usual.
----@param titleSize? number
----@param bodyColor? Color
----@param textColor? Color
-function SetStyle(titleSize, bodyColor, textColor)
-    TitleSize = titleSize or 14
-    BodyColor = bodyColor or 'FF000202'
-    TextColor = textColor or 'FFCCCCCC'
+--- Gives the tooltips another look, or the usual one again without an argument.
+---@param builder? fun(parent: Control, text: string, desc: string, width?: number): Control?
+function SetBuilder(builder)
+    Builder = builder or false
 end
 
 -- creates a tooltip box from ID table and with optional parameters
@@ -102,7 +96,8 @@ function CreateMouseoverDisplay(parent, ID, delay, extended, width, forced, padd
 
     if extended then 
         -- creating a tooltip with header text and body description
-        mouseoverDisplay = CreateExtendedToolTip(parent, text, body, width, padding, descFontSize, textFontSize)
+        mouseoverDisplay = Builder and Builder(parent, text, body, width)
+            or CreateExtendedToolTip(parent, text, body, width, padding, descFontSize, textFontSize)
     else 
         -- creating a tooltip with just header text
         mouseoverDisplay = CreateToolTip(parent, text)
@@ -223,7 +218,7 @@ function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize,
     end
     -- using passed font size or falling back to default values which should be the same but kept original values
     descFontSize = descFontSize or 12
-    textFontSize = textFontSize or TitleSize
+    textFontSize = textFontSize or 14
     -- calculating an offset for lower letters: p, j so they are not clipped by header background
     local textFillOffset = LayoutHelpers.ScaleNumber(textFontSize / 4)
      
@@ -241,7 +236,7 @@ function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize,
     if text or desc then
         -- using Bitmap instead of Group so we do not need to create tooltip.extbg = Bitmap(tooltip)
         local tooltip = Bitmap(parent)
-        tooltip:SetSolidColor(BodyColor)
+        tooltip:SetSolidColor('FF000202') -- #FF000202 -- #E5B06AFF
         tooltip.Depth:Set(function() return parent.Depth() + 10000 end)
 
         if text then
@@ -299,7 +294,7 @@ function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize,
                     tooltip.desc[i].Width:Set(tooltip.desc[1].Width)
                     LayoutHelpers.Below(tooltip.desc[index], tooltip.desc[index-1])
                 end
-                tooltip.desc[i]:SetColor(TextColor)
+                tooltip.desc[i]:SetColor('FFCCCCCC') -- #FFCCCCCC
             end
             -- removed tooltip.extbg Bitmap because it is redundant by tooltip Bitmap
         end
