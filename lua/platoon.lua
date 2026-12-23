@@ -50,6 +50,22 @@ local emptyTable = {}
 --for sorian AI
 local SUtils = import("/lua/ai/sorianutilities.lua")
 
+--- Disbands the platoons that guard an engineer. A platoon with a state machine leaves by itself once it is told to
+---@param aiBrain AIBrain
+---@param eng Unit
+local function ReleaseGuards(aiBrain, eng)
+    for _, guard in eng:GetGuards() do
+        local platoon = guard.PlatoonHandle
+        if not guard.Dead and platoon and aiBrain:PlatoonExists(platoon) then
+            if platoon.PlatoonDisband then
+                platoon:PlatoonDisband()
+            else
+                platoon.ExitGuard = true
+            end
+        end
+    end
+end
+
 ---@alias PlatoonSquads PlatoonSquadType
 
 ---@class PlatoonSquadTemplate
@@ -2401,12 +2417,7 @@ Platoon = Class(moho.platoon_methods) {
 
             -- If moving far from base, tell the assisting platoons to not go with
             if cons.FireBase or cons.ExpansionBase then
-                local guards = eng:GetGuards()
-                for k,v in guards do
-                    if not v.Dead and v.PlatoonHandle then
-                        v.PlatoonHandle:PlatoonDisband()
-                    end
-                end
+                ReleaseGuards(aiBrain, eng)
             end
 
             if not cons.BaseTemplate and (cons.NearMarkerType == 'Naval Area' or cons.NearMarkerType == 'Defensive Point' or cons.NearMarkerType == 'Expansion Area') then
@@ -2533,16 +2544,7 @@ Platoon = Class(moho.platoon_methods) {
         if cons.BuildStructures[1] == 'T1Resource' or cons.BuildStructures[1] == 'T2Resource' or cons.BuildStructures[1] == 'T3Resource' then
             relative = true
             closeToBuilder = eng
-            local guards = eng:GetGuards()
-            for k,v in guards do
-                if not v.Dead and v.PlatoonHandle and aiBrain:PlatoonExists(v.PlatoonHandle) then
-                    if v.PlatoonHandle.PlatoonDisband then
-                        v.PlatoonHandle:PlatoonDisband()
-                    elseif not v.PlatoonHandle.ExitGuard then
-                        v.PlatoonHandle.ExitGuard = true
-                    end
-                end
-            end
+            ReleaseGuards(aiBrain, eng)
         end
 
         --LOG("*AI DEBUG: Setting up Callbacks for " .. eng.Sync.id)
@@ -3733,7 +3735,9 @@ Platoon = Class(moho.platoon_methods) {
         end
 
         eng.NotBuildingThread = nil
-        if not eng.Dead and eng:IsIdleState() and not tableEmpty(eng.EngineerBuildQueue) and eng.PlatoonHandle then
+
+        -- a platoon with a state machine has no such callbacks: the engineer got another task, and the queue is of the old one
+        if not eng.Dead and eng:IsIdleState() and not tableEmpty(eng.EngineerBuildQueue) and eng.PlatoonHandle.SetupEngineerCallbacks then
             eng.PlatoonHandle.SetupEngineerCallbacks(eng)
             if not eng.ProcessBuild then
                 eng.ProcessBuild = eng:ForkThread(eng.PlatoonHandle.ProcessBuildCommand, true)
