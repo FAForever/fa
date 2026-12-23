@@ -53,6 +53,13 @@ class CheckLocalization(unittest.TestCase):
                 found = self.find({"loc/DE/strings_db.lua": "\n" + line + "\n"})
                 self.assertEqual(found, [(rule, "loc/DE/strings_db.lua", 2)] if rule else [])
 
+    def test_translation_of_a_text_that_is_filled_in(self):
+        for text, rules in (("100", []), ("100%", ["placeholders"]), ("%d", ["placeholders"])):
+            for code, expected in (('LOG(LOCF("<LOC name>"))', rules), ('LOG(LOC("<LOC name>"))', [])):
+                with self.subTest(text=text, code=code):
+                    found = self.find({"loc/DE/strings_db.lua": f'name="{text}"\n', "lua/a.lua": code})
+                    self.assertEqual([rule for rule, _, _ in found], expected)
+
     def test_duplicates(self):
         found = self.find({"loc/DE/strings_db.lua": 'a="1"\nb="2"\na="1"\nb="3"\n'})
         self.assertEqual(found, [("duplicate-text", "loc/DE/strings_db.lua", 4)])

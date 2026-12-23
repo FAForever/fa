@@ -92,11 +92,13 @@ jobs:
             *.LUA
             *.bp
             *.BP
+      # A deployment tests its staging branch, which can be older than the checks
       - name: Test the checks
+        if: ${{ hashFiles('tests/static/check.py') != '' }}
         run: python3 -m unittest discover -s tests/static
       - name: Check Lua files, blueprints and texts
         # Also shows the mistakes in the code when a test of the checks fails
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('tests/static/check.py') != '' }}
         run: python3 tests/static/check.py
 
   testModules:
@@ -122,6 +124,7 @@ jobs:
       - name: Allow git to read the repository
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Run Lua tests
+        if: ${{ hashFiles('tests/game/run.py') != '' }}
         run: python3 tests/game/run.py
 
   testUtils:

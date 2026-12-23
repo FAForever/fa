@@ -2,6 +2,7 @@
 
 import re
 
+from check_lua import LOCALIZED, format_calls
 from luaparser import Assign, Binary, Name, String
 from report import Finding
 from repository import OUTSIDE, Repository, constant
@@ -55,8 +56,9 @@ def read_texts(source) -> list[tuple[str, str, int]]:
     ]
 
 
-def check_language(source, english: dict[str, str]):
-    """Yields the rule, the line, the key, and the message of each mistake in the file of a language."""
+def check_language(source, english: dict[str, str], formatted: set[str]):
+    """Yields the rule, the line, the key, and the message of each mistake in the file of a language. `formatted` has the
+    keys of the texts that the code fills in."""
     seen = {}
     for key, text, line in read_texts(source):
         if key in seen and seen[key][0] != text:
@@ -64,7 +66,7 @@ def check_language(source, english: dict[str, str]):
         seen[key] = (text, line)
         expected = placeholders(english.get(key, ""))
         # With a percent sign that isn't a placeholder the English text isn't meant to be filled in
-        if expected and all(kind in ("number", "text") for kind in expected):
+        if (expected or key in formatted) and all(kind in ("number", "text") for kind in expected):
             found = placeholders(text)
             if not fits(found, expected):
                 shown = [", ".join(kinds) or "none" for kinds in (expected, found)]
@@ -90,6 +92,12 @@ def check_keys(source, english: dict[str, str]):
             yield "text-without-key", node.line, key, f"There is no text for '{key}'."
 
 
+def formatted_keys(repository: Repository) -> set[str]:
+    """The keys of the texts that the code fills in, also of those without a placeholder."""
+    texts = [text for source in repository.lua_files if source.tree for text, _, _ in format_calls(source)]
+    return {match[1] for match in map(LOCALIZED.match, texts) if match}
+
+
 def check(repository: Repository) -> list[Finding]:
     """The mistakes in the files of the languages and in the texts of the code."""
     languages = [repository.source(path) for path in repository.select("/strings_db.lua", "loc/")]
@@ -97,9 +105,10 @@ def check(repository: Repository) -> list[Finding]:
         Finding("syntax", source.path, source.error.line, "", str(source.error)) for source in languages if source.error
     ]
     english = {key: text for key, text, _ in read_texts(repository.source(ENGLISH))}
+    formatted = formatted_keys(repository)
     for source in languages:
         if source.tree:
-            for rule, line, key, message in check_language(source, english):
+            for rule, line, key, message in check_language(source, english, formatted):
                 findings.append(Finding(rule, source.path, line, key, message))
     for source in (*repository.lua_files, *repository.blueprint_files):
         if source.tree and not source.path.startswith(OUTSIDE):

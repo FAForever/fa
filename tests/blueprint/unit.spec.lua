@@ -44,7 +44,12 @@ end
 
 ---@param bp UnitBlueprint
 function UnitBlueprint(bp)
-    BlueprintUnits[CurrentFile] = bp
+    local name, count = CurrentFile, 1
+    while BlueprintUnits[name] do
+        count = count + 1
+        name = CurrentFile .. " (" .. count .. ")"
+    end
+    BlueprintUnits[name] = bp
 end
 
 ---@param bp MeshBlueprint

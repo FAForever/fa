@@ -133,6 +133,7 @@ CORRECT = [
     # functions with the same name
     "function A() end\nlocal old = A\nfunction A() old() end",
     "local s, t = {}, {}\nfunction s.A() end\nfunction t.A() end",
+    "local t = {}\nfunction t.A() end\nlocal first = t\nlocal t = {}\nfunction t.A() end\nLOG(first, t)",
     "if Set then\n    function A() end\nelse\n    function A() end\nend",
     "local function A() end\nlocal function A() end\nA()",
     # callbacks

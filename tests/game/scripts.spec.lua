@@ -27,7 +27,7 @@ luft.describe("Modules of the simulation", function()
                     local warnings = table.getn(Engine.Warnings)
                     local ok, module = pcall(import, path)
                     if not ok then
-                        error(Engine.Warnings[warnings + 1])
+                        error(Engine.ImportError(warnings))
                     end
                     if string.sub(path, 1, 7) == "/units/" and type(rawget(module, "TypeClass")) ~= "table" then
                         error("TypeClass isn't a class")

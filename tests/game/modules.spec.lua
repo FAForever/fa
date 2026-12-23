@@ -19,7 +19,7 @@ luft.describe("Modules of the interface", function()
                 luft.test(path, function()
                     local warnings = table.getn(Engine.Warnings)
                     if not pcall(import, path) then
-                        error(Engine.Warnings[warnings + 1])
+                        error(Engine.ImportError(warnings))
                     end
                 end)
             end

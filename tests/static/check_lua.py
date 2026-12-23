@@ -398,11 +398,15 @@ def duplicate_function(source, environment):
     seen = {}
     for statement in source.tree.body:
         if isinstance(statement, Assign) and isinstance(statement.values[0], Function):
-            name = describe(statement.targets[0])
+            target = statement.targets[0]
+            name = describe(target)
+            while isinstance(target, Index):
+                target = target.object
+            key = (name, id(getattr(target, "decl", None)))  # another local can have the same name
             # A function that extends the one before it reads it
-            if name in seen and not is_read_between(source, name, seen[name], statement.values[0]):
-                yield statement.line, name, f"'{name}' is defined at line {seen[name]} already, that one is lost."
-            seen[name] = statement.line
+            if key in seen and not is_read_between(source, name, seen[key], statement.values[0]):
+                yield statement.line, name, f"'{name}' is defined at line {seen[key]} already, that one is lost."
+            seen[key] = statement.line
 
 
 def is_read_between(source, name: str, first: int, function) -> bool:

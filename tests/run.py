@@ -38,8 +38,7 @@ def main() -> int:
     environment = dict(os.environ)
     lua, bash = shutil.which(os.environ.get("LUA") or "lua"), find_bash()
     if lua:
-        # The scripts call `lua`
-        environment["PATH"] = os.path.dirname(os.path.abspath(lua)) + os.pathsep + environment["PATH"]
+        environment["LUA"] = os.path.abspath(lua)
         tests.append(("Tests of the game's modules", [python, "tests/game/run.py"]))
         if bash:
             tests.append(("Utility tests", [bash, "tests/run-utility-tests.sh"]))

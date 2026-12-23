@@ -8,7 +8,7 @@ had_error=0
 run_test() {
   file="$1"
 
-  output="$(lua "$file" 2>&1 |
+  output="$("${LUA:-lua}" "$file" 2>&1 |
     sed "s:/dev/fd/[0-9]\+:$file:g")"
 
   if [[ $output != "" ]]; then

@@ -154,6 +154,19 @@ function Basename(path, stripExtension)
     return name
 end
 
+--- The error of an import that failed. The game prints it as a warning, followed by one for each file that imports it.
+--- What the file itself warned about comes before that
+---@param first number     # the number of warnings before the import
+---@return string
+function Engine.ImportError(first)
+    for index = table.getn(Engine.Warnings), first + 1, -1 do
+        if not string.find(Engine.Warnings[index], "Error importing '", 1, true) then
+            return Engine.Warnings[index]
+        end
+    end
+    return "The import failed without an error"
+end
+
 --#endregion
 --#region Preferences
 
@@ -163,7 +176,11 @@ function GetPreference(path, default)
         if type(value) ~= "table" then
             return default
         end
-        value = value[key] ~= nil and value[key] or value[tonumber(key)]
+        local found = value[key]
+        if found == nil then
+            found = value[tonumber(key)]
+        end
+        value = found
         if value == nil then
             return default
         end
@@ -186,7 +203,7 @@ function SetPreference(path, value)
 end
 
 function GetOptions(key)
-    return GetPreference("profile.profiles.1.options." .. key)
+    return GetPreference("profile.profiles." .. GetPreference("profile.current", 1) .. ".options." .. key)
 end
 
 --#endregion
@@ -368,7 +385,8 @@ function table.clone(t)
     return clone
 end
 
---- In the game every basic type has a metatable, which lua/system/config.lua changes
+--- In the game every basic type has a metatable, which lua/system/config.lua changes. A thread has no methods here, so
+--- that `thread:Destroy()` is an error
 do
     local original, metatables = getmetatable, {}
     function getmetatable(value)

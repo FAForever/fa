@@ -1,10 +1,9 @@
 """A small repository on disk for the tests of the checks."""
 
 import os
-import subprocess
 import tempfile
 
-from repository import Repository
+from repository import Repository, git
 
 # What the checks expect in every repository
 FILES = {
@@ -43,7 +42,7 @@ class TemporaryRepository:
             os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
             with open(os.path.join(root, path), "w", encoding="utf-8") as handle:
                 handle.write(text)
-        subprocess.run(["git", "init", "-q", root], check=True)
+        git(root, "init", "-q")
         return Repository(root)
 
     def __exit__(self, *_):

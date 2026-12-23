@@ -21,6 +21,9 @@ def constant(node):
     """The value of a string literal, None for anything else."""
     return node.value if isinstance(node, String) else None
 
+# The variables that select the repository, git sets them for a hook
+GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+
 
 class SourceFile:
     """A Lua or blueprint file. `error` is the LuaSyntaxError when it can't be parsed, `tree` is None then."""
@@ -63,7 +66,7 @@ class SourceFile:
                 if isinstance(target, Index) and is_global(target.object, "_G"):
                     names.add(constant(target.key))
         for call in self.nodes[Call]:
-            if is_global(call.function, "rawset") and call.arguments and is_global(call.arguments[0], "_G"):
+            if is_global(call.function, "rawset") and len(call.arguments) > 1 and is_global(call.arguments[0], "_G"):
                 names.add(constant(call.arguments[1]))
         return names - {None}
 
@@ -84,14 +87,20 @@ def is_global(node, name: str) -> bool:
     return isinstance(node, Name) and node.name == name and not node.decl
 
 
+def git(root: str, *arguments: str) -> str:
+    """The output of git in the folder, also when a hook of git runs the tests for another one."""
+    environment = {name: value for name, value in os.environ.items() if name not in GIT_LOCATION}
+    command = ["git", "-C", root, *arguments]
+    return subprocess.run(command, capture_output=True, encoding="utf-8", check=True, env=environment).stdout
+
+
 class Repository:
     def __init__(self, root: str):
         self.root = root
-        listing = subprocess.run(
-            ["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-            capture_output=True, encoding="utf-8", check=True,
-        )  # fmt: skip
-        self.paths = {path.lower(): path for path in listing.stdout.split("\0") if path}
+        listing = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+        # Files that are deleted but not committed yet. A file that is left out by a sparse checkout isn't one of them
+        deleted = set(git(root, "ls-files", "-z", "--deleted").split("\0"))
+        self.paths = {path.lower(): path for path in listing if path and path not in deleted}
         self.sources = {}
 
     def source(self, path: str) -> SourceFile | None:
