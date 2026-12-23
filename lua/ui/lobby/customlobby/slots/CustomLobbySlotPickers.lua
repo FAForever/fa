@@ -58,9 +58,9 @@ local SwatchGap = 4
 local SwatchesPerRow = 8
 
 local HoverColor = Style.Color.OverlayHover
-local CheckOn = Style.Color.Positive
-local CheckOff = Style.Color.Transparent
-local CheckBorder = Style.Color.BorderStrong
+local CheckOn = '/CHECKBOX/s_up.dds'
+local CheckOff = '/CHECKBOX/d_up.dds'
+local CheckSize, CheckMargin = 28, 6      -- of the texture, and what it has around the box
 local MaxTeams = 8           -- "No team" + Team 1..MaxTeams
 
 -------------------------------------------------------------------------------
@@ -211,13 +211,9 @@ function ShowFactionPicker(slot, player, x, y)
         surface:SetSolidColor(HoverColor)
         surface:SetAlpha(0.0)
 
-        -- the frame first (behind), then the fill on top so the tick shows over it
-        local checkBorder = Bitmap(row)
-        checkBorder:SetSolidColor(CheckBorder)
-        checkBorder:DisableHitTest()
         local check = Bitmap(row)
         check:DisableHitTest()
-        check:SetSolidColor(selected[index] and CheckOn or CheckOff)
+        check:SetTexture(UIUtil.SkinnableFile(selected[index] and CheckOn or CheckOff))
 
         local icon = Bitmap(row)
         icon:DisableHitTest()
@@ -241,7 +237,7 @@ function ShowFactionPicker(slot, player, x, y)
                     return true
                 end
                 selected[index] = not selected[index]
-                check:SetSolidColor(selected[index] and CheckOn or CheckOff)
+                check:SetTexture(UIUtil.SkinnableFile(selected[index] and CheckOn or CheckOff))
                 CustomLobbyController.RequestSetFactions(slot, SelectedFactions(selected, indices))
                 return true
             end
@@ -251,9 +247,8 @@ function ShowFactionPicker(slot, player, x, y)
         Layouter(row):AtLeftIn(panel, Pad):AtRightIn(panel, Pad):Height(RowHeight)
             :Top(function() return panel.Top() + scaled(top) end):End()
         Layouter(surface):Fill(row):End()
-        Layouter(checkBorder):AtLeftIn(row):AtVerticalCenterIn(row):Width(14):Height(14):End()
-        Layouter(check):AtLeftIn(checkBorder, 1):AtTopIn(checkBorder, 1):AtRightIn(checkBorder, 1):AtBottomIn(checkBorder, 1):End()
-        Layouter(icon):AnchorToRight(checkBorder, LabelPadX):AtVerticalCenterIn(row):Width(14):Height(14):End()
+        Layouter(check):AtLeftIn(row, 2 - CheckMargin):AtVerticalCenterIn(row):Width(CheckSize):Height(CheckSize):End()
+        Layouter(icon):AnchorToRight(check, LabelPadX - CheckMargin):AtVerticalCenterIn(row):Width(14):Height(14):End()
         Layouter(label):AnchorToRight(icon, 6):AtVerticalCenterIn(row):End()
     end
 
@@ -378,19 +373,19 @@ function ShowTeamPicker(slot, player, x, y)
 
         local row = Group(panel)
         local surface = Bitmap(row)
-        surface:SetSolidColor(HoverColor)
-        surface:SetAlpha(isCurrent and 0.12 or 0.0)
+        surface:SetSolidColor(isCurrent and Style.Color.Selected or HoverColor)
+        surface:SetAlpha(isCurrent and 1.0 or 0.0)
 
         local label = UIUtil.CreateText(row, entry.label, Style.Size.Body, Style.Font.Body)
-        label:SetColor(isCurrent and CheckOn or Style.Color.White)
+        label:SetColor(isCurrent and Style.Color.TextBright or Style.Color.TextSecondary)
         label:DisableHitTest()
 
         surface.HandleEvent = function(control, event)
             if event.Type == 'MouseEnter' then
-                control:SetAlpha(0.12)
+                control:SetAlpha(1.0)
                 return true
             elseif event.Type == 'MouseExit' then
-                control:SetAlpha(isCurrent and 0.12 or 0.0)
+                control:SetAlpha(isCurrent and 1.0 or 0.0)
                 return true
             elseif event.Type == 'ButtonPress' then
                 Hide()

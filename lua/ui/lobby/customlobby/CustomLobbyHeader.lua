@@ -21,7 +21,8 @@
 --******************************************************************************************************
 
 -- The strip along the top of the lobby: the game's title and the game version on the left, the faction emblems in
--- the middle, and on the right whether the client is connected, and the settings button. (The map's name and the match quality stand over the map: CustomLobbyConfigInterface.)
+-- the middle, and on the right the game version, a dot while the client is connected, and the settings
+-- button. (The map's name and the match quality stand over the map: CustomLobbyConfigInterface.)
 --
 -- The host clicks the title to rename the game and right-clicks it to write the rules, which its tooltip
 -- shows. Both are session state, so everyone sees them.
@@ -55,7 +56,7 @@ local TitleGap = 16
 ---@field Title Text
 ---@field Factions UICustomLobbyFactionBar
 ---@field ClientDot Bitmap
----@field ClientLabel Text
+---@field ClientHit Bitmap
 ---@field ClientObserver LazyVar
 ---@field SettingsButton UICustomLobbyPlateButton
 ---@field TitleObserver LazyVar
@@ -69,7 +70,7 @@ local CustomLobbyHeader = Class(Group) {
 
         local version, gametype, commit = import("/lua/version.lua").GetVersionData()
         self.Version = UIUtil.CreateText(self, LOC("<LOC lobui_0466>Game version ") .. version, Style.Size.Small, Style.Font.Body)
-        self.Version:SetColor(Style.Color.TextFaint)
+        self.Version:SetColor(Style.Color.TextMuted)
         Tooltip.AddControlTooltipManual(self.Version, "<LOC lobui_0467>Version control", string.format(
             LOC("<LOC lobui_0468>Game version: %s\nGame type: %s\nCommit hash: %s"), version, gametype, string.sub(commit, 1, 8)))
 
@@ -98,15 +99,14 @@ local CustomLobbyHeader = Class(Group) {
         Layouter(self.Factions):AtHorizontalCenterIn(self):AtVerticalCenterIn(self):Width(CustomLobbyFactionBar.Width):Height(CustomLobbyFactionBar.Height):End()
         Layouter(self.Title):AtLeftIn(self, 16):AtVerticalCenterIn(self):End()
         self.Title:SetClipToWidth(true)
-        -- the version stands behind the title, which gives way to it
         self.Title.Width:Set(function()
-            local room = self.Factions.Left() - self.Title.Left() - self.Version.Width() - LayoutHelpers.ScaleNumber(2 * TitleGap)
+            local room = self.Factions.Left() - self.Title.Left() - LayoutHelpers.ScaleNumber(TitleGap)
             return math.max(1, math.min(self.Title.TextAdvance(), room))
         end)
-        Layouter(self.Version):AnchorToRight(self.Title, 12):AtVerticalCenterIn(self, 2):End()
         Layouter(self.SettingsButton):AtRightIn(self, 12):AtVerticalCenterIn(self):Width(112):Height(Controls.PlateHeight):End()
-        Layouter(self.ClientLabel):AnchorToLeft(self.SettingsButton, 14):AtVerticalCenterIn(self):End()
-        Layouter(self.ClientDot):AnchorToLeft(self.ClientLabel, 7):AtVerticalCenterIn(self):Width(6):Height(6):End()
+        Layouter(self.Version):AnchorToLeft(self.SettingsButton, 14):AtVerticalCenterIn(self):End()
+        Layouter(self.ClientDot):AnchorToLeft(self.Version, 7):AtVerticalCenterIn(self):Width(6):Height(6):End()
+        Layouter(self.ClientHit):AtCenterIn(self.ClientDot):Width(18):Height(18):Over(self.ClientDot, 1):End()
     end,
 
     --- Whether the lobby and the client talk to each other. There is nothing to see without a client that can.
@@ -114,14 +114,17 @@ local CustomLobbyHeader = Class(Group) {
     CreateClientSign = function(self)
         self.ClientDot = UIUtil.CreateBitmapColor(self, Style.Color.Positive)
         self.ClientDot:DisableHitTest()
-        self.ClientLabel = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
-        self.ClientLabel:SetColor(Style.Color.TextMuted)
-        Tooltip.AddControlTooltipManual(self.ClientLabel, "<LOC customlobby_0071>Connected to the client",
+        self.ClientHit = UIUtil.CreateBitmapColor(self, Style.Color.Transparent)
+        Tooltip.AddControlTooltipManual(self.ClientHit, "<LOC customlobby_0071>Connected to the client",
             "<LOC customlobby_0072>The lobby and your FAF client exchange the theme, your friends and what happens in here.")
         self.ClientObserver = self.Trash:Add(LazyVarDerive(CustomLobbyClientLink.Peer, function(peerLazy)
-            local peer = peerLazy()
-            self.ClientLabel:SetText(peer and peer.Client or "")
-            self.ClientDot:SetAlpha(peer and 1.0 or 0.0)
+            local connected = peerLazy() and true or false
+            self.ClientDot:SetAlpha(connected and 1.0 or 0.0)
+            if connected then
+                self.ClientHit:EnableHitTest()
+            else
+                self.ClientHit:DisableHitTest()
+            end
         end))
     end,
 

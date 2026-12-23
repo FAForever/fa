@@ -67,7 +67,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local NameMaxChars = 30
 local MetaColor = Style.Color.TextSecondary
 local NameColor = Style.Color.TextBright
-local HeadHeight = 46            -- the map's name and the match quality, over the preview
+local HeadHeight = 30            -- the map's name and beside it the match quality, over the preview
 local ButtonGap = 8
 local ButtonsGap = 18            -- between the options and the buttons under them
 local BoxGap = 26                -- between the areas, whose cards stand out by 8 each
@@ -212,9 +212,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         Layouter(self.Name):AtLeftIn(self.MapBox, 2):AtTopIn(self.MapBox, -2):End()
         self.Name:SetClipToWidth(true)
         self.Name.Width:Set(function()
-            return math.min(self.Name.TextAdvance(), self.MapBox.Width() - LayoutHelpers.ScaleNumber(2))
+            local room = self.MapBox.Width() - LayoutHelpers.ScaleNumber(4)
+            local quality = self.Quality.TextAdvance()
+            return math.min(self.Name.TextAdvance(), quality > 0 and room - quality - LayoutHelpers.ScaleNumber(12) or room)
         end)
-        Layouter(self.Quality):AtLeftIn(self.MapBox, 2):AtTopIn(self.MapBox, 22):End()
+        Layouter(self.Quality):AtRightIn(self.MapBox, 2):AtVerticalCenterIn(self.Name, 1):End()
 
         Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox, HeadHeight):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)

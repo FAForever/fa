@@ -37,7 +37,6 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local BitmapCombo = import("/lua/ui/controls/combo.lua").BitmapCombo
 local CustomLobbyAITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
 local CustomLobbyBalancePreview = import("/lua/ui/lobby/customlobby/customlobbybalancepreview.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
@@ -66,15 +65,7 @@ HostHeight = 148
 GuestHeight = 24
 
 --- What the team count offers. The index is the number of teams plus one, the first being none.
-local TeamIcons = {
-    '/lobby/team_icons/team_no_icon.dds',
-    '/lobby/team_icons/team_1_icon.dds',
-    '/lobby/team_icons/team_2_icon.dds',
-    '/lobby/team_icons/team_3_icon.dds',
-    '/lobby/team_icons/team_4_icon.dds',
-    '/lobby/team_icons/team_5_icon.dds',
-    '/lobby/team_icons/team_6_icon.dds',
-}
+local TeamCounts = { "-", "1", "2", "3", "4", "5", "6" }
 
 --- The auto-teams button steps through these modes; `pvsai` is reached through the options only.
 local AutoTeamOrder = { 'tvsb', 'lvsr', 'pvsi', 'manual', 'none' }
@@ -109,7 +100,7 @@ end
 ---@field AICombo Combo
 ---@field FillButton UICustomLobbyPlateButton
 ---@field ClearButton UICustomLobbyPlateButton
----@field TeamCount BitmapCombo
+---@field TeamCount Combo
 ---@field DefaultsButton UICustomLobbyArtButton
 ---@field AutoTeamsButton UICustomLobbyArtButton
 ---@field RandomMapButton UICustomLobbyArtButton
@@ -227,7 +218,8 @@ local CustomLobbyTools = Class(Group) {
             OnClick = function() CustomLobbyController.RequestRemoveAllAIs() end,
         })
 
-        self.TeamCount = BitmapCombo(self.AIBox, TeamIcons, 1, false, nil, "UI_Tab_Rollover_01", "UI_Tab_Click_01")
+        self.TeamCount = Controls.CreateCombo(self.AIBox, table.getn(TeamCounts))
+        self.TeamCount:AddItems(TeamCounts, 1)
         self.TeamCount.OnClick = function(_, index)
             CustomLobbyController.RequestSplitIntoTeams(index - 1)
         end
