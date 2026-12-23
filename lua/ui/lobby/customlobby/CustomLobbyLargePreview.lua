@@ -54,10 +54,12 @@ local CustomLobbyLargePreview = ClassUI(Group) {
 
     ---@param self UICustomLobbyLargePreview
     ---@param parent Control
-    __init = function(self, parent)
+    ---@param slopes? boolean
+    __init = function(self, parent, slopes)
         Group.__init(self, parent, "CustomLobbyLargePreview")
 
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
+        self.Preview.Surface:SetOverlayVisible('slopes', slopes or false)
 
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
         self.Title = UIUtil.CreateText(self, (scenario and scenario.Name) or "Map preview", Style.Size.Title, Style.Font.Title)
@@ -80,8 +82,9 @@ local Handle = CustomLobbyDialog.CreateHandle()
 
 --- Opens the large preview over `parent`; re-opening closes the prior. Dismissed with Esc / click-out.
 ---@param parent? Control
-function Open(parent)
-    Handle:Open(parent, CustomLobbyLargePreview)
+---@param slopes? boolean     # whether it shows where units can go, as the preview it was opened from
+function Open(parent, slopes)
+    Handle:Open(parent, function(owner) return CustomLobbyLargePreview(owner, slopes) end)
 end
 
 --- Closes the dialog if open.

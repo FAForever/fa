@@ -34,6 +34,7 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
 local CustomLobbyClientPresets = import("/lua/ui/lobby/customlobby/client/customlobbyclientpresets.lua")
+local CustomLobbyMapSlopes = import("/lua/ui/lobby/customlobby/client/customlobbymapslopes.lua")
 local CustomLobbyMapFavorites = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfavorites.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
@@ -183,7 +184,7 @@ function OpenPatchnotes(version)
 end
 
 ---@type (fun(trash: TrashBag))[]
-local Features = { Theme, Friends, Notice, Favorites, CustomLobbyClientPresets.Setup, UsePreset, Reclaim }
+local Features = { Theme, Friends, Notice, Favorites, CustomLobbyClientPresets.Setup, UsePreset, Reclaim, CustomLobbyMapSlopes.Setup }
 
 --- Sets all features up and opens the link. The interface calls it once the models are there.
 ---@param trash TrashBag

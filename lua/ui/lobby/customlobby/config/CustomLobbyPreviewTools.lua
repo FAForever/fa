@@ -33,6 +33,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyEnlargeButton = import("/lua/ui/lobby/customlobby/config/customlobbyenlargebutton.lua")
+local CustomLobbyMapSlopes = import("/lua/ui/lobby/customlobby/client/customlobbymapslopes.lua")
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local CustomLobbyScenarioPreview = import("/lua/ui/lobby/customlobby/customlobbyscenariopreview.lua")
@@ -84,6 +85,15 @@ local Overlays = {
         Title = "Civilians", Body = "Show or hide where civilian buildings and units stand.",
     },
     {
+        Kind = 'slopes', Texture = '/icons/units/land_up.dds', On = false,
+        Title = "<LOC customlobby_0102>Pathing",
+        Body = "<LOC customlobby_0103>Show or hide where the ground is too steep for units, in the colours of the map editor. Green is flat, yellow is steep and red can't be crossed. The ground under water is coloured too.",
+        Available = function(scenario)
+            -- a map that is generated to be explored keeps its ground to itself
+            return CustomLobbyMapSlopes.IsAvailable() and not scenario.Info.hidePreviewMarkers
+        end,
+    },
+    {
         Kind = 'water', Place = 'lobby', Texture = '/icons/units/sea_up.dds', On = false,
         Title = "Water", Body = "Show or hide the water.",
         Available = function(scenario) return scenario.Masks.Water end,
@@ -91,7 +101,8 @@ local Overlays = {
     {
         Kind = 'cliffs', Place = 'lobby', Texture = '/icons/units/land_up.dds', On = false,
         Title = "Cliffs", Body = "Show or hide the slopes land units can't cross.",
-        Available = function(scenario) return scenario.Masks.Cliffs end,
+        -- the slopes show them too, and on every map
+        Available = function(scenario) return scenario.Masks.Cliffs and not CustomLobbyMapSlopes.IsAvailable() end,
     },
     {
         Kind = 'buildable', Place = 'lobby', Texture = '/game/unit_view_icons/build.dds', On = false,
@@ -105,6 +116,7 @@ local Overlays = {
 ---@field Preview UICustomLobbyMapPreview
 ---@field Buttons { Button: UICustomLobbyMapButton, Used?: boolean, Available?: fun(scenario: UICustomLobbyScenario): any }[]    # from the top down
 ---@field ScenarioObserver? LazyVar
+---@field ClientObserver? LazyVar
 local CustomLobbyPreviewTools = ClassUI(Group) {
 
     ---@param self UICustomLobbyPreviewTools
@@ -148,6 +160,12 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
                 LazyVarDerive(CustomLobbyScenarioDerivedModel.GetScenarioVar(), function(scenarioLazy)
                     self:Arrange(scenarioLazy())
                 end))
+            -- the client answers after the lobby is built
+            self.ClientObserver = self.Trash:Add(
+                LazyVarDerive(CustomLobbyMapSlopes.IsAvailable, function(availableLazy)
+                    availableLazy()
+                    self:Arrange(CustomLobbyScenarioDerivedModel.GetScenario())
+                end))
         end
         preview.OnHoverChanged = function() self:Paint() end
     end,
@@ -155,13 +173,14 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
     ---@param self UICustomLobbyPreviewTools
     __post_init = function(self)
         Layouter(self):Fill(self.Preview):End()
-        self:Arrange(CustomLobbyScenarioDerivedModel.GetScenario())
+        self:Arrange(self.ScenarioObserver and CustomLobbyScenarioDerivedModel.GetScenario() or false)
     end,
 
-    --- Puts the buttons `scenario` has a use for under each other. The others lie in the corner, unseen and
+    --- Puts the buttons `scenario` has a use for under each other. In the options dialog the owner calls it, with the
+    --- `Info` of the picked map. The others lie in the corner, unseen and
     --- out of reach.
     ---@param self UICustomLobbyPreviewTools
-    ---@param scenario UICustomLobbyScenario | false
+    ---@param scenario UICustomLobbyScenario | { Info: UILobbyScenarioInfo } | false
     Arrange = function(self, scenario)
         local place = 0
         for _, tool in ipairs(self.Buttons) do

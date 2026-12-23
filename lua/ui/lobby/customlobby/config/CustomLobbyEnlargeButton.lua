@@ -155,7 +155,7 @@ Create = function(parent, preview)
             button.Button.Hovered = false
             preview.Hovered = false
             preview:OnHoverChanged(false)
-            CustomLobbyLargePreview.Open(GetFrame(0))
+            CustomLobbyLargePreview.Open(GetFrame(0), preview.Surface.Shown.slopes)
         end,
     })
     return button

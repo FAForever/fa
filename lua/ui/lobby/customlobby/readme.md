@@ -212,6 +212,8 @@ An old client never sets the argument and an old lobby never says `Hello`, so ne
 | `UsePreset` | client | `name`, `setup`: the game was hosted with this preset. The host's lobby takes its options, mods and restrictions; the map is the one it was hosted on |
 | `GetMapReclaim` | lobby | `map` (a folder): what is there to reclaim on it? Lua can't read the `.scmap`, which says so |
 | `MapReclaim` | client | `map`, and `props` (trees, rocks) and `wrecks`, both `{ mass, energy }`; without the two for a map that hides its layout or can't be read |
+| `GetMapSlopes` | lobby | `map` (a folder): where can units go on it? Sent when the player first wants to see it |
+| `MapSlopes` | client | `map`, and `file`: a picture of its slopes in the colours of the FAF map editor, square like the preview; without it for a map that hides its layout or can't be read |
 | `OpenProfile` | lobby | `id`, `name`: the client shows the player's profile |
 | `OpenPatchnotes` | lobby | `version`: the client shows the notes of that game version |
 

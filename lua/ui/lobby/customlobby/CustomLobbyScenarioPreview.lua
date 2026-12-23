@@ -22,7 +22,7 @@
 
 -- A reusable map-preview *surface*: the scenario's map texture plus its overlays — start
 -- spots, resource deposits (mass / hydrocarbon), prebuilt wrecks, civilians, and the terrain masks a
--- map ships (water / cliffs / buildable) — placed at the right spots with aspect-correct maths. It is deliberately chrome-free: no title or border.
+-- map ships (water / cliffs / buildable) and its slopes as the client paints them — placed at the right spots with aspect-correct maths. It is deliberately chrome-free: no title or border.
 -- Owners wrap it and add their own decoration — `CustomLobbyMapPreview` adds the backdrop
 -- frame (and the map-select dialog layers a title bar on top of that).
 --
@@ -47,9 +47,13 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local MapPreview = import("/lua/ui/controls/mappreview.lua").MapPreview
+local CustomLobbyMapSlopes = import("/lua/ui/lobby/customlobby/client/customlobbymapslopes.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
+
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
@@ -66,8 +70,9 @@ local CivilianSize = { 4, 11 }
 local SpawnSize = 14
 local SpreadSteps = 30       -- at most, to move spawn icons apart
 
---- What can be shown over the map. The last three are terrain masks: textures of the map itself.
----@alias UICustomLobbyOverlay 'spawns' | 'resources' | 'wrecks' | 'civilians' | 'water' | 'cliffs' | 'buildable'
+--- What can be shown over the map. The slopes are a picture by the client (`CustomLobbyMapSlopes`), the last three
+--- are terrain masks: textures of the map itself.
+---@alias UICustomLobbyOverlay 'spawns' | 'resources' | 'wrecks' | 'civilians' | 'slopes' | 'water' | 'cliffs' | 'buildable'
 
 --- Which field of `UICustomLobbyScenarioMasks` holds each mask overlay's texture.
 local MaskFields = { water = 'Water', cliffs = 'Cliffs', buildable = 'Buildable' }
@@ -101,6 +106,10 @@ end
 ---@field WreckTemplate Bitmap
 ---@field CivilianTemplate Bitmap
 ---@field MaskBitmaps table<UICustomLobbyOverlay, Bitmap>
+---@field Slopes Bitmap
+---@field SlopesMap LazyVar<string | false>    # the folder of the map whose slopes are shown
+---@field SlopesObserver LazyVar
+---@field SlopesFile FileName | false
 ---@field SpawnIcons table<number, Control>
 ---@field ResourceIcons Control[]
 ---@field WreckIcons Control[]
@@ -132,7 +141,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.CivilianIcons = {}
 
         self.Shown = {
-            spawns = true, resources = true, wrecks = true, civilians = false,
+            spawns = true, resources = true, wrecks = true, civilians = false, slopes = false,
             water = false, cliffs = false, buildable = false,
         }
 
@@ -157,6 +166,20 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             self.MaskBitmaps[kind] = mask
         end
 
+        self.Slopes = Bitmap(self)
+        self.Slopes:DisableHitTest()
+        self.SlopesFile = false
+        -- without a picture it stays hidden, also when the whole preview is shown
+        self.Slopes.OnHide = function(_, hidden)
+            return not hidden and not self.SlopesFile
+        end
+        self.Slopes:Hide()
+        self.SlopesMap = self.Trash:Add(LazyVarCreate(false))
+        local slopesMap = self.SlopesMap
+        self.SlopesObserver = self.Trash:Add(LazyVarDerive(
+            function() return CustomLobbyMapSlopes.FileOf(slopesMap()) end,
+            function(fileLazy) self:ShowSlopes(fileLazy()) end))
+
         self.MassTemplate = self:CreateTemplateBitmap(MassIcon)
         self.EnergyTemplate = self:CreateTemplateBitmap(EnergyIcon)
         self.WreckTemplate = self:CreateTemplateBitmap(WreckIcon)
@@ -170,6 +193,9 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             Layouter(mask):Fill(self.Preview):End()
             mask.Depth:Set(function() return self.Preview.Depth() + 1 end)
         end
+
+        Layouter(self.Slopes):Fill(self.Preview):End()
+        self.Slopes.Depth:Set(function() return self.Preview.Depth() + 1 end)
 
         -- our PARENT sizes us after this returns, so self.Preview.Width() isn't concrete yet;
         -- defer the first render a frame, then let SetScenario/SetSpawnData drive updates
@@ -370,6 +396,31 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
     end,
 
+    --- Asks for the slopes of the map once they are wanted. They show when they are there (`SlopesObserver`).
+    ---@param self UICustomLobbyScenarioPreview
+    UpdateSlopes = function(self)
+        local info = self.ScenarioInfo
+        local map = self.Shown.slopes and info and CustomLobbyMapSlopes.FolderOf(info.file) or false
+        if map then
+            CustomLobbyMapSlopes.Request(map)
+        end
+        if map ~= self.SlopesMap() then
+            self.SlopesMap:Set(map)
+        end
+    end,
+
+    ---@param self UICustomLobbyScenarioPreview
+    ---@param file FileName | false
+    ShowSlopes = function(self, file)
+        self.SlopesFile = file
+        if file then
+            self.Slopes:SetTexture(file)
+            self.Slopes:Show()
+        else
+            self.Slopes:Hide()
+        end
+    end,
+
     --- Places one icon on each of `points`.
     ---@param self UICustomLobbyScenarioPreview
     ---@param points Vector2[]
@@ -407,6 +458,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         setVisible(self.ResourceIcons, self.Shown.resources)
         setVisible(self.WreckIcons, self.Shown.wrecks)
         setVisible(self.CivilianIcons, self.Shown.civilians)
+        self:UpdateSlopes()
+        setVisible({ self.Slopes }, self.SlopesFile)
         for kind, mask in self.MaskBitmaps do
             setVisible({ mask }, self.Shown[kind] and self.Masks and self.Masks[MaskFields[kind]])
         end

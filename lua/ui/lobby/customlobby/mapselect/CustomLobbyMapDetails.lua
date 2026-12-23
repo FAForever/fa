@@ -201,6 +201,7 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
     ---@param scenario UILobbyScenarioInfo | nil
     SetScenario = function(self, scenario)
         self.Problem = false
+        self.Tools:Arrange(scenario and { Info = scenario } or false)
         if not scenario then
             self.Preview.Surface:Clear()
             self.Name:SetText("")
