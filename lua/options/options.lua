@@ -2065,7 +2065,7 @@ if rawget(_G, 'GetEngineInfo') then
 
     -- Interface text: MSDF fonts (text drawn from multi-channel signed distance field atlases) or the
     -- Windows glyphs as the original game draws them. Only on a faf-re build that has the two console
-    -- variables, which older ones don't.
+    -- variables, which older ones don't
     local ConTextMatches = rawget(_G, 'ConTextMatches')
     local function HasCommand(command)
         if not ConTextMatches then
@@ -2088,7 +2088,7 @@ if rawget(_G, 'GetEngineInfo') then
     then
         -- The option holds a level, so a saved preference never reaches the console as text. A profile
         -- that saved the former "Small text original" (1) gets MSDF fonts; it is listed first, as the
-        -- options screen shows the first choice for a value none of them holds.
+        -- options screen shows the first choice for a value none of them holds
         local modes = {
             [0] = { on = '0', minSize = '1' },
             [2] = { on = '1', minSize = '1' },
