@@ -109,7 +109,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Install tooling
-        run: apk add bash git findutils python3
+        run: apk add bash git findutils
       - name: Checkout code
         uses: actions/checkout@v6
         with:
@@ -125,7 +125,9 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Run Lua tests
         if: ${{ hashFiles('tests/game/run.py') != '' }}
-        run: python3 tests/game/run.py
+        run: |
+          apk add python3
+          python3 tests/game/run.py
 
   testUtils:
     name: Utility tests

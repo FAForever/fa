@@ -8,8 +8,9 @@ had_error=0
 run_test() {
   file="$1"
 
-  output="$("${LUA:-lua}" "$file" 2>&1 |
-    sed "s:/dev/fd/[0-9]\+:$file:g")"
+  # An interpreter that can't run is a failure too, sed would hide it
+  output="$(set -o pipefail; "${LUA:-lua}" "$file" 2>&1 |
+    sed "s:/dev/fd/[0-9]\+:$file:g")" || had_error=1
 
   if [[ $output != "" ]]; then
     echo "$output" >/dev/fd/2

@@ -2,10 +2,10 @@
 
 import re
 
-from check_lua import LOCALIZED, format_calls
-from luaparser import Assign, Binary, Name, String
+from check_lua import LOCALIZED, is_string_format
+from luaparser import Assign, Binary, Call, MethodCall, Name, String
 from report import Finding
-from repository import OUTSIDE, Repository, constant
+from repository import OUTSIDE, Repository, constant, is_global
 
 ENGLISH = "loc/US/strings_db.lua"
 # A percent sign and what follows it, `%%` is a percent sign in the text. No text uses a space as the flag of a
@@ -56,15 +56,15 @@ def read_texts(source) -> list[tuple[str, str, int]]:
     ]
 
 
-def check_language(source, english: dict[str, str], formatted: set[str]):
+def check_language(source, english: dict[str, str], formatted: dict[str, str]):
     """Yields the rule, the line, the key, and the message of each mistake in the file of a language. `formatted` has the
-    keys of the texts that the code fills in."""
+    texts that the code fills in."""
     seen = {}
     for key, text, line in read_texts(source):
         if key in seen and seen[key][0] != text:
             yield "duplicate-text", line, key, f"The key '{key}' has another text at line {seen[key][1]}."
         seen[key] = (text, line)
-        expected = placeholders(english.get(key, ""))
+        expected = placeholders(english.get(key, formatted.get(key, "")))
         # With a percent sign that isn't a placeholder the English text isn't meant to be filled in
         if (expected or key in formatted) and all(kind in ("number", "text") for kind in expected):
             found = placeholders(text)
@@ -92,10 +92,27 @@ def check_keys(source, english: dict[str, str]):
             yield "text-without-key", node.line, key, f"There is no text for '{key}'."
 
 
-def formatted_keys(repository: Repository) -> set[str]:
-    """The keys of the texts that the code fills in, also of those without a placeholder."""
-    texts = [text for source in repository.lua_files if source.tree for text, _, _ in format_calls(source)]
-    return {match[1] for match in map(LOCALIZED.match, texts) if match}
+def filled_in_texts(source):
+    """The texts that the code translates before it fills in the values. `string.format("<LOC key>")` isn't one of them,
+    it fills in the literal."""
+
+    def argument(call, function: str):
+        if isinstance(call, Call) and is_global(call.function, function) and call.arguments:
+            yield constant(call.arguments[0])
+
+    for call in source.nodes[Call]:
+        yield from argument(call, "LOCF")
+        if is_string_format(call.function) and call.arguments:
+            yield from argument(call.arguments[0], "LOC")
+    for call in source.nodes[MethodCall]:
+        if call.name == "format":
+            yield from argument(call.object, "LOC")
+
+
+def formatted_texts(repository: Repository) -> dict[str, str]:
+    """The keys of the texts that the code fills in, with the English text that the code has behind the key."""
+    texts = [text for source in repository.lua_files if source.tree for text in filled_in_texts(source) if text]
+    return {match[1]: match.string[match.end() :] for match in map(LOCALIZED.match, texts) if match}
 
 
 def check(repository: Repository) -> list[Finding]:
@@ -105,7 +122,7 @@ def check(repository: Repository) -> list[Finding]:
         Finding("syntax", source.path, source.error.line, "", str(source.error)) for source in languages if source.error
     ]
     english = {key: text for key, text, _ in read_texts(repository.source(ENGLISH))}
-    formatted = formatted_keys(repository)
+    formatted = formatted_texts(repository)
     for source in languages:
         if source.tree:
             for rule, line, key, message in check_language(source, english, formatted):

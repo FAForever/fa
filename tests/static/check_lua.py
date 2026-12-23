@@ -348,13 +348,16 @@ def format_values(source, environment):
                 yield line, shown, f"'{shown}' has {len(letters)} placeholders, but gets {count} values."
 
 
+def is_string_format(function) -> bool:
+    return (
+        isinstance(function, Index) and is_global(function.object, "string") and constant(function.key) == "format"
+    )
+
+
 def format_calls(source):
     """The format string, the values, and the line of the calls that format a string literal."""
     for call in source.nodes[Call]:
-        function = call.function
-        is_format = is_global(function, "LOCF") or (
-            isinstance(function, Index) and is_global(function.object, "string") and constant(function.key) == "format"
-        )
+        is_format = is_global(call.function, "LOCF") or is_string_format(call.function)
         if is_format and call.arguments and constant(call.arguments[0]) is not None:
             yield constant(call.arguments[0]), call.arguments[1:], call.line
     for call in source.nodes[MethodCall]:

@@ -54,11 +54,20 @@ class CheckLocalization(unittest.TestCase):
                 self.assertEqual(found, [(rule, "loc/DE/strings_db.lua", 2)] if rule else [])
 
     def test_translation_of_a_text_that_is_filled_in(self):
+        filled_in = ['LOCF("<LOC name>")', 'string.format(LOC("<LOC name>"))', 'LOC("<LOC name>"):format()']
+        others = ['LOC("<LOC name>")', 'LOC(string.format("<LOC name>"))', 'LOC(("<LOC name>"):format())']
         for text, rules in (("100", []), ("100%", ["placeholders"]), ("%d", ["placeholders"])):
-            for code, expected in (('LOG(LOCF("<LOC name>"))', rules), ('LOG(LOC("<LOC name>"))', [])):
+            for code, expected in [(code, rules) for code in filled_in] + [(code, []) for code in others]:
                 with self.subTest(text=text, code=code):
-                    found = self.find({"loc/DE/strings_db.lua": f'name="{text}"\n', "lua/a.lua": code})
+                    found = self.find({"loc/DE/strings_db.lua": f'name="{text}"\n', "lua/a.lua": f"LOG({code})"})
                     self.assertEqual([rule for rule, _, _ in found], expected)
+
+    def test_translation_of_a_text_that_only_the_code_has(self):
+        for text, rules in (("%d", []), ("none", ["placeholders"])):
+            with self.subTest(text=text):
+                code = 'LOG(LOCF("<LOC other>Cost: %d", 1))'
+                found = self.find({"loc/DE/strings_db.lua": f'other="{text}"\n', "lua/a.lua": code})
+                self.assertEqual([rule for rule, _, _ in found], rules)
 
     def test_duplicates(self):
         found = self.find({"loc/DE/strings_db.lua": 'a="1"\nb="2"\na="1"\nb="3"\n'})

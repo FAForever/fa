@@ -22,7 +22,7 @@ def constant(node):
     return node.value if isinstance(node, String) else None
 
 # The variables that select the repository, git sets them for a hook
-GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+GIT_LOCATION = ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 
 
 class SourceFile:

@@ -22,9 +22,17 @@ class Files(unittest.TestCase):
             self.assertIsNone(repository.find("/lua/b.lua"))
 
     def test_variables_of_a_hook(self):
-        with tempfile.TemporaryDirectory() as other, mock.patch.dict(os.environ, GIT_DIR=other, GIT_WORK_TREE=other):
-            with TemporaryRepository({"lua/a.lua": ""}) as repository:
-                self.assertIn("lua/a.lua", repository.paths)
+        with tempfile.TemporaryDirectory() as other:
+            git(other, "init", "-q")
+            with open(os.path.join(other, ".git", "info", "exclude"), "w", encoding="utf-8") as handle:
+                handle.write("*.lua\n")
+            for variables in (
+                {"GIT_DIR": other, "GIT_WORK_TREE": other},
+                {"GIT_COMMON_DIR": os.path.join(other, ".git")},
+            ):
+                with self.subTest(variables=list(variables)), mock.patch.dict(os.environ, variables):
+                    with TemporaryRepository({"lua/a.lua": ""}) as repository:
+                        self.assertIn("lua/a.lua", repository.paths)
 
     def test_shared_globals(self):
         with TemporaryRepository({"lua/a.lua": 'rawset(_G, "A", 1)\n_G.B = 1\nrawset(_G)\n'}) as repository:
