@@ -11,8 +11,9 @@ function collapseArray(objectArray, isDestroyedFunc)
         end
     end
 
-    for k,index in removeTable do
-        table.remove(objectArray, index)
+    -- from the end, as removing an entry moves all entries behind it
+    for k = table.getn(removeTable), 1, -1 do
+        table.remove(objectArray, removeTable[k])
     end
 end
 
