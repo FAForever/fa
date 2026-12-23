@@ -21,11 +21,11 @@
 --******************************************************************************************************
 
 -- The unit-restriction dialog: the custom-lobby rebuild of the legacy UnitsManager, laid out as
---   * a shared **presets strip** on top — the faction-agnostic restriction presets (No T1, No
---     Nukes, …), which restrict by category for everyone;
---   * a row of **faction tabs** (Seraphim / UEF / Cybran / Aeon / …, from the loaded blueprints);
---   * the active faction's **unit grid** below — every unit as an icon you can individually
---     restrict (grouped by type: land / air / naval / construction / economy / support / defenses).
+--   * a shared **presets strip** on top — the restriction presets (No T1, No Nukes, whole factions, …),
+--     which restrict by category for everyone;
+--   * a row of **filters**: a search, the factions, the kinds and the tech levels, as in FAF's unit database;
+--   * the **units**, sorted and drawn as in that database (`CustomLobbyUnitBoard`), each to be restricted
+--     on its own, and after them the commanders' upgrades, which the database has on its unit cards.
 --
 -- It is a transient `Popup`, NOT a model component: it owns a *working selection* (a set of keys)
 -- and on OK hands the **array of keys** to `onConfirm`. A key is either a preset key
@@ -45,10 +45,13 @@ local Mods = import("/lua/mods.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Grid = import("/lua/maui/grid.lua").Grid
+local Factions = import("/lua/factions.lua").Factions
 
 local UnitsRestrictions = import("/lua/ui/lobby/unitsrestrictions.lua")
 local UnitsAnalyzer = import("/lua/ui/lobby/unitsanalyzer.lua")
 local CustomLobbyUnitCatalog = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcatalog.lua")
+local CustomLobbyUnitBoard = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitboard.lua")
+local CustomLobbyUnitCategories = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcategories.lua")
 local CustomLobbyUnitStats = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitstats.lua")
 local CustomLobbyUnitHover = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunithover.lua")
 local CustomLobbyUnitCompare = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcompare.lua")
@@ -63,78 +66,45 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
--- sized for the lobby's 1024×768 floor (the Popup centres it, leaving a small margin)
-local DialogWidth = 960
-local DialogHeight = 710
+-- as large as the lobby's window allows, up to where the units need no more; at least for its 1024x768 floor
+local DialogWidth, DialogMaxWidth = 960, 1560
+local DialogHeight, DialogMaxHeight = 710, 1080
+local ScreenMargin = 32
 local Pad = 12
 local TitleHeight = 32
-local TabsHeight = 34
+local FiltersHeight = 32
+local FilterGap = 4
+local FilterGroupGap = 16
+local SearchWidth = 200
 local ActionHeight = 44
 local ScrollbarGap = 32      -- standard lobby gutter reserved on a list's right
+local BoardGutter = 20       -- the same beside the units
+local SearchDelay = 0.15     -- the units wait this long for the next letter
 
 local DimColor = Style.Color.TextSecondary
-local TabActiveColor = Style.Color.White
-local TabIdleColor = Style.Color.TextSecondary
 
--- icon tiles: a square icon in a clickable cell; the tile is TileSize, the Grid cell TileStride
--- (so there's a small gap between tiles). Used for both presets and units.
+-- the presets' tiles: a square icon in a clickable cell; the tile is TileSize, the Grid cell TileStride
+-- (so there's a small gap between tiles)
 local TileSize = 48
 local TileGap = 4
 local TileStride = TileSize + TileGap
 local TileIconInset = 2
-local TileIdle = Style.Color.Transparent      -- an unselected tile's background
-local PresetIdle = Style.Color.IconGround  -- the same for a preset, whose icon is white
+local PresetIdle = Style.Color.IconGround  -- the icons are white
 local PresetSelected = Style.Color.Rejected
 local TileHover = Style.Color.SurfaceRaised
-local TileSelected = Style.Color.NegativeFill  -- a restricted preset/unit is lit red (forbidden)
 local TileIconDim = 0.55         -- icon alpha when not restricted
 
 -- the presets strip shows this many rows of preset icons (it scrolls if there are more)
 local PresetRows = 3
 local PresetAreaHeight = PresetRows * TileStride + 22  -- + the "Presets" label row
 
--- the order the unit-type groups are shown in within a faction's grid
-local UnitGroupOrder = { 'LAND', 'AIR', 'NAVAL', 'CONSTRUCT', 'ECONOMIC', 'SUPPORT', 'DEFENSES', 'CIVILIAN', 'SCU', 'ACU' }
-
--- the per-faction "disable entire faction" presets — keyed by the blueprint faction name, which
--- matches the UnitsRestrictions preset key. These are NOT shown in the presets strip; instead each
--- faction tab's icon toggles its own (so a whole faction is banned from its tab).
-local FactionPresetKeys = {
-    UEF = true,
-    CYBRAN = true,
-    AEON = true,
-    SERAPHIM = true,
-    NOMADS = true,
-}
-
--- faction-tab chrome
-local TabBgIdle = Style.Color.Transparent
-local TabBgActive = Style.Color.Selected
-local TabBgHover = Style.Color.SurfaceRaised
-
---- The faction's icon path (reused from its UnitsRestrictions "disable faction" preset), or nil.
----@param factionName string
----@return FileName | nil
-local function FactionIcon(factionName)
-    local preset = UnitsRestrictions.GetPresetsData()[factionName]
-    return preset and preset.Icon
-end
-
---- One icon tile (preset or unit): a background + icon. Clicking toggles the restriction (when
---- editable), lighting the tile red and brightening the icon. Mirrors the config column's
---- `PreviewTool` look. The owner wires `OnToggle` (and, for units, `OnHover`/`OnHoverEnd` to drive
---- the unit tooltip).
+--- One preset's tile: a background + icon. Clicking toggles the restriction (when editable), lighting the tile and
+--- brightening the icon. The owner wires `OnToggle`.
 ---@class UICustomLobbyIconTile : Group
 ---@field Editable boolean
 ---@field Selected boolean
 ---@field Hovered boolean
----@field DimWhenSelected boolean
----@field UnitId? string
 ---@field OnToggle? fun(selected: boolean)
----@field OnCompare? fun()
----@field Marker Bitmap
----@field OnHover? fun()
----@field OnHoverEnd? fun()
 ---@field Bg Bitmap
 ---@field Icon Bitmap
 local IconTile = ClassUI(Group) {
@@ -144,43 +114,24 @@ local IconTile = ClassUI(Group) {
     ---@param texture FileName
     ---@param selected boolean
     ---@param editable boolean
-    ---@param dimWhenSelected boolean   # units: bright by default, dim (disabled-looking) when restricted
-    __init = function(self, parent, texture, selected, editable, dimWhenSelected)
+    __init = function(self, parent, texture, selected, editable)
         Group.__init(self, parent, "CustomLobbyIconTile")
 
         self.Editable = editable
         self.Selected = selected and true or false
         self.Hovered = false
-        self.DimWhenSelected = dimWhenSelected and true or false
 
         self.Bg = Bitmap(self)
-        self.Bg:SetSolidColor(TileIdle)
-
         self.Icon = Bitmap(self)
         if texture then
             self.Icon:SetTexture(texture)
         end
         self.Icon:DisableHitTest()
 
-        -- a corner that marks a unit picked for the comparison
-        self.Marker = Bitmap(self)
-        self.Marker:SetSolidColor(Style.Color.Accent)
-        self.Marker:DisableHitTest()
-        self.Marker:SetAlpha(0)
-
         self.Bg.HandleEvent = function(control, event)
-            if event.Type == 'MouseEnter' then
-                self.Hovered = true
+            if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+                self.Hovered = event.Type == 'MouseEnter'
                 self:ApplyVisual()
-                if self.OnHover then self.OnHover() end
-                return true
-            elseif event.Type == 'MouseExit' then
-                self.Hovered = false
-                self:ApplyVisual()
-                if self.OnHoverEnd then self.OnHoverEnd() end
-                return true
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Right then
-                if self.OnCompare then self.OnCompare() end
                 return true
             elseif event.Type == 'ButtonPress' and self.Editable then
                 self.Selected = not self.Selected
@@ -196,32 +147,13 @@ local IconTile = ClassUI(Group) {
     __post_init = function(self)
         Layouter(self.Bg):Fill(self):End()
         Layouter(self.Icon):AtCenterIn(self):Width(TileSize - 2 * TileIconInset):Height(TileSize - 2 * TileIconInset):End()
-        Layouter(self.Marker):AtRightTopIn(self):Width(8):Height(8):Over(self.Icon, 1):End()
         self:ApplyVisual()
     end,
 
     ---@param self UICustomLobbyIconTile
-    ---@param marked boolean
-    SetMarked = function(self, marked)
-        self.Marker:SetAlpha(marked and 1 or 0)
-    end,
-
-    ---@param self UICustomLobbyIconTile
     ApplyVisual = function(self)
-        local bg = self.DimWhenSelected and TileIdle or PresetIdle
-        if self.Selected then
-            bg = self.DimWhenSelected and TileSelected or PresetSelected
-        elseif self.Hovered then
-            bg = TileHover
-        end
-        self.Bg:SetSolidColor(bg)
-        -- presets light up when selected (active rule); units dim when selected (the unit is
-        -- disabled), so a restricted unit reads as greyed-out
-        if self.DimWhenSelected then
-            self.Icon:SetAlpha(self.Selected and TileIconDim or 1.0)
-        else
-            self.Icon:SetAlpha(self.Selected and 1.0 or TileIconDim)
-        end
+        self.Bg:SetSolidColor(self.Selected and PresetSelected or self.Hovered and TileHover or PresetIdle)
+        self.Icon:SetAlpha(self.Selected and 1.0 or TileIconDim)
     end,
 
     --- Sets the selected state without firing `OnToggle` (initial paint + Clear).
@@ -233,141 +165,16 @@ local IconTile = ClassUI(Group) {
     end,
 }
 
---- Collects a unit-group map ({ [id] = bp }) into an id-sorted list of blueprints.
----@param units table<string, table>
----@return table[]
-local function SortedUnits(units)
-    local list = {}
-    for _, bp in units do
-        table.insert(list, bp)
+--- The faction's coloured sign, or nil for one the game doesn't have.
+---@param name string
+---@return FileName | nil
+local function FactionSign(name)
+    for _, faction in Factions do
+        if string.upper(faction.Category) == name then
+            return faction.SmallIcon
+        end
     end
-    table.sort(list, function(a, b) return (a.ID or "") < (b.ID or "") end)
-    return list
 end
-
---- One faction tab: a full-cell clickable strip (click → view that faction's units) carrying the
---- faction icon, name and a unit-restriction count badge. The icon doubles as the "disable entire
---- faction" toggle (click → ban every unit of the faction); when the faction is disabled the icon
---- goes red + dim. The owner wires `OnSelect` / `OnToggleDisable`.
----@class UICustomLobbyFactionTab : Group
----@field Name string
----@field Editable boolean
----@field Active boolean
----@field Disabled boolean
----@field Hovered boolean
----@field OnSelect? fun()
----@field OnToggleDisable? fun()
----@field Bg Bitmap
----@field IconBg Bitmap
----@field Icon Bitmap
----@field Label Text
----@field Badge Text
-local FactionTab = ClassUI(Group) {
-
-    ---@param self UICustomLobbyFactionTab
-    ---@param parent Control
-    ---@param faction UICustomLobbyFaction
-    ---@param editable boolean
-    __init = function(self, parent, faction, editable)
-        Group.__init(self, parent, "CustomLobbyFactionTab")
-
-        self.Name = faction.Name
-        self.Editable = editable
-        self.Active = false
-        self.Disabled = false
-        self.Hovered = false
-
-        self.Bg = Bitmap(self)
-        self.Bg:SetSolidColor(TabBgIdle)
-        self.Bg.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' then
-                if self.OnSelect then self.OnSelect() end
-                return true
-            elseif event.Type == 'MouseEnter' then
-                self.Hovered = true
-                self:ApplyVisual()
-                return true
-            elseif event.Type == 'MouseExit' then
-                self.Hovered = false
-                self:ApplyVisual()
-                return true
-            end
-            return false
-        end
-
-        -- the faction icon doubles as the "disable entire faction" toggle
-        self.IconBg = Bitmap(self)
-        self.IconBg:SetSolidColor(Style.Color.Transparent)
-        self.Icon = Bitmap(self.IconBg)
-        local icon = FactionIcon(self.Name)
-        if icon then
-            self.Icon:SetTexture(icon)
-        end
-        self.Icon:DisableHitTest()
-        self.IconBg.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' and self.Editable then
-                if self.OnToggleDisable then self.OnToggleDisable() end
-                return true
-            end
-            return false
-        end
-        Tooltip.AddControlTooltipManual(self.IconBg, "Disable faction", "Restrict every unit of this faction.")
-
-        self.Label = UIUtil.CreateText(self, self.Name, Style.Size.Subtitle, Style.Font.Title)
-        self.Label:DisableHitTest()
-        self.Badge = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
-        self.Badge:SetColor(DimColor)
-        self.Badge:DisableHitTest()
-    end,
-
-    ---@param self UICustomLobbyFactionTab
-    __post_init = function(self)
-        local iconSize = 24
-        Layouter(self.Bg):Fill(self):End()
-        -- the icon doubles as the disable toggle, so it must sit *above* the tab's Bg (which handles
-        -- the select-click) to receive its own clicks
-        Layouter(self.IconBg):AtLeftIn(self, 8):AtVerticalCenterIn(self):Width(iconSize):Height(iconSize):Over(self, 10):End()
-        Layouter(self.Icon):Fill(self.IconBg):Over(self.IconBg, 1):End()
-        Layouter(self.Label):AnchorToRight(self.IconBg, 8):AtVerticalCenterIn(self):End()
-        Layouter(self.Badge):AnchorToRight(self.Label, 6):AtVerticalCenterIn(self):End()
-        self:ApplyVisual()
-    end,
-
-    ---@param self UICustomLobbyFactionTab
-    ApplyVisual = function(self)
-        local bg = TabBgIdle
-        if self.Active then
-            bg = TabBgActive
-        elseif self.Hovered then
-            bg = TabBgHover
-        end
-        self.Bg:SetSolidColor(bg)
-        self.Label:SetColor(self.Active and TabActiveColor or TabIdleColor)
-        -- the icon button shows the faction-disabled state (red + dimmed icon = banned)
-        self.IconBg:SetSolidColor(self.Disabled and TileSelected or Style.Color.Transparent)
-        self.Icon:SetAlpha(self.Disabled and TileIconDim or 1.0)
-    end,
-
-    ---@param self UICustomLobbyFactionTab
-    ---@param active boolean
-    SetActive = function(self, active)
-        self.Active = active and true or false
-        self:ApplyVisual()
-    end,
-
-    ---@param self UICustomLobbyFactionTab
-    ---@param disabled boolean
-    SetDisabled = function(self, disabled)
-        self.Disabled = disabled and true or false
-        self:ApplyVisual()
-    end,
-
-    ---@param self UICustomLobbyFactionTab
-    ---@param count number
-    SetBadge = function(self, count)
-        self.Badge:SetText("(" .. count .. ")")
-    end,
-}
 
 ---@class UICustomLobbyUnitSelect : Group
 ---@field Trash TrashBag
@@ -378,18 +185,13 @@ local FactionTab = ClassUI(Group) {
 ---@field OnCancelCb fun()
 ---@field Ready boolean
 ---@field PresetTiles table<string, UICustomLobbyIconTile>
----@field UnitTiles table<string, UICustomLobbyIconTile>
 ---@field Compared UICustomLobbyComparedUnit[]
 ---@field CompareButton Button
 ---@field Factions UICustomLobbyFaction[]
----@field FactionIds table<string, table<string, true>>   # faction name -> set of its unit ids
----@field ActiveFaction string | false
----@field FactionTabs { name: string, tab: UICustomLobbyFactionTab }[]
 ---@field PresetPerRow number
----@field UnitPerRow number
 ---@field TitleArea Group
 ---@field PresetArea Group
----@field TabsArea Group
+---@field FiltersArea Group
 ---@field UnitArea Group
 ---@field ActionArea Group
 ---@field Title Text
@@ -397,7 +199,15 @@ local FactionTab = ClassUI(Group) {
 ---@field PresetLabel Text
 ---@field PresetGrid Grid
 ---@field PresetScrollbar Scrollbar | false
----@field UnitGrid Grid
+---@field Board UICustomLobbyUnitBoard
+---@field Search Edit
+---@field SearchThread thread | false
+---@field Filters UICustomLobbyPlateButton[]
+---@field SearchHint Text
+---@field Wanted { Faction: table<string, true>, Kind: table<string, true>, Tech: table<string, true> }
+---@field Units { Unit: table, Text: string }[]         # what the board can show, with what the search looks through
+---@field Presets { Unit: table, Text: string }[]    # SACUs that come with their upgrades
+---@field Upgrades { Unit: table, Text: string }[]
 ---@field UnitScrollbar Scrollbar | false
 ---@field ProgressLabel Text
 ---@field SelectButton Button
@@ -420,14 +230,15 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.ActiveMods = options.activeMods or {}
         self.Ready = false
         self.PresetTiles = {}
-        self.UnitTiles = {}
         self.Compared = {}
         self.Factions = {}
-        self.FactionIds = {}
-        self.ActiveFaction = false
-        self.FactionTabs = {}
+        self.Units = {}
+        self.Presets = {}
+        self.Upgrades = {}
+        self.Filters = {}
+        self.Wanted = { Faction = {}, Kind = {}, Tech = {} }
+        self.SearchThread = false
         self.PresetPerRow = 1
-        self.UnitPerRow = 1
         self.PresetScrollbar = false
         self.UnitScrollbar = false
 
@@ -440,7 +251,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         -- areas
         self.TitleArea = Group(self, "TitleArea")
         self.PresetArea = Group(self, "PresetArea")
-        self.TabsArea = Group(self, "TabsArea")
+        self.FiltersArea = Group(self, "FiltersArea")
         self.UnitArea = Group(self, "UnitArea")
         self.ActionArea = Group(self, "ActionArea")
 
@@ -454,9 +265,30 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.PresetLabel:SetColor(DimColor)
         self.PresetLabel:DisableHitTest()
 
-        -- two icon grids; Grid scales itemWidth / itemHeight itself (pass unscaled)
+        -- Grid scales itemWidth / itemHeight itself (pass unscaled)
         self.PresetGrid = Grid(self.PresetArea, TileStride, TileStride)
-        self.UnitGrid = Grid(self.UnitArea, TileStride, TileStride)
+        self.Board = CustomLobbyUnitBoard.Create(self.UnitArea, {
+            LookOf = function(bp) return self.Selection[bp.ID] == true, self:IsCompared(bp.Key or bp.ID) end,
+            TextureOf = function(bp) return UnitsAnalyzer.GetImagePath(bp, bp.Faction) end,
+            OnClick = function(bp)
+                if self.Editable then
+                    self:ToggleKey(bp.ID, not self.Selection[bp.ID])
+                end
+            end,
+            OnMark = function(bp) self:ToggleCompared(bp) end,
+            OnHover = function(bp, tile)
+                CustomLobbyUnitHover.Show(tile, UnitsAnalyzer.GetImagePath(bp, bp.Faction), function() return self:Describe(bp) end)
+            end,
+            OnHoverEnd = function() CustomLobbyUnitHover.Hide() end,
+        })
+        self.Search = Controls.CreateSearchBox(self.FiltersArea, "", "Shows only the units with this in their name or description.",
+            function()
+                self.SearchHint:SetAlpha(self.Search:GetText() == "" and 1.0 or 0.0)
+                self:FilterSoon()
+            end)
+        self.SearchHint = UIUtil.CreateText(self.FiltersArea, "<LOC customlobby_0033>Search", Style.Size.Label, Style.Font.Body)
+        self.SearchHint:SetColor(Style.Color.TextFaint)
+        self.SearchHint:DisableHitTest()
 
         self.ProgressLabel = UIUtil.CreateText(self.UnitArea, "Loading blueprints…", Style.Size.Subtitle, Style.Font.Body)
         self.ProgressLabel:SetColor(DimColor)
@@ -501,16 +333,19 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
     ---@param self UICustomLobbyUnitSelect
     __post_init = function(self)
-        self.Width:Set(LayoutHelpers.ScaleNumber(DialogWidth))
-        self.Height:Set(LayoutHelpers.ScaleNumber(DialogHeight))
+        local frame, scale = GetFrame(0), LayoutHelpers.ScaleNumber
+        self.Width:Set(math.max(scale(DialogWidth), math.min(scale(DialogMaxWidth), frame.Width() - scale(2 * ScreenMargin))))
+        self.Height:Set(math.max(scale(DialogHeight), math.min(scale(DialogMaxHeight), frame.Height() - scale(2 * ScreenMargin))))
 
         Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, Pad):Height(TitleHeight):End()
         Layouter(self.PresetArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.TitleArea, Pad):Height(PresetAreaHeight):End()
-        Layouter(self.TabsArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.PresetArea, Pad):Height(TabsHeight):End()
+        Layouter(self.FiltersArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.PresetArea, Pad):Height(FiltersHeight):End()
+        Layouter(self.Search):AtLeftIn(self.FiltersArea, 8):AtVerticalCenterIn(self.FiltersArea):Width(SearchWidth):End()
+        Layouter(self.SearchHint):AtLeftIn(self.Search):AtVerticalCenterIn(self.Search):Over(self.Search, 2):End()
         Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ActionHeight):End()
         Layouter(self.UnitArea)
             :AtLeftIn(self, Pad):AtRightIn(self, Pad)
-            :AnchorToBottom(self.TabsArea, Pad):AnchorToTop(self.ActionArea, Pad)
+            :AnchorToBottom(self.FiltersArea, Pad):AnchorToTop(self.ActionArea, Pad)
             :End()
 
         Layouter(self.Title):AtLeftIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):End()
@@ -520,8 +355,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         Layouter(self.PresetGrid):AtLeftIn(self.PresetArea):AnchorToBottom(self.PresetLabel, 4):AtBottomIn(self.PresetArea):End()
         self.PresetGrid.Right:Set(function() return self.PresetArea.Right() - LayoutHelpers.ScaleNumber(ScrollbarGap) end)
 
-        Layouter(self.UnitGrid):AtLeftIn(self.UnitArea):AtTopIn(self.UnitArea):AtBottomIn(self.UnitArea):End()
-        self.UnitGrid.Right:Set(function() return self.UnitArea.Right() - LayoutHelpers.ScaleNumber(ScrollbarGap) end)
+        Layouter(self.Board):AtLeftIn(self.UnitArea):AtTopIn(self.UnitArea):AtBottomIn(self.UnitArea):AtRightIn(self.UnitArea, BoardGutter):End()
         Layouter(self.ProgressLabel):AtHorizontalCenterIn(self.UnitArea):AtVerticalCenterIn(self.UnitArea):End()
 
         -- one row: Clear on the left, the Cancel / OK pair on the right
@@ -543,7 +377,6 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.Ready = true
 
         self.PresetPerRow = math.max(1, self.PresetGrid:GetVisible())
-        self.UnitPerRow = math.max(1, self.UnitGrid:GetVisible())
 
         self:BuildPresetGrid()
         if not self.PresetScrollbar then
@@ -551,8 +384,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
             UIUtil.ForwardWheelToScroll(self.PresetGrid, self.PresetGrid)
         end
         if not self.UnitScrollbar then
-            self.UnitScrollbar = UIUtil.CreateVertScrollbarFor(self.UnitGrid)
-            UIUtil.ForwardWheelToScroll(self.UnitGrid, self.UnitGrid)
+            self.UnitScrollbar = UIUtil.CreateVertScrollbarFor(self.Board)
         end
 
         CustomLobbyUnitCatalog.EnsureLoaded(self.ActiveMods)
@@ -572,7 +404,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     --#region Presets strip
 
     --- Builds the presets strip: every restriction preset as an icon tile, flowing left-to-right and
-    --- starting a fresh row at each preset-group separator. (All presets — they're faction-agnostic.)
+    --- starting a fresh row at each preset-group separator.
     ---@param self UICustomLobbyUnitSelect
     BuildPresetGrid = function(self)
         local presets = UnitsRestrictions.GetPresetsData()
@@ -589,8 +421,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         for _, key in order do
             if key == "" then
                 pendingBreak = true
-            elseif presets[key] and presets[key].name and not FactionPresetKeys[key] then
-                -- faction presets are excluded here — each faction tab's icon toggles its own
+            elseif presets[key] and presets[key].name then
                 if pendingBreak and placedAny and col > 1 then
                     row = row + 1
                     col = 1
@@ -625,7 +456,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         local cell = Group(self.PresetGrid)
         LayoutHelpers.SetDimensions(cell, TileStride, TileStride)
 
-        local tile = IconTile(cell, preset.Icon, self.Selection[key] == true, self.Editable, false)
+        local tile = IconTile(cell, preset.Icon, self.Selection[key] == true, self.Editable)
         tile.OnToggle = function(selected) self:ToggleKey(key, selected) end
         Layouter(tile):AtLeftIn(cell):AtTopIn(cell):Width(TileSize):Height(TileSize):End()
 
@@ -639,196 +470,153 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     --#endregion
 
     ---------------------------------------------------------------------------
-    --#region Faction tabs + unit grid
+    --#region Filters + units
 
-    --- The catalog finished loading: cache the factions, build the faction tabs, and render the
-    --- first faction's units.
+    --- The catalog finished loading: takes what the board shows out of it, and builds the filters.
     ---@param self UICustomLobbyUnitSelect
     ---@param factions UICustomLobbyFaction[]
     OnFactionsLoaded = function(self, factions)
         self.Factions = factions
         self.ProgressLabel:Hide()
 
-        -- per-faction set of unit ids (for the tab badges)
-        self.FactionIds = {}
+        self.Units, self.Presets, self.Upgrades = {}, {}, {}
         for _, faction in factions do
-            local ids = {}
             for _, bp in faction.Blueprints do
-                if bp.ID then ids[bp.ID] = true end
+                local name = LOC(bp.Type == 'UPGRADE' and bp.Name or bp.General.UnitName) or ""
+                local entry = { Unit = bp, Text = string.lower(bp.ID .. " " .. name .. " " .. (LOC(bp.Description) or "")
+                    .. " " .. (bp.Description or "") .. " " .. bp.Faction) }
+                if bp.Type == 'UPGRADE' then
+                    table.insert(self.Upgrades, entry)
+                elseif bp.CategoriesHash.ISPREENHANCEDUNIT then
+                    table.insert(self.Presets, entry)
+                elseif CustomLobbyUnitCategories.IsShown(bp) then
+                    table.insert(self.Units, entry)
+                end
             end
-            self.FactionIds[faction.Name] = ids
         end
-
-        self:BuildFactionTabs()
-        if table.getn(factions) > 0 then
-            self.ActiveFaction = factions[1].Name
-            self:PaintTabs()
-            self:BuildUnitGrid(factions[1])
+        for _, list in { self.Units, self.Presets, self.Upgrades } do
+            table.sort(list, function(a, b) return (a.Unit.Key or a.Unit.ID) < (b.Unit.Key or b.Unit.ID) end)
         end
+        self:BuildFilters()
+        self:ApplyFilters()
     end,
 
-    --- (Re)builds the faction tabs, dividing the tabs area into equal full-width cells. Each tab
-    --- selects its faction on click; its icon toggles "disable entire faction".
+    --- Creates the filters beside the search: the factions there are, the kinds and the tech levels. None of a group
+    --- lit means all of it, as in the database.
     ---@param self UICustomLobbyUnitSelect
-    BuildFactionTabs = function(self)
-        for _, entry in self.FactionTabs do
-            entry.tab:Destroy()
+    BuildFilters = function(self)
+        for _, button in self.Filters do
+            button:Destroy()
         end
-        self.FactionTabs = {}
+        self.Filters = {}
 
-        local count = table.getn(self.Factions)
-        if count == 0 then
-            return
+        local previous = self.Search
+        local function add(group, value, options, width, gap)
+            options.Toggle = true
+            options.IsIdle = function() return table.empty(self.Wanted[group]) end
+            options.OnClick = function(_, active)
+                self.Wanted[group][value] = active or nil
+                for _, button in self.Filters do
+                    button:ApplyVisual()
+                end
+                self:ApplyFilters()
+            end
+            local button = Controls.CreatePlateButton(self.FiltersArea, options)
+            button:SetActive(self.Wanted[group][value] == true)
+            Layouter(button):AnchorToRight(previous, gap):AtVerticalCenterIn(self.FiltersArea):Width(width):Height(FiltersHeight):End()
+            table.insert(self.Filters, button)
+            previous = button
         end
 
-        for index, faction in self.Factions do
-            local name = faction.Name
-            local tab = FactionTab(self.TabsArea, faction, self.Editable)
-            tab.OnSelect = function() self:SetActiveFaction(name) end
-            tab.OnToggleDisable = function() self:ToggleFaction(name) end
-            -- equal full-width cells: cell `index` of `count` across the tabs area
-            local i = index
-            tab.Left:Set(function() return self.TabsArea.Left() + (i - 1) * (self.TabsArea.Width() / count) end)
-            tab.Right:Set(function() return self.TabsArea.Left() + i * (self.TabsArea.Width() / count) end)
-            tab.Top:Set(function() return self.TabsArea.Top() end)
-            tab.Bottom:Set(function() return self.TabsArea.Bottom() end)
-            table.insert(self.FactionTabs, { name = name, tab = tab })
-        end
-    end,
-
-    --- Switches the active faction and rebuilds its unit grid (a no-op if already active).
-    ---@param self UICustomLobbyUnitSelect
-    ---@param name string
-    SetActiveFaction = function(self, name)
-        if self.ActiveFaction == name then
-            return
-        end
-        self.ActiveFaction = name
-        self:PaintTabs()
+        local names = {}
         for _, faction in self.Factions do
-            if faction.Name == name then
-                self:BuildUnitGrid(faction)
-                break
-            end
+            table.insert(names, faction.Name)
+        end
+        table.sort(names, function(a, b)
+            return CustomLobbyUnitCategories.OrderOfFaction(a) < CustomLobbyUnitCategories.OrderOfFaction(b)
+        end)
+        for index, name in names do
+            local sign = FactionSign(name)
+            add('Faction', name, { Icon = sign, Label = not sign and name or nil }, sign and FiltersHeight or 80,
+                index == 1 and FilterGroupGap or FilterGap)
+        end
+        for index, kind in CustomLobbyUnitCategories.KindOrder do
+            add('Kind', kind, { Label = kind }, 58, index == 1 and FilterGroupGap or FilterGap)
+        end
+        for index, tech in CustomLobbyUnitCategories.TechOrder do
+            add('Tech', tech, { Label = tech }, 44, index == 1 and FilterGroupGap or FilterGap)
         end
     end,
 
-    --- Refreshes every faction tab: which is active, which faction is fully disabled, and each
-    --- tab's restricted-unit-count badge.
+    --- Filters once the player stops typing: the board is a lot to move for every letter.
     ---@param self UICustomLobbyUnitSelect
-    PaintTabs = function(self)
-        for _, entry in self.FactionTabs do
-            entry.tab:SetActive(entry.name == self.ActiveFaction)
-            entry.tab:SetDisabled(self.Selection[entry.name] == true)
-            entry.tab:SetBadge(self:CountForFaction(entry.name))
+    FilterSoon = function(self)
+        if self.SearchThread then
+            KillThread(self.SearchThread)
         end
+        self.SearchThread = self.Trash:Add(ForkThread(function()
+            WaitSeconds(SearchDelay)
+            self.SearchThread = false
+            self:ApplyFilters()
+        end))
     end,
 
-    --- Toggles "disable entire faction" — the faction's UnitsRestrictions preset key (its own name).
-    --- Driven by the faction tab's icon. Not shown in the presets strip; reflected on the tab.
+    --- Shows the units that pass the filters.
     ---@param self UICustomLobbyUnitSelect
-    ---@param name string
-    ToggleFaction = function(self, name)
-        self.Selection[name] = (not self.Selection[name]) and true or nil
-        self:UpdateStats()
-        self:PaintTabs()
-    end,
-
-    --- How many of a faction's units are currently in the selection (its tab badge count).
-    ---@param self UICustomLobbyUnitSelect
-    ---@param name string
-    ---@return number
-    CountForFaction = function(self, name)
-        local ids = self.FactionIds[name]
-        if not ids then
-            return 0
-        end
-        local count = 0
-        for key in self.Selection do
-            if ids[key] then count = count + 1 end
-        end
-        return count
-    end,
-
-    --- Builds the active faction's unit grid: each type group (land / air / naval / …) flows its
-    --- units left-to-right and starts on a fresh row.
-    ---@param self UICustomLobbyUnitSelect
-    ---@param faction UICustomLobbyFaction
-    BuildUnitGrid = function(self, faction)
-        local perRow = self.UnitPerRow
-
-        self.UnitGrid:DeleteAndDestroyAll(true)
-        self.UnitTiles = {}
-
-        -- gather the placements group by group
-        local placements = {}
-        local col, row, maxRow = 1, 1, 1
-        local placedAny = false
-        for _, group in UnitGroupOrder do
-            local units = faction.Units[group]
-            if units and not table.empty(units) then
-                if placedAny and col > 1 then   -- start each group on a fresh row
-                    row = row + 1
-                    col = 1
-                end
-                for _, bp in SortedUnits(units) do
-                    table.insert(placements, { bp = bp, col = col, row = row })
-                    placedAny = true
-                    if row > maxRow then maxRow = row end
-                    col = col + 1
-                    if col > perRow then col = 1; row = row + 1 end
-                end
-            end
-        end
-
-        if table.getn(placements) == 0 then
-            self:UpdateScrollbar(self.UnitGrid, self.UnitScrollbar)
+    ApplyFilters = function(self)
+        if not self.Units[1] then
             return
         end
-
-        self.UnitGrid:AppendCols(perRow, true)
-        self.UnitGrid:AppendRows(maxRow, true)
-        for _, placement in placements do
-            self.UnitGrid:SetItem(self:CreateUnitTile(placement.bp, faction.Name), placement.col, placement.row, true)
+        CustomLobbyUnitHover.Hide()
+        local wanted = self.Wanted
+        local search = string.lower(self.Search:GetText())
+        local function passes(entry)
+            local bp = entry.Unit
+            return (table.empty(wanted.Faction) or wanted.Faction[bp.Faction])
+                and (search == "" or string.find(entry.Text, search, 1, true))
         end
-        self.UnitGrid:EndBatch()
-        self:UpdateScrollbar(self.UnitGrid, self.UnitScrollbar)
-    end,
 
-    --- Builds one unit cell: an icon tile wired to the working selection (keyed by blueprint id),
-    --- with the unit tooltip on hover. Private.
-    ---@param self UICustomLobbyUnitSelect
-    ---@param bp table
-    ---@param factionName string
-    ---@return Group
-    CreateUnitTile = function(self, bp, factionName)
-        -- an upgrade is restricted by its name, which several units may share; `key` is its own
-        local id = bp.ID
-        local key = bp.Key or id
-        local cell = Group(self.UnitGrid)
-        LayoutHelpers.SetDimensions(cell, TileStride, TileStride)
-
-        local texture = UnitsAnalyzer.GetImagePath(bp, factionName)
-        local tile = IconTile(cell, texture, self.Selection[id] == true, self.Editable, true)
-        tile.OnToggle = function(selected) self:ToggleKey(id, selected) end
-        local function describe()
-            return CustomLobbyUnitStats.Describe(bp, CustomLobbyUnitCatalog.GetProjectiles())
+        local function passesAsUnit(entry)
+            local bp = entry.Unit
+            return passes(entry) and (table.empty(wanted.Kind) or wanted.Kind[CustomLobbyUnitCategories.KindOf(bp)])
+                and (table.empty(wanted.Tech) or wanted.Tech[CustomLobbyUnitCategories.TechOf(bp)])
         end
-        tile.OnHover = function() CustomLobbyUnitHover.Show(tile, texture, describe) end
-        tile.OnHoverEnd = function() CustomLobbyUnitHover.Hide() end
-        tile.OnCompare = function()
-            if not self:RemoveCompared(key) then
-                table.insert(self.Compared, { Id = key, Icon = texture, Description = describe() })
-                tile:SetMarked(true)
-                self:UpdateCompareButton()
+
+        local units = {}
+        for _, entry in self.Units do
+            if passesAsUnit(entry) then
+                table.insert(units, entry.Unit)
             end
         end
-        tile:SetMarked(self:IsCompared(key))
-        Layouter(tile):AtLeftIn(cell):AtTopIn(cell):Width(TileSize):Height(TileSize):End()
 
-        tile.UnitId = id
-        self.UnitTiles[key] = tile
-        return cell
+        -- what the database doesn't list comes after it, in boxes like its own
+        local extra = {}
+        local function addExtra(name, entries, accepts)
+            local rows = {}
+            for _, entry in entries do
+                local bp = entry.Unit
+                if accepts(entry) then
+                    rows[bp.Faction] = rows[bp.Faction] or {}
+                    table.insert(rows[bp.Faction], bp)
+                end
+            end
+            if not table.empty(rows) then
+                table.insert(extra, { Name = name, Tiers = { { Tech = '', Rows = rows } } })
+            end
+        end
+        addExtra("SACU presets", self.Presets, passesAsUnit)
+        -- an upgrade is no kind of unit and has no tech, so those filters leave none
+        if table.empty(wanted.Kind) and table.empty(wanted.Tech) then
+            for _, commander in { { 'COMMAND', "Upgrades - ACU" }, { 'SUBCOMMANDER', "Upgrades - SACU" } } do
+                local category = commander[1]
+                addExtra(commander[2], self.Upgrades, function(entry)
+                    return entry.Unit.CategoriesHash[category] and passes(entry)
+                end)
+            end
+        end
+
+        self.Board:SetSections(CustomLobbyUnitCategories.BuildSections(units), extra)
+        self:UpdateScrollbar(self.Board, self.UnitScrollbar)
     end,
 
     --#endregion
@@ -856,14 +644,32 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         for index, unit in self.Compared do
             if unit.Id == key then
                 table.remove(self.Compared, index)
-                if self.UnitTiles[key] then
-                    self.UnitTiles[key]:SetMarked(false)
-                end
+                self.Board:Repaint()
                 self:UpdateCompareButton()
                 return true
             end
         end
         return false
+    end,
+
+    ---@param self UICustomLobbyUnitSelect
+    ---@param bp table
+    ---@return UICustomLobbyUnitDescription
+    Describe = function(self, bp)
+        return CustomLobbyUnitStats.Describe(bp, CustomLobbyUnitCatalog.GetProjectiles())
+    end,
+
+    --- Marks a unit for the comparison, or takes it out again.
+    ---@param self UICustomLobbyUnitSelect
+    ---@param bp table
+    ToggleCompared = function(self, bp)
+        -- an upgrade is restricted by its name, which several units may share; `Key` is its own
+        local key = bp.Key or bp.ID
+        if not self:RemoveCompared(key) then
+            table.insert(self.Compared, { Id = key, Icon = UnitsAnalyzer.GetImagePath(bp, bp.Faction), Description = self:Describe(bp) })
+            self.Board:Repaint()
+            self:UpdateCompareButton()
+        end
     end,
 
     ---@param self UICustomLobbyUnitSelect
@@ -889,7 +695,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     --#region Selection
 
     --- Adds or removes a key (preset key or unit id) from the working selection and refreshes the
-    --- stats + tab badges. Keeps any other tile showing the same key in sync.
+    --- stats and the tiles.
     ---@param self UICustomLobbyUnitSelect
     ---@param key string
     ---@param selected boolean
@@ -899,17 +705,10 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         else
             self.Selection[key] = nil
         end
-        -- a key can appear in both grids (e.g. a preset and a unit are distinct keys, but a unit id
-        -- shown again after a faction switch); keep the matching tiles consistent
         if self.PresetTiles[key] then self.PresetTiles[key]:SetSelected(selected) end
-        for _, tile in self.UnitTiles do
-            if tile.UnitId == key then
-                tile:SetSelected(selected)
-            end
-        end
+        self.Board:Repaint()
         self:UpdateStats()
         self:UpdatePresetLabel()
-        self:PaintTabs()
     end,
 
     --- Clears the whole working selection and unlights every tile.
@@ -917,10 +716,9 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     ClearSelection = function(self)
         self.Selection = {}
         for _, tile in self.PresetTiles do tile:SetSelected(false) end
-        for _, tile in self.UnitTiles do tile:SetSelected(false) end
+        self.Board:Repaint()
         self:UpdateStats()
         self:UpdatePresetLabel()
-        self:PaintTabs()
     end,
 
     --- Updates the "N restrictions" stat (total selected keys).
@@ -936,14 +734,13 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         end
     end,
 
-    --- Updates the presets-strip label with the count of selected presets (excluding the faction
-    --- ones, which live on the tabs).
+    --- Updates the presets-strip label with the count of selected presets.
     ---@param self UICustomLobbyUnitSelect
     UpdatePresetLabel = function(self)
         local presets = UnitsRestrictions.GetPresetsData()
         local count = 0
         for key in self.Selection do
-            if presets[key] and not FactionPresetKeys[key] then
+            if presets[key] then
                 count = count + 1
             end
         end
@@ -952,7 +749,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
     --- Shows a grid's scrollbar only when it actually overflows.
     ---@param self UICustomLobbyUnitSelect
-    ---@param grid Grid
+    ---@param grid Grid | UICustomLobbyUnitBoard
     ---@param scrollbar Scrollbar | false
     UpdateScrollbar = function(self, grid, scrollbar)
         if not scrollbar then

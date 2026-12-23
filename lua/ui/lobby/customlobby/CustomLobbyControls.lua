@@ -406,6 +406,7 @@ PlateHeight = 32
 ---@field IconSize? number                               # unscaled (default 20)
 ---@field CreateIcon? fun(parent: Control): Control    # builds the icon, for one that is no texture
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
+---@field IsIdle? fun(): boolean                         # a toggle that isn't dimmed while this holds: a filter, while none of its group is on
 ---@field Primary? boolean                               # the way forward, or the tool of a list: filled with the accent colour
 ---@field Title? UnlocalizedString                       # tooltip title; without one there is no tooltip
 ---@field Body? UnlocalizedString                        # tooltip text
@@ -488,7 +489,7 @@ local PlateButton = Class(Group) {
     ---@param self UICustomLobbyPlateButton
     ApplyVisual = function(self)
         local options = self.Options
-        local off = options.Toggle and not self.Active
+        local off = options.Toggle and not self.Active and not (options.IsIdle and options.IsIdle())
         local lit = self.Hovered or options.Toggle and self.Active
         self.Plate:SetLook((options.Primary and 'primary_' or 'ghost_') .. (not self.Enabled and 'dis' or lit and 'over' or 'up'))
 
