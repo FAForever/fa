@@ -73,12 +73,12 @@ Headers = {
     { key = 'ready', text = "<LOC lobui_0218>Ready" },
 }
 
---- The scaled width of a column.
+--- The unscaled width of a column, as `Layouter(control):Width` takes it.
 ---@param key string
 ---@return number
 function Width(key)
     local c = LeftCols[key] or RightCols[key]
-    return scaled(c[2])
+    return c[2]
 end
 
 --- A bound function giving a column's left edge against `parent` (a left- or right-anchored column),

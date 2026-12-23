@@ -58,6 +58,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -65,8 +66,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- unscaled; it takes the room of the window up to this size
-local MaxWidth, MaxHeight = 1300, 820
-local WindowMargin = 40
+local MaxWidth, MaxHeight = 1560, 960
 local Pad = 20
 local CardGap = 8               -- what a card stands out over its content
 local ColumnGap = 24
@@ -124,9 +124,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.OnConfirmCb = onConfirm
         self.WasReset = false
 
-        local frame = GetFrame(0)
-        self.DialogWidth = math.floor(math.min(MaxWidth, LayoutHelpers.InvScaleNumber(frame.Width()) - WindowMargin))
-        self.DialogHeight = math.floor(math.min(MaxHeight, LayoutHelpers.InvScaleNumber(frame.Height()) - WindowMargin))
+        self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(MaxWidth, MaxHeight)
 
         self.ScenarioFile = current.ScenarioFile
         self.GameMods = ModUtilities.FilterSimMods(current.Mods)

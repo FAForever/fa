@@ -42,7 +42,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local DialogWidth = 420
-local DialogHeight = 338
+local DialogHeight = 362
 local SliderWidth = 200      -- the skinned slider's width
 local SliderHeight = 42      -- its label and the slider below
 local Inset = Style.Space.Xxl
@@ -129,34 +129,43 @@ local Looks = {
     { Key = 'vanilla', Name = "<LOC customlobby_0086>Vanilla" },
 }
 
---- The choice between the client's look and the game's own. The lobby is built anew in the other one, and this dialog
---- with it.
+--- The views the lobby can have, and their names.
+local Views = {
+    { Key = 'dynamic', Name = "<LOC customlobby_0100>Dynamic" },
+    { Key = 'compact', Name = "<LOC customlobby_0101>Compact" },
+}
+
+--- A choice the lobby is built anew for, and this dialog with it.
 ---@param parent Control
+---@param choices { Key: string, Name: UnlocalizedString }[]
+---@param current string
+---@param choose fun(key: string)
+---@param title UnlocalizedString
+---@param help UnlocalizedString
 ---@return Combo
-local function LookCombo(parent)
+local function RebuildCombo(parent, choices, current, choose, title, help)
     local names, selected = {}, 1
-    for index, look in Looks do
-        names[index] = LOC(look.Name)
-        if look.Key == CustomLobbyTheme.GetLook() then
+    for index, choice in choices do
+        names[index] = LOC(choice.Name)
+        if choice.Key == current then
             selected = index
         end
     end
-    local combo = Controls.CreateCombo(parent, table.getn(Looks))
+    local combo = Controls.CreateCombo(parent, table.getn(choices))
     combo:AddItems(names, selected)
     combo.OnClick = function(_, index)
-        local look = Looks[index].Key
-        if look ~= CustomLobbyTheme.GetLook() then
+        local key = choices[index].Key
+        if key ~= current then
             -- not from within the combo, which goes with the dialog
             ForkThread(function()
                 Close()
-                CustomLobbyTheme.SetLook(look)
+                choose(key)
                 import("/lua/ui/lobby/customlobby/customlobbyinterface.lua").Rebuild()
                 Open(GetFrame(0))
             end)
         end
     end
-    Tooltip.AddControlTooltipManual(combo, "<LOC customlobby_0083>Theme",
-        "<LOC customlobby_0084>The lobby looks like the FAForever client, or like the lobby of the game itself.")
+    Tooltip.AddControlTooltipManual(combo, title, help)
     return combo
 end
 
@@ -175,7 +184,13 @@ local SettingsContent = ClassUI(Group) {
 
         self.LookLabel = UIUtil.CreateText(self, "<LOC customlobby_0083>Theme", Style.Size.Label, Style.Font.Body)
         self.LookLabel:SetColor(Style.Color.TextBody)
-        self.Look = LookCombo(self)
+        self.Look = RebuildCombo(self, Looks, CustomLobbyTheme.GetLook(), CustomLobbyTheme.SetLook, "<LOC customlobby_0083>Theme",
+            "<LOC customlobby_0084>The lobby looks like the FAForever client, or like the lobby of the game itself.")
+
+        self.ViewLabel = UIUtil.CreateText(self, "<LOC customlobby_0098>View", Style.Size.Label, Style.Font.Body)
+        self.ViewLabel:SetColor(Style.Color.TextBody)
+        self.View = RebuildCombo(self, Views, Settings.Get('View')(), function(key) Settings.Set('View', key) end, "<LOC customlobby_0098>View",
+            "<LOC customlobby_0099>Dynamic uses the room of a large window: the lobby grows with it, and on very large ones the text too. Compact stays as small as on the smallest resolution.")
 
         self.BackgroundLabel = UIUtil.CreateText(self, "Background", Style.Size.Label, Style.Font.Body)
         self.BackgroundLabel:SetColor(Style.Color.TextBody)
@@ -207,7 +222,9 @@ local SettingsContent = ClassUI(Group) {
         Layouter(self.Title):AtLeftTopIn(self, Inset, Inset):End()
         Layouter(self.Look):AtRightIn(self, Inset):AnchorToBottom(self.Title, Style.Space.Xl):Width(260):End()
         Layouter(self.LookLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Look):End()
-        Layouter(self.Background):AtRightIn(self, Inset):AnchorToBottom(self.Look, Style.Space.Xl):Width(260):End()
+        Layouter(self.View):AtRightIn(self, Inset):AnchorToBottom(self.Look, Style.Space.Xl):Width(260):End()
+        Layouter(self.ViewLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.View):End()
+        Layouter(self.Background):AtRightIn(self, Inset):AnchorToBottom(self.View, Style.Space.Xl):Width(260):End()
         Layouter(self.BackgroundLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Background):End()
         Layouter(self.FontSize):AtLeftIn(self, Inset):AnchorToBottom(self.Background, Style.Space.Xl):End()
         Layouter(self.Snowflakes):AtLeftIn(self, Inset):AnchorToBottom(self.FontSize, RowGap):End()

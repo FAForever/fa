@@ -48,6 +48,7 @@ local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/custo
 local CustomLobbyClientLink = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbyPatchParser = import("/lua/ui/lobby/customlobby/patchnotes/customlobbypatchparser.lua")
 local CustomLobbyUnitArt = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitart.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -56,8 +57,7 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- unscaled; it takes the room of the window up to this size
-local MaxWidth, MaxHeight = 1000, 720
-local WindowMargin = 40
+local MaxWidth, MaxHeight = 1240, 900
 local Pad = 20
 local CardGap = 8               -- what a card stands out over its content
 local TitleTop, BodyTop = 14, 60
@@ -354,10 +354,9 @@ local Patchnotes = ClassUI(Group) {
 
     ---@param self UICustomLobbyPatchnotes
     __post_init = function(self)
-        local frame = GetFrame(0)
+        local width, height = CustomLobbyView.DialogRoom(MaxWidth, MaxHeight)
         Layouter(self)
-            :Width(math.floor(math.min(MaxWidth, LayoutHelpers.InvScaleNumber(frame.Width()) - WindowMargin)))
-            :Height(math.floor(math.min(MaxHeight, LayoutHelpers.InvScaleNumber(frame.Height()) - WindowMargin)))
+            :Width(width):Height(height)
             :End()
         Layouter(self.Title):AtLeftIn(self, Pad):AtTopIn(self, TitleTop):End()
         Layouter(self.CloseButton):AtRightIn(self, Pad - 6):AtTopIn(self, TitleTop - 2):End()

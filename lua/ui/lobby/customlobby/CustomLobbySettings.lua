@@ -70,6 +70,11 @@ local Definitions = {
             return math.max(0, math.min(MaxSnowflakes, count))
         end,
     },
+    View = {
+        Key = 'customlobby_view',
+        Default = 'dynamic',
+        Clean = function(value) return value == 'compact' and 'compact' or 'dynamic' end,
+    },
     WindowedLobby = {
         Key = 'WindowedLobby',
         Default = false,
@@ -89,7 +94,7 @@ MaxSnowflakes = 1000
 local Vars = {}
 
 --- The LazyVar of a setting (`ChatFontSize`, `ChatPlayerColor`, `BackgroundStretch`, `Transparency`,
---- `Snowflakes`, `WindowedLobby`). Read it inside a LazyVar function or a Derive to follow changes.
+--- `Snowflakes`, `WindowedLobby`, `View`). Read it inside a LazyVar function or a Derive to follow changes.
 ---@param name string
 ---@return LazyVar
 function Get(name)

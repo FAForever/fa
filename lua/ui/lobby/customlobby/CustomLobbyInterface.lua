@@ -58,6 +58,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
 local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
@@ -76,8 +77,11 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 
--- the lobby's window fills the screen up to this size, and is centred on a larger one
-local LobbyWidth, LobbyHeight = 1440, 900
+-- the lobby's window fills the screen up to a size, and is centred on a larger one, by the view
+local CompactWidth, CompactHeight = 1024, 768
+local FilledWidth, FilledHeight = 1440, 900        -- dynamic: up to here it fills the screen,
+local LobbyWidth, LobbyHeight = 1760, 1160         -- from there on it leaves a margin, up to this
+local ScreenShare = 0.96
 
 -- unscaled. An area lies 8 inside the card that `Style.Frame` puts behind it, so between two areas are 16 more
 -- than between their cards.
@@ -88,7 +92,7 @@ local SideWidth = 298            -- the tools and the observers
 local SideGap = 24               -- between the tools and the observers under them
 
 -- the shares of the areas that grow with the window, and the least they need
-local RightShare, RightMin, RightMax = 0.24, 256, 320
+local RightShare, RightMin, RightMax = 0.24, 256, 460
 local LowerShare, LowerMin = 0.36, 250
 
 local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
@@ -134,6 +138,7 @@ local Rebuilding = false
 ---@field LaunchBlockObserver LazyVar
 ---@field SnowflakesObserver LazyVar  # lobby setting: snowflakes over the window
 ---@field SnowGeneration number       # bumped per snowflake-count change; only the newest creates flakes
+---@field ScaleObserver LazyVar
 ---@field WindowedObserver LazyVar    # lobby setting: windowed lobby
 local CustomLobbyInterface = Class(Group) {
 
@@ -149,6 +154,7 @@ local CustomLobbyInterface = Class(Group) {
         self.Trash = TrashBag()
 
         -- before anything is built, so all of it starts in the right look
+        CustomLobbyView.Enter()
         CustomLobbyTheme.Enter()
         CustomLobbyClientFeatures.Setup(self.Trash)
 
@@ -298,6 +304,20 @@ local CustomLobbyInterface = Class(Group) {
                     box:SetGroundAlpha(alpha)
                 end
             end))
+        -- another size of the game's window may ask for another scale
+        local factor = CustomLobbyView.GetFactor()
+        self.ScaleObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyView.GetFactorVar(), function(factorLazy)
+                if factorLazy() ~= factor then
+                    factor = factorLazy()
+                    ForkThread(function()
+                        WaitFrames(2)
+                        if not IsDestroyed(self) then
+                            Rebuild()
+                        end
+                    end)
+                end
+            end))
         self.WindowedObserver = self.Trash:Add(
             LazyVarDerive(Settings.Get('WindowedLobby'), function(windowedLazy)
                 Settings.ApplyWindowed(windowedLazy())
@@ -358,8 +378,16 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self):Fill(parent):End()
         -- self.Background lays itself out cover-fit against this root (see CustomLobbyBackground)
 
-        self.Content.Width:Set(function() return math.min(self.Width(), LayoutHelpers.ScaleNumber(LobbyWidth)) end)
-        self.Content.Height:Set(function() return math.min(self.Height(), LayoutHelpers.ScaleNumber(LobbyHeight)) end)
+        local scaled = LayoutHelpers.ScaleNumber
+        --- The part of the screen's width or height that the window takes.
+        local function room(size, compact, filled, most)
+            if CustomLobbyView.IsCompact() then
+                return math.min(size, scaled(compact))
+            end
+            return math.min(size, scaled(most), math.max(scaled(filled), math.floor(size * ScreenShare)))
+        end
+        self.Content.Width:Set(function() return room(self.Width(), CompactWidth, FilledWidth, LobbyWidth) end)
+        self.Content.Height:Set(function() return room(self.Height(), CompactHeight, FilledHeight, LobbyHeight) end)
         Layouter(self.Content):AtCenterIn(self):End()
         Layouter(self.Window):Fill(self.Content):End()
         -- under the cards, which lie between their area and the content
@@ -510,6 +538,7 @@ local CustomLobbyInterface = Class(Group) {
             return
         end
         CustomLobbyTheme.Leave()
+        CustomLobbyView.Leave()
         -- the lobby is over (launch or leave): no snow on the next screen, and the window goes back
         -- to the player's display setting
         import("/lua/ui/events/snowflake.lua").Clear()

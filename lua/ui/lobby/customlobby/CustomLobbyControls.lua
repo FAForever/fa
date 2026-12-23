@@ -325,6 +325,9 @@ function CreateCheckbox(parent, label, labelRight, size)
         label:SetCenteredVertically(false)
         label.Height:Set(function() return math.floor(label.FontAscent() + label.FontDescent()) end)
         label.Top:Set(function() return math.floor(box.Top() + (box.Height() - label.Height()) / 2) end)
+        -- its own size is scaled twice
+        box.Width:Set(function() return box.checkBmp.Width() + label.Width() end)
+        box.Height:Set(function() return box.checkBmp.Height() end)
     end
     return box
 end

@@ -58,6 +58,7 @@ local CustomLobbyUnitCompare = import("/lua/ui/lobby/customlobby/unitselect/cust
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -340,8 +341,8 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     ---@param self UICustomLobbyUnitSelect
     __post_init = function(self)
         local frame, scale = GetFrame(0), LayoutHelpers.ScaleNumber
-        self.Width:Set(math.max(scale(DialogWidth), math.min(scale(DialogMaxWidth), frame.Width() - scale(2 * ScreenMargin))))
-        self.Height:Set(math.max(scale(DialogHeight), math.min(scale(DialogMaxHeight), frame.Height() - scale(2 * ScreenMargin))))
+        self.Width:Set(math.max(scale(DialogWidth), math.min(scale(CustomLobbyView.Pick(CustomLobbyView.CompactWidth, DialogMaxWidth)), frame.Width() - scale(2 * ScreenMargin))))
+        self.Height:Set(math.max(scale(DialogHeight), math.min(scale(CustomLobbyView.Pick(CustomLobbyView.CompactHeight, DialogMaxHeight)), frame.Height() - scale(2 * ScreenMargin))))
 
         Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, Pad):Height(TitleHeight):End()
         Layouter(self.PresetArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AnchorToBottom(self.TitleArea, Pad):End()

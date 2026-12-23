@@ -184,7 +184,7 @@ local CustomLobbyModList = ClassUI(Group) {
         row.Edge:DisableHitTest()
         row.Line = Style.Divider(row)
 
-        row.Check = UIUtil.CreateCheckbox(row, '/CHECKBOX/', "", false, 11)
+        row.Check = UIUtil.CreateCheckbox(row, '/CHECKBOX/')
         row.Check.OnCheck = function(control, checked)
             local index = self.ScrollTop + poolIndex
             local mod = self.Items[index]
