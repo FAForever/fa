@@ -37,8 +37,8 @@ is also a pointer to the code that would move.
 
 | Priority | Element                   | Where it is now |
 |----------|---------------------------|-----------------|
-| 2        | Non-default-option        | Options tab, count on the tab; "hide defaults" toggle. |
-| 3        | default options           | Options tab with "hide defaults" off. |
+| 2        | Non-default-option        | Options tab, count on the tab; "hide default options" toggle. |
+| 3        | default options           | Options tab. |
 | 2        | Mod names                 | Mods tab; "game / UI" counts on the tab; amber "Unranked" note under the map when sim mods are on. |
 | 3        | Mod description           | Hover on a mod in the Mods tab. |
 | 3        | Mod url                   | Click a mod with an allowed web page (its name lights up on hover). |
@@ -57,7 +57,7 @@ is also a pointer to the code that would move.
 | 1        | selected color    | Slot swatch. |
 | 2        | color selector    | Click the swatch (own seat while not ready; host for AIs). |
 | 1        | selected factions | Slot icon strip (several icons = random among them). |
-| 2        | faction selector  | Click the factions. |
+| 2        | faction selector  | Emblems in the header; click the factions of a seat. |
 | 2        | country flag      | Slot. |
 | 1        | ready             | Slot. |
 
@@ -65,11 +65,11 @@ is also a pointer to the code that would move.
 
 | Priority | Element               | Where it is now |
 |----------|-----------------------|-----------------|
-| 1        | closed                | Slot; host has Close / Open on the seat. |
+| 1        | closed                | Slot; the host closes / opens it from the seat's menu, or all empty ones with the tool. |
 | 1        | free                  | Slot. |
 | 2        | number                | One-column rows. |
 | 1        | team                  | Slot tag, or the column under a binary AutoTeams mode. |
-| 2        | player pinned to slot | Lock stripe on the seat; "Locked" next to "Players" when all seating is pinned. |
+| 2        | player pinned to slot | Lock stripe on the seat; "Locked" in the heading row when all seating is pinned. |
 
 ## Chat
 
@@ -82,8 +82,8 @@ is also a pointer to the code that would move.
 
 | Priority | Element                | Where it is now |
 |----------|------------------------|-----------------|
-| 2        | AI slot filling        | Host tool strip next to "Players" (AI menu); per-seat context menu. |
-| 2        | autobalance            | Host tool strip; opens the preview with Apply / Cancel. |
-| 1        | combined team strength | Binary modes: the two side totals over the columns. Chosen teams: per-team totals next to "Players". |
+| 2        | AI slot filling        | AI box of the host's tools; per-seat context menu. |
+| 2        | autobalance            | Host's tools; opens the preview with Apply / Cancel. |
+| 1        | combined team strength | Binary modes: the two side totals over the columns. Chosen teams: per-team totals over the observers. |
 | 1        | game launch button     | Action bar, host only; the line beside it says what still blocks the launch. |
-| 1        | game quality           | Next to "Players", for everyone (Trueskill; hidden for spawn modes that move players at launch). |
+| 1        | game quality           | Under the map's name, for everyone (Trueskill, two teams only; hidden for spawn modes that move players at launch). |

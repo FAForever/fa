@@ -12,10 +12,8 @@ slightly-off because nothing shared a value. The fix is not a restyle — it is 
 and have components reference the token, so the look is consistent and a future visual pass changes one
 file instead of a hundred call sites.
 
-This is deliberately the *foundation*, not the polish: the tokens are chosen to match the lobby's existing
-dark blue-grey palette (collapsing the near-duplicates to one canonical value each), so adopting them
-doesn't jump the look. The big visual pass comes later, once the feature surface is stable — and it then
-edits the tokens, not the components.
+The values are those of the FAF lobby: black and grey panels, its text colours and its name colours (host,
+ourselves, others, AI). Frames, buttons and drop-downs are its art and follow the skin of our faction.
 
 ## What's in it
 
@@ -23,12 +21,12 @@ edits the tokens, not the components.
   `BackdropDeep` / `Scrim`), borders (`BorderSubtle` / `Border` / `BorderStrong`), text (`TextBright` →
   `TextBody` → `TextSecondary` → `TextMuted` → `TextFaint`, plus `TextInverse`), accents (`Accent` /
   `AccentStrong` / `AccentSoft` / `Gold` / `Warning` / `Positive` / `Negative` / `Whisper`) and overlays
-  (`OverlayHover` / `OverlayPress`). Literal `aarrggbb` strings — the lobby keeps its own dark palette,
-  independent of the FAF skin's `UIUtil` colours.
+  (`OverlayHover` / `OverlayPress`). Literal `aarrggbb` strings — fixed, while the art around them follows
+  the skin.
 - **`Space`** — a step scale (`Xs`=2 … `Xxxl`=24), unscaled px (pass through `LayoutHelpers`).
-- **`Font`** — the type families via `UIUtil` (`Body` / `Title` / `Fixed`), so they follow the skin's fonts.
+- **`Font`** — the type families via `UIUtil` (`Body` / `Title` / `Label` / `Fixed`), so they follow the skin's fonts.
 - **`Size`** — a point-size scale (`Tiny`=11 … `Hero`=22).
-- **Factories** — `Surface(parent, variant)` (a filled surface bitmap), `Divider(parent)` (a 1px subtle
+- **Factories** — `Surface(parent, variant)` (a filled surface bitmap), `Frame(control)` (the metal frame), `Divider(parent)` (a 1px subtle
   line), `HoverOverlay(parent)` (a hidden faint hover highlight). Trivial, so a component doesn't re-pick
   the right fill / overlay hex each time.
 
