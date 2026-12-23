@@ -51,6 +51,7 @@ local RowHeight = 20
 local RatingWidth = 60
 local CpuWidth = 110   -- "3.9k · 120 ms"
 local RemoveWidth = 64
+local ObserveWidth = 128
 
 --- The local player's slot (the one this peer owns), or nil if they're an observer / unseated.
 ---@return number | nil
@@ -67,9 +68,8 @@ local function FindLocalSlot()
 end
 
 ---@class UICustomLobbyObserversPanel : Bitmap
----@field ObserveButton Button
----@field Header Text
----@field Empty Text                 # "—" while nobody observes
+---@field ObserveButton UICustomLobbyTextButton   # only for who has a seat to leave
+---@field Empty Text                 # shown while nobody observes
 ---@field Rows Group[]               # one per observer, rebuilt on every change
 ---@field Trash TrashBag
 ---@field RowsData LazyVar           # what the rows show: observers + who may remove them + CPU
@@ -86,18 +86,17 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
         self.Trash = TrashBag()
         self.Rows = {}
 
-        self.Header = UIUtil.CreateText(self, "Observers (0)", Style.Size.Label, Style.Font.Title)
-        self.Empty = UIUtil.CreateText(self, "—", Style.Size.Small, Style.Font.Body)
-        self.Empty:SetColor(Style.Color.TextSecondary)
+        self.Empty = UIUtil.CreateText(self, "No observers", Style.Size.Body, Style.Font.Body)
+        self.Empty:SetColor(Style.Color.TextFaint)
+        self.Empty:DisableHitTest()
 
-        self.ObserveButton = UIUtil.CreateButtonWithDropshadow(self, '/BUTTON/medium/', "Become observer")
-        self.ObserveButton.OnClick = function(button, modifiers)
+        self.ObserveButton = Controls.CreateTextButton(self, "Become observer", function()
             local slot = FindLocalSlot()
             if slot then
                 CustomLobbyController.RequestMoveToObserver(slot)
             end
-        end
-        Tooltip.AddControlTooltipManual(self.ObserveButton, "Become observer", "Leave your slot and watch as an observer.")
+        end)
+        Tooltip.AddControlTooltipManual(self.ObserveButton.Bg, "Become observer", "Leave your slot and watch as an observer.")
 
         -- reads only model LazyVars, so it re-evaluates when observers, host status or benchmarks change
         local model = CustomLobbyLaunchModel.GetSingleton()
@@ -106,6 +105,7 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
         self.RowsData:Set(function()
             return {
                 Observers = model.Observers() or {},
+                IsSeated = FindLocalSlot() ~= nil,
                 IsHost = localModel.IsHost(),
                 LocalId = localModel.LocalPeerId(),
                 Benchmarks = localModel.CpuBenchmarks() or {},
@@ -121,8 +121,7 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyObserversPanel
     __post_init = function(self, parent)
         Layouter(self):Fill(parent):End()
-        Layouter(self.Header):AtLeftTopIn(self):End()
-        Layouter(self.Empty):AtLeftIn(self):AnchorToBottom(self.Header, Style.Space.Sm):End()
+        Layouter(self.Empty):AtLeftTopIn(self, Style.Space.Lg, Style.Space.Lg):End()
         self:LayoutRows()
     end,
 
@@ -137,11 +136,15 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
 
         local observers = data.Observers
         local count = table.getn(observers)
-        self.Header:SetText("Observers (" .. count .. ")")
         if count == 0 then
             self.Empty:Show()
         else
             self.Empty:Hide()
+        end
+        if data.IsSeated then
+            self.ObserveButton:Show()
+        else
+            self.ObserveButton:Hide()
         end
 
         for i = 1, count do
@@ -175,30 +178,32 @@ local CustomLobbyObserversPanel = ClassUI(Bitmap) {
         self:LayoutRows()
     end,
 
-    --- Stacks the rows under the header and puts the Observe button under the last one. Binds to the
+    --- Stacks the rows from the top and puts the Observe button under the last one. Binds to the
     --- panel's LazyVars, so it may run (from the first render in `__init`) before the panel itself is
     --- laid out.
     ---@param self UICustomLobbyObserversPanel
     LayoutRows = function(self)
-        local above = self.Header
-        for _, row in self.Rows do
-            Layouter(row):AtLeftIn(self):AtRightIn(self):AnchorToBottom(above, Style.Space.Sm):Height(RowHeight):End()
+        local above = self.Empty
+        for index, row in self.Rows do
+            local layouter = Layouter(row):AtLeftIn(self, Style.Space.Lg):AtRightIn(self, Style.Space.Lg):Height(RowHeight)
+            if index == 1 then
+                layouter:AtTopIn(self, Style.Space.Lg)
+            else
+                layouter:AnchorToBottom(above, Style.Space.Sm)
+            end
+            layouter:End()
             Layouter(row.Name):AtLeftIn(row):AtVerticalCenterIn(row):End()
-            local right = row
+            -- the columns end at the same place whether or not the row has a Remove button
+            Layouter(row.Cpu):AtRightIn(row, RemoveWidth + Style.Space.Lg):AtVerticalCenterIn(row):Width(CpuWidth):End()
             if row.Remove then
                 Layouter(row.Remove):AtRightIn(row):AtVerticalCenterIn(row):Width(RemoveWidth):Height(RowHeight - 2):End()
-                right = row.Remove
             end
-            Layouter(row.Cpu):AnchorToLeft(right, Style.Space.Lg):AtVerticalCenterIn(row):Width(CpuWidth):End()
             Layouter(row.Rating):AnchorToLeft(row.Cpu, Style.Space.Lg):AtVerticalCenterIn(row):Width(RatingWidth):End()
             above = row
         end
-        if table.getn(self.Rows) == 0 then
-            above = self.Empty
-        end
         -- left-aligned: the panel is a solid-colour Bitmap whose Width stays 0 (Fill sets only its
         -- edges), so centring on its Width put the button half outside the panel
-        Layouter(self.ObserveButton):AtLeftIn(self):AnchorToBottom(above, Style.Space.Lg):End()
+        Layouter(self.ObserveButton):AtLeftIn(self, Style.Space.Lg):AnchorToBottom(above, Style.Space.Lg):Width(ObserveWidth):Height(RowHeight + 4):End()
     end,
 
     ---@param self UICustomLobbyObserversPanel
