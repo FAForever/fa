@@ -1,8 +1,15 @@
 # Design note: a moddable lobby UI, and the mod-dependency rework (L184, L190)
 
-Two large, forward-looking wishes from Jip's list. They are **design-note-first**: this note scopes
-what each would take, proposes a shape, and marks the clearly-in-scope slivers vs. the parts that
-need Jip's agreement before building. **No code is landed from this note yet** — it is the plan.
+Two wishes from Jip's list. **Both are built** (2026-12); the reasoning below is the original plan, kept
+for its background. What the code does:
+
+- **L184:** [`CustomLobbyExtensions`](../CustomLobbyExtensions.lua) has `AddSocialTab`, `AddSlotMenuItem`
+  and `AddChatCommand`; its header documents the fields. A mod doesn't import it: UI mods' hooks don't
+  apply to the menus, so the lobby runs `lua/ui/lobby/lobbyextensions.lua` of every active UI mod with
+  those functions as globals. A tool-strip point is not offered.
+- **L190:** [`/lua/system/ModDependencies.lua`](/lua/system/ModDependencies.lua) looks up a missing
+  required uid by the name in the mod's `requiresNames`, not by name + author as planned: that name is
+  what the mod's author wrote down. A version-independent mod id remains a matter for the vault.
 
 ---
 

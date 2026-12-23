@@ -31,7 +31,7 @@ is also a pointer to the code that would move.
 | 2        | Map author         | "by …" under the facts line. |
 | 1        | starting positions | On the preview (army icons, toggle). Click a spot to sit / swap. |
 | 2        | Reclaim            | Mass and energy totals under the facts line; wrecks on the preview (resource toggle). |
-| 0        | Water areas        | Visible in the preview image itself; no separate mask (needs a scmap reader, parked). |
+| 3        | Water areas        | Visible in the preview image itself; a toggle in the tool strip for maps that ship a mask. |
 
 ## Game settings
 

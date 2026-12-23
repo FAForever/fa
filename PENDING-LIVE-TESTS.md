@@ -2,7 +2,11 @@
 
 Steps that cannot be checked offline: they need the real FAF client, the
 server, or a second real peer. Each entry says what to test, how, and what
-should happen. Remove an entry once it passed.
+should happen, followed by the result.
+
+**State on 2026-12-23:** 17 of 28 passed (8-14, 16-21, 23-26), run with up to four local instances started by
+`scripts/LaunchCustomLobby.ps1`. What is still open needs the FAF client, the ICE
+adapter or the server: 1-7, 15, 22, 27, 28.
 
 How to run the custom lobby from the client: log in to the FAF client (test
 server is safer, see the comment at the top of
@@ -20,22 +24,29 @@ Offline, every message below was seen in the game log as
    on Dual Gap Adaptive), and a map change in the lobby updates the tile
    within a few seconds. For the options (unit cap, victory), check the
    server log or the game's info in the client, where it shows them.
+    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server. The messages are logged with the right arguments offline.
 2. **Mods.** Activate a sim mod. Expected: the game list shows the mod on the
    entry; deactivating all mods clears it.
+    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server. `GameMods` is logged correctly offline.
 3. **Slots.** Let a second account join, then leave. Expected: the game list's
    player count goes up and back down (the host sends `ClearSlot`).
+    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server. `ClearSlot` is logged when a client leaves.
 4. **Launch.** Launch with two humans and one AI. Expected: the server marks
    the game as playing; on the replay/game page both players and the AI have
    the right team, faction and start spot; the game is rated as usual.
+    - **Result 2026-12-23:** OPEN on the server side - not testable here: needs the FAF client and server. The launch itself PASSED with three humans and an AI: the game runs on all three, and `PlayerOption` / `AIOption` / `GameState Launching` are logged with the right arguments.
 5. **ICE / peers.** With two real peers joined through the ICE adapter, check
    the ICE adapter's log/debug window: both peers report `EstablishedPeer` for
    each other, and when one leaves, `DisconnectedPeer`.
+    - **Result 2026-12-23:** OPEN - needs the ICE adapter. `EstablishedPeer` / `DisconnectedPeer` are logged between local instances.
 6. **Chat bridge.** A public lobby line is forwarded (`Chat`); a whisper is
    not. Expected: nothing leaks a whisper to the server.
+    - **Result 2026-12-23:** OPEN on the server side - not testable here: needs the FAF client and server. FIXED meanwhile: the other clients saw every line and whisper under the host's name.
 7. **Messages into the game.** Nothing should be logged as
    `unhandled GpgNet message` during a normal lobby. If the client sends a
    command other than `ConnectivityState`, it shows up there and needs a
    handler in `lobby.lua` `GpgNetMessageHandlers`.
+    - **Result 2026-12-23:** OPEN - not testable here: needs the FAF client and server.
 
 ## Launch gate (commit "Block launch until every peer is connected")
 
@@ -46,6 +57,7 @@ Offline, every message below was seen in the game log as
    that the peer ids the engine reports in `EstablishedPeers` match the slots'
    `OwnerID`s (the gate compares them as strings); if the line never clears,
    that is the first suspect.
+    - **Result 2026-12-23:** PASSED with three humans: "Can't launch: ClientPlayer_2 is not connected to ClientPlayer_3 yet.", then "Ready to launch." Through the ICE adapter not tested.
 
 ## Version check (commit "Turn away peers on a different game build")
 
@@ -55,8 +67,10 @@ Offline, every message below was seen in the game log as
    gets a dialog "You left the lobby: game version mismatch: host has ...",
    and returns to the menu on OK; the host's chat shows "<name> could not
    join: ...". A joiner on the same build is seated as usual.
+    - **Result 2026-12-23:** PASSED, with a client whose version file said 3800: dialog on the joiner, notice on the host.
 10. **Kick dialog.** Kick a player from the context menu. Expected: the kicked
     player sees "You left the lobby: the host removed you from the lobby."
+    - **Result 2026-12-23:** PASSED.
 
 ## Mod check (commit "Check peers' installed sim mods")
 
@@ -64,10 +78,12 @@ Offline, every message below was seen in the game log as
     joiner hasn't installed. Expected: the joiner gets "You left the lobby:
     you don't have these active mods installed: <name>"; the host's chat
     shows "<name> could not join: they lack the active mod(s) <name>."
+    - **Result 2026-12-23:** PASSED.
 12. **Enabling a mod a peer lacks.** With that peer seated (mods off), the
     host enables the mod. Expected: it stays off, and chat shows "Not
     enabled: <mod> (<peer> lacks it)." The same for loading a preset that
     contains it.
+    - **Result 2026-12-23:** PASSED: "Not enabled: BlackOps FAF: ACUs (ClientPlayer_2 lacks it)." Not tried through a preset.
 
 ## Rehost (commit "Rehost the last game with its seats")
 
@@ -78,22 +94,27 @@ Offline, every message below was seen in the game log as
     seat. Check that the client really passes `/rehost` (the legacy lobby
     read it the same way); if not, the Rehost button in the action bar does
     the same by hand.
+    - **Result 2026-12-23:** OPEN - the FAF client passes no `/rehost`, so this needs a change there.
 
 ## Observers (commit "Observe on join, remove observers, and list them with rating and CPU")
 
 16. **Observe from the browser.** In the game browser, click Observe on a
     custom lobby. Expected: you land in the Observers tab, not a seat, and
     chat says "<name> joined as an observer."
+    - **Result 2026-12-23:** PASSED. FIXED first: the browser listed no custom lobby, because the discovery reply lacked the map.
 17. **Non-host becomes observer.** Seated as a non-host, click "Become
     observer". Expected: the host moves you; you can take a seat again with
     "Play this slot".
+    - **Result 2026-12-23:** PASSED.
 18. **Remove and leave.** The host removes an observer. Expected: the
     observer gets "You left the lobby: the host removed you from the lobby."
     and disappears from everyone's list. An observer who leaves on their own
     disappears too.
+    - **Result 2026-12-23:** PASSED.
 19. **Launch with observers disallowed.** Set "Allow observers" off with an
     observer present, then Launch. Expected: a dialog asks to remove the
     observer(s); Launch removes them and the game starts without them.
+    - **Result 2026-12-23:** PASSED: Launch removes the observer and the game runs on both sides.
 
 ## Hand checks (no server needed, but a person at the keyboard)
 
@@ -101,18 +122,22 @@ Offline, every message below was seen in the game log as
     #7357"). Open the map browser, type in Search, click into the map list,
     then use the arrow keys and Enter. Expected: the arrows move the
     selection and Enter picks the map; Esc closes the browser.
+    - **Result 2026-12-23:** PASSED.
 21. **Leave with dialogs open** (commit "Close the whole lobby in one order on
     leave and launch"). Open the settings and the presets dialog, then press
     Leave. Expected: back in the menu with no lobby dialog left on screen;
     hosting again builds a fresh lobby.
+    - **Result 2026-12-23:** PASSED.
 
 22. **Leave under the FAF client** (commit "Ask before leaving, and confirm
     kicks with an optional message"). Launched from the client, press Esc in
     the lobby. Expected: "Leave the lobby and quit the game?"; Leave closes
     the game and the client shows the game as left; Stay keeps the lobby.
+    - **Result 2026-12-23:** OPEN - needs the FAF client. The prompt's text was seen with `/gpgnet`.
 23. **Kick message** (same commit). Kick a player with a message. Expected:
     the kicked player's dialog reads "the host removed you from the lobby
     ("<message>")", and the next kick prompt is pre-filled with it.
+    - **Result 2026-12-23:** PASSED.
 
 ## Keep-alive (commit "Ask when the host goes silent, and drop silent peers")
 
@@ -120,10 +145,12 @@ Offline, every message below was seen in the game log as
     Resource Monitor -> Suspend process) for over 30 s. Expected: the joiner
     gets "The connection to the host timed out." with Keep trying / Give up;
     Keep trying waits another 30 s, Give up returns to the menu.
+    - **Result 2026-12-23:** PASSED.
 14. **Peer goes silent.** Suspend a joiner's game for over 30 s. Expected:
     the host's chat shows "<name> timed out.", the seat frees, and the
     joiner (once resumed) sees "You left the lobby: the host stopped hearing
     from you."
+    - **Result 2026-12-23:** PASSED on the host. The resumed joiner sees "The connection to the host timed out." instead, because its link is gone before the host's message could arrive.
 
 ## Optimistic own-slot changes (commit "Apply a client's own-slot changes at once, confirmed by the host")
 
@@ -137,11 +164,13 @@ a second peer. Launch two local instances with
     colour and team, and toggle ready. Expected: each shows on your own card
     immediately (not after a round-trip to the host), and the host's view
     follows a moment later. Your controls lock the instant you ready up.
+    - **Result 2026-12-23:** PASSED.
 25. **Reverted on reject.** As the client, pick a colour the host already uses
     (if the grid lets one through under a race). Expected: it flashes on your
     card, then snaps back to your real colour when the host's snapshot arrives
     — it never sticks. The same for a faction a restricted map disallows at
     your spot.
+    - **Result 2026-12-23:** PASSED.
 
 ## Missing map (commit "Flag a peer missing the map, and fall back to a default map")
 
@@ -154,6 +183,7 @@ seat shows a red "no map"; `ApplySetup` on a non-existent scenario falls back to
     says "<name> does not have this map installed.", and changing the map clears it
     (the joiner re-reports if it also lacks the new one). The joiner's own preview
     is blank but the lobby isn't broken.
+    - **Result 2026-12-23:** PASSED. FIXED meanwhile: the host could launch although a player lacked the map.
 
 ## FAF avatar (commit "Show a player's FAF avatar in the slot's avatar box")
 
@@ -166,6 +196,7 @@ none → the dim placeholder). Offline there is no avatar data.
     player without one still shows the dim placeholder. Confirm the mechanism by
     which the client supplies the avatar path (a `/avatar` argument is the assumed
     hook in `CreateLocalPlayer`; adjust if the client delivers it another way).
+    - **Result 2026-12-23:** OPEN - the FAF client passes no avatar, so this needs a change there.
 
 ## Premade detection (Story L173) — needs client party data
 
@@ -177,3 +208,4 @@ holds them together). What's missing is **automatic** premade detection.
     exposes to the game lobby (if any) — the detection would lock each detected
     group's seats before balancing. If the client exposes nothing, this stays a
     client-side feature request rather than a lobby one.
+    - **Result 2026-12-23:** OPEN - the FAF client passes nothing about parties. It stays a request to the client.

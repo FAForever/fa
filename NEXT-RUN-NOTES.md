@@ -608,3 +608,34 @@ quality none 2v2 37% / lvsr 37% / random spawn hidden, map author darkstart
 25k/7k, link allow-list cases, mod urls + descriptions. Screenshots confirmed
 host and client. Not clicked by hand: the rename dialog, the map-name and mod
 links (they call OpenURL).
+
+## 2026-12-23, finishing the lobby (`lobby-finish.md`)
+
+Stories closed: 24, 100, 158, 181, 182, 184, 190, 191. Partly open: 166 (engine
+destructor), 168, 173 and 174 (the FAF client passes nothing for them).
+USER_STORIES.md says per story what is missing.
+
+Live tests ran with two to four local instances, results per item in
+PENDING-LIVE-TESTS.md. Bugs they brought up, all fixed and checked again:
+
+- crash when two peers dial each other at once (`GetPeers` on a rejected peer)
+- other clients saw every chat line and whisper as the host's: the engine
+  overwrites `SenderID` / `SenderName` with the relaying peer
+- the LAN browser listed no custom lobby (no `ScenarioFile` in the options)
+- launch possible while a player lacked the map
+- the colour picker always set the last colour (shared loop variable, Lua 5.0)
+- clients stayed in a dead lobby when the host left
+- long chat lines ran across the lobby; "connecting..." overlapped "ready"
+- the leave prompt ignored Enter / Esc; a dialog closed by its own button removed
+  its escape handler twice; chat lines kept their hover highlight
+
+Known: after a third player leaves and another joins, two clients can stay on
+"connecting..." to each other (seen once locally, "rejecting unexpected
+connection" in both logs, same engine bug as 166). The launch gate blocks
+for as long as it lasts. Not worked around.
+
+Last run: three humans and an AI launched into the game, 0 "Error running",
+0 SCR_LuaDoFile, 0 circular, 0 "LazyVar failed" in all three logs.
+
+Next: the client side of 168, 173, 174; tests 1-7, 15, 22, 27, 28 with the FAF
+client.
