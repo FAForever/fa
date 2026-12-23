@@ -63,7 +63,7 @@ local modified = false -- If false then buttonrelease will increase buildcount i
 local dragLock = false -- To disable quick successive drags, which doubles the units in the queue
 
 -- locals for Keybind labels in build queue
-local hotkeyLabel_addLabel = import("/lua/keymap/hotkeylabelsui.lua").addLabel
+local SetHotkeyLabel = import("/lua/keymap/hotkeylabelsui.lua").SetLabel
 local idRelations = {}
 local upgradeKey = false
 local upgradesTo = false
@@ -337,18 +337,6 @@ function CreateUI()
     controls.enhancementTab = CreateTab(controls.constructionGroup, nil, OnTabCheck)
     controls.enhancementTab.ID = 'enhancement'
     Tooltip.AddCheckboxTooltip(controls.enhancementTab, 'construction_tab_enhancement')
-
-    -- We need this section so that Hotkey labels are kept properly in line with the elements they are attached to, which are reused rather than recreated
-    oldChoicesCalcVisible = controls.choices.CalcVisible
-    controls.choices.CalcVisible = function(self)
-        for i, item in self.Items do
-            if item.hotbuildKeyBg then
-                item.hotbuildKeyBg:Destroy()
-                item.hotbuildKeyText:Destroy()
-            end
-        end
-        oldChoicesCalcVisible(self)
-    end
 end
 
 function OnTabCheck(self, checked)
@@ -378,6 +366,27 @@ function OnNestedTabCheck(self, checked)
     end
     controls.choices:Refresh(FormatData(sortedOptions[self.ID], nestedTabKey[self.ID] or self.ID))
     SetSecondaryDisplay('buildQueue')
+end
+
+-- What the tabs were last laid out for
+local laidOutSkin = false
+local laidOutTabCount = false
+
+--- Lays the tabs out when the skin or a tab changed since the last time
+local function LayoutChangedTabs()
+    local skin = UIUtil.GetCurrentSkinName()
+    local tabCount = table.getsize(controls.tabs)
+    local changed = skin ~= laidOutSkin or tabCount ~= laidOutTabCount
+    for _, tab in controls.tabs do
+        changed = changed or tab.laidOutID ~= tab.ID
+        tab.laidOutID = tab.ID
+    end
+
+    if changed then
+        laidOutSkin = skin
+        laidOutTabCount = tabCount
+        import(UIUtil.GetLayoutFilename('construction')).LayoutTabs(controls)
+    end
 end
 
 function CreateTabs(type)
@@ -476,7 +485,7 @@ function CreateTabs(type)
         controls.tabs[table.getsize(controls.tabs)] = nil
     end
 
-    import(UIUtil.GetLayoutFilename('construction')).LayoutTabs(controls)
+    LayoutChangedTabs()
     local defaultTab = false
     local numActive = 0
     for _, tab in controls.tabs do
@@ -783,6 +792,36 @@ function CommonLogic()
             end
         end
 
+        --- Makes the button show a unit. Does nothing when it already shows the unit in the current skin
+        ---@param control Control
+        ---@param id UnitId
+        local function ShowUnit(control, id)
+            local skin = UIUtil.GetCurrentSkinName()
+            if control.shownUnit == id and control.shownSkin == skin then
+                return
+            end
+            control.shownUnit = id
+            control.shownSkin = skin
+
+            SetIconTextures(control, id)
+            local up, down, over, disabled = GetBackgroundTextures(id)
+            control:SetNewTextures(up, down, over, disabled)
+            control:SetOverrideTexture(down)
+            control.tooltipID = LOC(__blueprints[id].Description) or 'no description'
+            LayoutHelpers.SetDimensions(control, 48, 48)
+            LayoutHelpers.SetDimensions(control.Icon, 48, 48)
+            -- buttons are reused, and an arrow raises the icon
+            control.Icon.Depth:Set(function() return control.Depth() + 1 end)
+        end
+
+        -- buttons are reused: what the other types set replaces the unit and has no hotkey
+        if type ~= 'item' and type ~= 'unitstack' then
+            control.shownUnit = nil
+        end
+        if type ~= 'item' then
+            SetHotkeyLabel(control, control.Icon, nil)
+        end
+
         if type == 'arrow' then
             control.Count:SetText('')
             control:Disable()
@@ -890,19 +929,12 @@ function CommonLogic()
             control.LowFuel:SetNeedsFrameUpdate(false)
         elseif type == 'item' then
             local id = control.Data.id
-            SetIconTextures(control)
-            control:SetNewTextures(GetBackgroundTextures(id))
-            local _, down = GetBackgroundTextures(id)
-            control.tooltipID = LOC(__blueprints[id].Description) or 'no description'
-            control:SetOverrideTexture(down)
+            ShowUnit(control, id)
             control:DisableOverride()
-            LayoutHelpers.SetDimensions(control, 48, 48)
-            --control.Height:Set(48)
-            --control.Width:Set(48)
-            LayoutHelpers.SetDimensions(control.Icon, 48, 48)
-            --control.Icon.Height:Set(48)
-            --control.Icon.Width:Set(48)
-            control.Icon.Depth:Set(function() return control.Depth() + 1 end)
+            -- buttons are reused, and an arrow hides the strategic icon
+            if control.StratIcon:IsHidden() then
+                control.StratIcon:Show()
+            end
             control.BuildKey = nil
             if showBuildIcons then
                 local unitBuildKeys = BuildMode.GetUnitKeys(sortedOptions.selection[1]:GetBlueprint().BlueprintId, GetCurrentTechTab())
@@ -916,26 +948,21 @@ function CommonLogic()
             control.LowFuel:SetAlpha(0, true)
             control.LowFuel:SetNeedsFrameUpdate(false)
 
+            local hotkey = nil
             if id == upgradesTo and upgradeKey then
-                hotkeyLabel_addLabel(control, control.Icon, upgradeKey)
+                hotkey = upgradeKey
             elseif allowOthers or upgradesTo == nil then
-                local key = idRelations[id]
-                if key then
-                    hotkeyLabel_addLabel(control, control.Icon, key)
-                end
+                hotkey = idRelations[id]
             end
+            SetHotkeyLabel(control, control.Icon, hotkey)
         elseif type == 'unitstack' then
-            SetIconTextures(control)
-            control:SetNewTextures(GetBackgroundTextures(control.Data.id))
-            control.tooltipID = LOC(__blueprints[control.Data.id].Description) or 'no description'
+            ShowUnit(control, control.Data.id)
             control:DisableOverride()
-            LayoutHelpers.SetDimensions(control, 48, 48)
-            --control.Height:Set(48)
-            --control.Width:Set(48)
-            LayoutHelpers.SetDimensions(control.Icon, 48, 48)
-            --control.Icon.Height:Set(48)
-            --control.Icon.Width:Set(48)
             control.LowFuel:SetAlpha(0, true)
+            -- buttons are reused, and an arrow hides the strategic icon
+            if control.StratIcon:IsHidden() then
+                control.StratIcon:Show()
+            end
             control.BuildKey = nil
             if control.Data.lowFuel then
                 control.LowFuel:SetNeedsFrameUpdate(true)
@@ -981,9 +1008,11 @@ function CommonLogic()
             end
             StratIconReplacement(control)
 
-            -- AZ improved selection code
+            -- AZ improved selection code (buttons are reused: the marker is turned off for the others)
             if type == 'unitstack' and control.Data.idleCon then
                 control.IdleIcon:SetAlpha(1)
+            else
+                control.IdleIcon:SetAlpha(0)
             end
         end
     else -- If we dont have bigger strat icons selected, just do the idle icon
@@ -1007,9 +1036,11 @@ function CommonLogic()
 
         controls.choices.SetControlToType = function(control, type)
             oldPrimary(control, type)
-            -- AZ improved selection code
+            -- AZ improved selection code (buttons are reused: the marker is turned off for the others)
             if type == 'unitstack' and control.Data.idleCon then
                 control.IdleIcon:SetAlpha(1)
+            else
+                control.IdleIcon:SetAlpha(0)
             end
         end
     end
@@ -1040,7 +1071,12 @@ function CommonLogic()
                 control.Tmplnm.Width:Set(48)
                 if STR_Utf8Len(control.Data.template.name) >= cutA then
                     control.Tmplnm:SetText(STR_Utf8SubString(control.Data.template.name, cutA, cutB))
+                else
+                    control.Tmplnm:SetText('')
                 end
+            else
+                -- buttons are reused: no name left from a template shown before
+                control.Tmplnm:SetText('')
             end
         end
     end
@@ -2645,6 +2681,13 @@ function OnSelection(buildableCategories, selection, isOldSelection)
             end
         end
 
+        -- The tab selected below usually fills the build grid. Show the panel first: showing a control shows every
+        -- control in it, so showing it after the fill undid the grid's hidden buttons and needed a second fill.
+        if controls.constructionGroup:IsHidden() then
+            controls.constructionGroup:Show()
+        end
+        local choicesFills = controls.choices.calcCount
+
         if not isOldSelection then
             if not controls.constructionTab:IsDisabled() then
                 controls.constructionTab:SetCheck(true)
@@ -2664,9 +2707,13 @@ function OnSelection(buildableCategories, selection, isOldSelection)
         prevBuildables = buildableUnits
         import(UIUtil.GetLayoutFilename('construction')).OnSelection(false)
 
-        controls.constructionGroup:Show()
-        controls.choices:CalcVisible()
-        controls.secondaryChoices:CalcVisible()
+        -- The grid was filled above for this selection, with the panel shown: filling it again rebuilt every visible
+        -- button a second time. A grid without the fill count (one a mod replaced) takes the original path.
+        if choicesFills == nil or controls.choices.calcCount == choicesFills then
+            controls.constructionGroup:Show()
+            controls.choices:CalcVisible()
+            controls.secondaryChoices:CalcVisible()
+        end
     else
         if BuildMode.IsInBuildMode() then
             BuildMode.ToggleBuildMode()
@@ -2841,6 +2888,7 @@ function SetLayout(layout)
             end
         end
     end
+    laidOutSkin = false
     import(UIUtil.GetLayoutFilename('construction')).SetLayout()
     CommonLogic()
 end
@@ -2903,6 +2951,9 @@ end
 function Expand()
     if GetSelectedUnits() then
         controls.constructionGroup:Show()
+        -- Showing the panel shows every control in it, the grids' hidden buttons too: the grids hide them again.
+        controls.choices:CalcVisible()
+        controls.secondaryChoices:CalcVisible()
     else
         controls.constructionGroup:Hide()
     end
@@ -2918,7 +2969,8 @@ end
 
 function BuildTemplate(key, modifiers)
     for _, item in controls.choices.Items do
-        if item.BuildKey == key then
+        -- hidden spare buttons keep the key of the template they showed last
+        if item.BuildKey == key and not item:IsHidden() then
             OnClickHandler(item, modifiers)
             return true
         end

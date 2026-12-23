@@ -1187,6 +1187,9 @@ end
 function OnLaunchFailed(instance, reasonKey)
     WARN("CustomLobby: launch failed: " .. tostring(reasonKey))
     PendingLaunchSave = false
+    local strings = import("/lua/ui/lobby/lobbycomm.lua").Strings
+    CustomLobbyChatModel.AppendSystem(CustomLobbyChatModel.GetSingleton(),
+        LOCF(strings.LaunchFailed, LOC(strings[reasonKey] or tostring(reasonKey))))
 end
 
 --- Called when the game launches. The engine has taken over in its own Lua state, so the lobby's

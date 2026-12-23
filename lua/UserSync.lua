@@ -304,6 +304,13 @@ function OnSync()
         import("/lua/ui/campaign/campaignmanager.lua").campaignMode = Sync.CampaignMode
     end
 
+    -- before the movie: in one sync, the dialogue's voice lines come before its movie
+    if Sync.DialogueVoice then
+        local MissionText = import("/lua/ui/game/missiontext.lua")
+        for _, voice in Sync.DialogueVoice do
+            MissionText.PlayDialogueVoice(voice)
+        end
+    end
     if Sync.PlayMFDMovie then
         import("/lua/ui/game/missiontext.lua").PlayMFDMovie(Sync.PlayMFDMovie, Sync.VideoText)
     end
@@ -376,6 +383,12 @@ function OnSync()
 
     if Sync.Score and not table.empty(Sync.Score) then
         import("/lua/ui/game/score.lua").currentScores = Sync.Score
+
+        -- faf-re engine only: the replay timeline's key moments come from every army's score, which a replay's viewer
+        -- gets in full. GetEngineInfo exists only in faf-re
+        if rawget(_G, 'GetEngineInfo') and SessionIsReplay() then
+            import("/lua/ui/game/replay_events.lua").OnScore(Sync.Score, GameTick())
+        end
     end
 
     if Sync.PausedBy then

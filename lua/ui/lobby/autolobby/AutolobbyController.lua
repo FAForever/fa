@@ -270,7 +270,9 @@ end
 function ShareLaunchStatusThread(instance)
     while not IsDestroyed(instance) do
         local model = AutolobbyModel.GetSingleton()
-        local launchStatus = CreateLaunchStatus(model.ConnectionMatrix(), model.PlayerCount())
+        -- a launch that failed stays failed: this would otherwise report 'Ready' again
+        local launchStatus = instance.LaunchFailure and 'Failed'
+            or CreateLaunchStatus(model.ConnectionMatrix(), model.PlayerCount())
 
         AutolobbyModel.SetPeerStatus(model, model.LocalPeerId(), launchStatus)
 

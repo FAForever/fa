@@ -107,6 +107,7 @@ local AutolobbyController = import("/lua/ui/lobby/autolobby/autolobbycontroller.
 ---@field Trash TrashBag
 ---@field LocalPlayerName string                            # nickname
 ---@field HostID UILobbyPeerId
+---@field LaunchFailure? string                               # reason key of a failed launch, keeps the launch status on `Failed`
 ---@field LobbyParameters? UIAutolobbyParameters                # Used for rejoining functionality
 ---@field HostParameters? UIAutolobbyHostParameters             # Used for rejoining functionality
 ---@field JoinParameters? UIAutolobbyJoinParameters             # Used for rejoining functionality
@@ -546,6 +547,19 @@ AutolobbyInstance = Class(MohoLobbyMethods, AutolobbyServerCommunicationsCompone
     GameLaunched = function(self)
         self:DebugSpew("GameLaunched")
 
+        -- the loading screen takes the faction we play
+        local model = AutolobbyModel.GetSingleton()
+        local localPeerId = model.LocalPeerId()
+        for _, playerOptions in model.PlayerOptions() do
+            if playerOptions.OwnerID == localPeerId then
+                import("/lua/user/prefs.lua").SetToCurrentProfile('LoadingFaction', playerOptions.Faction)
+                -- Save prefs to disk so that if the game crashes and
+                -- we rejoin (faf-re feature), the correct skin is used
+                SavePreferences()
+                break
+            end
+        end
+
         -- clear out the interface
         import("/lua/ui/lobby/autolobby/autolobbyinterface.lua").GetSingleton():Destroy()
 
@@ -560,7 +574,15 @@ AutolobbyInstance = Class(MohoLobbyMethods, AutolobbyServerCommunicationsCompone
     ---@param reasonKey string
     LaunchFailed = function(self, reasonKey)
         self:DebugSpew("LaunchFailed", LOC(reasonKey))
+        self.LaunchFailure = reasonKey
         self:SendLaunchStatusToServer('Failed')
+
+        -- tell the player why, and let them leave: the other players' game starts without them
+        local strings = import("/lua/ui/lobby/lobbycomm.lua").Strings
+        local reason = LOC(strings[reasonKey] or reasonKey)
+        WARN("Autolobby: launch failed: " .. tostring(reason))
+        import("/lua/ui/uiutil.lua").ShowInfoDialog(GetFrame(0),
+            LOCF(strings.LaunchFailed, reason), "<LOC _Exit>Exit", ExitApplication)
     end,
 
     --#endregion

@@ -56,7 +56,29 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref }}
           ssh-key: ${{ secrets.SSH_FAFOREVER_MACHINE_USER }}
 
+      - name: Check for an existing snippet
+        id: existing
+        working-directory: changelog/snippets
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # A snippet of any category, or an earlier snippet that already lists this PR (a follow-up PR)
+          shopt -s nullglob
+          existing=(*.${PR_NUMBER}.md)
+          snippets=(*.md)
+          if [ ${#existing[@]} -eq 0 ] && [ ${#snippets[@]} -gt 0 ]; then
+            mapfile -t existing < <(grep -l -E "#${PR_NUMBER}([^0-9]|$)" -- "${snippets[@]}" || true)
+          fi
+
+          if [ ${#existing[@]} -gt 0 ]; then
+            echo "Found a snippet for #${PR_NUMBER}: ${existing[*]}"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Add snippet
+        if: steps.existing.outputs.found != 'true'
         working-directory: changelog/snippets
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -91,6 +113,7 @@ jobs:
           git push
 
       - name: Convert PR to draft
+        if: steps.existing.outputs.found != 'true'
         run: gh pr ready --undo ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

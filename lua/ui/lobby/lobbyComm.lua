@@ -20,6 +20,7 @@ Strings = {
     ['LobbyFull'] = "<LOC lobui_0279>The game lobby is full.",
 
     --  Error reasons
+    [''] = "<LOC lobui_0399>The selected map does not exist.", -- the engine's reason when it can't load the scenario
     ['StartSpots'] = "<LOC lob_0002>The map does not support this number of players.",
     ['NoConfig'] = "<LOC lob_0003>No valid game configurations found.",
     ['NoObservers'] = "<LOC lob_0004>Observers not allowed.",

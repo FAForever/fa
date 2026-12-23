@@ -1,0 +1,1 @@
+- Skip the depth charge of the UEF anti-torpedo weapon for a projectile that was destroyed as it was created, as the Cybran one does (#7465).
