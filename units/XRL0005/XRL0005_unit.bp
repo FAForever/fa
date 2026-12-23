@@ -55,7 +55,7 @@ UnitBlueprint{
     Economy = {
         BuildCostEnergy = 8000,
         BuildCostMass = 800,
-        BuildTime = 716,
+        BuildTime = 956,
         BuildUnit = "url0304",
     },
     Footprint = {
