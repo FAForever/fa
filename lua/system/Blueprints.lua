@@ -77,6 +77,12 @@ local loadersPerBpId = {}
 local trackDependencies
 local reloadingBlueprint
 
+--- The projectiles of the last load, for the threat values and weapon stats of units that are
+--- reloaded without their projectiles. A new table each load, so that the tables of a load are
+--- never changed by a later one
+---@type table<string, ProjectileBlueprint>
+local loadedProjectiles
+
 doscript("/lua/system/blueprints-ai.lua")
 doscript("/lua/system/blueprints-lod.lua")
 doscript("/lua/system/blueprints-projectiles.lua")
@@ -1122,7 +1128,9 @@ end
 
 
 ---@param all_bps BlueprintsTable
-function PostModBlueprints(all_bps)
+---@param all_bps BlueprintsTable
+---@param projectiles? table<string, ProjectileBlueprint> # projectiles that units may use but that this load doesn't include; defaults to the projectiles of the last load
+function PostModBlueprints(all_bps, projectiles)
     -- Brute51: Modified code for ship wrecks and added code for SCU presets.
     -- removed the pairs() function call in the for loops for better efficiency and because it is not necessary.
     local preset_bps = {}
@@ -1165,9 +1173,21 @@ function PostModBlueprints(all_bps)
     FindCustomStrategicIcons(all_bps)
     BlueprintLoaderUpdateProgress()
 
+    -- a reload or a partial load only has some blueprints, so also look up the projectiles that
+    -- the caller passes or that were loaded before, with the projectiles of this load first
+    local lookup = {}
+    for id, projectile in projectiles or loadedProjectiles or {} do
+        lookup[id] = projectile
+    end
+    for id, projectile in all_bps.Projectile do
+        lookup[id] = projectile
+    end
+    projectiles = lookup
+    loadedProjectiles = lookup
+
     -- dynamically compute the unit threat values that are used by the AI to make sense
     -- of a units capabilities
-    SetThreatValuesOfUnits(all_bps.Unit)
+    SetThreatValuesOfUnits(all_bps.Unit, projectiles)
     BlueprintLoaderUpdateProgress()
 
     ProcessWeapons(all_bps, all_bps.Unit)
@@ -1179,7 +1199,7 @@ function PostModBlueprints(all_bps)
 
     -- post process units and projectiles for easier access to information and sanitizing some fields
     PostProcessProjectiles(all_bps.Projectile)
-    PostProcessUnits(all_bps, all_bps.Unit)
+    PostProcessUnits(all_bps, all_bps.Unit, projectiles)
     PostProcessProps(all_bps.Prop)
 end
 
@@ -1195,7 +1215,8 @@ end
 ---@param skipExtraction? boolean    skip extraction of meshes
 ---@param skipRegistration? boolean  skip registration of blueprints
 ---@param taskNotifier? TaskNotifier notifier that is updating UI when loading blueprints
-function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtraction, skipRegistration, taskNotifier)
+---@param projectiles? table<string, ProjectileBlueprint> projectiles that the loaded units may use but that this load doesn't include, for their threat values and weapon stats. Pass it when loading units without their projectiles, or mods without the game files; defaults to the projectiles of the last load
+function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtraction, skipRegistration, taskNotifier, projectiles)
     local task = 'Blueprints Loading... '
     local progress = nil
     local total = nil
@@ -1284,7 +1305,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     PreModBlueprints(original_blueprints)
     ModBlueprints(original_blueprints)
     RunModBlueprintFunctions(original_blueprints)
-    PostModBlueprints(original_blueprints)
+    PostModBlueprints(original_blueprints, projectiles)
 
     stats.UnitsTotal = table.getsize(original_blueprints.Unit)
     stats.UnitsPreset = stats.UnitsTotal - stats.UnitsOrg - stats.UnitsMod
