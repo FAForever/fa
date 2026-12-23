@@ -194,7 +194,7 @@ config = {
 }
 ```
 
-Add `/nomovie` to skip the intro movies. When the session ends, the game returns to the main menu.
+Add `/nomovie` to skip the intro movies. When the session ends, the game returns to the main menu, unless `exitOnEnd` is set.
 
 ## Multiple instances
 
