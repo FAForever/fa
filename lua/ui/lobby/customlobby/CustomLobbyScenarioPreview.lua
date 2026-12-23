@@ -56,10 +56,15 @@ local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 local WreckIcon = "/scx_menu/lan-game-lobby/mappreview/wreckage.dds"
 local CivilianIcon = "/icons/presets/eng-civilans.dds"
 
-local ResourceIconSize = 10
-local WreckIconSize = 11
-local CivilianIconSize = 11
+-- The icons are small dots on the lobby's preview, so that the map stays visible, and grow with the preview.
+-- Each has its size on a preview of `SmallPreview` and on one of `LargePreview`.
+local SmallPreview, LargePreview = 200, 680
+local MassSize = { 4, 10 }
+local HydroSize = { 6, 14 }
+local WreckSize = { 4, 11 }
+local CivilianSize = { 4, 11 }
 local SpawnDotSize = 18
+local SpreadSteps = 30       -- at most, to move spawn icons apart
 
 --- What can be shown over the map. The last three are terrain masks: textures of the map itself.
 ---@alias UICustomLobbyOverlay 'spawns' | 'resources' | 'wrecks' | 'civilians' | 'water' | 'cliffs' | 'buildable'
@@ -241,12 +246,12 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
 
         if self.Markers and info.size then
-            self.ResourceIcons = self:BuildMarkers(self.Markers.MassPoints, self.MassTemplate, ResourceIconSize)
-            for _, icon in self:BuildMarkers(self.Markers.HydroPoints, self.EnergyTemplate, ResourceIconSize) do
+            self.ResourceIcons = self:BuildMarkers(self.Markers.MassPoints, self.MassTemplate, MassSize)
+            for _, icon in self:BuildMarkers(self.Markers.HydroPoints, self.EnergyTemplate, HydroSize) do
                 table.insert(self.ResourceIcons, icon)
             end
-            self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, self.WreckTemplate, WreckIconSize)
-            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, self.CivilianTemplate, CivilianIconSize)
+            self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, self.WreckTemplate, WreckSize)
+            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, self.CivilianTemplate, CivilianSize)
         end
         self:RenderSpawns()
         self:ApplyVisibility()
@@ -268,10 +273,16 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             return
         end
 
+        local places = {}
         for index, position in positions do
             local icon = self.SpawnTrash:Add(self.CreateSpawnIcon(self, index))
-            icon.Depth:Set(function() return self.Preview.Depth() + 10 end)
-            self:PlaceMarker(icon, info.size[1], info.size[2], position[1], position[2])
+            -- each on a level of its own, so that the parts of two of them never mix
+            local level = 10 + 5 * index
+            icon.Depth:Set(function() return self.Preview.Depth() + level end)
+            local x, y = self:PointOnPreview(info.size[1], info.size[2], position[1], position[2])
+            table.insert(places, { Icon = icon, X = x, Y = y })
+            icon.Left:Set(0)
+            icon.Top:Set(0)
 
             local data = self.SpawnData[index]
             if data ~= nil and icon.Update then
@@ -282,9 +293,52 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
 
             self.SpawnIcons[index] = icon
         end
+        self:SpreadSpawns(places)
 
         if not self.Shown.spawns then
             self:ApplyVisibility()
+        end
+    end,
+
+    --- Puts the spawn icons on their points, and those that would cover each other beside each other.
+    ---@param self UICustomLobbyScenarioPreview
+    ---@param places { Icon: Control, X: number, Y: number }[]     # the centres, from the preview's corner
+    SpreadSpawns = function(self, places)
+        local width, height = self.Preview.Width(), self.Preview.Height()
+        local count = table.getn(places)
+        for _ = 1, SpreadSteps do
+            local moved = false
+            for i = 1, count do
+                for j = i + 1, count do
+                    local a, b = places[i], places[j]
+                    local overX = (a.Icon.Width() + b.Icon.Width()) / 2 - math.abs(a.X - b.X)
+                    local overY = (a.Icon.Height() + b.Icon.Height()) / 2 - math.abs(a.Y - b.Y)
+                    if overX > 0.5 and overY > 0.5 then
+                        moved = true
+                        -- the shorter way out, half of it for each
+                        if overX < overY then
+                            local step = (a.X <= b.X and 0.5 or -0.5) * overX
+                            a.X, b.X = a.X - step, b.X + step
+                        else
+                            local step = (a.Y <= b.Y and 0.5 or -0.5) * overY
+                            a.Y, b.Y = a.Y - step, b.Y + step
+                        end
+                    end
+                end
+            end
+            for _, place in places do
+                local halfWidth, halfHeight = place.Icon.Width() / 2, place.Icon.Height() / 2
+                place.X = math.max(halfWidth, math.min(width - halfWidth, place.X))
+                place.Y = math.max(halfHeight, math.min(height - halfHeight, place.Y))
+            end
+            if not moved then
+                break
+            end
+        end
+        for _, place in places do
+            local icon, x, y = place.Icon, place.X, place.Y
+            icon.Left:Set(function() return math.floor(self.Preview.Left() + x - 0.5 * icon.Width() + 0.5) end)
+            icon.Top:Set(function() return math.floor(self.Preview.Top() + y - 0.5 * icon.Height() + 0.5) end)
         end
     end,
 
@@ -303,9 +357,12 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---@param self UICustomLobbyScenarioPreview
     ---@param points Vector2[]
     ---@param template Bitmap
-    ---@param iconSize number
+    ---@param sizes { [1]: number, [2]: number }   # on a small and on a large preview
     ---@return Bitmap[]
-    BuildMarkers = function(self, points, template, iconSize)
+    BuildMarkers = function(self, points, template, sizes)
+        local width = self.Preview.Width() / LayoutHelpers.ScaleNumber(1)
+        local grown = math.max(0, math.min(1, (width - SmallPreview) / (LargePreview - SmallPreview)))
+        local iconSize = math.floor(sizes[1] + grown * (sizes[2] - sizes[1]) + 0.5)
         local size = self.ScenarioInfo.size
         local icons = {}
         for _, point in points do
@@ -395,14 +452,15 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         return icon
     end,
 
-    --- Positions an overlay control over the preview at a map coordinate (aspect-correct).
+    --- Where a map coordinate is on the preview, from its corner (aspect-correct).
     ---@param self UICustomLobbyScenarioPreview
-    ---@param icon Control
     ---@param mapWidth number
     ---@param mapHeight number
     ---@param px number
     ---@param pz number
-    PlaceMarker = function(self, icon, mapWidth, mapHeight, px, pz)
+    ---@return number x
+    ---@return number y
+    PointOnPreview = function(self, mapWidth, mapHeight, px, pz)
         local size = self.Preview.Width()
         local xOffset, xFactor, yOffset, yFactor = 0, 1, 0, 1
         if mapWidth > mapHeight then
@@ -415,11 +473,21 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             xFactor = ratio
         end
 
-        local x = xOffset + (px / mapWidth) * (size - 2) * xFactor
-        local z = yOffset + (pz / mapHeight) * (size - 2) * yFactor
+        return xOffset + (px / mapWidth) * (size - 2) * xFactor,
+            yOffset + (pz / mapHeight) * (size - 2) * yFactor
+    end,
 
+    --- Centres an overlay control on a map coordinate.
+    ---@param self UICustomLobbyScenarioPreview
+    ---@param icon Control
+    ---@param mapWidth number
+    ---@param mapHeight number
+    ---@param px number
+    ---@param pz number
+    PlaceMarker = function(self, icon, mapWidth, mapHeight, px, pz)
+        local x, y = self:PointOnPreview(mapWidth, mapHeight, px, pz)
         icon.Left:Set(function() return self.Preview.Left() + x - 0.5 * icon.Width() end)
-        icon.Top:Set(function() return self.Preview.Top() + z - 0.5 * icon.Height() end)
+        icon.Top:Set(function() return self.Preview.Top() + y - 0.5 * icon.Height() end)
     end,
 
     --#endregion

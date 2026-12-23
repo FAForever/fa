@@ -81,7 +81,7 @@ local CustomLobbyEnlargeButton = ClassUI(Group) {
 
     ---@param self UICustomLobbyEnlargeButton
     __post_init = function(self)
-        Layouter(self):AtRightTopIn(self.Preview, 4, 4):Width(ButtonSize):Height(ButtonSize):Over(self.Preview, 40):End()
+        Layouter(self):AtRightTopIn(self.Preview, 4, 4):Width(ButtonSize):Height(ButtonSize):Over(self.Preview, 150):End()
         Layouter(self.Field):Fill(self):End()
 
         local index = 0

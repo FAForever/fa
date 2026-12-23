@@ -50,60 +50,76 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local GameColors = import("/lua/gamecolors.lua").GameColors
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local BackdropColor = Style.Color.Black
-local SpawnIconSize = 32
-local SpawnDotSize = 18
 
 --------------------------------------------------------------------------------------------------
 --#region Spawn marker
 
 -- A start-position marker on the lobby's map (bound previews only; the map-select dialog keeps the
--- surface's numbered dots). It shows what the spot is:
---   * a seated player - their faction icon;
---   * an open spot    - a small square with the spot number (click it to sit there);
---   * a closed spot   - a dimmed square; a spawn-mex spot (adaptive maps) - the mass icon;
---   * under the manual AutoTeams mode, the spot's team ("T1".."T6") instead of the number;
---   * the spot the host picked to swap from - highlighted gold.
+-- surface's numbered dots). It is a small tag with a black edge, so it reads on any map:
+--   * a seated player - their faction on a dark plate, and beside it their team's number on a field in
+--     their colour (without a team the field is only a strip of the colour);
+--   * an open spot    - the spot's number (click it to sit there);
+--   * a closed spot   - the same, dimmed; a spawn-mex spot (adaptive maps) - the mass icon;
+--   * under the manual AutoTeams mode, an open spot's team ("T1".."T6") instead of the number;
+--   * the spot the host picked to swap from - with a gold edge.
 -- Clicks go to the owning map preview (`OnSpawnPressed`), which decides what they mean.
 
-local MarkerOpenColor = Style.Color.Marker
-local MarkerClosedColor = Style.Color.MarkerMuted
-local MarkerSelectedColor = Style.Color.Gold
-local MarkerTextColor = Style.Color.TextBright
-local MarkerClosedTextColor = Style.Color.TextMuted
+local MarkerHeight = 16         -- with the edge of one pixel
+local PlateWidth = 14           -- the faction or the spot's number
+local ManualWidth = 18          -- "T1"
+local TeamWidth, StripWidth = 10, 3
+local FactionSize = 14
+local MexSize = 10
 
 local FactionIconPaths = {
-    "/textures/ui/common/faction_icon-lg/uef_med.dds",
-    "/textures/ui/common/faction_icon-lg/aeon_med.dds",
-    "/textures/ui/common/faction_icon-lg/cybran_med.dds",
-    "/textures/ui/common/faction_icon-lg/seraphim_med.dds",
+    "/textures/ui/common/faction_icon-sm/uef_ico.dds",
+    "/textures/ui/common/faction_icon-sm/aeon_ico.dds",
+    "/textures/ui/common/faction_icon-sm/cybran_ico.dds",
+    "/textures/ui/common/faction_icon-sm/seraphim_ico.dds",
 }
 -- a player who picked several factions gets one of them at launch
 local RandomFactionIconPath = "/textures/ui/common/faction_icon-sm/random_ico.dds"
 local SpawnMexIcon = "/game/build-ui/icon-mass_bmp.dds"
 
+--- Black or white, whichever reads better on `color`.
+---@param color Color
+---@return Color
+local function TextOn(color)
+    local function channel(from)
+        return tonumber(string.sub(color, from, from + 1), 16) or 0
+    end
+    local brightness = 0.299 * channel(3) + 0.587 * channel(5) + 0.114 * channel(7)
+    return brightness > 110 and Style.Color.Black or Style.Color.White
+end
+
 --- What a spawn marker shows (built by the map preview's `GatherSpawnData`).
 ---@class UICustomLobbySpawnMarkerData
 ---@field Faction? number      # the seated player's faction (nil = nobody sits here)
+---@field Color? number        # the seated player's colour, an index into the game's player colours
 ---@field Closed boolean
 ---@field SpawnMex boolean
 ---@field Team? number         # manual AutoTeams: the spot's team (backend numbering), else nil
----@field DisplayTeam? number  # the seated player's effective team (1-based) for the corner badge (Story L192), nil = none
+---@field DisplayTeam? number  # the seated player's effective team, 1-based (Story L192), nil = none
 ---@field Selected boolean     # the host's pending swap source
 
 ---@class UICustomLobbyMapPreviewSpawn : Group
 ---@field Index number
 ---@field Owner UICustomLobbyMapPreview
----@field Dot Bitmap
+---@field Edge Bitmap
+---@field Plate Bitmap
 ---@field Icon Bitmap
----@field Label Text
----@field TeamBadge Text       # small team-number badge in the corner of a seated spot (Story L192)
+---@field Label Text           # the spot's number, or its team under manual teams
+---@field TeamField Bitmap     # in the player's colour
+---@field TeamLabel Text
 ---@field Hit Bitmap           # transparent click area on top (a Group itself gets no mouse events)
+---@field Hovered boolean
 ---@field Data UICustomLobbySpawnMarkerData | false
 local MapPreviewSpawn = ClassUI(Group) {
 
@@ -115,26 +131,18 @@ local MapPreviewSpawn = ClassUI(Group) {
         Group.__init(self, parent, "CustomLobbyMapPreviewSpawn")
         self.Index = index
         self.Owner = owner
+        self.Hovered = false
         self.Data = false
 
-        self.Dot = Bitmap(self)
-        self.Dot:SetSolidColor(MarkerOpenColor)
-        self.Dot:DisableHitTest()
-
+        self.Edge = Bitmap(self)
+        self.Plate = Bitmap(self)
         self.Icon = Bitmap(self)
-        self.Icon:DisableHitTest()
-
+        self.TeamField = Bitmap(self)
         self.Label = UIUtil.CreateText(self, tostring(index), Style.Size.Tiny, Style.Font.Body)
-        self.Label:SetColor(MarkerTextColor)
-        self.Label:DisableHitTest()
-
-        -- a small team-number badge pinned to the corner of a seated spot (Story L192). White with a
-        -- drop shadow so it reads over any faction icon.
-        self.TeamBadge = UIUtil.CreateText(self, "", Style.Size.Tiny, Style.Font.Body)
-        self.TeamBadge:SetColor(Style.Color.White)
-        self.TeamBadge:SetDropShadow(true)
-        self.TeamBadge:DisableHitTest()
-        self.TeamBadge:Hide()
+        self.TeamLabel = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
+        for _, part in { self.Edge, self.Plate, self.Icon, self.TeamField, self.Label, self.TeamLabel } do
+            part:DisableHitTest()
+        end
 
         self.Hit = Bitmap(self)
         self.Hit:SetSolidColor(Style.Color.Transparent)
@@ -146,14 +154,14 @@ local MapPreviewSpawn = ClassUI(Group) {
     ---@param self UICustomLobbyMapPreviewSpawn
     ---@param parent Control
     __post_init = function(self, parent)
-        Layouter(self):Width(SpawnIconSize):Height(SpawnIconSize):End()
-        Layouter(self.Icon):Fill(self):End()
-        Layouter(self.Dot):AtCenterIn(self):Width(SpawnDotSize):Height(SpawnDotSize):End()
-        Layouter(self.Label):AtCenterIn(self.Dot):End()
-        Layouter(self.TeamBadge):AtLeftTopIn(self, 1, 0):End()
-        self.TeamBadge.Depth:Set(function() return self.Icon.Depth() + 2 end)
-        Layouter(self.Hit):Fill(self):End()
-        self.Hit.Depth:Set(function() return self.Label.Depth() + 1 end)
+        Layouter(self):Width(PlateWidth + 2):Height(MarkerHeight):End()
+        Layouter(self.Edge):Fill(self):Over(self, 1):End()
+        Layouter(self.TeamField):AtRightIn(self, 1):AtTopIn(self, 1):Width(0):Height(MarkerHeight - 2):Over(self, 2):End()
+        Layouter(self.Plate):AtLeftIn(self, 1):AtTopIn(self, 1):Width(PlateWidth):Height(MarkerHeight - 2):Over(self, 2):End()
+        Layouter(self.Icon):AtCenterIn(self.Plate):Width(FactionSize):Height(FactionSize):Over(self, 3):End()
+        Layouter(self.Label):AtCenterIn(self.Plate, Style.TextDrop):Over(self, 3):End()
+        Layouter(self.TeamLabel):AtCenterIn(self.TeamField, Style.TextDrop):Over(self, 3):End()
+        Layouter(self.Hit):Fill(self):Over(self, 4):End()
     end,
 
     --- Nothing to show at this spot (out of the lobby's slot range).
@@ -180,55 +188,62 @@ local MapPreviewSpawn = ClassUI(Group) {
         end
         Group.Show(self)
 
-        -- the team-number badge rides a seated spot (Story L192); hidden on empty / closed spots
-        if data.Faction and data.DisplayTeam then
-            self.TeamBadge:SetText(tostring(data.DisplayTeam))
-            self.TeamBadge:Show()
-        else
-            self.TeamBadge:Hide()
-        end
+        local plateWidth, teamWidth = PlateWidth, 0
+        self.Label:SetText("")
+        self.TeamLabel:SetText("")
+        self.Icon:Hide()
+        if data.Faction then
+            self.Plate:SetSolidColor(Style.Color.MarkerPlate)
+            self:SetIcon(FactionIconPaths[data.Faction] or RandomFactionIconPath, FactionSize)
 
-        local factionIcon = data.Faction and (FactionIconPaths[data.Faction] or RandomFactionIconPath)
-        if factionIcon then
-            self.Icon:SetTexture(UIUtil.UIFile(factionIcon))
-            self.Icon:Show()
-            self.Icon:SetAlpha(data.Selected and 0.5 or 1.0)
-        elseif data.SpawnMex then
-            self.Icon:SetTexture(UIUtil.UIFile(SpawnMexIcon))
-            self.Icon:Show()
-            self.Icon:SetAlpha(1.0)
-        else
-            self.Icon:Hide()
-        end
-
-        -- the square: always for an empty spot, and for a seated one only to carry the manual team
-        -- or the swap highlight
-        local text = tostring(self.Index)
-        if data.Team then
-            text = (data.Team > 1) and ("T" .. (data.Team - 1)) or "-"
-        end
-        local showDot = (not data.Faction) or data.Team or data.Selected
-        if data.SpawnMex then
-            showDot = false
-        end
-        if showDot then
-            self.Dot:Show()
-            self.Label:Show()
-            self.Label:SetText(text)
-            if data.Selected then
-                self.Dot:SetSolidColor(MarkerSelectedColor)
-                self.Label:SetColor(Style.Color.Black)
-            elseif data.Closed then
-                self.Dot:SetSolidColor(MarkerClosedColor)
-                self.Label:SetColor(MarkerClosedTextColor)
-            else
-                self.Dot:SetSolidColor(MarkerOpenColor)
-                self.Label:SetColor(MarkerTextColor)
+            local color = GameColors.PlayerColors[data.Color or 1] or Style.Color.TextMuted
+            self.TeamField:SetSolidColor(color)
+            teamWidth = data.DisplayTeam and TeamWidth or StripWidth
+            if data.DisplayTeam then
+                self.TeamLabel:SetText(tostring(data.DisplayTeam))
+                self.TeamLabel:SetColor(TextOn(color))
             end
+        elseif data.SpawnMex then
+            self.Plate:SetSolidColor(Style.Color.MarkerPlate)
+            self:SetIcon(SpawnMexIcon, MexSize)
         else
-            self.Dot:Hide()
-            self.Label:Hide()
+            local text = tostring(self.Index)
+            if data.Team then
+                text = (data.Team > 1) and ("T" .. (data.Team - 1)) or "-"
+                plateWidth = ManualWidth
+            end
+            self.Plate:SetSolidColor(data.Closed and Style.Color.MarkerMuted or Style.Color.Marker)
+            self.Label:SetText(text)
+            self.Label:SetColor(data.Closed and Style.Color.TextMuted or Style.Color.TextBright)
         end
+        LayoutHelpers.SetWidth(self.Plate, plateWidth)
+        LayoutHelpers.SetWidth(self.TeamField, teamWidth)
+        LayoutHelpers.SetWidth(self, plateWidth + teamWidth + 2)
+        self:PaintEdge()
+    end,
+
+    ---@param self UICustomLobbyMapPreviewSpawn
+    ---@param texture FileName
+    ---@param size number
+    SetIcon = function(self, texture, size)
+        self.Icon:SetTexture(UIUtil.UIFile(texture))
+        LayoutHelpers.SetDimensions(self.Icon, size, size)
+        self.Icon:Show()
+    end,
+
+    --- The edge tells the cursor and the pending swap.
+    ---@param self UICustomLobbyMapPreviewSpawn
+    PaintEdge = function(self)
+        local data = self.Data
+        local color = Style.Color.Black
+        if data and data.Selected then
+            color = Style.Color.Gold
+        elseif self.Hovered then
+            color = Style.Color.White
+        elseif data and data.Closed and not data.SpawnMex then
+            color = Style.Color.Transparent
+        end
+        self.Edge:SetSolidColor(color)
     end,
 
     --- The surface's overlay toggle (and a parent's Show cascade) must not reveal a marker that has
@@ -245,11 +260,9 @@ local MapPreviewSpawn = ClassUI(Group) {
         if self.Owner then
             self.Owner:TrackHover(event)
         end
-        if event.Type == 'MouseEnter' then
-            self.Icon:SetAlpha(0.6)
-            return true
-        elseif event.Type == 'MouseExit' then
-            self.Icon:SetAlpha((self.Data and self.Data.Selected and self.Data.Faction) and 0.5 or 1.0)
+        if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
+            self.Hovered = event.Type == 'MouseEnter'
+            self:PaintEdge()
             return true
         elseif event.Type == 'ButtonPress' then
             if self.Owner and self.Data then
@@ -413,7 +426,7 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         local manualTeams = model.AutoTeams()
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
 
-        -- the effective team per seated spot, for the corner badge (Story L192): a binary AutoTeams
+        -- the effective team per seated spot, for the marker's team field (Story L192): a binary AutoTeams
         -- side, pvsai by player type, the manual team, else the player's own team pick.
         local mode = CustomLobbyRules.AutoTeamMode(options)
         local resolver, resolved = nil, false
@@ -422,12 +435,10 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         end
 
         local players = {}
-        local factions = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
             local player = model.Players[slot]()
             if player then
                 local spot = player.StartSpot or slot
-                factions[spot] = player.Faction
                 players[spot] = player
             end
         end
@@ -453,7 +464,8 @@ local CustomLobbyMapPreview = ClassUI(Group) {
         local data = {}
         for spot = 1, session.SlotCount() do
             data[spot] = {
-                Faction = factions[spot],
+                Faction = players[spot] and players[spot].Faction,
+                Color = players[spot] and players[spot].PlayerColor,
                 Closed = closed[spot] and true or false,
                 SpawnMex = (closed[spot] and spawnMex[spot]) and true or false,
                 Team = (manual and not closed[spot]) and (manualTeams[spot] or 1) or nil,
