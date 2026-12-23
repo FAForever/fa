@@ -57,7 +57,6 @@ Color = {
     Row            = '66000000',   -- a slot row / card
     RowHover       = 'ff26292c',
     RowOwn         = 'ff303437',   -- the local player's own row
-    Bar            = 'ff333333',   -- the grey title bar of an entry in the options summary
     Popup          = 'f8000000',   -- the fill of a menu / popover / picker
     Selected       = 'ff565d60',   -- a selected row, the active tab, a toggle that is on
     Button         = 'ff2a2d30',   -- a small text button

@@ -20,18 +20,20 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The lobby's right column, all of it as wide as the column:
+-- The lobby's right column: the map's name and two boxes, one for the map and one for the options. All that
+-- belongs to a box lies inside its frame, so nothing stands between them.
 --
 --                    Seton's Clutch     map name (opens the map's page) and match quality
---   ┌ map preview (square, bound) ─┐
---   │                              │
+--   ┌ map ─────────────────────────┐
+--   │ preview (square, bound)      │
+--   │ [    o     ][     o     ]    │    icons (CustomLobbyPreviewTools)
+--   │ by <author>  1.2M  300k      │    only for a map that declares them
+--   │ Unranked - ...               │    only for a game that is
 --   └──────────────────────────────┘
---   [    o     ][     o     ]    icons (CustomLobbyPreviewTools)
---   by <author>  1.2M  300k             only for a map that declares them
---   ┌ the options or units ────────┐
+--   ┌ options or units ────────────┐
 --   │ …                            │
+--   │ [          Options         ] │
 --   └──────────────────────────────┘
---   [          Options           ]
 --
 -- The units button is of the same kind; the interface places it in the bottom row.
 --
@@ -56,7 +58,6 @@ local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/custo
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
-local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyoptionsderivedmodel.lua")
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 local CustomLobbyModsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbymodsderivedmodel.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
@@ -72,10 +73,10 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local NameMaxChars = 30
 local MetaColor = Style.Color.TextSecondary
 local NameColor = Style.Color.TextSecondary
-local HeadHeight = 38            -- the map's name and the match quality, over the preview
-local ToggleRoom = 20             -- the options' checkbox, between the map's buttons and the frame of the list
+local HeadHeight = 42            -- the map's name and the match quality, over the map's box
 local NameRoom = 180             -- how far a long map name may reach out of the column
-local Gap = 10                   -- between the preview, its buttons and the tabs (their frames stand out by 6)
+local Gap = 4                    -- inside a box
+local BoxGap = 16                -- between the boxes, whose frames stand out by 6 each
 local AuthorMaxChars = 24
 local MetaIconSize = 12
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
@@ -115,12 +116,14 @@ end
 ---@field Name Text
 ---@field Quality Text          # the match quality, "" without two teams
 ---@field QualityObserver LazyVar
----@field PreviewFrame Border
+---@field MapBox Group
+---@field MapFrame Border
+---@field OptionsBox Group
+---@field OptionsFrame Border
 ---@field EnlargeButton UICustomLobbyEnlargeButton
----@field TabsFrame Border
 ---@field OptionsButton UICustomLobbyPlateButton
 ---@field UnitsButton UICustomLobbyPlateButton         # lit while the list shows the restrictions
----@field ListObservers LazyVar[]
+---@field UnitsCountObserver LazyVar
 ---@field Meta Group             # "by <author>" + the map's reclaim (mass / energy), "" for most maps
 ---@field HasMeta LazyVar<boolean>
 ---@field MetaAuthor Text
@@ -129,6 +132,7 @@ end
 ---@field MetaEnergy Text
 ---@field MetaEnergyIcon Bitmap
 ---@field MapUrl string | false  # the map's allowed web page; the map name opens it
+---@field IsUnranked LazyVar<boolean>
 ---@field Ranked Text            # amber "Unranked" note under the map, shown when sim mods / restrictions are active
 ---@field RankedObserver LazyVar
 ---@field RestrictionsRankedObserver LazyVar
@@ -145,6 +149,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         self.Trash = TrashBag()
 
+        self.MapBox = Group(self, "CustomLobbyMapBox")
+        self.MapBox:DisableHitTest()
+        self.OptionsBox = Group(self, "CustomLobbyOptionsBox")
+        self.OptionsBox:DisableHitTest()
+
         self.Preview = CustomLobbyMapPreview.Create(self, { Bound = true })
 
         self.Name = UIUtil.CreateText(self, "", Style.Size.Title, Style.Font.Label, true)
@@ -158,6 +167,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         -- rating-eligibility note under the map: amber when the game can't be ranked. Sim mods
         -- are the trigger here (what the server treats as unranked, Story J); other triggers can join.
+        self.IsUnranked = self.Trash:Add(LazyVarCreate(false))
         self.Ranked = UIUtil.CreateText(self, "", Style.Size.Small, Style.Font.Body)
         self.Ranked:SetColor(Style.Color.Warning)   -- warning amber
         self.Ranked:DisableHitTest()
@@ -178,7 +188,8 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             },
             OnSelect = function(index) self.UnitsButton:SetActive(index == UnitsTab) end,
         })
-        self.PreviewFrame = Style.Frame(self.Preview)
+        self.MapFrame = Style.Frame(self.MapBox)
+        self.OptionsFrame = Style.Frame(self.OptionsBox)
         self.EnlargeButton = CustomLobbyEnlargeButton.Create(self, self.Preview)
 
         self.QualityObserver = self.Trash:Add(
@@ -218,7 +229,13 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         end)
         Layouter(self.Quality):AtRightIn(self, 2):AtTopIn(self, 18):End()
 
-        Layouter(self.Preview):AtLeftIn(self):AtRightIn(self):AtTopIn(self, HeadHeight):End()
+        Layouter(self.MapBox):AtLeftIn(self):AtRightIn(self):AtTopIn(self, HeadHeight):End()
+        self.MapBox.Bottom:Set(function()
+            return self.IsUnranked() and self.Ranked.Bottom() or self.HasMeta() and self.Meta.Bottom() or self.Tools.Bottom()
+        end)
+        self.MapBox.Height:Set(function() return self.MapBox.Bottom() - self.MapBox.Top() end)
+
+        Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
         Layouter(self.Tools)
             :AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.Preview, Gap):Height(CustomLobbyPreviewTools.Height)
@@ -227,13 +244,15 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self:LayoutMeta()
         Layouter(self.Ranked):AtHorizontalCenterIn(self):AnchorToBottom(self.Meta, 1):End()
 
-        -- the list fills the rest of the column, down to its buttons
-        Layouter(self.Tabs)
-            :AtLeftIn(self):AtRightIn(self)
-            :AnchorToBottom(self.Ranked, 8 + ToggleRoom):AtBottomIn(self, Controls.PlateHeight + Gap)
+        -- the options take the rest of the column
+        Layouter(self.OptionsBox):AtLeftIn(self):AtRightIn(self):AnchorToBottom(self.MapBox, BoxGap):AtBottomIn(self):End()
+        Layouter(self.OptionsButton)
+            :AtLeftIn(self.OptionsBox):AtRightIn(self.OptionsBox):AtBottomIn(self.OptionsBox):Height(Controls.PlateHeight)
             :End()
-        self.TabsFrame = Style.Frame(self.Tabs)
-        Layouter(self.OptionsButton):AtLeftIn(self):AtRightIn(self):AtBottomIn(self):Height(Controls.PlateHeight):End()
+        Layouter(self.Tabs)
+            :AtLeftIn(self.OptionsBox):AtRightIn(self.OptionsBox)
+            :AtTopIn(self.OptionsBox):AnchorToTop(self.OptionsButton, Gap)
+            :End()
     end,
 
     --- Three-phase init: the interface calls this after sizing the column. Forwards to the tabs
@@ -257,7 +276,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         self:RefreshMeta(scenario and scenario.Info or false)
     end,
 
-    --- Creates the buttons of the lists, which count what is set. For the host they open the editor while the
+    --- Creates the buttons of the lists; the one for the units counts them. For the host they open the editor while the
     --- setup can be changed. For everyone else the options button is the way to their own UI mods, as in the FAF
     --- lobby, and the units button shows the restrictions in the list, as a right click does for the host.
     ---@param self UICustomLobbyConfigInterface
@@ -283,18 +302,11 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
             end,
         })
 
-        --- Puts a count behind a button's label, unless it is 0.
-        local function count(button, amount)
-            button:SetLabel(LOC(button.Options.Label) .. (amount > 0 and " " .. amount or ""))
-        end
-        self.ListObservers = {
-            self.Trash:Add(LazyVarDerive(CustomLobbyOptionsDerivedModel.GetOptionsVar(), function(optionsLazy)
-                count(self.OptionsButton, optionsLazy().NonDefaultCount)
-            end)),
-            self.Trash:Add(LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(restrictionsLazy)
-                count(self.UnitsButton, restrictionsLazy().Count)
-            end)),
-        }
+        self.UnitsCountObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyRestrictionsDerivedModel.GetRestrictionsVar(), function(restrictionsLazy)
+                local count = restrictionsLazy().Count
+                self.UnitsButton:SetLabel(LOC(self.UnitsButton.Options.Label) .. (count > 0 and " " .. count or ""))
+            end))
     end,
 
     --- Creates the map meta row (author + reclaim) and makes the map name open the map's page. Kept
@@ -430,6 +442,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         if restrictions > 0 then
             table.insert(reasons, "restrictions")
         end
+        self.IsUnranked:Set(table.getn(reasons) > 0)
         self.Ranked:SetText(table.getn(reasons) > 0 and ("Unranked — " .. table.concat(reasons, ", ")) or "")
     end,
 
