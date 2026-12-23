@@ -44,6 +44,7 @@ Most of the preparation steps are automated to reduce the likelihood of errors.
 - - (4.1) Add an introduction at the top of the changelog.
 - - (4.2) Add the contributors at the bottom.
 - - (4.3) If it is not one of the quarterly patches, change the title from `Game patch` to `Hotfix`
+- - (4.4) The changelog has the notes of the engine version that `FAF Develop` uses. If this patch has an earlier engine version, or none from scfa-re, remove the notes of the later versions and their links in the `Engine` section. The changelog of the next patch then includes them again.
 
 - (5) Commit these changes to the changelog branch.
 - (6) Allow some time for the other maintainers to review the changelog.
