@@ -12,6 +12,8 @@ ENGLISH = "loc/US/strings_db.lua"
 # placeholder, "50% done" does look like one
 PLACEHOLDER = re.compile(r"%(?:%|[-+#0]*\d*(?:\.\d*)?(.?))", re.DOTALL)
 NUMBERS = "cdeEfgGiouXx"
+# The place in a text at which the game puts another text, see LocExpand in lua/system/Localization.lua
+INCLUDE = re.compile(r"\{i ([^{}]*)\}")
 
 RULES = {
     "duplicate-text": "The game shows the last text with the key, the others are lost.",
@@ -21,6 +23,13 @@ RULES = {
     " Write <LOC key>Text, or add the key to the file.",
     "malformed-key": "The game expects <LOC key>Text.",
 }
+
+
+def expand(text: str, texts: dict[str, str], depth: int = 8) -> str:
+    """The text with the texts that it includes, the game does that before the code fills in the values."""
+    if depth == 0:
+        return text
+    return INCLUDE.sub(lambda match: expand(texts.get(match[1], ""), texts, depth - 1), text)
 
 
 def placeholders(text: str) -> list[str]:
@@ -59,15 +68,17 @@ def read_texts(source) -> list[tuple[str, str, int]]:
 def check_language(source, english: dict[str, str], formatted: dict[str, str]):
     """Yields the rule, the line, the key, and the message of each mistake in the file of a language. `formatted` has the
     texts that the code fills in."""
+    # The game takes the English text when the language has none
+    texts = english | {key: text for key, text, _ in read_texts(source)}
     seen = {}
     for key, text, line in read_texts(source):
         if key in seen and seen[key][0] != text:
             yield "duplicate-text", line, key, f"The key '{key}' has another text at line {seen[key][1]}."
         seen[key] = (text, line)
-        expected = placeholders(english.get(key, formatted.get(key, "")))
+        expected = placeholders(expand(english.get(key, formatted.get(key, "")), english))
         # With a percent sign that isn't a placeholder the English text isn't meant to be filled in
         if (expected or key in formatted) and all(kind in ("number", "text") for kind in expected):
-            found = placeholders(text)
+            found = placeholders(expand(text, texts))
             if not fits(found, expected):
                 shown = [", ".join(kinds) or "none" for kinds in (expected, found)]
                 message = f"The placeholders of '{key}' are: {shown[1]}. Those of the English text: {shown[0]}."

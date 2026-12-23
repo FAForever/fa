@@ -69,6 +69,13 @@ class CheckLocalization(unittest.TestCase):
                 found = self.find({"loc/DE/strings_db.lua": f'other="{text}"\n', "lua/a.lua": code})
                 self.assertEqual([rule for rule, _, _ in found], rules)
 
+    def test_translation_of_a_text_that_includes_another_one(self):
+        english = ENGLISH + 'outer="{i part}"\npart="%d"\n'
+        for text, rules in (("%d", []), ("{i part}", []), ("{i other} %d", []), ("none", ["placeholders"])):
+            with self.subTest(text=text):
+                files = {"loc/US/strings_db.lua": english, "loc/DE/strings_db.lua": f'outer="{text}"\n'}
+                self.assertEqual([rule for rule, _, _ in self.find(files)], rules)
+
     def test_duplicates(self):
         found = self.find({"loc/DE/strings_db.lua": 'a="1"\nb="2"\na="1"\nb="3"\n'})
         self.assertEqual(found, [("duplicate-text", "loc/DE/strings_db.lua", 4)])
