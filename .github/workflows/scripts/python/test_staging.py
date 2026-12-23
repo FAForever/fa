@@ -1676,6 +1676,17 @@ class ReportOfStagedTest(ScheduleTest):
         self.assertEqual(self.text(1), merged)
         self.assertEqual([p["to"] for p in self.data(1)["history"]], ["2027-01-02T10:31:00Z"])
 
+    def test_merged_pull_request_is_not_written_by_every_check(self):
+        self.labeled(1)
+        self.scheduled_stage()
+        self.gh.prs[1].update(open=False, merged_at=staging.iso(staging.now()))
+        self.handle(self.event(1, "closed", merged=True))
+        self.assertTrue(self.data(1)["staged"]["sha"])
+        with mock.patch.object(self.gh, "_write", wraps=self.gh._write) as write:
+            for _ in range(3):
+                self.check()
+        self.assertEqual(write.call_count, 0)
+
     def test_closed_after_the_stage_run(self):
         self.labeled(1)
         tip = self.scheduled_stage()

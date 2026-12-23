@@ -706,8 +706,10 @@ def missed_removal(gh, status):
     its status comment does not show that, or shows it as deployed: the job that
     records it failed, or it was merged after it lost its label"""
     data = status.data
-    if not data.get("labeled") and not data.get("deployed") and not (data.get("staged") or {}).get("sha"):
-        return {}
+    if not data.get("labeled") and not data.get("deployed"):
+        # A merged one that is still on the staging branch is already recorded
+        if data.get("final") == "merged" or not (data.get("staged") or {}).get("sha"):
+            return {}
     current = gh.pull_request(status.pr)
     if stageable(status.cfg, current):
         return {}
