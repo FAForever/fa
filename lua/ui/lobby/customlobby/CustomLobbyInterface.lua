@@ -266,8 +266,7 @@ local CustomLobbyInterface = Class(Group) {
             -- loading a save relaunches into it, which would drop any connected peer — so, like the
             -- legacy lobby's single-player-only Load button, only offer it when hosting alone
             if self:HasOtherPeers() then
-                UIUtil.ShowInfoDialog(GetFrame(0),
-                    "Loading a saved game is only available when you are hosting alone.", "OK")
+                CustomLobbyDialog.Ask("Loading a saved game is only available when you are hosting alone.", "OK")
                 return
             end
             import("/lua/ui/dialogs/saveload.lua").CreateLoadDialog(GetFrame(0))

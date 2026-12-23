@@ -234,4 +234,39 @@ function Prompt(title, text, onInput)
     return dialog
 end
 
+--- Asks a question with one or two buttons. Enter presses the first; Esc the second, or the only one.
+--- The dialog closes before the button's callback runs.
+---@param text string
+---@param okText string
+---@param onOk? fun()
+---@param cancelText? string
+---@param onCancel? fun()
+---@return Popup
+function Ask(text, okText, onOk, cancelText, onCancel)
+    local popup
+
+    local function answer(callback)
+        return function()
+            if IsDestroyed(popup) then
+                return
+            end
+            popup:Close()
+            if callback then
+                callback()
+            end
+        end
+    end
+    local ok = answer(onOk)
+    local cancel = cancelText and answer(onCancel) or ok
+
+    popup = UIUtil.QuickDialog(GetFrame(0), text, okText, ok, cancelText, cancelText and cancel or nil, nil, nil, false)
+    popup.OnEscapePressed = cancel
+    Track(popup, CatchKeys(popup, function(_, event)
+        if event.KeyCode == UIUtil.VK_ENTER then
+            ok()
+        end
+    end))
+    return popup
+end
+
 --#endregion

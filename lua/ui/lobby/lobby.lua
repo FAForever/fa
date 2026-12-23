@@ -39,6 +39,7 @@ local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlo
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyInterface = import("/lua/ui/lobby/customlobby/customlobbyinterface.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
@@ -146,6 +147,13 @@ LeaveBehavior = false
 ---@type Control | false
 local LeavePrompt = false
 
+local function CloseLeavePrompt()
+    if LeavePrompt and not IsDestroyed(LeavePrompt) then
+        LeavePrompt:Close()
+    end
+    LeavePrompt = false
+end
+
 --- Leaves the lobby. Unless `confirmed`, asks first. Launched by the FAF client (`/gpgnet`), leaving
 --- quits the game to the desktop, as the legacy lobby did — there is no menu to return to that the
 --- client knows about; otherwise it returns to the menu that opened the lobby. The controller calls
@@ -157,16 +165,10 @@ function Leave(confirmed)
             return
         end
         local text = HasCommandLineArg("/gpgnet") and "Leave the lobby and quit the game?" or "Leave the lobby?"
-        LeavePrompt = import("/lua/ui/uiutil.lua").QuickDialog(GetFrame(0), text,
-            "Leave", function() Leave(true) end,
-            "Stay", nil,
-            nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 2 })
+        LeavePrompt = CustomLobbyDialog.Ask(text, "Leave", function() Leave(true) end, "Stay")
         return
     end
-    if LeavePrompt and not IsDestroyed(LeavePrompt) then
-        LeavePrompt:Destroy()
-    end
-    LeavePrompt = false
+    CloseLeavePrompt()
     EscapeHandler.PopEscapeHandler()
     CloseLobby()
     if HasCommandLineArg("/gpgnet") then
@@ -206,10 +208,7 @@ local function CloseLobbyWindows()
     pcall(function() import(customlobby .. "slots/customlobbyslotpickers.lua").Hide() end)
     pcall(function() import(customlobby .. "customlobbyperformancepopover.lua").Destroy() end)
     pcall(function() import(customlobby .. "customlobbycontroller.lua").CloseDialogs() end)
-    if LeavePrompt and not IsDestroyed(LeavePrompt) then
-        LeavePrompt:Destroy()
-    end
-    LeavePrompt = false
+    CloseLeavePrompt()
 end
 
 --- Closes the lobby: its windows, the interface, the engine lobby object, then everything in the
