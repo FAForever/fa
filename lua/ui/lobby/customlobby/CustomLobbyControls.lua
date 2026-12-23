@@ -579,10 +579,28 @@ end
 
 ---@alias UICustomLobbyFieldState 'up' | 'over' | 'dis'
 
+--- Cuts a rectangle out of a texture, in its pixels.
+---@param bitmap Bitmap
+---@param width number
+---@param left number
+---@param top number
+---@param right number
+---@param bottom number
+local function Crop(bitmap, width, left, top, right, bottom)
+    bitmap:SetUV(left / width, top / 20, right / width, bottom / 20)
+end
+
 --- The dark strip of a drop-down behind a value: with an arrow while the value can be changed ('up',
 --- 'over'), without it otherwise ('dis'). Only the look; the owner handles the clicks.
+---
+--- The game's art has a transparent margin around each of its pieces and a rim inside the left one, which
+--- show as a seam where the pieces meet. So the strip is the middle piece and the slanted end only, both cut
+--- out of their margins, with the arrow cut out of the end that has one.
 ---@class UICustomLobbyField : Group
----@field Parts table<string, Bitmap>
+---@field Fill Bitmap
+---@field Slant Bitmap
+---@field Arrow Bitmap
+---@field Shown boolean
 ---@field State UICustomLobbyFieldState | false
 local Field = Class(Group) {
 
@@ -590,7 +608,10 @@ local Field = Class(Group) {
     ---@param parent Control
     __init = function(self, parent)
         Group.__init(self, parent, "CustomLobbyField")
-        self.Parts = { l = Bitmap(self), m = Bitmap(self), r = Bitmap(self) }
+        self.Fill = Bitmap(self)
+        self.Slant = Bitmap(self)
+        self.Arrow = Bitmap(self)
+        self.Shown = true
         self.State = false
         self:SetState('dis')
         self:DisableHitTest(true)
@@ -598,20 +619,19 @@ local Field = Class(Group) {
 
     ---@param self UICustomLobbyField
     __post_init = function(self)
-        Layouter(self.Parts.l):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):Width(20):End()
-        Layouter(self.Parts.r):AtRightIn(self):AtTopIn(self):AtBottomIn(self):Width(24):End()
-        Layouter(self.Parts.m)
-            :AnchorToRight(self.Parts.l):AnchorToLeft(self.Parts.r):AtTopIn(self):AtBottomIn(self)
-            :End()
+        Layouter(self.Slant):AtRightIn(self, 6):AtTopIn(self, 1):AtBottomIn(self, 2):Width(17):End()
+        Layouter(self.Fill):AtLeftIn(self, 1):AnchorToLeft(self.Slant):AtTopIn(self, 1):AtBottomIn(self, 2):End()
+        Layouter(self.Arrow):AtRightIn(self, 1):AtTopIn(self, 6):Width(9):Height(5):End()
     end,
 
     --- Shows or hides the strip through its opacity: `Show()` of the row would bring back a hidden one.
     ---@param self UICustomLobbyField
     ---@param shown boolean
     SetShown = function(self, shown)
-        for _, part in self.Parts do
-            part:SetAlpha(shown and 1.0 or 0.0)
-        end
+        self.Shown = shown
+        self.Fill:SetAlpha(shown and 1.0 or 0.0)
+        self.Slant:SetAlpha(shown and 1.0 or 0.0)
+        self.Arrow:SetAlpha(shown and self.State ~= 'dis' and 1.0 or 0.0)
     end,
 
     ---@param self UICustomLobbyField
@@ -621,9 +641,15 @@ local Field = Class(Group) {
             return
         end
         self.State = state
-        for side, part in self.Parts do
-            part:SetTexture(UIUtil.UIFile('/widgets/drop-down/drop_btn_' .. state .. '_' .. side .. '.dds'))
-        end
+        local art = '/widgets/drop-down/drop_btn_'
+        local strip = art .. (state == 'over' and 'over' or 'dis')
+        self.Fill:SetTexture(UIUtil.UIFile(strip .. '_m.dds'))
+        Crop(self.Fill, 8, 0, 1, 8, 18)
+        self.Slant:SetTexture(UIUtil.UIFile(strip .. '_r.dds'))
+        Crop(self.Slant, 24, 1, 1, 18, 18)
+        self.Arrow:SetTexture(UIUtil.UIFile(art .. (state == 'over' and 'over' or 'up') .. '_r.dds'))
+        Crop(self.Arrow, 24, 14, 6, 23, 11)
+        self:SetShown(self.Shown)
     end,
 }
 
