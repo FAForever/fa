@@ -23,25 +23,21 @@
 -- The button that opens the large view of the map: four corners, the usual sign for full screen, in the
 -- upper right corner of the map preview. It is only there while the cursor is over the preview.
 
+local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
-local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local ButtonSize = 24
-local CornerInset = 5       -- from the button's edge to the corners
-local CornerLength = 5
-local CornerWidth = 2
+local Art = '/BUTTON/enlarge/'
+local Size = 32
 
 ---@class UICustomLobbyEnlargeButton : Group
 ---@field Preview UICustomLobbyMapPreview
----@field Field Bitmap           # the dark field behind the corners, which takes the mouse
----@field Lines Bitmap[]         # two for each corner
+---@field Button Button
 ---@field Shown boolean
 local CustomLobbyEnlargeButton = ClassUI(Group) {
 
@@ -53,50 +49,26 @@ local CustomLobbyEnlargeButton = ClassUI(Group) {
         self.Preview = preview
         self.Shown = true
 
-        self.Field = Bitmap(self)
-        self.Field:SetSolidColor(Style.Color.SurfaceSunken)
-        self.Field.HandleEvent = function(_, event)
-            if event.Type == 'ButtonPress' then
-                PlaySound(Sound({ Cue = "UI_Menu_MouseDown_Sml", Bank = "Interface" }))
-                -- the dialog covers the preview, which then can't tell when the cursor leaves
-                self.Preview.Hovered = false
-                self:SetShown(false)
-                CustomLobbyLargePreview.Open(GetFrame(0))
-                return true
-            elseif event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
-                self:Paint(event.Type == 'MouseEnter')
-                self.Preview:TrackHover(event)
-            end
-            return false
+        self.Button = UIUtil.CreateButtonStd(self, Art)
+        self.Button.OnClick = function()
+            -- the dialog covers the preview, which then can't tell when the cursor leaves
+            self.Preview.Hovered = false
+            self:SetShown(false)
+            CustomLobbyLargePreview.Open(GetFrame(0))
         end
-        Tooltip.AddControlTooltipManual(self.Field, "Enlarge", "Open a large view of the map to study it closely.")
-
-        self.Lines = {}
-        for index = 1, 8 do
-            self.Lines[index] = Bitmap(self)
-            self.Lines[index]:DisableHitTest()
+        local handleEvent = self.Button.HandleEvent
+        self.Button.HandleEvent = function(button, event)
+            self.Preview:TrackHover(event)
+            return handleEvent(button, event)
         end
-        self:Paint(false)
+        Tooltip.AddControlTooltipManual(self.Button, "Enlarge", "Open a large view of the map to study it closely.")
     end,
 
     ---@param self UICustomLobbyEnlargeButton
     __post_init = function(self)
-        Layouter(self):AtRightTopIn(self.Preview, 4, 4):Width(ButtonSize):Height(ButtonSize):Over(self.Preview, 150):End()
-        Layouter(self.Field):Fill(self):End()
-
-        local index = 0
-        for _, side in { 'AtLeftIn', 'AtRightIn' } do
-            for _, edge in { 'AtTopIn', 'AtBottomIn' } do
-                for _, size in { { CornerLength, CornerWidth }, { CornerWidth, CornerLength } } do
-                    index = index + 1
-                    local line = Layouter(self.Lines[index]):Width(size[1]):Height(size[2]):Over(self.Field, 1)
-                    line[side](line, self, CornerInset)
-                    line[edge](line, self, CornerInset)
-                    line:End()
-                end
-            end
-        end
-
+        -- right in the corner, whose cut its art has
+        Layouter(self):AtRightTopIn(self.Preview):Width(Size):Height(Size):Over(self.Preview, 150):End()
+        Layouter(self.Button):Fill(self):End()
         self.Preview.OnHoverChanged = function(_, hovered) self:SetShown(hovered) end
         self:SetShown(false)
     end,
@@ -110,14 +82,6 @@ local CustomLobbyEnlargeButton = ClassUI(Group) {
         end
         self.Shown = shown
         self:SetAlpha(shown and 1.0 or 0.0, true)
-    end,
-
-    ---@param self UICustomLobbyEnlargeButton
-    ---@param hovered boolean
-    Paint = function(self, hovered)
-        for _, line in self.Lines do
-            line:SetSolidColor(hovered and Style.Color.White or Style.Color.TextBody)
-        end
     end,
 }
 
