@@ -315,7 +315,9 @@ def weapon_labels(blueprints):
                 classes = {constant(entry.key) for entry in field.value.fields}
                 for weapon in unit.weapons:
                     label = weapon.get("Label")
-                    if label and label not in classes and not weapon.get("DummyWeapon"):
+                    # A weapon that never fires can do without: it only aims, or sets the distance of attacks
+                    never_fires = weapon.get("DummyWeapon") or weapon.get("RateOfFire") == 0
+                    if label and label not in classes and not never_fires:
                         message = f"`Weapons` in {script.path} has no class for the weapon '{label}'."
                         yield unit.path, weapon.lines["Label"], label, message
         for call in script.nodes[MethodCall]:

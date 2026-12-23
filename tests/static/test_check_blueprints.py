@@ -130,6 +130,12 @@ class CheckBlueprints(unittest.TestCase):
         text = FILES[UNIT].replace('Label = "Main"', 'DummyWeapon = true, Label = "Main"')
         self.assertEqual([(f.rule, f.line, f.subject) for f in findings(FILES | {UNIT: text})], [("weapon", 17, "Extra")])
 
+    def test_weapon_that_never_fires_without_a_class(self):
+        for rate, expected in ((0, []), (1, [("weapon", 18, "Range")])):
+            with self.subTest(rate=rate):
+                text = FILES[UNIT].replace("DummyWeapon = true", f"RateOfFire = {rate}")
+                self.assertEqual([(f.rule, f.line, f.subject) for f in findings(FILES | {UNIT: text})], expected)
+
     def test_missing_files(self):
         for path in ("units/UEB0201/UEB0201_script.lua", "textures/ui/common/icons/units/UEB0201_icon.dds"):
             with self.subTest(path=path):

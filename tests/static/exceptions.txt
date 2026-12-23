@@ -141,7 +141,6 @@ blueprint-category | units/* | ANTIGROUND  # whether carriers build bombers is a
 blueprint-category | units/URL0001/URL0001_unit.bp | URL0001UPGRADE
 blueprint-category | * | CYBRANMOBILEMISSILE  # left over from missiles that had to be built
 weapon | units/URL0001/URL0001_unit.bp | DummyWeapon  # a weapon without damage
-weapon | units/XSL0305/XSL0305_unit.bp | DummyWeapon  # sets how close the unit moves for an attack
 weapon | units/UAS0201/UAS0201_unit.bp | AntiTorpedo
 weapon | units/UAS0303/UAS0303_unit.bp | AntiAirMissiles01
 weapon | units/UES0302/UES0302_unit.bp | RightAAGun01
