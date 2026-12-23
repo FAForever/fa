@@ -21,7 +21,7 @@
 --******************************************************************************************************
 
 -- Lobby background discovery + the per-peer background selection. Purely cosmetic and never synced
--- (like a skin choice): it scans textures/ui/common/lobby/backgrounds for *.png, exposes the list,
+-- (like a skin choice): it lists the images of the backgrounds folder and those of the game,
 -- and persists the chosen path in this machine's prefs. The reactive `Selected` handle lets the
 -- background surface (CustomLobbyBackground) and the picker (CustomLobbyInterface's combo) stay in
 -- sync without polling.
@@ -74,16 +74,35 @@ local function ScanDir(dir)
     return backgrounds
 end
 
---- All background images on disk as `{ Path, Name }`, sorted by path. The custom override folder
---- takes precedence: if it holds any image, only those are offered; otherwise the stock set is used.
---- Empty only when neither folder has any. Re-scanned on each call (cheap — a handful of files).
+--- The two choices that aren't a file: the painting of the faction we play, and the lobby's map.
+FactionBackground = 'faction'
+MapBackground = 'map'
+
+--- The paintings and screenshots that come with the game.
+---@param dir FileName
+---@param name string
+---@return { Path: FileName, Name: string }[]
+local function GameImages(dir, name)
+    local images = {}
+    for index, path in table.sorted(DiskFindFiles('/textures/ui/common/BACKGROUND/' .. dir, '*.dds')) do
+        table.insert(images, { Path = path, Name = name .. " " .. index })
+    end
+    return images
+end
+
+--- Everything there is to choose from: the images in the backgrounds folder (the custom override folder
+--- replaces the stock set if it holds any), then what the game brings along. Read anew on each call.
 ---@return { Path: FileName, Name: string }[]
 function Discover()
-    local custom = ScanDir(CustomBackgroundsDir)
-    if next(custom) then
-        return custom
+    local backgrounds = ScanDir(CustomBackgroundsDir)
+    if table.empty(backgrounds) then
+        backgrounds = ScanDir(BackgroundsDir)
     end
-    return ScanDir(BackgroundsDir)
+    table.insert(backgrounds, { Path = FactionBackground, Name = "Your faction" })
+    table.insert(backgrounds, { Path = MapBackground, Name = "The map" })
+    for _, image in GameImages('art', "Concept art") do table.insert(backgrounds, image) end
+    for _, image in GameImages('scrn', "Screenshot") do table.insert(backgrounds, image) end
+    return backgrounds
 end
 
 --- The selected-path LazyVar, created + seeded on first call. Subscribe with `Derive` to react to

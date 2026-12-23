@@ -32,6 +32,12 @@
 
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local MapPreview = import("/lua/ui/controls/mappreview.lua").MapPreview
+local Factions = import("/lua/factions.lua").Factions
+local Prefs = import("/lua/user/prefs.lua")
+local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local Backgrounds = import("/lua/ui/lobby/customlobby/customlobbybackgrounds.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
@@ -40,13 +46,37 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
+--- The painting of the faction we picked, or of the last one we played while we have no seat. Several
+--- picked factions count as random.
+---@return FileName
+local function FactionPainting()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local faction = Prefs.GetFromCurrentProfile('LastFaction')
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.OwnerID == localId then
+            faction = player.Faction
+        end
+    end
+    local key = Factions[faction] and Factions[faction].Key or 'random'
+    return '/textures/ui/common/BACKGROUND/faction/faction-background-paint_' .. key .. '_bmp.dds'
+end
+
 --- The backdrop shown when no image is selected, or a selected file can't be read.
 local FallbackColor = Style.Color.BackdropDeep
+
+--- What lies over an image that may be bright.
+local ShadeColor = 'a0000000'
 
 ---@class UICustomLobbyBackground : Bitmap
 ---@field Trash TrashBag
 ---@field AspectLazy LazyVar           # { Width, Height } of the current texture in pixels (0 when none)
----@field SelectedObserver LazyVar
+---@field ImageLazy LazyVar<FileName | UICustomLobbyScenario | false>   # an image file, or the map to show
+---@field ImageObserver LazyVar
+---@field Image FileName | UICustomLobbyScenario | false | nil           # what is shown now
+---@field MapPreview MapPreview       # paints the map when that is the choice
+---@field Shade Bitmap                # darkens a bright image, so the title and the buttons stay readable
 local CustomLobbyBackground = ClassUI(Bitmap) {
 
     ---@param self UICustomLobbyBackground
@@ -56,15 +86,40 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         self:DisableHitTest()
         self:SetSolidColor(FallbackColor)
 
+        -- both lie in our own layer, below the panels, in the order they are made
+        self.MapPreview = MapPreview(self)
+        self.MapPreview:DisableHitTest()
+        self.MapPreview:Hide()
+        self.Shade = Bitmap(self)
+        self.Shade:DisableHitTest()
+        self.Shade:SetSolidColor(ShadeColor)
+
         self.Trash = TrashBag()
         -- texture pixel size drives the cover math; 0 means "no texture -> solid fallback"
         self.AspectLazy = self.Trash:Add(LazyVarCreate({ Width = 0, Height = 0 }))
 
-        -- react to the per-peer background choice (fires once on creation, then on each change)
-        self.SelectedObserver = self.Trash:Add(
-            LazyVarDerive(Backgrounds.GetSelectedLazy(), function(pathLazy)
-                self:SetBackground(pathLazy())
-            end))
+        -- the image to show: the choice, or what it stands for right now (our faction, the map)
+        local selected = Backgrounds.GetSelectedLazy()
+        local scenario = CustomLobbyScenarioDerivedModel.GetScenarioVar()
+        self.ImageLazy = self.Trash:Add(LazyVarCreate(false))
+        self.ImageLazy:Set(function()
+            local choice = selected()
+            if choice == Backgrounds.FactionBackground then
+                return FactionPainting()
+            elseif choice == Backgrounds.MapBackground then
+                return scenario() or false
+            end
+            return choice
+        end)
+        self.ImageObserver = self.Trash:Add(LazyVarDerive(self.ImageLazy, function(imageLazy)
+            local image = imageLazy()
+            if image ~= self.Image then
+                self.Image = image
+                -- the faction paintings are dark already
+                self.Shade:SetAlpha(selected() == Backgrounds.FactionBackground and 0 or 1)
+                self:SetBackground(image)
+            end
+        end))
     end,
 
     ---@param self UICustomLobbyBackground
@@ -98,13 +153,34 @@ local CustomLobbyBackground = ClassUI(Bitmap) {
         end)
         -- AtCenterIn only sets Left/Top (reading the Width/Height bound above) — no conflict.
         Layouter(self):AtCenterIn(parent):End()
+        for _, control in { self.MapPreview, self.Shade } do
+            LayoutHelpers.FillParent(control, self)
+            control.Depth:Set(self.Depth)
+        end
+    end,
+
+    --- Shows the preview image of a map instead of a texture of our own.
+    ---@param self UICustomLobbyBackground
+    ---@param info UIScenarioInfoFile
+    SetMapBackground = function(self, info)
+        if not (info.preview and self.MapPreview:SetTexture(info.preview)) then
+            self.MapPreview:SetTextureFromMap(info.map)
+        end
+        self.MapPreview:Show()
+        self:SetSolidColor(Style.Color.Transparent)
+        self.AspectLazy:Set({ Width = 1, Height = 1 })
     end,
 
     --- Paints `path` as a cover-fit background. Falls back to the solid backdrop when `path` is
     --- false or the file can't be read (a stale prefs entry pointing at a deleted image).
     ---@param self UICustomLobbyBackground
-    ---@param path FileName | false
+    ---@param path FileName | UICustomLobbyScenario | false
     SetBackground = function(self, path)
+        if type(path) == 'table' then
+            self:SetMapBackground(path.Info)
+            return
+        end
+        self.MapPreview:Hide()
         if path then
             local width, height = GetTextureDimensions(path)
             if width and height and width > 0 and height > 0 then
