@@ -47,7 +47,7 @@ local Popup = import("/lua/ui/controls/popups/popup.lua").Popup
 --#region Keyboard focus
 
 --- The open dialogs, the topmost last.
----@type { Popup: Popup, TakeFocus: fun(), OnKey?: fun(keyCode: number, event: KeyEvent) }[]
+---@type { Popup: Popup, TakeFocus: fun(), OnKey?: fun(keyCode: number, event: KeyEvent), Closed?: boolean }[]
 local Stack = {}
 
 --- The controls that hold the keyboard while no dialog is open, the preferred one last.
@@ -131,6 +131,12 @@ local function Track(popup, takeFocus, onClosed, onKey)
     table.insert(Stack, entry)
     local baseOnClosed = popup.OnClosed
     popup.OnClosed = function(self)
+        -- `IsDestroyed` still says no right after a dialog closed itself from its own key or button, so a
+        -- second close can come through; it would take the escape handler of whatever lies below
+        if entry.Closed then
+            return
+        end
+        entry.Closed = true
         baseOnClosed(self)
         table.removeByValue(Stack, entry)
         if onClosed then
@@ -244,12 +250,14 @@ end
 ---@return Popup
 function Ask(text, okText, onOk, cancelText, onCancel)
     local popup
+    local answered = false
 
     local function answer(callback)
         return function()
-            if IsDestroyed(popup) then
+            if answered then
                 return
             end
+            answered = true
             popup:Close()
             if callback then
                 callback()
