@@ -1,0 +1,1 @@
+- Speed up the death animations of the Seraphim air factories, quantum gateway, power generators, point defenses, torpedo launcher, and tech 1 radar, so that they block their place for 2 seconds instead of up to 9 (#7555).
