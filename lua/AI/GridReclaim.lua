@@ -209,7 +209,7 @@ GridReclaim = Class(Grid) {
     ---@param bx number             # in grid space
     ---@param bz number             # in grid space
     ---@param radius number         # in grid space
-    ---@return AIGridReclaimCell    # most valuable cell in radius
+    ---@return AIGridReclaimCell    # most valuable cell in radius, the center when no cell is in the playable area
     MaximumInRadius = function(self, bx, bz, radius)
         -- negative radius or a radius of 0
         local cells = self.Cells
@@ -226,7 +226,7 @@ GridReclaim = Class(Grid) {
             if column then
                 for lz = -radius, radius do
                     local cell = column[bz + lz]
-                    if cell then
+                    if cell and self:IsInPlayableArea(bx + lx, bz + lz) then
                         -- any candidate is a good candidate
                         if not candidate then
                             candidate = cell
@@ -244,7 +244,7 @@ GridReclaim = Class(Grid) {
             end
         end
 
-        return candidate
+        return candidate or cells[bx][bz]
     end,
 
     ---@param self AIGridReclaim   
@@ -264,11 +264,9 @@ GridReclaim = Class(Grid) {
             if column then
                 for lz = -radius, radius do
                     local cell = column[bz + lz]
-                    if cell then
-                        if cell.TotalMass >= threshold then
-                            candidates[head] = cell
-                            head = head + 1
-                        end
+                    if cell and cell.TotalMass >= threshold and self:IsInPlayableArea(bx + lx, bz + lz) then
+                        candidates[head] = cell
+                        head = head + 1
                     end
                 end
             end

@@ -145,7 +145,12 @@ GridDeposits = Class(Grid) {
                     end
 
                     -- wrong type of resource deposit
-                    if not deposit.Type == depositType then
+                    if deposit.Type ~= depositType then
+                        continue
+                    end
+
+                    -- engineers can't reach it, missions can expand the area during the game
+                    if not NavUtils.IsInPlayableArea(deposit.Position) then
                         continue
                     end
 
@@ -209,7 +214,12 @@ GridDeposits = Class(Grid) {
                     local deposit = deposits[k]
 
                     -- wrong type of resource deposit
-                    if not deposit.Type == depositType then
+                    if deposit.Type ~= depositType then
+                        continue
+                    end
+
+                    -- engineers can't reach it, missions can expand the area during the game
+                    if not NavUtils.IsInPlayableArea(deposit.Position) then
                         continue
                     end
 
@@ -286,7 +296,7 @@ Setup = function()
 
         local hydrocarbons, hydrocarbonCount = markerUtilities.GetMarkersByType('Hydrocarbon')
         for k = 1, hydrocarbonCount do
-            GridDepositsInstance:RegisterExtractorDeposit(hydrocarbons[k])
+            GridDepositsInstance:RegisterHydrocarbonDeposit(hydrocarbons[k])
         end
     end
 
