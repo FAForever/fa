@@ -1,0 +1,1 @@
+- Fix the Galactic Colossus laser not firing while enemies are in range, when it picks a higher priority target behind it. The laser now fires at what is in its arc while the body turns toward the higher priority target, and keeps firing at targets in front while walking (#7533).
