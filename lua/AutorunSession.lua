@@ -5,9 +5,9 @@ local ModUtils = import("/lua/mods.lua")
 local SinglePlayerLaunch = import("/lua/SinglePlayerLaunch.lua")
 
 -- The engine doesn't log errors when the command line launch errors, so we fix that here
-local function error(string)
-    WARN(string.format('Error launching session: %s\n%s', string, debug.traceback()))
-    _G.error(string)
+local function error(message)
+    WARN(string.format('Error launching session: %s\n%s', message, debug.traceback()))
+    _G.error(message)
 end
 
 -- Command line flag for diverting into a fully lua configured game run
@@ -130,9 +130,8 @@ local function EndSessionWithReason(reason, start)
     end
 end
 
---- Waits for the session to actually start, then applies an optional game
---- speed and ends the session once a configured game-time and/or real-time
---- limit is reached. No-op if none of the three are set.
+--- Waits for the session to actually start, then applies an optional game speed and ends the
+--- session once a configured game-time or real-time limit is reached
 ---@param targetSpeed? number
 ---@param maxGameSeconds? number
 ---@param maxRealSeconds? number
@@ -147,32 +146,22 @@ local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
         LOG("Setting game speed to: ", targetSpeed)
         SetGameSpeed(targetSpeed)
     end
-    if maxGameSeconds and maxRealSeconds then
-        -- Limit on both game time and real time
-        while (
-            ((GetSystemTimeSeconds() - start) < maxRealSeconds) and
-            (GetGameTimeSeconds() < maxGameSeconds)
-        ) do
-            coroutine.yield(N)
-        end
-        EndSessionWithReason(
-            (GetGameTimeSeconds() >= maxGameSeconds) and "maxGameTime" or "maxRealTime",
-            start
-        )
-    elseif (not maxGameSeconds) and maxRealSeconds then
-        -- Only limit on real time
-        while (GetSystemTimeSeconds() - start) < maxRealSeconds do
-            coroutine.yield(N)
-        end
-        EndSessionWithReason("maxRealTime", start)
-    elseif maxGameSeconds and (not maxRealSeconds) then
-        -- Only limit on game time
-        while GetGameTimeSeconds() < maxGameSeconds do
-            coroutine.yield(N)
-        end
-        EndSessionWithReason("maxGameTime", start)
+    if not (maxGameSeconds or maxRealSeconds) then
+        return
     end
-    -- else: no time limits configured, nothing to do
+    -- a game that ended some other way was already logged by `gameresult.lua`. An autorun game
+    -- always has a focus army, the first army when none is human, so its result reaches that file
+    while SessionIsActive() and not SessionIsGameOver() do
+        if maxGameSeconds and GetGameTimeSeconds() >= maxGameSeconds then
+            EndSessionWithReason("maxGameTime", start)
+            return
+        end
+        if maxRealSeconds and (GetSystemTimeSeconds() - start) >= maxRealSeconds then
+            EndSessionWithReason("maxRealTime", start)
+            return
+        end
+        coroutine.yield(N)
+    end
 end
 
 -- The main menu Lua state outlives sessions, so this stops a relaunch when the player leaves the session for the main menu
@@ -240,7 +229,8 @@ function StartConfiguredSession(mapName)
     if sessionConfig.createReplay ~= nil then
         sessionInfo.createReplay = sessionConfig.createReplay
     end
-    sessionInfo.RandomSeed = sessionConfig.RandomSeed or Random()
+    -- the engine reads the seed as an integer, and picks one from its timer when it's nil
+    sessionInfo.RandomSeed = sessionConfig.RandomSeed
 
     local modsConfig = config.mods or {}
     local mods = BuildModList(modsConfig.ui, modsConfig.sim)
