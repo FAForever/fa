@@ -189,12 +189,12 @@ config = {
     script = "/mods/my_ai/test/quick_match_hooks.lua",
     -- read in the sim with `GetGlobalData()` from `/lua/sim/autorun.lua`. Per-army `data` is read with its `GetAIBrainData(brain)`
     data = { logLevel = "verbose" },
-    -- close the game when the session ends, instead of returning to the main menu
+    -- close the game when the session ends, instead of leaving the ended session open
     exitOnEnd = true,
 }
 ```
 
-Add `/nomovie` to skip the intro movies. When the session ends, the game returns to the main menu, unless `exitOnEnd` is set.
+Add `/nomovie` to skip the intro movies. When a time limit ends the session, the game stays on the ended session until you leave it, unless `exitOnEnd` is set. A replay of the session runs `script` again, so keep it at the same path, such as in a mod folder.
 
 ## Multiple instances
 

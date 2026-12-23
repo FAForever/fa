@@ -48,7 +48,7 @@ end
 ---@field data? any session-wide data, read in the sim with `import("/lua/sim/autorun.lua").GetGlobalData()`
 ---@field session? AutorunSessionConfig
 ---@field mods? AutorunModsConfig
----@field exitOnEnd? boolean close the game when the session ends, instead of opening the main menu
+---@field exitOnEnd? boolean close the game when the session ends. Without it, the ended session stays open until the player leaves it
 
 ---@class AutorunArmyConfig
 ---@field spawn integer index into the map's army list (`ARMY_<spawn>` on most maps)
@@ -66,7 +66,7 @@ end
 ---@field maxRealSeconds? number real time after which the session ends. Counts from the launch, so it includes loading the map
 
 ---@class AutorunSessionConfig
----@field createReplay? boolean defaults to false
+---@field createReplay? boolean defaults to false. Playing the replay runs the config's `script` again, so it must be at the same path then, such as in a mod folder
 ---@field RandomSeed? integer defaults to a random seed
 
 --- The mods are saved as the mod manager selection in the preferences
@@ -175,7 +175,7 @@ local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
     -- else: no time limits configured, nothing to do
 end
 
--- The main menu Lua state outlives sessions, so this stops a relaunch when a session ends and the main menu opens
+-- The main menu Lua state outlives sessions, so this stops a relaunch when the player leaves the session for the main menu
 local launched = false
 
 --- Launch a full session configuration (map, scenario/session options, mods,
