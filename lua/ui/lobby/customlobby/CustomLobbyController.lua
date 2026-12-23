@@ -1482,6 +1482,9 @@ local function LaunchWith(instance, gameConfiguration)
     for _, player in gameConfiguration.PlayerOptions do
         if player.Human and player.OwnerID == localId then
             skin = import("/lua/factions.lua").Factions[player.Faction].DefaultSkin
+            -- on the disk before the game starts: who rejoins after a crash gets the same skin
+            import("/lua/user/prefs.lua").SetToCurrentProfile('LoadingFaction', player.Faction)
+            SavePreferences()
         end
     end
     import("/lua/ui/uiutil.lua").SetCurrentSkin(skin)
