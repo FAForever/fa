@@ -71,6 +71,9 @@ RowTexture = '/SLOT/slot-dis.dds'
 local PlayerRowTexture = '/SLOT/slot-player_other.dds'
 local OwnRowTexture = '/SLOT/slot-player.dds'
 
+-- the point sizes of a player's name and of what an empty seat says, as in the FAF lobby
+local NameSize, EmptySeatSize = 15, 12
+
 -- the box in the ready column
 local ReadyTexture = '/CHECKBOX/s_up.dds'
 local NotReadyTexture = '/CHECKBOX/d_up.dds'
@@ -247,6 +250,7 @@ local CustomLobbySlotBase = Class(Group) {
     RenderPlayer = function(self, view)
         if not view then
             self.ColorSwatch:SetSolidColor(Style.Color.Transparent)
+            self.Name:SetFont(Style.Font.Label, EmptySeatSize)
             self.Name:SetText(LOC("<LOC lobui_0219>Open"))
             self.Name:SetColor(Style.Color.TextSecondary)
             self.Team:SetText("")
@@ -256,6 +260,7 @@ local CustomLobbySlotBase = Class(Group) {
         end
 
         self.ColorSwatch:SetSolidColor(view.colorHex)
+        self.Name:SetFont(Style.Font.Label, NameSize)
         self.Name:SetText(view.name)
         self.Name:SetColor(view.nameColor)
         self.Team:SetText(view.team)

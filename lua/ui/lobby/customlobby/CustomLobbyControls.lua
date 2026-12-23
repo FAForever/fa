@@ -328,6 +328,7 @@ PlateHeight = 32
 ---@field Label? UnlocalizedString
 ---@field Icon? FileName                                 # one of the game's icons, instead of a label
 ---@field IconSize? number                               # unscaled (default 20)
+---@field CreateIcon? fun(parent: Control): Control    # builds the icon, for one that is no texture
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
 ---@field Title UnlocalizedString                        # tooltip title
 ---@field Body UnlocalizedString                         # tooltip text
@@ -363,11 +364,12 @@ local PlateButton = Class(Group) {
         for _, part in self.Parts do
             part:DisableHitTest()
         end
-        self.Icon = options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
+        self.Icon = options.CreateIcon and options.CreateIcon(self)
+            or options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
         if self.Icon then
             self.Icon:DisableHitTest()
         end
-        self.Label = UIUtil.CreateText(self, options.Label or "", Style.Size.Tiny, Style.Font.Title)
+        self.Label = UIUtil.CreateText(self, options.Label or "", Style.Size.Tiny, Style.Font.Button)
         self.Label:DisableHitTest()
 
         self.Lamp = Bitmap(self)
@@ -457,7 +459,7 @@ local PlateButton = Class(Group) {
         self.Lamp:SetAlpha(self.Enabled and self.Active and 1.0 or 0.0)
         if self.Icon then
             local alpha = not self.Enabled and DisabledAlpha or off and OffAlpha or 1.0
-            self.Icon:SetAlpha(alpha)
+            self.Icon:SetAlpha(alpha, true)
         end
     end,
 
