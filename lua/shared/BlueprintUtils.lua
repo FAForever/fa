@@ -240,16 +240,16 @@ function GetWeaponEnergyChargeTicks(weaponBp)
     if required <= 0 or drain <= 0 then
         return 0
     end
-    return MathCeil(10 * MathMax(0.1, required / drain) - 0.001)
+    -- the economy event cuts its duration off to whole ticks (`CEconomyEvent` in faf-re), and only
+    -- gets its first energy the tick after it's created. Checked in game with a trace of the event
+    return MathFloor(10 * MathMax(0.1, required / drain)) + 1
 end
 
 --- Delays the next salvo until the energy charge is done. The engine calls `OnFire` each time the
 --- fire rate countdown reaches 0 and restarts the countdown, even when `RackSalvoFireReadyState`
 --- ignores the call while the weapon is still charging (`CFireWeaponTask::Execute` in faf-re),
 --- so the next salvo comes at the first call after the charge. When both happen in the same
---- tick, the attempt comes first. Checked in game with charges of 0.1 to 3 seconds. A 2 second charge
---- with a 0.3 second cooldown took one attempt more than this, which can only happen when the charge
---- is at least as long as the cooldown.
+--- tick, the attempt comes first. Checked in game with charges of 0.1 to 3 seconds.
 ---@param segment number # seconds from the start of the salvo to the next one without the charge
 ---@param ready number # seconds from the start of the salvo until the charge is done
 ---@param firingCooldown number
