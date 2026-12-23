@@ -57,8 +57,6 @@ local Ground = 'ff101010'
 local Folder = CustomLobbyUnitArt.Folder
 local BoxTexture, BoxTextureSize, BoxCorner = Folder .. 'section.png', 88, 36
 local TierTexture, TierTextureHeight = Folder .. 'tier.png', 512
-local StrategicSize = 16        -- the largest a sign gets
-local GreySign = 'ff8c8c8c'
 local GreylessAlpha = 0.35      -- of an icon there is no black and white copy of
 
 --- The factions with tiles of their own; one of a mod gets the last.
@@ -172,11 +170,9 @@ end
 ---@field Icon Bitmap
 ---@field Texture FileName          # the icon's
 ---@field Sign Bitmap | false
----@field SignColor Color
 ---@field Grey boolean              # whether it is drawn without colour
 ---@field Mark Text | false
----@field SignWidth number
----@field SignHeight number
+---@field SignArt UICustomLobbyUnitSign | false
 ---@field Hovered boolean
 
 ---@class UICustomLobbyUnitBoardOptions
@@ -409,10 +405,11 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     ---@param height number
     ---@param uv? number[]
     ---@param level? number        # over the boxes
-    AddItem = function(self, control, x, y, width, height, uv, level)
+    ---@param crisp? boolean    # keeps its size when the board is scaled to fit
+    AddItem = function(self, control, x, y, width, height, uv, level, crisp)
         level = level or 1
         control.Depth:Set(function() return self.Depth() + level end)
-        table.insert(self.Items, { Control = control, X = x, Y = y, Width = width, Height = height, UV = uv })
+        table.insert(self.Items, { Control = control, X = x, Y = y, Width = width, Height = height, UV = uv, Crisp = crisp })
     end,
 
     --#endregion
@@ -431,7 +428,8 @@ CustomLobbyUnitBoard = ClassUI(Group) {
         local size = Tile - 2 * TilePad
         self:AddItem(tile.Icon, x + TilePad, y + TilePad, size, size, { 0, 0, 1, 1 }, 3)
         if tile.Sign then
-            self:AddItem(tile.Sign, x + 2, y + 2, tile.SignWidth, tile.SignHeight, { 0, 0, 1, 1 }, 4)
+            local sign = tile.SignArt
+            self:AddItem(tile.Sign, x + 2, y + 2, sign.Width, sign.Height, sign.UV, 4, true)
         end
         if tile.Mark then
             local width = tile.Mark.Width() / self:Scaled(1000) * 1000
@@ -447,7 +445,7 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     CreateTile = function(self, bp)
         local options = self.Options
         ---@type UICustomLobbyUnitTile
-        local tile = { Unit = bp, Hovered = false, Grey = false, SignColor = 'ffffffff', Sign = false, Mark = false, SignWidth = 0, SignHeight = 0 }
+        local tile = { Unit = bp, Hovered = false, Grey = false, Sign = false, SignArt = false, Mark = false }
 
         tile.Plate = Bitmap(self)
         tile.Plate.HandleEvent = function(control, event)
@@ -474,18 +472,15 @@ CustomLobbyUnitBoard = ClassUI(Group) {
         UIUtil.ForwardWheelToScroll(tile.Plate, self, LinesPerNotch)
 
         tile.Texture = options.TextureOf(bp)
-        tile.Icon = Bitmap(self, tile.Texture)
+        tile.Icon = Bitmap(self)
+        -- the engine leaves out the outermost texels otherwise
+        tile.Icon:SetTexture(CustomLobbyUnitArt.GetIcon(tile.Texture), 0)
         tile.Icon:DisableHitTest()
 
-        local sign, signColor = CustomLobbyUnitArt.GetSign(bp.StrategicIconName, bp.Faction)
-        if sign then
+        tile.SignArt = CustomLobbyUnitArt.GetSign(bp.StrategicIconName, bp.Faction) or false
+        if tile.SignArt then
             tile.Sign = Bitmap(self)
-            tile.Sign:SetTexture(sign, 0)
-            tile.SignColor = signColor
             tile.Sign:DisableHitTest()
-            local width, height = GetTextureDimensions(sign)
-            local shrink = math.min(1, StrategicSize / math.max(width, height))
-            tile.SignWidth, tile.SignHeight = width * shrink, height * shrink
         end
         if bp.Type ~= 'UPGRADE' and CustomLobbyUnitCategories.IsHeadquarters(bp) then
             tile.Mark = UIUtil.CreateText(self, "HQ", 10, Style.Font.Body, true)
@@ -518,11 +513,11 @@ CustomLobbyUnitBoard = ClassUI(Group) {
         if restricted ~= tile.Grey then
             tile.Grey = restricted
             local grey = restricted and CustomLobbyUnitArt.GetGreyIcon(tile.Texture)
-            tile.Icon:SetTexture(grey or tile.Texture)
+            tile.Icon:SetTexture(grey or CustomLobbyUnitArt.GetIcon(tile.Texture), 0)
             tile.Icon:SetAlpha(restricted and not grey and GreylessAlpha or 1)
         end
         if tile.Sign then
-            tile.Sign:SetColorMask(restricted and GreySign or tile.SignColor)
+            tile.Sign:SetTexture(restricted and tile.SignArt.Grey or tile.SignArt.Texture, 0)
         end
     end,
 
@@ -556,7 +551,11 @@ CustomLobbyUnitBoard = ClassUI(Group) {
             local control, uv = item.Control, item.UV
             local left = math.floor(self:Scaled(item.X))
             local top = math.floor(self:Scaled(item.Y) - offset)
+            local width = math.floor(self:Scaled(item.X + item.Width)) - left
             local height = math.floor(self:Scaled(item.Y + item.Height) - offset) - top
+            if item.Crisp then
+                width, height = LayoutHelpers.ScaleNumber(item.Width), LayoutHelpers.ScaleNumber(item.Height)
+            end
             local cutTop, cutBottom = math.max(0, -top), math.max(0, top + height - room)
             if cutTop + cutBottom >= height or (not uv and cutTop + cutBottom > 0) then
                 control:Hide()
@@ -567,7 +566,7 @@ CustomLobbyUnitBoard = ClassUI(Group) {
                 control.Top:Set(function() return self.Top() + shownTop end)
                 if uv then
                     local perPixel = (uv[4] - uv[2]) / height
-                    control.Width:Set(math.floor(self:Scaled(item.X + item.Width)) - left)
+                    control.Width:Set(width)
                     control.Height:Set(height - cutTop - cutBottom)
                     control:SetUV(uv[1], uv[2] + cutTop * perPixel, uv[3], uv[4] - cutBottom * perPixel)
                 end

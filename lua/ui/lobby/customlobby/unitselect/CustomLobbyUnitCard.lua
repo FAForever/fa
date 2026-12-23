@@ -235,18 +235,18 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     ---@param icon FileName
     CreateHeader = function(self, description, icon)
         local header = self.Header
-        self.Icon = Bitmap(header, icon)
+        self.Icon = Bitmap(header)
+        self.Icon:SetTexture(CustomLobbyUnitArt.GetIcon(icon), 0)
         self.Ground = description.Ground and Bitmap(header, UIUtil.UIFile('/icons/units/' .. description.Ground .. '_up.dds')) or false
 
         self.Sign = false
-        local sign, signColor = CustomLobbyUnitArt.GetSign(description.Sign or nil, description.Faction)
+        local sign = CustomLobbyUnitArt.GetSign(description.Sign or nil, description.Faction)
         if sign then
             self.Sign = Bitmap(header)
-            self.Sign:SetTexture(sign, 0)
-            self.Sign:SetColorMask(signColor)
-            local width, height = GetTextureDimensions(sign)
-            local shrink = math.min(1, SignSize / math.max(width, height))
-            Layouter(self.Sign):Width(width * shrink):Height(height * shrink)
+            self.Sign:SetTexture(sign.Texture, 0)
+            self.Sign:SetUV(sign.UV[1], sign.UV[2], sign.UV[3], sign.UV[4])
+            local shrink = math.min(1, SignSize / math.max(sign.Width, sign.Height))
+            Layouter(self.Sign):Width(sign.Width * shrink):Height(sign.Height * shrink)
         end
 
         self.Emblem = false

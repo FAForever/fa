@@ -20,50 +20,79 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The pictures that go with a unit besides its icon: its strategic sign, the ground behind it, and its icon without
--- colour. They lie in /textures/ui/common/lobby/units.
+-- The pictures of a unit: its icon, in colour and without, and its strategic sign. They lie in /textures/ui/common/lobby/units.
+
+local CustomLobbyUnitSigns = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitsigns.lua")
 
 Folder = '/textures/ui/common/lobby/units/'
 
--- the game's strategic icons, twice as bright: it draws them so on the map, and a colour mask can only darken. One that
--- isn't there (a mod's) is taken as it is
-local BrightIcon = Folder .. 'signs/%s.png'
+-- the game's strategic icons as they are, for one that isn't in our textures (a mod's)
 local StrategicIcon = '/textures/ui/common/game/strategicicons/%s_rest.dds'
 
---- What the signs are coloured in, by faction; one of a mod gets the last.
-local SignColors = { UEF = 'ff51aeff', CYBRAN = 'ffff4b4b', AEON = 'ff16ff16', SERAPHIM = 'ffffc424', NOMADS = 'ffff8f3a' }
+--- The factions with a texture of signs; one of a mod gets the last's.
+local SignSheets = { UEF = 'uef', CYBRAN = 'cybran', AEON = 'aeon', SERAPHIM = 'seraphim', NOMADS = 'nomads' }
 
--- the copies made by scripts/GenerateGreyUnitIcons.py, under the path of the original
+-- the copies made by scripts/GenerateUnitIcons.py, under the path of the original
 local IconFolder = '/textures/ui/common/'
-local GreyFolder = Folder .. 'grey/'
 
---- The strategic sign of a unit, which is white, and the colour for it. Nil if it has none.
+---@class UICustomLobbyUnitSign
+---@field Texture FileName
+---@field Grey FileName         # the same without the faction's colour
+---@field UV number[]           # the part of the textures: left, top, right, bottom
+---@field Width number
+---@field Height number
+
+--- The strategic sign of a unit in the colour of its faction. Nil if it has none.
 ---@param icon string | nil    # the blueprint's StrategicIconName
 ---@param faction string
----@return FileName | nil
----@return Color | nil
+---@return UICustomLobbyUnitSign | nil
 function GetSign(icon, faction)
     if not icon then
         return nil
     end
     -- a mod with icons of its own puts their path there
     local _, _, name = string.find(string.lower(icon), "([^/]+)$")
-    local sign = string.format(BrightIcon, name or '')
-    sign = DiskGetFileInfo(sign) and sign or string.format(StrategicIcon, icon)
-    if not DiskGetFileInfo(sign) then
+    local place = name and CustomLobbyUnitSigns.Places[name]
+    if place then
+        local sheet = CustomLobbyUnitSigns.Sheet
+        return {
+            Texture = Folder .. 'signs-' .. (SignSheets[faction] or SignSheets.NOMADS) .. '.png',
+            Grey = Folder .. 'signs-off.png',
+            UV = { place[1] / sheet[1], place[2] / sheet[2], (place[1] + place[3]) / sheet[1], (place[2] + place[4]) / sheet[2] },
+            Width = place[3], Height = place[4],
+        }
+    end
+    local texture = string.format(StrategicIcon, icon)
+    if not DiskGetFileInfo(texture) then
         return nil
     end
-    return sign, SignColors[faction] or SignColors.NOMADS
+    local width, height = GetTextureDimensions(texture)
+    return { Texture = texture, Grey = texture, UV = { 0, 0, 1, 1 }, Width = width, Height = height }
 end
 
---- The black and white copy of an icon, or nil where there is none, as for the units of a mod.
+--- Our copy of an icon.
 ---@param icon FileName
+---@param folder string
 ---@return FileName | nil
-function GetGreyIcon(icon)
+local function GetCopy(icon, folder)
     icon = string.lower(icon)
     if string.sub(icon, 1, string.len(IconFolder)) ~= IconFolder then
         return nil
     end
-    local grey = GreyFolder .. string.gsub(string.sub(icon, string.len(IconFolder) + 1), "%.dds$", ".png")
-    return DiskGetFileInfo(grey) and grey or nil
+    local copy = Folder .. folder .. string.gsub(string.sub(icon, string.len(IconFolder)), "%.dds$", ".png")
+    return DiskGetFileInfo(copy) and copy or nil
+end
+
+--- The icon without the glow around the unit, or as it is where there is no copy, as for the units of a mod.
+---@param icon FileName
+---@return FileName
+function GetIcon(icon)
+    return GetCopy(icon, 'color') or icon
+end
+
+--- The icon in black and white, or nil where there is no copy.
+---@param icon FileName
+---@return FileName | nil
+function GetGreyIcon(icon)
+    return GetCopy(icon, 'grey')
 end
