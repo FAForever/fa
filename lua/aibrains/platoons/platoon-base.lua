@@ -42,6 +42,13 @@ AIPlatoon = Class(moho.platoon_methods) {
             self.BuilderHandle:RemoveHandle(self)
         end
         self.Trash:Destroy()
+
+        -- the thread of the current state is not in the trash bag. It would go on to give orders to units that left the
+        -- platoon. When it waits for transports it ends by itself, after it has returned them to their pool
+        if self.__mainthread and not self.UsingTransport then
+            self.__mainthread:Destroy()
+            self.__mainthread = nil
+        end
     end,
 
     ---@param self AIPlatoon
