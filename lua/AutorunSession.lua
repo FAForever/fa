@@ -44,8 +44,8 @@ end
 ---@field scenario? GameOptions game options to change. The rest use the `/map` defaults from `SinglePlayerLaunch.GetDefaultGameOptions`
 ---@field armies AutorunArmyConfig[] armies to create, at most one without `aikey`
 ---@field sim? AutorunSimConfig
----@field script? FileName sim module with `AutorunScript` functions
----@field data? any session-wide data, read in the sim with `AutorunGetGlobalData()`
+---@field script? FileName sim module with `AutorunScript` functions (see `/lua/sim/autorun.lua`)
+---@field data? any session-wide data, read in the sim with `import("/lua/sim/autorun.lua").GetGlobalData()`
 ---@field session? AutorunSessionConfig
 ---@field mods? AutorunModsConfig
 ---@field exitOnEnd? boolean close the game when the session ends, instead of opening the main menu
@@ -57,7 +57,7 @@ end
 ---@field team? integer lobby team number. Armies with the same team are allied. Defaults to no team
 ---@field name? string defaults to the profile name for the human, and a random name for an AI
 ---@field colourIndex? integer player and army color. Defaults to one per spawn
----@field data? any data for this army, read in the sim with `AutorunGetAIBrainData(brain)`
+---@field data? any data for this army, read in the sim with `import("/lua/sim/autorun.lua").GetAIBrainData(brain)`
 
 --- Unset fields add no limit
 ---@class AutorunSimConfig
@@ -73,10 +73,6 @@ end
 ---@class AutorunModsConfig
 ---@field ui? string[] UI mod UIDs. Defaults to the selected UI mods
 ---@field sim? string[] sim mod UIDs. Defaults to the selected sim mods
-
---- Functions a `script` module can define. They run in the sim
----@class AutorunScript
----@field OnBeginSession? fun(scenarioInfo: table) runs at the end of `BeginSession`, after the initial units and alliances exist. It can't wait: call `ForkThread` from it for code that needs to
 
 ---@param uiMods? string[]
 ---@param simMods? string[]
@@ -227,14 +223,14 @@ function StartConfiguredSession(mapName)
         scenario.Options[k] = v
     end
 
-    if config.script then
-        scenario.autorunScript = config.script
-    end
-    -- Arbitrary session-wide data (not tied to any one army), fetch in-game
-    -- with AutorunGetGlobalData(). Per-army data (armyConfig.data, below) is
-    -- the equivalent for one AI brain, keyed by army name.
-    scenario.autorunGlobalData = config.data
-    scenario.autorunBrainData = {}
+    -- everything the sim needs, read by `/lua/sim/autorun.lua`. Its presence also tells the sim to load that module
+    ---@type AutorunScenarioInfo
+    scenario.autorun = {
+        script = config.script,
+        globalData = config.data,
+        -- each army's `data`, filled in below
+        brainData = {},
+    }
 
     local sessionInfo = {}
     sessionInfo.scenarioInfo = scenario
@@ -321,7 +317,7 @@ function StartConfiguredSession(mapName)
                 or SinglePlayerLaunch.GetRandomName(playerOptions.Faction, playerOptions.AIPersonality)
         end
         table.insert(sessionInfo.teamInfo, playerOptions)
-        scenario.autorunBrainData[armyName] = armyConfig.data
+        scenario.autorun.brainData[armyName] = armyConfig.data
     end
 
     local extras = MapUtils.GetExtraArmies(scenario)

@@ -351,30 +351,10 @@ function BeginSession()
         brain:OnBeginSession()
     end
 
-    -- run an autorun-config-provided script, if any (see
-    -- AutorunSession.lua's StartConfiguredSession)
-    if ScenarioInfo.autorunScript then
-        ---@type AutorunScript
-        local scriptFile = import(ScenarioInfo.autorunScript)
-        -- the function is optional, and reading a missing one from a module is an error
-        local OnBeginSession = rawget(scriptFile, 'OnBeginSession')
-        if OnBeginSession then
-            OnBeginSession(ScenarioInfo)
-        end
+    -- sessions started with `/autorun` run their config's script. Other games don't load the module
+    if ScenarioInfo.autorun then
+        import("/lua/sim/autorun.lua").RunScript(ScenarioInfo)
     end
-end
-
---- Fetcher for the arbitrary per-army `data` from an autorun config
----@param aiBrain AIBrain
----@return unknown
-function AutorunGetAIBrainData(aiBrain)
-    return ScenarioInfo.autorunBrainData and ScenarioInfo.autorunBrainData[aiBrain.Name]
-end
-
---- Fetcher for the arbitrary session-wide `data` from an autorun config
----@return unknown
-function AutorunGetGlobalData()
-    return ScenarioInfo.autorunGlobalData
 end
 
 function GameOverListenerThread()
