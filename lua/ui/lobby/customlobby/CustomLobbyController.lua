@@ -1947,8 +1947,13 @@ function BuildGameConfigSummary(instance)
             end
         end
     end
+    -- the browser reads the map and the observers rule out of the options, where the legacy lobby kept
+    -- them; without a map it raises an error and shows no games at all
+    local options = table.copy(launch.GameOptions() or {})
+    options.ScenarioFile = launch.ScenarioFile() or ''
+    options.AllowObservers = ObserversAllowed()
     return {
-        Options = launch.GameOptions(),
+        Options = options,
         HostedBy = hostedBy,
         PlayerCount = count,
         GameName = (CustomLobbySessionModel.GetSingleton().Title() ~= "" and CustomLobbySessionModel.GetSingleton().Title())
