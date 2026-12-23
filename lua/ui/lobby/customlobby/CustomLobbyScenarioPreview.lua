@@ -261,7 +261,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             self.Preview:SetTextureFromMap(info.map)
         end
 
-        if self.Markers and info.size then
+        -- a map that is generated to be explored has a placeholder for its picture and keeps the rest to itself
+        if self.Markers and info.size and not info.hidePreviewMarkers then
             self.ResourceIcons = self:BuildMarkers(self.Markers.MassPoints, self.MassTemplate, MassSize)
             for _, icon in self:BuildMarkers(self.Markers.HydroPoints, self.EnergyTemplate, HydroSize) do
                 table.insert(self.ResourceIcons, icon)
