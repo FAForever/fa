@@ -26,7 +26,7 @@
 --   ┌ map preview (square, bound) ─┐
 --   │                              │
 --   └──────────────────────────────┘
---   [  o   ][   o   ][   +  ]    icons (CustomLobbyPreviewTools)
+--   [    o     ][     o     ]    icons (CustomLobbyPreviewTools)
 --   by <author>  1.2M  300k             only for a map that declares them
 --   ┌ the options, mods or units ──┐
 --   │ …                            │
@@ -43,6 +43,7 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
+local CustomLobbyEnlargeButton = import("/lua/ui/lobby/customlobby/config/customlobbyenlargebutton.lua")
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
 local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
@@ -118,6 +119,7 @@ end
 ---@field Quality Text          # the match quality, "" without two teams
 ---@field QualityObserver LazyVar
 ---@field PreviewFrame Border
+---@field EnlargeButton UICustomLobbyEnlargeButton
 ---@field TabsFrame Border
 ---@field ListButtons UICustomLobbyPlateButton[]    # parallel to `Lists`
 ---@field ListObservers LazyVar[]
@@ -180,6 +182,7 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
         })
         self:CreateListButtons()
         self.PreviewFrame = Style.Frame(self.Preview)
+        self.EnlargeButton = CustomLobbyEnlargeButton.Create(self, self.Preview)
 
         self.QualityObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbySlotsDerivedModel.GetTeamsVar(), function(teamsLazy)

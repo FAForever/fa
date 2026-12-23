@@ -242,6 +242,9 @@ local MapPreviewSpawn = ClassUI(Group) {
     ---@param event KeyEvent
     ---@return boolean
     OnMarkerEvent = function(self, event)
+        if self.Owner then
+            self.Owner:TrackHover(event)
+        end
         if event.Type == 'MouseEnter' then
             self.Icon:SetAlpha(0.6)
             return true
@@ -274,6 +277,8 @@ local MapPreviewSpawn = ClassUI(Group) {
 ---@field ScenarioObserver? LazyVar
 ---@field PlayerObservers? LazyVar[]
 ---@field StateObservers? LazyVar[]
+---@field Hovered boolean                                # the cursor is over the map or anything on it
+---@field OnHoverChanged? fun(self: UICustomLobbyMapPreview, hovered: boolean)   # set by the owner
 ---@field SwapFrom? number | false     # (bound, host) the spot picked as a swap source
 local CustomLobbyMapPreview = ClassUI(Group) {
 
@@ -298,6 +303,12 @@ local CustomLobbyMapPreview = ClassUI(Group) {
                 return MapPreviewSpawn(surface, index, self)
             end or nil,
         })
+
+        self.Hovered = false
+        self.Surface.Preview.HandleEvent = function(_, event)
+            self:TrackHover(event)
+            return false
+        end
 
         -- bound: the derived scenario model drives the preview. The resolved scenario renders the whole
         -- map; each slot drives only the spawn icons (against the already-loaded scenario, so take/swap/
@@ -339,6 +350,25 @@ local CustomLobbyMapPreview = ClassUI(Group) {
     __post_init = function(self)
         Layouter(self.Backdrop):Fill(self):End()
         Layouter(self.Surface):Fill(self):End()
+    end,
+
+    --- Follows whether the cursor is over the preview. Everything on it that takes the mouse passes its events
+    --- here, since the map gets a 'MouseExit' as well when the cursor moves onto a marker.
+    ---@param self UICustomLobbyMapPreview
+    ---@param event KeyEvent
+    TrackHover = function(self, event)
+        if event.Type ~= 'MouseEnter' and event.Type ~= 'MouseExit' then
+            return
+        end
+        local x, y = event.MouseX, event.MouseY
+        local hovered = event.Type == 'MouseEnter'
+            or self.Hovered and (x > self.Left() and x < self.Right() - 1 and y > self.Top() and y < self.Bottom() - 1)
+        if hovered ~= self.Hovered then
+            self.Hovered = hovered
+            if self.OnHoverChanged then
+                self:OnHoverChanged(hovered)
+            end
+        end
     end,
 
     ---@param self UICustomLobbyMapPreview

@@ -54,11 +54,12 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
 local EnergyIcon = "/game/build-ui/icon-energy_bmp.dds"
 local WreckIcon = "/scx_menu/lan-game-lobby/mappreview/wreckage.dds"
-local CivilianIcon = "/icons/presets/eng-civilans.dds"
+
+local CivilianColor = import("/lua/gamecolors.lua").GameColors.CivilianArmyColor
 
 local ResourceIconSize = 10
 local WreckIconSize = 11
-local CivilianIconSize = 11
+local CivilianIconSize = 9
 local SpawnDotSize = 18
 
 --- What can be shown over the map. The last three are terrain masks: textures of the map itself.
@@ -66,6 +67,21 @@ local SpawnDotSize = 18
 
 --- Which field of `UICustomLobbyScenarioMasks` holds each mask overlay's texture.
 local MaskFields = { water = 'Water', cliffs = 'Cliffs', buildable = 'Buildable' }
+
+--- The sign for civilians, as a building of theirs looks on the game's zoomed out map: a square in the
+--- colour of the civilian army with a black edge.
+---@param parent Control
+---@param size number     # unscaled
+---@return Bitmap
+function CreateCivilianIcon(parent, size)
+    local icon = UIUtil.CreateBitmapColor(parent, Style.Color.Black)
+    icon:DisableHitTest()
+    Layouter(icon):Width(size):Height(size):End()
+    local fill = UIUtil.CreateBitmapColor(icon, CivilianColor)
+    fill:DisableHitTest()
+    Layouter(fill):FillFixedBorder(icon, 1):Over(icon, 1):End()
+    return icon
+end
 
 ---@class UICustomLobbyScenarioPreviewOptions
 ---@field CreateSpawnIcon? fun(surface: Control, index: number): Control   # defaults to a numbered dot
@@ -78,7 +94,6 @@ local MaskFields = { water = 'Water', cliffs = 'Cliffs', buildable = 'Buildable'
 ---@field MassTemplate Bitmap                   # hidden; resource markers share its texture
 ---@field EnergyTemplate Bitmap
 ---@field WreckTemplate Bitmap
----@field CivilianTemplate Bitmap
 ---@field MaskBitmaps table<UICustomLobbyOverlay, Bitmap>
 ---@field SpawnIcons table<number, Control>
 ---@field ResourceIcons Control[]
@@ -139,7 +154,6 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.MassTemplate = self:CreateTemplateBitmap(MassIcon)
         self.EnergyTemplate = self:CreateTemplateBitmap(EnergyIcon)
         self.WreckTemplate = self:CreateTemplateBitmap(WreckIcon)
-        self.CivilianTemplate = self:CreateTemplateBitmap(CivilianIcon)
     end,
 
     ---@param self UICustomLobbyScenarioPreview
@@ -246,7 +260,12 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
                 table.insert(self.ResourceIcons, icon)
             end
             self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, self.WreckTemplate, WreckIconSize)
-            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, self.CivilianTemplate, CivilianIconSize)
+            for index, point in self.Markers.Civilians do
+                local icon = self.MarkerTrash:Add(CreateCivilianIcon(self, CivilianIconSize))
+                icon.Depth:Set(function() return self.Preview.Depth() + 5 end)
+                self:PlaceMarker(icon, info.size[1], info.size[2], point[1], point[2])
+                self.CivilianIcons[index] = icon
+            end
         end
         self:RenderSpawns()
         self:ApplyVisibility()

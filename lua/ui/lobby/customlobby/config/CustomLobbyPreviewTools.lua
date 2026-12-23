@@ -20,8 +20,8 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The buttons under the lobby's map preview: a row as wide as it, with a toggle per map overlay, "enlarge"
--- and the mission briefing. (The host changes the map in the options dialog.)
+-- The buttons under the lobby's map preview: a row as wide as it, with a toggle per map overlay
+-- and the mission briefing. (The preview has its own button to enlarge it, and the host changes the map in the options dialog.)
 --
 -- A button is only there while the current map has something to show for it (few maps have
 -- civilians, fewer ship terrain masks or a briefing), so the visible
@@ -30,7 +30,7 @@
 
 local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyBriefing = import("/lua/ui/lobby/customlobby/customlobbybriefing.lua")
-local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
+local CustomLobbyScenarioPreview = import("/lua/ui/lobby/customlobby/customlobbyscenariopreview.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
@@ -44,7 +44,9 @@ Height = 28
 --- An overlay's button.
 ---@class UICustomLobbyOverlayTool
 ---@field Kind UICustomLobbyOverlay
----@field Texture FileName
+---@field Texture? FileName
+---@field CreateIcon? fun(parent: Control): Control             # instead of the texture
+---@field Size? number                                          # of the icon, unscaled
 ---@field Title string
 ---@field Body string
 ---@field On boolean                                              # shown before the player touches it
@@ -61,7 +63,8 @@ local Overlays = {
         Title = "Mass & hydrocarbon", Body = "Show or hide the mass and hydrocarbon deposit icons.",
     },
     {
-        Kind = 'civilians', Texture = '/icons/presets/eng-civilans.dds', On = true,
+        Kind = 'civilians', Size = 14, On = true,
+        CreateIcon = function(parent) return CustomLobbyScenarioPreview.CreateCivilianIcon(parent, 14) end,
         Title = "Civilians", Body = "Show or hide where civilian buildings and units stand.",
         Available = function(scenario) return scenario.Markers.Civilians[1] end,
     },
@@ -85,7 +88,6 @@ local Overlays = {
 ---@class UICustomLobbyPreviewTools : Group
 ---@field Trash TrashBag
 ---@field Toggles UICustomLobbyPlateButton[]    # parallel to `Overlays`
----@field EnlargeButton UICustomLobbyPlateButton
 ---@field BriefingButton UICustomLobbyPlateButton
 ---@field ScenarioObserver LazyVar
 local CustomLobbyPreviewTools = ClassUI(Group) {
@@ -101,7 +103,7 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
         for index, overlay in ipairs(Overlays) do
             local kind = overlay.Kind
             local toggle = Controls.CreatePlateButton(self, {
-                Icon = overlay.Texture, Toggle = true, Title = overlay.Title, Body = overlay.Body,
+                Icon = overlay.Texture, CreateIcon = overlay.CreateIcon, IconSize = overlay.Size, Toggle = true, Title = overlay.Title, Body = overlay.Body,
                 OnClick = function(_, active) surface:SetOverlayVisible(kind, active) end,
             })
             toggle:SetActive(overlay.On)
@@ -109,12 +111,6 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
             self.Toggles[index] = toggle
         end
 
-        -- for everyone (Story L159)
-        self.EnlargeButton = Controls.CreatePlateButton(self, {
-            Icon = '/dialogs/zoom_btn/zoom_btn_up.dds',
-            Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
-            OnClick = function() CustomLobbyLargePreview.Open(GetFrame(0)) end,
-        })
         self.BriefingButton = Controls.CreatePlateButton(self, {
             Icon = '/BUTTON/log/_btn_up.dds',
             Title = "Briefing", Body = "Read the mission briefing of this map.",
@@ -141,7 +137,6 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
         for index, overlay in ipairs(Overlays) do
             sort(self.Toggles[index], not overlay.Available or (scenario and overlay.Available(scenario)))
         end
-        sort(self.EnlargeButton, true)
         sort(self.BriefingButton, scenario and scenario.Briefing)
 
         -- a hidden control needs its size too, so those lie under the visible ones
