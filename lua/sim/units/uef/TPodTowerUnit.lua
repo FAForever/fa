@@ -193,10 +193,10 @@ TPodTowerUnit = ClassUnit(TStructureUnit) {
             end
             self.OpenAnim:PlayAnim(bp.Display.AnimationOpen, false):SetRate(2.0)
             -- wait 5 ticks and stop the animation so that the doors stay open
-            ForkThread(function()
+            self.Trash:Add(ForkThread(function()
                 WaitTicks(5)
                 self.OpenAnim:SetRate(0)
-            end)
+            end))
         end
     end,
 
