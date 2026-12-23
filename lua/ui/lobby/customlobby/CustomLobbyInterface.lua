@@ -123,7 +123,7 @@ local ActionHeight = 68          -- the full-width action bar at the very bottom
 ---@field LaunchButton Button
 ---@field PresetsButton Button   # opens the setup-presets dialog (host loads/saves; a client may save only)
 ---@field LoadButton Button      # host-only: open the engine's save/load dialog to load a skirmish save
----@field RehostButton Button    # host-only: restores the last launched game (RequestRehost)
+---@field RehostButton Button    # the host restores the last launched game, a client copies this lobby
 ---@field IsHostObserver LazyVar
 ---@field LaunchBlock LazyVar           # the host's launch-block reason, "" when it can launch
 ---@field LaunchBlockObserver LazyVar
@@ -250,13 +250,18 @@ local CustomLobbyInterface = Class(Group) {
         Tooltip.AddControlTooltipManual(self.PresetsButton, "Presets",
             "Save the current setup as a named preset. The host can also load, rename and delete presets; a client can save and manage its own.")
 
-        -- host-only: restore the last launched game (setup, AIs and seats)
+        -- the host restores the last launched game (setup, AIs and seats); a client keeps this lobby as
+        -- its last game, to host a copy of it
         self.RehostButton = UIUtil.CreateButtonWithDropshadow(self.ActionArea, '/BUTTON/medium/', "Rehost")
         self.RehostButton.OnClick = function(button, modifiers)
-            CustomLobbyController.RequestRehost()
+            if CustomLobbyLocalModel.GetSingleton().IsHost() then
+                CustomLobbyController.RequestRehost()
+            else
+                CustomLobbyController.CopyLobby()
+            end
         end
         Tooltip.AddControlTooltipManual(self.RehostButton, "Rehost",
-            "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join (host only).")
+            "Restore the last launched game: its map, options, mods, AIs and seats. Returning players get their seats back as they join. A client keeps this lobby with it, to host the same game after leaving.")
         Tooltip.AddControlTooltipManual(self.LaunchButton, "Launch", "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the buttons says what is still missing.")
 
         -- host-only: load a saved skirmish game (the engine's save/load dialog relaunches into it,
@@ -464,9 +469,9 @@ local CustomLobbyInterface = Class(Group) {
         -- Presets shows for everyone: a client can Save the host's current setup as a local preset for
         -- when it hosts later (Story L175). Loading a preset is still host-only (gated in the dialog).
         self.PresetsButton:Show()
+        self.RehostButton:Show()
         if isHost then
             self.LaunchButton:Show()
-            self.RehostButton:Show()
             self.LoadButton:Show()
             -- the launch-block line replaces the plain host line once it exists (observer order
             -- between the two isn't guaranteed)
@@ -475,7 +480,6 @@ local CustomLobbyInterface = Class(Group) {
             end
         else
             self.LaunchButton:Hide()
-            self.RehostButton:Hide()
             self.LoadButton:Hide()
         end
     end,

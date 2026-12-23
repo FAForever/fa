@@ -1117,9 +1117,9 @@ function OnPeerDisconnected(instance, peerName, uid)
     BroadcastSystemNotice(instance, name .. " left.")
 end
 
---- What `RequestLaunch` captured for the rehost, waiting for the engine to confirm the launch; false
---- when nothing is pending. Host-side.
----@type { Setup: UICustomLobbySetupSnapshot, Roster: UICustomLobbyRosterSeat[], ScenarioFile: FileName | false, MapOptions: table } | false
+--- What `LaunchWith` captured for the rehost, waiting for the engine to confirm the launch; false
+--- when nothing is pending.
+---@type { Setup: UICustomLobbySetupSnapshot, Roster: UICustomLobbyRosterSeat[], ScenarioFile: FileName | false, MapOptions: table | false } | false
 PendingLaunchSave = false
 
 --- Writes the pending rehost capture now that the game has launched (Stories 148, 186, 187).
@@ -1133,14 +1133,16 @@ function SaveLaunchedGame()
     local ok, err = pcall(function()
         CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, pending.Setup)
         CustomLobbyPresets.SaveLastRoster(pending.Roster)
-        CustomLobbyPresets.SaveMapOptions(pending.ScenarioFile, pending.MapOptions)
+        if pending.MapOptions then
+            CustomLobbyPresets.SaveMapOptions(pending.ScenarioFile, pending.MapOptions)
+        end
     end)
     if not ok then
         WARN("CustomLobby: failed to save the last game for a rehost — " .. tostring(err))
     end
 end
 
---- The engine could not launch the game: what `RequestLaunch` captured is dropped, so the last
+--- The engine could not launch the game: what `LaunchWith` captured is dropped, so the last
 --- *launched* game stays the rehost source (Story 187).
 ---@param instance UICustomLobbyInstance
 ---@param reasonKey string
@@ -1444,6 +1446,18 @@ local function LaunchWith(instance, gameConfiguration)
         end
     end
     import("/lua/ui/uiutil.lua").SetCurrentSkin(skin)
+
+    -- capture what a rehost restores: the setup ("last game" preset), who sat where, and, for the host,
+    -- the map's own options. Everyone keeps the game, so anyone can host it again. Written only once the
+    -- engine reports the launch (`OnGameLaunched`), so a launch that fails carries none of it — mods
+    -- included — into the next lobby (Story 187).
+    PendingLaunchSave = {
+        Setup = BuildSetupSnapshot(),
+        Roster = BuildRosterSnapshot(),
+        ScenarioFile = CustomLobbyLaunchModel.GetSingleton().ScenarioFile(),
+        MapOptions = CustomLobbyLocalModel.GetSingleton().IsHost() and CurrentMapOptions() or false,
+    }
+
     import("/lua/ui/lobby/customlobby/customlobbypregamedata.lua").Write(
         gameConfiguration.GameOptions.ScenarioFile, CustomLobbyLaunchModel.GetSingleton().GameMods())
     instance:LaunchGame(gameConfiguration)
@@ -2965,15 +2979,6 @@ function RequestLaunch(observersConfirmed, mapPicked)
             return
         end
     end
-    -- capture what a rehost restores: the setup ("last game" preset), who sat where, and the map's own
-    -- options. Written only once the engine reports the launch (`OnGameLaunched`), so a launch that
-    -- fails carries none of it — mods included — into the next lobby (Story 187).
-    PendingLaunchSave = {
-        Setup = BuildSetupSnapshot(),
-        Roster = BuildRosterSnapshot(),
-        ScenarioFile = launch.ScenarioFile(),
-        MapOptions = CurrentMapOptions(),
-    }
 
     local gameConfiguration = BuildGameConfiguration(instance)
 
@@ -3198,6 +3203,22 @@ function RequestRehost()
     BroadcastPlayers(instance)
     LOG("CustomLobby: rehosted the last game (host " .. tostring(localId) .. ")")
     BroadcastSystemNotice(instance, "Host restored the last game: map, options, mods and seats.")
+end
+
+--- Keeps somebody else's lobby as our own last game: map, options, mods, restrictions and seats. We can
+--- then host a copy of it, with the FAF client's "Rehost last game" or the Rehost button of a new lobby.
+function CopyLobby()
+    local ok, err = pcall(function()
+        CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, BuildSetupSnapshot())
+        CustomLobbyPresets.SaveLastRoster(BuildRosterSnapshot())
+    end)
+    if not ok then
+        WARN("CustomLobby: failed to copy the lobby — " .. tostring(err))
+    end
+    ProcessSystemNotice(LobbyInstance, {
+        Text = ok and "Copied this lobby. To host it yourself, leave and choose 'Rehost last game' in the FAF client."
+            or "This lobby could not be copied.",
+    })
 end
 
 --- Saves the current setup under `name` (host-local prefs). Reads the live model, so a client may
