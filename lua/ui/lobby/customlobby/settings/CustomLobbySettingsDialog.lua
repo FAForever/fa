@@ -41,7 +41,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local DialogWidth = 420
-local DialogHeight = 250
+local DialogHeight = 300
 local SliderWidth = 200      -- the skinned slider's width
 local SliderHeight = 42      -- its label and the slider below
 local Inset = Style.Space.Xxl
@@ -53,12 +53,15 @@ local RowGap = Style.Space.Lg
 ---@param name string        # the CustomLobbySettings setting
 ---@param min number
 ---@param max number
+---@param unit? string       # after the value
 ---@return Group
-local function SliderRow(parent, label, name, min, max)
+local function SliderRow(parent, label, name, min, max, unit)
+    label = LOC(label)
+    unit = unit or ""
     local row = Group(parent)
     LayoutHelpers.SetDimensions(row, SliderWidth, SliderHeight)
     local current = Settings.Get(name)()
-    row.Label = UIUtil.CreateText(row, label .. ": " .. current, Style.Size.Label, Style.Font.Body)
+    row.Label = UIUtil.CreateText(row, label .. ": " .. current .. unit, Style.Size.Label, Style.Font.Body)
     row.Label:SetColor(Style.Color.TextBody)
     row.Slider = Slider(row, false, min, max,
         UIUtil.SkinnableFile('/slider02/slider_btn_up.dds'),
@@ -68,7 +71,7 @@ local function SliderRow(parent, label, name, min, max)
     row.Slider:SetValue(current)
     row.Slider.OnValueChanged = function(_, value)
         local whole = math.floor(value)
-        row.Label:SetText(label .. ": " .. whole)
+        row.Label:SetText(label .. ": " .. whole .. unit)
         if whole ~= Settings.Get(name)() then
             Settings.Set(name, whole)
         end
@@ -138,6 +141,9 @@ local SettingsContent = ClassUI(Group) {
 
         self.FontSize = SliderRow(self, "Chat font size", 'ChatFontSize', Settings.MinChatFontSize, Settings.MaxChatFontSize)
         self.Snowflakes = SliderRow(self, "Snowflakes", 'Snowflakes', 0, Settings.MaxSnowflakes)
+        self.Transparency = SliderRow(self, "<LOC customlobby_0081>Transparency", 'Transparency', 0, 100, "%")
+        Tooltip.AddControlTooltipManual(self.Transparency.Label, "<LOC customlobby_0081>Transparency",
+            "<LOC customlobby_0082>How much of the background shows through the lobby window.")
 
         self.PlayerColor = CheckRow(self, "Player colour in chat", 'ChatPlayerColor',
             "Show a seated player's chat lines in their army colour.")
@@ -161,6 +167,7 @@ local SettingsContent = ClassUI(Group) {
         Layouter(self.BackgroundLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Background):End()
         Layouter(self.FontSize):AtLeftIn(self, Inset):AnchorToBottom(self.Background, Style.Space.Xl):End()
         Layouter(self.Snowflakes):AtLeftIn(self, Inset):AnchorToBottom(self.FontSize, RowGap):End()
+        Layouter(self.Transparency):AtLeftIn(self, Inset):AnchorToBottom(self.Snowflakes, RowGap):End()
         Layouter(self.PlayerColor):AtRightIn(self, Inset):AnchorToBottom(self.Background, Style.Space.Xl):End()
         Layouter(self.Stretch):AtRightIn(self, Inset):AnchorToBottom(self.PlayerColor, RowGap):End()
         Layouter(self.Windowed):AtRightIn(self, Inset):AnchorToBottom(self.Stretch, RowGap):End()

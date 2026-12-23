@@ -54,6 +54,14 @@ local Definitions = {
         Default = false,
         Clean = function(value) return value == true or value == 'true' end,
     },
+    Transparency = {
+        Key = 'customlobby_transparency',
+        Default = 0,
+        Clean = function(value)
+            local percent = math.floor(tonumber(value) or 0)
+            return math.max(0, math.min(100, percent))
+        end,
+    },
     Snowflakes = {
         Key = 'customlobby_snowflakes',
         Default = 0,
@@ -80,8 +88,8 @@ MaxSnowflakes = 1000
 ---@type table<string, LazyVar>
 local Vars = {}
 
---- The LazyVar of a setting (`ChatFontSize`, `ChatPlayerColor`, `BackgroundStretch`, `Snowflakes`,
---- `WindowedLobby`). Read it inside a LazyVar function or a Derive to follow changes.
+--- The LazyVar of a setting (`ChatFontSize`, `ChatPlayerColor`, `BackgroundStretch`, `Transparency`,
+--- `Snowflakes`, `WindowedLobby`). Read it inside a LazyVar function or a Derive to follow changes.
 ---@param name string
 ---@return LazyVar
 function Get(name)

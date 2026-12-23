@@ -112,6 +112,7 @@ local ButtonWidth = 96
 ---@field Tools UICustomLobbyTools
 ---@field Observers UICustomLobbyObserversPanel
 ---@field ObserversFrame UICustomLobbyBox
+---@field TransparencyObserver LazyVar
 ---@field RightArea Group
 ---@field Config UICustomLobbyConfigInterface
 ---@field StatusLabel Text
@@ -283,6 +284,15 @@ local CustomLobbyInterface = Class(Group) {
                             snow.CreateSnowFlakes(self, count)
                         end
                     end))
+                end
+            end))
+        -- how much of the background shows through the window and the cards on it
+        self.TransparencyObserver = self.Trash:Add(
+            LazyVarDerive(import("/lua/ui/lobby/customlobby/customlobbysettings.lua").Get('Transparency'), function(transparencyLazy)
+                local alpha = 1 - transparencyLazy() / 100
+                for _, box in { self.Window, self.SlotsFrame, self.ChatFrame, self.ObserversFrame,
+                    self.Tools.AIFrame, self.Config.MapFrame, self.Config.OptionsFrame } do
+                    box:SetAlpha(alpha, true)
                 end
             end))
         self.WindowedObserver = self.Trash:Add(
