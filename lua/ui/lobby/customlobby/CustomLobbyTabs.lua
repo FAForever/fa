@@ -30,12 +30,9 @@
 -- An optional `OnSelect(index, label)` fires on every switch — used when a persistent sibling (e.g.
 -- the map preview, which can't be churned) must be shown/hidden alongside a tab.
 --
--- The **flexible** tabs divide the strip evenly across the available width. A tab may instead be
--- `Compact = true`: a fixed narrow width, excluded from the division (the flexible tabs share what's
--- left) — for a small utility tab. It is a metal button that lights up while its content shows; a second
--- click goes back to the first flexible tab.
+-- The tabs divide the strip across the available width, evenly or by their `Weight`.
 --
--- A flexible tab may carry an optional `Badge` LazyVar (a string): when non-empty it renders a small
+-- A tab may carry an optional `Badge` LazyVar (a string): when non-empty it renders a small
 -- grey count pill to the right of the label; and an optional `Action` (`{ Create, Visible? }`): a
 -- small button the owner builds **inside the tab, left of the label** (e.g. a config gear that opens
 -- that tab's editor). Its `Visible` LazyVar hides it (and collapses it out of the layout) when it
@@ -52,12 +49,11 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
-local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local TabHeight = 24
+local TabHeight = 22
 local TabGap = 2
 
 -- the strip has no bar of its own: the label's colour says which tab is open
@@ -78,9 +74,6 @@ local BadgeTextColor = Style.Color.TextBright
 -- the per-tab action button (e.g. a config gear), square, sitting left of the label
 local ActionSize = 18
 
--- the width of a compact (utility) tab
-local CompactWidth = 56
-
 ---@class UICustomLobbyTabAction
 ---@field Create fun(parent: Control): Control # builds the action control (the owner wires its click)
 ---@field Visible? LazyVar # boolean; false hides the action + collapses it from the cluster (default: always shown)
@@ -90,9 +83,7 @@ local CompactWidth = 56
 ---@field Create fun(parent: Control): Control
 ---@field Badge? LazyVar # optional count-badge text (a string; "" hides the pill)
 ---@field Action? UICustomLobbyTabAction # optional button inside the tab, left of the label
----@field Compact? boolean # a metal button of a fixed width, excluded from the even division (a utility tab)
----@field Body? string # the tooltip of a compact tab
----@field Weight? number # flexible tabs share width in proportion to this (default 1); ignored for Compact
+---@field Weight? number # tabs share the width in proportion to this (default 1)
 
 ---@class UICustomLobbyTabsOptions
 ---@field Tabs UICustomLobbyTab[]
@@ -105,8 +96,7 @@ local CompactWidth = 56
 
 ---@class UICustomLobbyTabButton : Group
 ---@field Bg Bitmap
----@field Label? Text # absent on a compact tab
----@field Plate? UICustomLobbyPlateButton # present only on a compact tab
+---@field Label Text
 ---@field Badge? UICustomLobbyTabBadge # present only when the tab defines a Badge LazyVar
 ---@field BadgeObserver? LazyVar # strong ref to the badge observer (kept alive; see /lua/ui/CLAUDE.md § 3)
 ---@field Action? Control # present only when the tab defines an Action
@@ -121,7 +111,6 @@ local CompactWidth = 56
 ---@field TabButtons UICustomLobbyTabButton[]
 ---@field NoStrip boolean
 ---@field ActiveTab number
----@field HomeTab number      # the one it opens on
 ---@field CurrentPanel Control | false
 local CustomLobbyTabs = ClassUI(Group) {
 
@@ -134,16 +123,7 @@ local CustomLobbyTabs = ClassUI(Group) {
         self.Trash = TrashBag()
         self.Tabs = options.Tabs
         self.OnSelectCb = options.OnSelect
-        -- open on the first non-compact tab — a compact utility tab (e.g. Logs) shouldn't be the
-        -- default view just because it sits leftmost
         self.ActiveTab = 1
-        for index = 1, table.getn(self.Tabs) do
-            if not self.Tabs[index].Compact then
-                self.ActiveTab = index
-                break
-            end
-        end
-        self.HomeTab = self.ActiveTab
         self.CurrentPanel = false
 
         self.TabStripArea = Group(self, "CustomLobbyTabsStrip")
@@ -164,36 +144,16 @@ local CustomLobbyTabs = ClassUI(Group) {
             :AnchorToBottom(self.TabStripArea, self.NoStrip and 0 or 4):AtBottomIn(self)
             :End()
 
-        -- compact tabs take a fixed narrow width; the flexible tabs share what's left of the strip
-        -- in proportion to their `Weight` (default 1) — so a tab can claim more room than its peers.
-        -- Width/Left are bound to the strip so they re-flow with the column.
+        -- the tabs share the strip in proportion to their `Weight` (default 1), so a tab can claim more room
+        -- than its peers. Width/Left are bound to the strip so they re-flow with the column.
         local count = table.getn(self.TabButtons)
-        local flexWeight = 0
-        local compactCount = 0
+        local totalWeight = 0
         for index = 1, count do
-            if self.Tabs[index].Compact then
-                compactCount = compactCount + 1
-            else
-                flexWeight = flexWeight + (self.Tabs[index].Weight or 1)
-            end
-        end
-
-        -- the width of one unit of weight: the strip minus all gaps and all compact tabs, split by
-        -- total flexible weight
-        local function flexUnit()
-            local gap = LayoutHelpers.ScaleNumber(TabGap)
-            local compactW = LayoutHelpers.ScaleNumber(CompactWidth)
-            local remaining = self.TabStripArea.Width() - gap * (count - 1) - compactW * compactCount
-            if flexWeight <= 0 then
-                return 0
-            end
-            return remaining / flexWeight
+            totalWeight = totalWeight + (self.Tabs[index].Weight or 1)
         end
         local function widthOf(index)
-            if self.Tabs[index].Compact then
-                return LayoutHelpers.ScaleNumber(CompactWidth)
-            end
-            return flexUnit() * (self.Tabs[index].Weight or 1)
+            local room = self.TabStripArea.Width() - LayoutHelpers.ScaleNumber(TabGap) * (count - 1)
+            return room / totalWeight * (self.Tabs[index].Weight or 1)
         end
 
         for index = 1, count do
@@ -222,12 +182,6 @@ local CustomLobbyTabs = ClassUI(Group) {
     ---@param self UICustomLobbyTabs
     ---@param button UICustomLobbyTabButton
     LayoutButtonContent = function(self, button)
-        -- a compact tab is just its button (no label/action/pill cluster)
-        if button.Plate then
-            Layouter(button.Plate):Fill(button):End()
-            return
-        end
-
         local action = button.Action
         local badge = button.Badge
 
@@ -300,12 +254,7 @@ local CustomLobbyTabs = ClassUI(Group) {
         for i = 1, table.getn(self.TabButtons) do
             local button = self.TabButtons[i]
             button.Bg:SetSolidColor(i == index and TabActiveColor or TabIdleColor)
-            if button.Label then
-                button.Label:SetColor(i == index and TabActiveText or TabIdleText)
-            end
-            if button.Plate then
-                button.Plate:SetActive(i == index)
-            end
+            button.Label:SetColor(i == index and TabActiveText or TabIdleText)
         end
 
         if self.CurrentPanel then
@@ -337,14 +286,6 @@ local CustomLobbyTabs = ClassUI(Group) {
 
         button.Bg = Bitmap(button)
         button.Bg:SetSolidColor(TabIdleColor)
-
-        if tab.Compact then
-            button.Plate = Controls.CreatePlateButton(button, {
-                Label = label, Title = label, Body = tab.Body or "",
-                OnClick = function() self:SelectTab(self.ActiveTab == index and self.HomeTab or index) end,
-            })
-            return button
-        end
 
         button.Label = UIUtil.CreateText(button, label, Style.Size.Small, Style.Font.Label)
         button.Label:SetColor(Style.Color.TextBody)

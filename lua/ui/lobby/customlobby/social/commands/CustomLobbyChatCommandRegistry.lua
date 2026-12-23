@@ -138,6 +138,7 @@ function EnsureInstalled()
         "/lua/ui/lobby/customlobby/social/commands/builtin/whisper.lua",
         "/lua/ui/lobby/customlobby/social/commands/builtin/all.lua",
         "/lua/ui/lobby/customlobby/social/commands/builtin/help.lua",
+        "/lua/ui/lobby/customlobby/social/commands/builtin/log.lua",
     }
     for _, path in builtins do
         local ok, module = pcall(import, path)

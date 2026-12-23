@@ -27,7 +27,7 @@
 --
 -- **Validate / Accept return `true` when the message is fine, or `false, reason` when it is not** —
 -- a human-readable reason string explaining why (never a bare `false` — always say *why*). The
--- instance logs that reason against the message (see CustomLobbyLog / the Logs tab) and the UI
+-- instance logs that reason against the message (see CustomLobbyLog / the `/log` command) and the UI
 -- surfaces it as a tooltip, so a bad or unauthorised message is explained rather than silently dropped.
 --
 -- Each message's payload is typed via a `---@class … : UILobbyReceivedMessage` so the

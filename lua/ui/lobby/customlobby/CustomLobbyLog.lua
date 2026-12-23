@@ -22,8 +22,8 @@
 
 -- The **network traffic log**: a per-peer, never-synced record of every lobby message this peer
 -- broadcasts, sends or receives. The instance ([CustomLobbyInstance.lua]) feeds it from its three
--- network choke points (BroadcastData / SendData / DataReceived); the Logs tab
--- ([social/CustomLobbyLogsPanel.lua]) renders it. Because each peer logs only its *own* traffic, the
+-- network choke points (BroadcastData / SendData / DataReceived); the chat command `/log`
+-- ([social/commands/builtin/log.lua]) shows it. Because each peer logs only its *own* traffic, the
 -- host's log (lots of authoritative broadcasts) and a client's log (its requests + received
 -- snapshots) naturally differ — no special host/client branching here.
 --

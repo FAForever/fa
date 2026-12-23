@@ -66,7 +66,6 @@ local CustomLobbyTabs = import("/lua/ui/lobby/customlobby/customlobbytabs.lua")
 local CustomLobbyChatPanel = import("/lua/ui/lobby/customlobby/social/customlobbychatpanel.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 local CustomLobbyObserversPanel = import("/lua/ui/lobby/customlobby/social/customlobbyobserverspanel.lua")
-local CustomLobbyLogsPanel = import("/lua/ui/lobby/customlobby/social/customlobbylogspanel.lua")
 local CustomLobbyPresetSelect = import("/lua/ui/lobby/customlobby/presetselect/customlobbypresetselect.lua")
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
@@ -359,10 +358,6 @@ local CustomLobbyInterface = Class(Group) {
     ---@return UICustomLobbyTab[]
     SocialTabs = function(self)
         local tabs = {
-            -- a live feed of this peer's network traffic (host and clients each see their own
-            -- broadcasts / sends / receives)
-            { Label = "Log", Create = CustomLobbyLogsPanel.Create, Compact = true,
-                Body = "Show what the lobby sends and receives. Click again for the chat." },
             { Label = "Chat", Create = CustomLobbyChatPanel.Create, Badge = self.ChatBadge },
         }
         for _, extension in CustomLobbyExtensions.GetSocialTabs() do
