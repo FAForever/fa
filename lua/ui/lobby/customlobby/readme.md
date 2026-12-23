@@ -204,7 +204,6 @@ An old client never sets the argument and an old lobby never says `Hello`, so ne
 | `Theme` | client | `theme`: `forgeDark`, `forgeLight`, `javaClient` or `pythonClient`; again on every change |
 | `Relations` | client | `friends`, `foes`: names; the whole lists again on every change |
 | `Notice` | client | `text`: a line in the player's own chat |
-| `State` | lobby | `title`, `scenario`, `slots`, `host`, `players` (`slot`, `id`, `name`, `human`, `team`, `faction`, `rating`, `ready`), `observers` (`id`, `name`); half a second after a change |
 | `Favorites` | client | `maps`: the folders of the favourite maps; the whole list again on every change |
 | `SetFavorite` | lobby | `map` (a folder), `favorite`: the client changes its list, which comes back as `Favorites` |
 | `Presets` | client | `presets` (`name`, `setup`); the whole list again on every change |
@@ -221,6 +220,13 @@ restriction keys.
 
 Favourites and presets are one list on both sides, and the client's counts. What changed in a lobby without a client
 is kept as such and handed to the client the next time there is one.
+
+### What the server is told instead
+
+What a lobby is - its map, options, mods, who sits where or watches, who is connected - goes to the FAF server with the
+messages every client passes on (`GameOption`, `GameMods`, `PlayerOption`, `AIOption`, `ClearSlot`, `LaunchStatus`,
+`EstablishedPeer`). The [game service](https://github.com/FAForever/faf-game-service) builds the game list, the rejoin and
+the rehost from them. So these don't cross the link, and a feature that others should see belongs there.
 
 ### Adding a feature
 

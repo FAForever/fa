@@ -23,6 +23,9 @@
 -- What the lobby and the FAF client do together, on top of `CustomLobbyClientLink`. Each feature is one entry of
 -- `Features`: it registers what it wants to hear and says what it has to tell.
 --
+-- Only what concerns the player's own client goes over the link: its theme, friends, favourites, presets and what it can
+-- show or read. Who plays what on which map is told to the server (`Server sync` in the controller), for everyone.
+--
 -- TO ADD A FEATURE: write a function that takes the lobby's trash bag and add it to `Features`.
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
@@ -33,13 +36,8 @@ local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua"
 local CustomLobbyClientPresets = import("/lua/ui/lobby/customlobby/client/customlobbyclientpresets.lua")
 local CustomLobbyMapFavorites = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfavorites.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
-local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
-local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
-local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 
---- How long a change waits for others before the client hears about it, in seconds.
-local StateDelay = 0.5
 local MaxNoticeLength = 300
 
 --- What the player thinks of others, by their name in lower case.
@@ -119,59 +117,6 @@ local function UsePreset()
     end)
 end
 
---- What the client gets to know of the lobby.
----@return table
-local function BuildState()
-    local launch = CustomLobbyLaunchModel.GetSingleton()
-    local session = CustomLobbySessionModel.GetSingleton()
-    local localModel = CustomLobbyLocalModel.GetSingleton()
-    local array = { __jsontype = 'array' }
-
-    local players = setmetatable({}, array)
-    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
-        local player = launch.Players[slot]()
-        if player then
-            table.insert(players, {
-                slot = slot, id = tonumber(player.OwnerID), name = player.PlayerName, human = player.Human and true or false,
-                team = (player.Team or 1) - 1, faction = player.Faction, rating = player.PL, ready = player.Ready and true or false,
-            })
-        end
-    end
-    local observers = setmetatable({}, array)
-    for _, observer in launch.Observers() do
-        table.insert(observers, { id = tonumber(observer.OwnerID), name = observer.PlayerName })
-    end
-    return {
-        title = session.Title(), scenario = launch.ScenarioFile() or "", slots = session.SlotCount(),
-        host = localModel.IsHost() and true or false, players = players, observers = observers,
-    }
-end
-
---- What `State` sends and what watches it. The trash bag alone doesn't keep them alive.
-local StateSource, StateObserver
-
---- `State`: who sits where, on which map, after every change. The client can show the lobby without being in it.
----@param trash TrashBag
-local function State(trash)
-    local state = trash:Add(LazyVarCreate(false))
-    StateSource = state
-    state:Set(function() return Link.Supports('State') and BuildState() end)
-    local waiting = false
-    StateObserver = trash:Add(LazyVarDerive(state, function(stateLazy)
-        if stateLazy() and not waiting then
-            waiting = true
-            trash:Add(ForkThread(function()
-                WaitSeconds(StateDelay)
-                waiting = false
-                local latest = state()
-                if latest then
-                    Link.Send('State', latest)
-                end
-            end))
-        end
-    end))
-end
-
 --- What the current map has to reclaim when the game starts, trees, rocks and wrecks together. Without a client that
 --- can tell it is false; without amounts the client doesn't know them, or not yet (`Pending`).
 ---@class UICustomLobbyMapReclaim
@@ -238,7 +183,7 @@ function OpenPatchnotes(version)
 end
 
 ---@type (fun(trash: TrashBag))[]
-local Features = { Theme, Friends, Notice, State, Favorites, CustomLobbyClientPresets.Setup, UsePreset, Reclaim }
+local Features = { Theme, Friends, Notice, Favorites, CustomLobbyClientPresets.Setup, UsePreset, Reclaim }
 
 --- Sets all features up and opens the link. The interface calls it once the models are there.
 ---@param trash TrashBag

@@ -938,6 +938,11 @@ function OnHosting(instance)
     -- the starting map's own options as they were at its last launch (Story 186)
     RestoreMapOptions(CustomLobbyLaunchModel.GetSingleton().ScenarioFile())
 
+    -- every option has a value from here on, so the server hears of all of them: it keeps a game's options
+    -- to host the same game again
+    ReconcileOptions()
+
+    instance:SendLaunchStatusToServer('Hosting')
     -- tell the server the map, options and mods the lobby starts with
     SyncLaunchInfoToServer(instance)
     SyncSlotsToServer(instance)
@@ -1920,14 +1925,16 @@ end
 -- change (they hang off BroadcastLaunchInfo / BroadcastPlayers) sends only what moved. Off the
 -- GpgNet path the instance just logs the messages. Wire reference: FAForever/server
 -- `server/gameconnection.py` (handle_game_option, handle_game_mods, handle_player_option,
--- handle_ai_option, handle_clear_slot).
+-- handle_ai_option, handle_clear_slot), and its successor FAForever/faf-game-service,
+-- `GameSettings` and `GPGMessage`. Whatever others should know of a lobby goes this way, not over the
+-- link to the player's own client.
 
 --- What the server was last told; reset by `ResetServerSync` when a lobby is hosted.
-local ServerSync = { Options = {}, Mods = false, Seats = {}, Full = false }
+local ServerSync = { Options = {}, Mods = false, Seats = {}, Observers = {}, Full = false }
 
 --- Forgets what the server was told, so the next sync sends everything.
 function ResetServerSync()
-    ServerSync = { Options = {}, Mods = false, Seats = {}, Full = false }
+    ServerSync = { Options = {}, Mods = false, Seats = {}, Observers = {}, Full = false }
 end
 
 --- Sends one game option if its value changed since the last send (or always, when `force`).
@@ -1941,6 +1948,17 @@ local function SyncServerOption(instance, key, value, force)
     end
     ServerSync.Options[key] = value
     instance:SendGameOptionToServer(key, value)
+end
+
+--- The server knows nobody on a seat above its slot count, and forgets those there when the count sinks.
+--- So they are to be told anew.
+---@param count number
+function ForgetSeatsAbove(count)
+    for slot, seat in ServerSync.Seats do
+        if slot > count then
+            ServerSync.Seats[slot] = { Owner = seat.Owner, Human = seat.Human }
+        end
+    end
 end
 
 --- Host-side: tells the server the scenario, its slot count, every scalar game option, whether
@@ -1965,7 +1983,9 @@ function SyncLaunchInfoToServer(instance, force, options)
         if scenarioChanged then
             local count = ScenarioSlotCount(scenarioFile)
             if count > 0 then
+                local known = ServerSync.Options.Slots
                 SyncServerOption(instance, 'Slots', count, true)
+                ForgetSeatsAbove(math.min(known or count, count))
             end
         end
     end
@@ -2025,7 +2045,7 @@ end
 local ServerSeatKeys = { 'StartSpot', 'Team', 'Faction', 'Color' }
 
 --- Host-side: tells the server who sits where: a slot that lost its player (`ClearSlot`), the
---- settings of everyone seated (`PlayerOption` / `AIOption`), and `GameFull` once every open seat is
+--- settings of everyone seated (`PlayerOption` / `AIOption`), who only watches, and `GameFull` once every open seat is
 --- taken. The server only counts players it has options of, so without them the game list shows an
 --- empty game.
 ---@param instance UICustomLobbyInstance
@@ -2072,6 +2092,18 @@ function SyncSlotsToServer(instance)
         end
     end
     ServerSync.Seats = seats
+
+    -- an observer has no team, no army and a start spot below zero, as in the legacy lobby
+    local observers = {}
+    for index, observer in launch.Observers() or {} do
+        observers[observer.OwnerID] = true
+        if not ServerSync.Observers[observer.OwnerID] then
+            instance:SendPlayerOptionToServer(observer.OwnerID, 'Team', -1)
+            instance:SendPlayerOptionToServer(observer.OwnerID, 'Army', -1)
+            instance:SendPlayerOptionToServer(observer.OwnerID, 'StartSpot', -index)
+        end
+    end
+    ServerSync.Observers = observers
 
     local full = FindFreeSlot() == nil
     if full and not ServerSync.Full then
@@ -2244,7 +2276,7 @@ end
 --- Host-side: fits the game options to the current map and mods. Options of the previous map or of a
 --- mod that was switched off go, new ones start at their default. Writes the launch model only; the
 --- caller broadcasts.
-local function ReconcileOptions()
+function ReconcileOptions()
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local schema = OptionSchema(launch.ScenarioFile(), launch.GameMods())
     local current = launch.GameOptions() or {}
