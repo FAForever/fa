@@ -26,7 +26,7 @@
 --   │ [ AI to seat                      v ] │
 --   │ [ Fill ] [ Clear ]        [ teams v ] │
 --   └──────────────────────────────────────┘
---        [defaults] [ random map ] [auto teams]
+--     [defaults] [random map] [auto teams] [pin seats]
 --     [ seats ] [ observe ] [ CPU test ] [ balance ]
 --
 -- Everyone else gets the observe and CPU test buttons only. Every button calls a controller intent; the panel holds no
@@ -37,7 +37,6 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local Combo = import("/lua/ui/controls/combo.lua").Combo
 local BitmapCombo = import("/lua/ui/controls/combo.lua").BitmapCombo
 local CustomLobbyAITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
 local CustomLobbyBalancePreview = import("/lua/ui/lobby/customlobby/customlobbybalancepreview.lua")
@@ -45,6 +44,7 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local CustomLobbyOwnSeat = import("/lua/ui/lobby/customlobby/customlobbyownseat.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
@@ -58,7 +58,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local AIBoxHeight = 60
 local FirstRow, SecondRow = 66, 109     -- the tops of the two rows of buttons
-local FirstStep, SecondStep = 81, 73    -- from button to button
+local ButtonStep = 73                   -- from button to button
 
 --- The panel's unscaled height, for the host and for everyone else.
 HostHeight = 147
@@ -85,6 +85,13 @@ local function AutoTeamArt(mode)
     return '/BUTTON/autoteam/' .. (table.find(AutoTeamOrder, mode) and mode or 'none') .. '/'
 end
 
+--- The button of the pinned seats.
+---@param pinned boolean
+---@return FileName
+local function PinArt(pinned)
+    return '/BUTTON/lockseats/' .. (pinned and 'closed' or 'open') .. '/'
+end
+
 --- The mode after `current`.
 ---@param current string
 ---@return string
@@ -105,6 +112,8 @@ end
 ---@field DefaultsButton UICustomLobbyArtButton
 ---@field AutoTeamsButton UICustomLobbyArtButton
 ---@field RandomMapButton UICustomLobbyArtButton
+---@field PinButton UICustomLobbyArtButton       # an open lock, closed while the seats are pinned
+---@field PinnedObserver LazyVar
 ---@field SeatsButton UICustomLobbyArtButton
 ---@field BalanceButton UICustomLobbyArtButton
 ---@field ObserveButton UICustomLobbyArtButton
@@ -160,13 +169,14 @@ local CustomLobbyTools = Class(Group) {
         local function place(button, top, offset)
             Layouter(button):AtHorizontalCenterIn(self, offset):AtTopIn(self, top):End()
         end
-        place(self.DefaultsButton, FirstRow, -FirstStep)
-        place(self.RandomMapButton, FirstRow, 0)
-        place(self.AutoTeamsButton, FirstRow, FirstStep)
-        place(self.SeatsButton, SecondRow, -1.5 * SecondStep)
-        place(self.ObserveButton, SecondRow, -0.5 * SecondStep)
-        place(self.CpuTestButton, SecondRow, 0.5 * SecondStep)
-        place(self.BalanceButton, SecondRow, 1.5 * SecondStep)
+        place(self.DefaultsButton, FirstRow, -1.5 * ButtonStep)
+        place(self.RandomMapButton, FirstRow, -0.5 * ButtonStep)
+        place(self.AutoTeamsButton, FirstRow, 0.5 * ButtonStep)
+        place(self.PinButton, FirstRow, 1.5 * ButtonStep)
+        place(self.SeatsButton, SecondRow, -1.5 * ButtonStep)
+        place(self.ObserveButton, SecondRow, -0.5 * ButtonStep)
+        place(self.CpuTestButton, SecondRow, 0.5 * ButtonStep)
+        place(self.BalanceButton, SecondRow, 1.5 * ButtonStep)
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost
         for _, button in { self.ObserveButton, self.CpuTestButton } do
             button.Top:Set(function()
@@ -187,7 +197,7 @@ local CustomLobbyTools = Class(Group) {
         for index, aiType in ipairs(aiTypes) do
             names[index] = aiType.Name
         end
-        self.AICombo = Combo(self.AIBox, Style.Size.Label, 12, false, nil, "UI_Tab_Rollover_01", "UI_Tab_Click_01")
+        self.AICombo = Controls.CreateCombo(self.AIBox, 12)
         if not table.empty(names) then
             self.AICombo:AddItems(names, 1)
         end
@@ -239,6 +249,14 @@ local CustomLobbyTools = Class(Group) {
                 CustomLobbyController.RequestSetGameOptions(options)
             end,
         })
+        self.PinButton = Controls.CreateArtButton(self.Host, {
+            Art = PinArt(false),
+            Title = "<LOC customlobby_0017>Pin seats",
+            Body = "While the seats are pinned, only you can move players between them.",
+            OnClick = function()
+                CustomLobbyController.RequestSetSlotsPinned(not CustomLobbySessionModel.GetSingleton().SlotsPinned())
+            end,
+        })
         self.BalanceButton = Controls.CreateArtButton(self.Host, {
             Art = '/BUTTON/autobalance/',
             Title = "<LOC lobui_0444>Autobalance",
@@ -277,6 +295,9 @@ local CustomLobbyTools = Class(Group) {
         self.AutoTeamsObserver = self.Trash:Add(LazyVarDerive(launch.GameOptions, function(optionsLazy)
             local mode = optionsLazy().AutoTeams or 'none'
             self.AutoTeamsButton:SetArt(AutoTeamArt(mode))
+        end))
+        self.PinnedObserver = self.Trash:Add(LazyVarDerive(CustomLobbySessionModel.GetSingleton().SlotsPinned, function(pinnedLazy)
+            self.PinButton:SetArt(PinArt(pinnedLazy() and true or false))
         end))
         -- a balance needs two sides that the start positions decide
         self.BalanceObserver = self.Trash:Add(LazyVarDerive(CustomLobbySlotsDerivedModel.GetTeamsVar(), function(teamsLazy)

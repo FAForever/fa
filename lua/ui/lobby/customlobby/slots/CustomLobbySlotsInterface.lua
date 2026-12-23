@@ -50,7 +50,6 @@ local NoticeRight = 345           -- clear of the headings of the columns on the
 
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
 ---@field Trash TrashBag
----@field PinCheck Checkbox                       # the host's switch for pinned seats
 ---@field LockLabel Text                          # "Locked" notice, visible to everyone while pinned
 ---@field DebugButton? UICustomLobbyToolButton      # /debug-only host UI-inspection toggle
 ---@field Body UICustomLobbyOneColumnSlots
@@ -75,12 +74,6 @@ local CustomLobbySlotsInterface = Class(Group) {
         self.LockLabel:SetColor(Style.Color.Gold)
         self.LockLabel:DisableHitTest()
         self.LockLabel:Hide()
-        -- the host has the switch itself in that place
-        self.PinCheck = UIUtil.CreateCheckbox(self, '/CHECKBOX/', "<LOC customlobby_0017>Pin seats", true, 11)
-        self.PinCheck.OnCheck = function(_, pinned) CustomLobbyController.RequestSetSlotsPinned(pinned) end
-        Tooltip.AddControlTooltipManual(self.PinCheck, "<LOC customlobby_0017>Pin seats",
-            "While the seats are pinned, only you can move players between them.")
-
         -- a UI-inspection toggle for the host, created only when the game was launched with /debug:
         -- lights the "show control under mouse" overlay so any control can be inspected by hovering it
         -- (the overlay + dump-key wiring lives in the controller, see ToggleUiInspectOverlay)
@@ -125,21 +118,14 @@ local CustomLobbySlotsInterface = Class(Group) {
         end
 
         Layouter(self.LockLabel):AtRightIn(self, NoticeRight):AtTopIn(self, 3):End()
-        Layouter(self.PinCheck):AtRightIn(self, NoticeRight):AtTopIn(self, 2):Over(self, 20):End()
         Layouter(self.Body):Fill(self):End()
     end,
 
-    --- Shows whether the seats are pinned: the host's switch, and the notice for everyone else.
+    --- Shows everyone but the host that the seats are pinned; the host has the button among the tools.
     ---@param self UICustomLobbySlotsInterface
     RefreshPinned = function(self)
         local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
         local pinned = CustomLobbySessionModel.GetSingleton().SlotsPinned()
-        self.PinCheck:SetCheck(pinned and true or false, true)
-        if isHost then
-            self.PinCheck:Show()
-        else
-            self.PinCheck:Hide()
-        end
         if pinned and not isHost then
             self.LockLabel:Show()
         else
