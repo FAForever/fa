@@ -206,7 +206,9 @@ local CustomLobbyInterface = Class(Group) {
             local unread = model.TotalCount() - model.SeenTotal()
             return unread > 0 and tostring(unread) or ""
         end)
-        self.ChatTabs = CustomLobbyTabs.Create(self.ChatArea, { Tabs = self:SocialTabs() })
+        -- the chat alone needs no title; with tabs of UI mods beside it there is something to choose
+        local socialTabs = self:SocialTabs()
+        self.ChatTabs = CustomLobbyTabs.Create(self.ChatArea, { Tabs = socialTabs, NoStrip = table.getn(socialTabs) == 1 })
         self.ChatFrame = Style.Frame(self.ChatArea)
 
         self.Tools = CustomLobbyTools.Create(self.Content)
