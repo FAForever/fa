@@ -16,7 +16,7 @@ local quickDialog = false
 -- sudden quits lead to players having to wait for a timeout.
 function SafeQuit()
     -- after a game result the session end is already logged by gameresult.lua
-    if SessionIsActive() and not SessionIsGameOver() then
+    if SessionIsActive() and not SessionIsGameOver() and not SessionIsReplay() then
         LOG("Session end: quit")
     end
     if SessionIsActive() and not SessionIsReplay() then
