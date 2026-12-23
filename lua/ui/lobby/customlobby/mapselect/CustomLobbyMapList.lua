@@ -44,6 +44,7 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -299,7 +300,7 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Name:SetText(LOC(scenario.name) or "?")
 
         local players = ArmyCount(scenario)
-        local size = scenario.size and math.floor(scenario.size[1] / 50) or "?"
+        local size = CustomLobbyMapCatalog.SizeInKm(scenario) or "?"
         row.Meta:SetText(size .. "km  ·  " .. players .. "p")
 
         -- the outermost texels stay with a border of 0

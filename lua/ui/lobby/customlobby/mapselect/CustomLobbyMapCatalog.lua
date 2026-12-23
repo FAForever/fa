@@ -301,6 +301,48 @@ local function IsPlayableSkirmish(scenario)
     return first ~= nil and first.armies ~= nil
 end
 
+-- how the map generator names its maps and their folders
+local GeneratedPrefix = "neroxis_map_generator_"
+
+--- The size in ogrids a generated map is played at. The generator puts a map of, say, 896 into the middle of
+--- one of the next size the game knows (1024) and declares that one; the real one is only in its description.
+--- false for every other map, and whenever the description doesn't fit the declared size.
+---@param scenario UIScenarioInfoFile
+---@return number | false
+local function GeneratedSize(scenario)
+    local name, file, description, declared = scenario.name, scenario.map, scenario.description, scenario.size
+    if type(name) ~= 'string' or type(file) ~= 'string' or type(description) ~= 'string' or type(declared) ~= 'table'
+        or string.find(string.lower(name), GeneratedPrefix, 1, true) ~= 1
+        or string.find(string.lower(file), "/maps/" .. GeneratedPrefix, 1, true) ~= 1 then
+        return false
+    end
+    local _, _, digits = string.find(description, "Map Size: (%d+)")
+    local size = tonumber(digits or "")
+    if not size or declared[1] ~= declared[2] or size > declared[1] or size * 2 <= declared[1] then
+        return false
+    end
+    return size
+end
+
+--- A map's width and height in km as text ("20", "20"), or nil when it declares none.
+---@param scenario UIScenarioInfoFile
+---@return string | nil
+---@return string | nil
+function SizeInKm(scenario)
+    local generated = GeneratedSize(scenario)
+    if generated then
+        -- 1024 are 20 km; at most two decimals, without zeros at the end
+        local text = string.format("%.2f", generated * 20 / 1024)
+        text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "")
+        return text, text
+    end
+    local size = scenario.size
+    if type(size) ~= 'table' or not size[1] or not size[2] then
+        return nil
+    end
+    return tostring(math.floor(size[1] / 50)), tostring(math.floor(size[2] / 50))
+end
+
 -- The stock maps shipped with the game, by name — what the type filter, the
 -- hide-obsolete rule (an official map is never obsolete) and the random map option call official. Mirrors the legacy map browser's
 -- `OFFICAL_MAPS` (lua/ui/dialogs/mapselect.lua) so the two agree on what counts as official.

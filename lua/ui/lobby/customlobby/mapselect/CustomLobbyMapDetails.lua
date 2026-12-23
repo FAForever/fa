@@ -64,8 +64,8 @@ local Facts = {
     {
         Label = "<LOC lobui_0342>Size",
         Of = function(scenario)
-            local size = scenario.size
-            return size and math.floor(size[1] / 50) .. " x " .. math.floor(size[2] / 50) .. " km"
+            local width, height = CustomLobbyMapCatalog.SizeInKm(scenario)
+            return width and width .. " x " .. height .. " km"
         end,
     },
     {
