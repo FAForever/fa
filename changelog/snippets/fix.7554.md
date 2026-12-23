@@ -1,0 +1,1 @@
+- Fix the hotkeys for upgrading extractors, for the nearest idle engineer, and for repeat build in the keyboard build mode (#7554).
