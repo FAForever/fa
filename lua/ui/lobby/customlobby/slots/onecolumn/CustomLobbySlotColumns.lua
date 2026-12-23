@@ -25,10 +25,10 @@
 -- with a wide, flexible Nickname column in the middle. The column header row and every slot row read
 -- these same positions, so the headers line up over the values exactly.
 --
---   S  Flag  R  G  Nickname …  Avatar  Color  Faction  Team  CPU  Ready
+--   S  Flag  R  G  Nickname …  Avatar  Color  Faction  Team  CPU  Ping  Ready
 --
 -- The left group (#, flag, rating, games) is pinned to the left edge; the right group (color, faction,
--- team, cpu, ready) to the right edge; the Nickname fills the gap between them, so the table adapts to
+-- team, cpu, ping, ready) to the right edge; the Nickname fills the gap between them, so the table adapts to
 -- the slot area's width while keeping the columns aligned. The avatar sits at the end of the
 -- Nickname column, so a player without one leaves no hole in the row. All sizes are UNscaled px — the
 -- helpers apply `ScaleNumber`. Start-aligned contents (never right-aligned numbers), as elsewhere.
@@ -46,16 +46,17 @@ local LeftCols = {
 
 -- the Nickname column fills from here to the right group
 local NameLeftX = 146
-local NameRightGap = 334
+local NameRightGap = 360
 
 -- right-anchored columns: key -> { rightGap, width }, where rightGap is the px from the slot area's
 -- right edge to this column's RIGHT edge (so the column's left = Right - (rightGap + width))
 local RightCols = {
-    avatar  = { 362, 32 },     -- FAF avatars are 40x20; shown at the same 2:1 ratio
-    color   = { 268, 62 },
-    faction = { 172, 92 },     -- four small icons and the arrow
-    team    = { 112, 56 },
-    cpu     = { 46, 58 },
+    avatar  = { 388, 32 },     -- FAF avatars are 40x20; shown at the same 2:1 ratio
+    color   = { 300, 56 },
+    faction = { 206, 90 },     -- four small icons and the arrow
+    team    = { 150, 52 },
+    cpu     = { 94, 48 },
+    ping    = { 46, 40 },
     ready   = { 10, 30 },
 }
 
@@ -68,6 +69,7 @@ Headers = {
     { key = 'faction', text = "<LOC lobui_0215>Faction" },
     { key = 'team', text = "<LOC lobui_0216>Team" },
     { key = 'cpu', text = "<LOC lobui_0450>CPU", title = "CPU", help = "How long the player's computer takes for a test: the shorter the bar, the faster it is." },
+    { key = 'ping', text = "Ping", title = "Ping", help = "<LOC customlobby_0088>Your ping to each player in milliseconds. Green: connected to everyone. Amber: a connection is slow or still being made. Red: two players can't connect; hover to see which." },
     { key = 'ready', text = "<LOC lobui_0218>Ready" },
 }
 

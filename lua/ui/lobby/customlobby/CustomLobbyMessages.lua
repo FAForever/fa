@@ -538,6 +538,32 @@ CustomLobbyMessages = {
         end,
     },
 
+    -- Every peer tells everyone the pings it measures, for the connections dialog.
+    SharePings = {
+        ---@class UICustomLobbySharePingsMessage : UILobbyReceivedMessage
+        ---@field Pings table<UILobbyPeerId, number>
+
+        ---@param data UICustomLobbySharePingsMessage
+        Validate = function(lobby, data)
+            if type(data.Pings) ~= 'table' then
+                return false, "SharePings has no Pings table"
+            end
+            for _, ping in data.Pings do
+                if type(ping) ~= 'number' then
+                    return false, "SharePings entries must be numbers"
+                end
+            end
+            return true
+        end,
+        Accept = function(lobby, data)
+            return true
+        end,
+        ---@param data UICustomLobbySharePingsMessage
+        Handler = function(lobby, data)
+            CustomLobbyController.ProcessSharePings(lobby, data)
+        end,
+    },
+
     -- The host's authoritative snapshot of everyone's benchmarks.
     SetCpuBenchmarks = {
         ---@class UICustomLobbySetCpuBenchmarksMessage : UILobbyReceivedMessage

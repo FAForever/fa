@@ -46,7 +46,7 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
 local NoticeHeight = 20           -- as high as the heading row, which it lies over
-local NoticeRight = 345           -- clear of the headings of the columns on the right
+local NoticeRight = 371           -- clear of the headings of the columns on the right
 
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
 ---@field Trash TrashBag

@@ -36,6 +36,8 @@ local CustomLobbyClientLink = import("/lua/ui/lobby/customlobby/client/customlob
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyFactionBar = import("/lua/ui/lobby/customlobby/customlobbyfactionbar.lua")
+local CustomLobbyConnectionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyconnectionsderivedmodel.lua")
+local CustomLobbyPingPill = import("/lua/ui/lobby/customlobby/customlobbypingpill.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbySessionModel = import("/lua/ui/lobby/customlobby/models/customlobbysessionmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -50,6 +52,8 @@ local DefaultTitle = "Custom game"      -- shown until the host renames the game
 --- The least room between the title and the emblems.
 local TitleGap = 16
 
+local SettingsWidth, ConnectionsWidth = 100, 122
+
 ---@class UICustomLobbyHeader : Group
 ---@field Trash TrashBag
 ---@field Version Text
@@ -59,6 +63,10 @@ local TitleGap = 16
 ---@field ClientHit Bitmap
 ---@field ClientObserver LazyVar
 ---@field SettingsButton UICustomLobbyPlateButton
+---@field ConnectionsButton UICustomLobbyPlateButton    # not in an offline game
+---@field ConnectionsDot Bitmap       # in the colour of the worst connection
+---@field ConnectionsObserver LazyVar
+---@field SinglePlayerObserver LazyVar
 ---@field TitleObserver LazyVar
 local CustomLobbyHeader = Class(Group) {
 
@@ -85,6 +93,7 @@ local CustomLobbyHeader = Class(Group) {
             end,
         })
 
+        self:CreateConnections()
         self:CreateClientSign()
 
         local session = CustomLobbySessionModel.GetSingleton()
@@ -103,10 +112,40 @@ local CustomLobbyHeader = Class(Group) {
             local room = self.Factions.Left() - self.Title.Left() - LayoutHelpers.ScaleNumber(TitleGap)
             return math.max(1, math.min(self.Title.TextAdvance(), room))
         end)
-        Layouter(self.SettingsButton):AtRightIn(self, 12):AtVerticalCenterIn(self):Width(112):Height(Controls.PlateHeight):End()
-        Layouter(self.Version):AnchorToLeft(self.SettingsButton, 14):AtVerticalCenterIn(self):End()
+        Layouter(self.SettingsButton):AtRightIn(self, 12):AtVerticalCenterIn(self):Width(SettingsWidth):Height(Controls.PlateHeight):End()
+        Layouter(self.ConnectionsButton):AnchorToLeft(self.SettingsButton, 6):AtVerticalCenterIn(self):Width(ConnectionsWidth):Height(Controls.PlateHeight):End()
+        Layouter(self.ConnectionsButton.Label):AtHorizontalCenterIn(self.ConnectionsButton, 7):End()
+        Layouter(self.ConnectionsDot):AnchorToLeft(self.ConnectionsButton.Label, 6):AtVerticalCenterIn(self.ConnectionsButton):Width(6):Height(6)
+            :Over(self.ConnectionsButton, 3):End()
+        local singlePlayer = CustomLobbyLocalModel.GetSingleton().SinglePlayer
+        Layouter(self.Version):AtVerticalCenterIn(self):End()
+        self.Version.Right:Set(function()
+            local button = singlePlayer() and self.SettingsButton or self.ConnectionsButton
+            return button.Left() - LayoutHelpers.ScaleNumber(12)
+        end)
+        self.Version.Left:Set(function() return self.Version.Right() - self.Version.Width() end)
         Layouter(self.ClientDot):AnchorToLeft(self.Version, 7):AtVerticalCenterIn(self):Width(6):Height(6):End()
         Layouter(self.ClientHit):AtCenterIn(self.ClientDot):Width(18):Height(18):Over(self.ClientDot, 1):End()
+    end,
+
+    --- The button that shows how everyone is connected. Its dot says at once whether something is wrong.
+    ---@param self UICustomLobbyHeader
+    CreateConnections = function(self)
+        self.ConnectionsButton = Controls.CreatePlateButton(self, {
+            Label = "<LOC customlobby_0087>Connections", Title = "<LOC customlobby_0087>Connections",
+            Body = "<LOC customlobby_0097>Shows how each player is connected to each other.",
+            OnClick = function()
+                import("/lua/ui/lobby/customlobby/customlobbyconnectionsdialog.lua").Open(GetFrame(0))
+            end,
+        })
+        self.ConnectionsDot = UIUtil.CreateBitmapColor(self.ConnectionsButton, Style.Color.Positive)
+        self.ConnectionsDot:DisableHitTest()
+        self.ConnectionsObserver = self.Trash:Add(LazyVarDerive(CustomLobbyConnectionsDerivedModel.GetConnectionsVar(), function(connectionsLazy)
+            self.ConnectionsDot:SetSolidColor(CustomLobbyPingPill.Colors[connectionsLazy().State])
+        end))
+        self.SinglePlayerObserver = self.Trash:Add(LazyVarDerive(CustomLobbyLocalModel.GetSingleton().SinglePlayer, function(singlePlayerLazy)
+            self.ConnectionsButton:SetHidden(singlePlayerLazy())
+        end))
     end,
 
     --- Whether the lobby and the client talk to each other. There is nothing to see without a client that can.

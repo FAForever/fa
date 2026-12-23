@@ -22,7 +22,7 @@
 
 -- The thin slot presentation: one full-width, single-line row used by the one-column layout —
 --
---   1  de  1200  340  PlayerName      ▾   ▣ ▾  Cybran ▾  1 ▾  ▬▬──  ☑
+--   1  de  1200  340  PlayerName      ▾   ▣ ▾  Cybran ▾  1 ▾  ▬▬──  (40)  ☑
 --
 -- It is pure arrangement over CustomLobbySlotBase: it builds the widgets, lays them out in a row,
 -- and assigns the base's normalised player / CPU views to them. All behaviour (subscriptions, CPU
@@ -35,6 +35,7 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local StatusBar = import("/lua/maui/statusbar.lua").StatusBar
 local CustomLobbyCpuTest = import("/lua/ui/lobby/customlobby/customlobbycputest.lua")
 local CustomLobbySlotBase = import("/lua/ui/lobby/customlobby/slots/customlobbyslotbase.lua").SlotBase
+local CustomLobbyPingPill = import("/lua/ui/lobby/customlobby/customlobbypingpill.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
 
@@ -54,6 +55,7 @@ local FieldHeight = 20
 ---@field FactionIcons Group
 ---@field Cpu Text
 ---@field CpuBar StatusBar
+---@field Ping UICustomLobbyPingPill
 ---@field Team Text
 ---@field Ready Bitmap
 ---@field CpuHover Bitmap
@@ -95,6 +97,7 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         self.CpuBar = StatusBar(self, 0, CustomLobbyCpuTest.MaxRating, false, false,
             UIUtil.UIFile('/game/unit_bmp/bar_black_bmp.dds'), UIUtil.UIFile('/game/unit_bmp/bar_purple_bmp.dds'), true)
         self.CpuBar:DisableHitTest(true)
+        self.Ping = CustomLobbyPingPill.Create(self)
         self.Team = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
         self.Ready = Bitmap(self)
         self.Ready:SetAlpha(0.0)
@@ -125,7 +128,7 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.Name):Left(Columns.NameLeftEdge(self)):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self, Style.TextDrop):End()
         self.Name:SetClipToWidth(true)
 
-        -- right group: avatar · color · faction · team · cpu · ready
+        -- right group: avatar · color · faction · team · cpu · ping · ready
         Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(16):AtVerticalCenterIn(self):End()
         Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color', 6)):AtVerticalCenterIn(self):Width(30):Height(11):End()
         Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction', 6)):AtVerticalCenterIn(self):End()
@@ -133,6 +136,7 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.Team):Left(Columns.LeftEdge(self, 'team', 8)):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.CpuBar):Left(Columns.LeftEdge(self, 'cpu')):Width(Columns.Width('cpu')):AtVerticalCenterIn(self):End()
         Layouter(self.Cpu):Left(Columns.LeftEdge(self, 'cpu')):AtVerticalCenterIn(self, Style.TextDrop):End()
+        Layouter(self.Ping):Left(Columns.LeftEdge(self, 'ping')):Width(Columns.Width('ping')):AtVerticalCenterIn(self):Height(CustomLobbyPingPill.Height):Over(self, 20):End()
         Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):AtVerticalCenterIn(self):Width(28):Height(28):End()
 
         Layouter(self.Fields.name)

@@ -2,11 +2,14 @@
 
     python scripts/GenerateClientSkins.py <the client's ui/src/design-system/tokens.css> <FAF's gamedata/textures.nx2>
 
+The client's icons (textures/ui/common/client/icons) come from the Icon.tsx beside its tokens.
+
 For each theme of the client it writes the textures of a skin (textures/ui/client-<theme>) and the theme's
 colours (lua/ui/lobby/customlobby/CustomLobbyThemes.lua), and the signs of the game's own look (client-vanilla). Run it again when the client changes its tokens.
 Needs Pillow. The signs on the tool buttons are the game's own, taken from the released textures and this repository.
 """
 import io
+import math
 import os
 import re
 import struct
@@ -187,6 +190,124 @@ def signs(out, text, muted, subtle, accent, rating):
         save(paste(blank(18, 18), small_lock, (18 - small_lock.width) // 2, 17 - small_lock.height), out, 'client', 'lock_%s.dds' % state)
 
 
+# the icons the lobby uses, by their names in the client
+ICONS = ['maps', 'mods', 'info', 'settings', 'search', 'filter', 'refresh', 'changelog', 'logout', 'globe', 'folder', 'units']
+
+
+def arc(x0, y0, rx, ry, turn, large, sweep, x1, y1):
+    """The points of an SVG arc after its first one."""
+    if (x0, y0) == (x1, y1):
+        return []
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    dx, dy = (x0 - x1) / 2, (y0 - y1) / 2
+    x, y = c * dx + s * dy, c * dy - s * dx
+    grow = math.sqrt(max(1, (x / rx) ** 2 + (y / ry) ** 2))
+    rx, ry = rx * grow, ry * grow
+    under = (rx * y) ** 2 + (ry * x) ** 2
+    k = math.sqrt(max(0, (rx * ry) ** 2 - under) / under) * (1 if large != sweep else -1)
+    cx, cy = k * rx * y / ry, -k * ry * x / rx
+    start = math.atan2((y - cy) / ry, (x - cx) / rx)
+    span = math.atan2((-y - cy) / ry, (-x - cx) / rx) - start
+    if sweep and span < 0:
+        span += 2 * math.pi
+    elif not sweep and span > 0:
+        span -= 2 * math.pi
+    mx, my = c * cx - s * cy + (x0 + x1) / 2, s * cx + c * cy + (y0 + y1) / 2
+    steps = max(2, round(abs(span) * 8))
+    points = []
+    for i in range(1, steps + 1):
+        a = start + span * i / steps
+        u, v = rx * math.cos(a), ry * math.sin(a)
+        points.append((c * u - s * v + mx, s * u + c * v + my))
+    return points
+
+
+def trace(path):
+    """The lines of an SVG path of moves, lines, curves and arcs."""
+    tokens = re.findall(r'[A-Za-z]|-?(?:\d*\.\d+|\d+)', path)
+    lines, at, x, y, command = [], 0, 0, 0, ''
+
+    def take(count):
+        nonlocal at
+        values = []
+        for index in range(count):
+            token = tokens[at]
+            # the two flags of an arc may stand without a space before the next number
+            if command in 'aA' and index in (3, 4) and len(token) > 1:
+                tokens[at:at + 1] = [token[0], token[1:]]
+                token = tokens[at]
+            values.append(float(token))
+            at += 1
+        return values
+    while at < len(tokens):
+        if tokens[at].isalpha():
+            command = tokens[at]
+            at += 1
+        ox, oy = (x, y) if command.islower() else (0, 0)
+        kind = command.lower()
+        if kind == 'z':
+            lines[-1].append(lines[-1][0])
+            x, y = lines[-1][0]
+            continue
+        if kind == 'm':
+            dx, dy = take(2)
+            x, y = ox + dx, oy + dy
+            lines.append([(x, y)])
+            command = 'l' if command == 'm' else 'L'
+            continue
+        if not lines[-1] or lines[-1][-1] != (x, y):
+            lines.append([(x, y)])
+        if kind == 'l':
+            dx, dy = take(2)
+            points = [(ox + dx, oy + dy)]
+        elif kind == 'h':
+            points = [(ox + take(1)[0], y)]
+        elif kind == 'v':
+            points = [(x, oy + take(1)[0])]
+        elif kind == 'c':
+            v = take(6)
+            p = [(x, y)] + [(ox + v[i], oy + v[i + 1]) for i in (0, 2, 4)]
+            points = [tuple(sum(w * q[axis] for w, q in zip(((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3), p))
+                            for axis in (0, 1)) for t in (i / 12 for i in range(1, 13))]
+        elif kind == 'a':
+            rx, ry, turn, large, sweep, dx, dy = take(7)
+            points = arc(x, y, rx, ry, turn, large, sweep, ox + dx, oy + dy)
+        else:
+            raise ValueError(command)
+        lines[-1] += points
+        if points:
+            x, y = points[-1]
+    return lines
+
+
+def icons(source):
+    """The client's icons in white, for the lobby to colour, twice as large as they are shown."""
+    out = os.path.join(ROOT, 'textures', 'ui', 'common', 'client', 'icons')
+    size, white = 28, (255, 255, 255, 255)
+    for name in ICONS:
+        body = re.search(r'\n    %s: <>(.*?)</>,' % name, source, re.S).group(1)
+        lines = []
+        for tag, attributes in re.findall(r'<(\w+) ([^>]*?) ?/>', body):
+            a = dict(re.findall(r'([\w-]+)="([^"]*)"', attributes))
+            if tag == 'path':
+                lines += trace(a['d'])
+            elif tag == 'circle':
+                x, y, r = float(a['cx']), float(a['cy']), float(a['r'])
+                lines += trace('M%f %fA%f %f 0 0 1 %f %fA%f %f 0 0 1 %f %f' % (x - r, y, r, r, x + r, y, r, r, x - r, y))
+            elif tag == 'rect':
+                x, y, w, h = (float(a[k]) for k in ('x', 'y', 'width', 'height'))
+                lines += trace('M%f %fh%fv%fh%fz' % (x, y, w, h, -w))
+            else:
+                raise ValueError(tag)
+        image = blank(size, size)
+        for line in lines:
+            image = Image.alpha_composite(image, stroke(size, line, white, 1.8 * size / 24))
+        save(image, out, name + '.dds')
+    licence = re.search(r'\* (Lucide|The icon drawings).*?\*/', source, re.S).group(0)
+    with open(os.path.join(out, 'LICENSE.txt'), 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('\n'.join(re.sub(r'^ ?\*/? ?', '', line) for line in licence.split('\n')).strip() + '\n')
+
+
 def mix(c, percent, ground):
     """The client's `color-mix(in srgb, c percent%, ground)`."""
     return over((*c[:3], round(255 * percent / 100)), ground)
@@ -217,6 +338,8 @@ def build(name, t):
     box('ghost_up', raised, line)
     box('ghost_over', hover, strong)
     box('ghost_dis', None, line)
+    for look, tone in (('good', 'ok'), ('warn', 'warn-text'), ('bad', 'error')):
+        box('pill_' + look, mix(get(tone), 12, surface), mix(get(tone), 35, surface), 5)
     box('primary_up', accent, None)
     box('primary_over', over((*accent[:3], 224), surface), None)
     box('primary_dis', over((*accent[:3], 40), surface), None)
@@ -322,6 +445,7 @@ def build(name, t):
 def main():
     BUTTONS.update(read_buttons(sys.argv[2]))
     themes = read_themes(sys.argv[1])
+    icons(open(os.path.join(os.path.dirname(sys.argv[1]), 'Icon.tsx'), encoding='utf-8').read())
     style = open(os.path.join(ROOT, 'lua', 'ui', 'lobby', 'customlobby', 'CustomLobbyStyle.lua'), encoding='utf-8').read()
     lines = [style.replace('\r\n', '\n').split('\n\n')[0], '',
              "-- The colours of the FAF client's themes. Generated by scripts/GenerateClientSkins.py from the client's design",

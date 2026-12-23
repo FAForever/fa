@@ -56,6 +56,7 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
 local CustomLobbyMenus = import("/lua/ui/lobby/customlobby/customlobbymenus.lua")
 local CustomLobbySlotPickers = import("/lua/ui/lobby/customlobby/slots/customlobbyslotpickers.lua")
+local CustomLobbyConnectionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyconnectionsderivedmodel.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
@@ -132,6 +133,8 @@ local FactionIconGap = 2
 ---@field Games? Text
 ---@field Flag? Bitmap
 ---@field Avatar? Bitmap
+---@field Ping? UICustomLobbyPingPill
+---@field ConnectionsObserver LazyVar
 ---@field Fields table<string, UICustomLobbyField>   # the drop-down strips: name, color, faction, team
 ---@field MenuZone Bitmap                           # over the name strip's arrow
 ---@field HoverOverlay UICustomLobbyHoverOverlay
@@ -200,6 +203,19 @@ local CustomLobbySlotBase = Class(Group) {
         self.SlotObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbySlotsDerivedModel.GetSlotsVar(), function(slotsLazy)
                 self:OnSlotChanged(slotsLazy()[slotIndex])
+            end))
+
+        if self.Ping then
+            self.Ping.Describe = function()
+                return CustomLobbyConnectionsDerivedModel.DescribePeer(
+                    CustomLobbyConnectionsDerivedModel.GetConnectionsVar()(), self.CurrentPlayer.OwnerID)
+            end
+            self.Ping.OnPress = function(event) self:HandleCpuHoverEvent(event) end
+        end
+        self.ConnectionsObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyConnectionsDerivedModel.GetConnectionsVar(), function(connectionsLazy)
+                connectionsLazy()
+                self:RenderPing()
             end))
 
         -- the seat's start spot on the map lights the row as the cursor on the row does
@@ -345,6 +361,21 @@ local CustomLobbySlotBase = Class(Group) {
         self.CpuBar:SetAlpha(rating and 1.0 or 0.0, true)
     end,
 
+    --- Paints how the player is connected. Of ourselves there is only something to see when a connection is missing.
+    ---@param self UICustomLobbySlotBase
+    RenderPing = function(self)
+        if not self.Ping then
+            return
+        end
+        local player = self.CurrentPlayer
+        local peer = player and player.Human and CustomLobbyConnectionsDerivedModel.GetConnectionsVar()().Peers[player.OwnerID]
+        if not peer or player.OwnerID == CustomLobbyLocalModel.GetSingleton().LocalPeerId() and peer.State == 'good' then
+            self.Ping:Clear()
+        else
+            self.Ping:Render(peer.State, peer.Ping)
+        end
+    end,
+
     --#endregion
 
     ---------------------------------------------------------------------------
@@ -359,6 +390,7 @@ local CustomLobbySlotBase = Class(Group) {
         self.CurrentPlayer = entry.Player
         self:RenderPlayer(entry.PlayerView or nil)
         self:RenderCpu(entry.CpuView or nil)
+        self:RenderPing()
 
         -- feature: highlight the seat of the local peer
         self:RenderBackground()

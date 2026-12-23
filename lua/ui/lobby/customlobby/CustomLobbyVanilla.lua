@@ -75,6 +75,8 @@ Shapes = {
     menu = { Fill = Colors.Popup, Edge = Colors.Border },
     field = { Fill = Colors.SurfaceSunken, Edge = Colors.BorderSubtle },
     input = { Fill = Colors.SurfaceSunken, Edge = Colors.Border },
+    pill_good = { Fill = 'ff14261a', Edge = 'ff2f5c3a' }, pill_warn = { Fill = 'ff2b2212', Edge = 'ff69512a' },
+    pill_bad = { Fill = 'ff2e1212', Edge = 'ff7a2d2d' },
     field_over = { Fill = Colors.RowHover, Edge = Colors.BorderStrong },
     ghost_up = Plate('up'), ghost_over = Plate('over'), ghost_dis = Plate('dis'),
     primary_up = Plate('up'), primary_over = Plate('over'), primary_dis = Plate('dis'),

@@ -945,6 +945,7 @@ function OnHosting(instance)
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(PeerKeepAliveThread, instance))
     instance.Trash:Add(ForkThread(PingThread, instance))
+    instance.Trash:Add(ForkThread(ConnectionThread, instance))
 
     -- the host picks the map, so have the list ready by the time they open it
     import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua").Prepare()
@@ -987,6 +988,7 @@ function OnConnectionToHostEstablished(instance, localId, localName, hostId)
     instance.Trash:Add(ForkThread(ShareCpuBenchmarkThread, instance))
     instance.Trash:Add(ForkThread(HostKeepAliveThread, instance, hostId))
     instance.Trash:Add(ForkThread(PingThread, instance))
+    instance.Trash:Add(ForkThread(ConnectionThread, instance))
 end
 
 --- Readable texts for the engine's / our ejection reason keys; anything else is shown as sent.
@@ -1659,13 +1661,17 @@ local function GetConnectedPeers(instance)
     return peers
 end
 
+--- How often a peer tells the others its pings at most, in seconds.
+local SharePingsDelay = 6
+
 --- Every peer: reads its own ping to each connected peer from the engine every two
 --- seconds into the local model (`Pings`), which the slots and the observer list show (Stories L37,
---- L64, L132). Never synced — each player sees its own links, as in the legacy lobby. Rounded to 10 ms
+--- L64, L132), and now and then shares them with the others (`SharePings`). Rounded to 10 ms
 --- and only written on a change, so a steady ping doesn't re-render the slots.
 ---@param instance UICustomLobbyInstance
 function PingThread(instance)
     local model = CustomLobbyLocalModel.GetSingleton()
+    local shared, sharedAt = {}, 0
     while not IsDestroyed(instance) do
         local pings = {}
         for _, peer in GetConnectedPeers(instance) do
@@ -1676,7 +1682,67 @@ function PingThread(instance)
         if not table.equal(pings, model.Pings()) then
             model.Pings:Set(pings)
         end
+        local now = GetSystemTimeSeconds()
+        if now - sharedAt >= SharePingsDelay and not table.equal(pings, shared) then
+            shared, sharedAt = pings, now
+            instance:BroadcastData({ Type = 'SharePings', Pings = pings })
+        end
         WaitSeconds(2)
+    end
+end
+
+--- Another peer's pings.
+---@param instance UICustomLobbyInstance
+---@param data UICustomLobbySharePingsMessage
+function ProcessSharePings(instance, data)
+    CustomLobbyLocalModel.SetPeerPings(CustomLobbyLocalModel.GetSingleton(), data.SenderID, data.Pings)
+end
+
+--- Everyone in the lobby but the AIs: those on a seat in its order, then the observers. Reads model LazyVars only.
+---@return UICustomLobbyPlayer[]
+function GetPeople()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local people = {}
+    for slot = 1, CustomLobbyLaunchModel.MaxSlots do
+        local player = launch.Players[slot]()
+        if player and player.Human then
+            table.insert(people, player)
+        end
+    end
+    for _, observer in launch.Observers() or {} do
+        table.insert(people, observer)
+    end
+    return people
+end
+
+--- Every peer: keeps the pairs that can't connect (`FailedLinks`), and tells the server when we are connected to
+--- everyone and when not, in the words of the autolobby.
+---@param instance UICustomLobbyInstance
+function ConnectionThread(instance)
+    local CustomLobbyConnections = import("/lua/ui/lobby/customlobby/customlobbyconnections.lua")
+    local model = CustomLobbyLocalModel.GetSingleton()
+    local since, status = {}, false
+    while not IsDestroyed(instance) do
+        local localId, connections = model.LocalPeerId(), model.PeerConnections()
+        local ids, reached = {}, true
+        for _, player in GetPeople() do
+            table.insert(ids, player.OwnerID)
+            reached = reached and (player.OwnerID == localId
+                or CustomLobbyConnections.AreConnected(connections, localId, localId, player.OwnerID))
+        end
+        local now = GetSystemTimeSeconds()
+        since = CustomLobbyConnections.TrackWaiting(since, ids, connections, localId, now)
+        local failed = CustomLobbyConnections.FailedPairs(since, now)
+        if not table.equal(failed, model.FailedLinks()) then
+            model.FailedLinks:Set(failed)
+        end
+
+        local latest = reached and 'Ready' or 'Missing local peers'
+        if table.getn(ids) > 1 and latest ~= status then
+            status = latest
+            instance:SendLaunchStatusToServer(latest)
+        end
+        WaitSeconds(1)
     end
 end
 

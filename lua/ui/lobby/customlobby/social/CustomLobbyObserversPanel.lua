@@ -34,6 +34,8 @@ local Grid = import("/lua/maui/grid.lua").Grid
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
+local CustomLobbyConnectionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyconnectionsderivedmodel.lua")
+local CustomLobbyPingPill = import("/lua/ui/lobby/customlobby/customlobbypingpill.lua")
 local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
@@ -47,14 +49,15 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local RowHeight = 17
 local ScrollGap = 26
 local RatingWidth = 40
-local CpuWidth = 92    -- "C:180 · 120 ms"
+local CpuWidth = 40    -- "C:180"
+local PingWidth = 40
 local RemoveWidth = 16
 
 ---@class UICustomLobbyObserversPanel : Group
 ---@field Grid Grid
 ---@field Scrollbar Scrollbar | false
 ---@field Trash TrashBag
----@field Data LazyVar           # what the rows show: teams, observers, who may remove them, CPU, ping
+---@field Data LazyVar           # what the rows show: teams, observers, who may remove them, CPU, connections
 ---@field DataObserver LazyVar
 local CustomLobbyObserversPanel = ClassUI(Group) {
 
@@ -78,7 +81,7 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
                 IsHost = localModel.IsHost(),
                 LocalId = localModel.LocalPeerId(),
                 Benchmarks = localModel.CpuBenchmarks() or {},
-                Pings = localModel.Pings() or {},
+                Connections = CustomLobbyConnectionsDerivedModel.GetConnectionsVar()(),
             }
         end)
     end,
@@ -164,21 +167,22 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         name:SetColor(ownerId == data.LocalId and Style.Color.NameOwn or Style.Color.NamePlayer)
         name:DisableHitTest()
 
-        -- CPU, then our own ping to the observer when the engine knows it (Story L64)
-        local cpuText = CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId])
-        local ping = data.Pings[ownerId]
-        if ping and ownerId ~= data.LocalId then
-            cpuText = cpuText .. (cpuText ~= "" and " · " or "") .. math.floor(ping) .. " ms"
-        end
-        local cpu = UIUtil.CreateText(row, cpuText, Style.Size.Small, Style.Font.Body)
-        cpu:SetColor((ping and ping >= CustomLobbySlotsDerivedModel.PoorPing) and Style.Color.Warning or Style.Color.TextSecondary)
+        local cpu = UIUtil.CreateText(row, CustomLobbySlotsDerivedModel.CpuLabel(data.Benchmarks[ownerId]), Style.Size.Small, Style.Font.Body)
+        cpu:SetColor(Style.Color.TextSecondary)
         cpu:DisableHitTest()
         local rating = UIUtil.CreateText(row, observer.PL and tostring(observer.PL) or "", Style.Size.Small, Style.Font.Body)
         rating:SetColor(Style.Color.White)
         rating:DisableHitTest()
 
         -- the columns end at the same place whether or not the row can be removed
-        Layouter(cpu):AtRightIn(row, RemoveWidth + Style.Space.Sm):AtVerticalCenterIn(row):Width(CpuWidth):End()
+        local ping = CustomLobbyPingPill.Create(row)
+        ping.Describe = function() return CustomLobbyConnectionsDerivedModel.DescribePeer(data.Connections, ownerId) end
+        local peer = data.Connections.Peers[ownerId]
+        if peer and (ownerId ~= data.LocalId or peer.State ~= 'good') then
+            ping:Render(peer.State, peer.Ping)
+        end
+        Layouter(ping):AtRightIn(row, RemoveWidth + Style.Space.Sm):AtVerticalCenterIn(row):Width(PingWidth):Height(CustomLobbyPingPill.Height):End()
+        Layouter(cpu):AnchorToLeft(ping, Style.Space.Md):AtVerticalCenterIn(row):Width(CpuWidth):End()
         Layouter(rating):AnchorToLeft(cpu, Style.Space.Sm):AtVerticalCenterIn(row):Width(RatingWidth):End()
         Layouter(name):AtLeftIn(row):AnchorToLeft(rating, Style.Space.Sm):AtVerticalCenterIn(row):End()
         name:SetClipToWidth(true)

@@ -62,6 +62,8 @@ local Instance = nil
 ---@field PeerConnections LazyVar<table<UILobbyPeerId, UILobbyPeerId[]>>           # connectivity matrix: peer id -> the peers it holds a connection to (engine `EstablishedPeers`)
 ---@field PeerMods      LazyVar<table<UILobbyPeerId, table<string, true>>>         # host-side: peer id -> the sim mods it has installed (`SetAvailableMods`)
 ---@field Pings         LazyVar<table<UILobbyPeerId, number>>                      # our own ping (ms) to each connected peer, from the engine's peer list
+---@field PeerPings     LazyVar<table<UILobbyPeerId, table<UILobbyPeerId, number>>>   # what the others measure: peer id -> its pings (`SharePings`)
+---@field FailedLinks   LazyVar<table<string, true>>                              # the pairs that can't connect, by `CustomLobbyConnections.PairKey`
 ---@field HoveredSlot   LazyVar<number | false>                                   # the seat whose start spot on the map is under our cursor
 ---@field Destroyed     boolean
 local LocalModel = ClassSimple {
@@ -77,6 +79,8 @@ local LocalModel = ClassSimple {
         self.PeerConnections = Create({})
         self.PeerMods      = Create({})
         self.Pings         = Create({})
+        self.PeerPings     = Create({})
+        self.FailedLinks   = Create({})
         self.HoveredSlot   = Create(false)
         self.Destroyed     = false
     end,
@@ -148,7 +152,17 @@ function SetPeerMods(model, peerId, mods)
     model.PeerMods:Set(all)
 end
 
---- Drops a peer from the connectivity matrix: its own row, and its id from every other row.
+--- Records the pings a peer measures to the others (copy-then-Set).
+---@param model UICustomLobbyLocalModel
+---@param peerId UILobbyPeerId
+---@param pings table<UILobbyPeerId, number>
+function SetPeerPings(model, peerId, pings)
+    local all = table.copy(model.PeerPings())
+    all[peerId] = table.copy(pings)
+    model.PeerPings:Set(all)
+end
+
+--- Drops a peer from the connectivity matrix: its own row and its pings, and its id from every other row.
 ---@param model UICustomLobbyLocalModel
 ---@param peerId UILobbyPeerId
 function RemovePeerConnections(model, peerId)
@@ -165,6 +179,10 @@ function RemovePeerConnections(model, peerId)
         end
     end
     model.PeerConnections:Set(all)
+
+    local pings = table.copy(model.PeerPings())
+    pings[peerId] = nil
+    model.PeerPings:Set(pings)
 end
 
 --#endregion
@@ -184,6 +202,7 @@ function __moduleinfo.OnReload(newModule)
         handle.PeerConnections:Set(Instance.PeerConnections())
         handle.PeerMods:Set(Instance.PeerMods())
         handle.Pings:Set(Instance.Pings())
+        handle.PeerPings:Set(Instance.PeerPings())
     end
 end
 
