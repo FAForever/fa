@@ -267,7 +267,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self:UpdateScrollbar()
     end,
 
-    --- Builds a section header (Lobby / Scenario / one per mod): one quiet line. A click collapses or
+    --- Builds a section header (Lobby / Scenario / one per mod): in capitals on a lighter ground. A click collapses or
     --- expands the section (Story 178); a collapsed one shows how many options it hides.
     ---@param self UICustomLobbyOptionsPanel
     ---@param header { Header: string, Key: string, Collapsed: boolean, Count: number }
@@ -277,24 +277,23 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         LayoutHelpers.SetHeight(row, RowHeight)
         row.Width:Set(function() return self.OptionsGrid.Width() end)
 
+        local ground = Style.HeadingGround(row)
         local hover = Style.HoverOverlay(row)
-        Layouter(hover):Fill(row):End()
-        local line = Style.Divider(row)
-        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
+        Layouter(hover):Fill(row):Over(ground, 1):End()
 
-        local title = Truncate(LOC(header.Header), LabelMaxChars)
+        local title = Style.Capitals(Truncate(LOC(header.Header), LabelMaxChars))
         if header.Collapsed then
             title = title .. " (" .. header.Count .. ")"
         end
         local label = UIUtil.CreateText(row, title, Style.Size.Tiny, Style.Font.Body)
-        label:SetColor(Style.Color.TextMuted)
+        label:SetColor(Style.Color.TextBright)
         label:DisableHitTest()
-        Layouter(label):AtLeftIn(row):AtVerticalCenterIn(row):End()
+        Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row):Over(ground, 2):End()
 
-        local marker = UIUtil.CreateText(row, header.Collapsed and "+" or "–", Style.Size.Tiny, Style.Font.Body)
-        marker:SetColor(Style.Color.TextFaint)
+        local marker = UIUtil.CreateText(row, header.Collapsed and "+" or "–", Style.Size.Label, Style.Font.Strong)
+        marker:SetColor(Style.Color.TextBright)
         marker:DisableHitTest()
-        Layouter(marker):AtRightIn(row, 5):AtVerticalCenterIn(row):End()
+        Layouter(marker):AtRightIn(row, 8):AtVerticalCenterIn(row):Over(ground, 2):End()
 
         row:EnableHitTest()
         row.HandleEvent = function(_, event)

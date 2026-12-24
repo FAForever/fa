@@ -23,10 +23,10 @@
 -- What decides whether a map suits the game, in one strip under its preview: how large it is, for how many players, how
 -- many mass points and hydrocarbons it has, and what there is to reclaim on it.
 --
---   Size         Players    Mex / Hydro    Reclaim
---   20 x 20 km   8          120 m   8 h    49k m   334k e
+--    Size  | Players |  Mex / Hydro  |    Reclaim
+--    20 km |    8    |  120 m   8 h  | 49k m   334k e
 --
--- Where there is no room for four side by side, they stand in two rows (`folded`).
+-- Each is centred. Where there is no room for four side by side, they stand in two rows (`folded`), from the left.
 --
 -- The lobby's right column and the options dialog both have it. The owner sets the width; the strip has its height. It
 -- follows what the client counts (`CustomLobbyMapReclaim`), which it asks for the map it shows.
@@ -53,7 +53,7 @@ FoldedHeight = 82
 
 local ValueTop = 17
 local IconSize, IconGap = 14, 3
-local ValueGap = 8           -- between the two values of a cell
+local ValueGap = 6           -- between the two values of a cell
 local Unknown = "?"
 
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
@@ -138,7 +138,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
         cell.Label:SetColor(Style.Color.TextMuted)
         cell.Label:DisableHitTest()
         for index, value in ipairs(entry.Values) do
-            local text = UIUtil.CreateText(group, "", Style.Size.Label + 1, Style.Font.Strong)
+            local text = UIUtil.CreateText(group, "", Style.Size.Label, Style.Font.Strong)
             text:SetColor(Style.Color.TextBright)
             text:DisableHitTest()
             local icon = value.Icon and Bitmap(group, UIUtil.UIFile(value.Icon)) or false
@@ -169,15 +169,29 @@ local CustomLobbyMapFacts = ClassUI(Group) {
             cells[index] = cell
             local row = self.Folded and index > 2 and 1 or 0
             Layouter(cell.Group):AtTopIn(self, row * (FoldedHeight - Height)):Height(Height):End()
-            Layouter(cell.Label):AtLeftIn(cell.Group):AtTopIn(cell.Group):End()
+            Layouter(cell.Label):AtTopIn(cell.Group):End()
+            if self.Folded then
+                LayoutHelpers.AtLeftIn(cell.Label, cell.Group)
+            else
+                LayoutHelpers.AtHorizontalCenterIn(cell.Label, cell.Group)
+            end
 
             local values, previous = cell.Values, false
+            -- not from where they are: that depends on how wide all cells are
+            local function valuesWidth()
+                local wide = 0
+                for place, value in ipairs(values) do
+                    wide = wide + (place > 1 and scale(ValueGap) or 0) + value.Text.TextAdvance()
+                        + (value.Icon and scale(IconSize + IconGap) or 0)
+                end
+                return wide
+            end
             for _, entryValue in ipairs(values) do
                 local text, icon, before = entryValue.Text, entryValue.Icon, previous
                 Layouter(text):AtTopIn(cell.Group, ValueTop):End()
                 text.Left:Set(function()
                     local left = before and before.Text.Left() + before.Text.TextAdvance() + scale(ValueGap) + (before.Icon and scale(IconSize + IconGap) or 0)
-                        or cell.Group.Left()
+                        or cell.Group.Left() + (self.Folded and 0 or (cell.Group.Width() - valuesWidth()) / 2)
                     return math.floor(left)
                 end)
                 if icon then
@@ -186,15 +200,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
                 end
                 previous = entryValue
             end
-            -- not from where they are: that depends on how wide all cells are
-            cell.Group.Width:Set(function()
-                local wide = 0
-                for place, value in ipairs(values) do
-                    wide = wide + (place > 1 and scale(ValueGap) or 0) + value.Text.TextAdvance()
-                        + (value.Icon and scale(IconSize + IconGap) or 0)
-                end
-                return math.ceil(math.max(cell.Label.TextAdvance(), wide))
-            end)
+            cell.Group.Width:Set(function() return math.ceil(math.max(cell.Label.TextAdvance(), valuesWidth())) end)
         end
 
         if self.Folded then
@@ -205,7 +211,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
             return
         end
 
-        -- the room that is left goes between the cells, with a line in the middle
+        -- the room that is left goes around the cells, with a line in the middle between two
         self.Used = self.Trash:Add(LazyVarCreate(0))
         self.Used:Set(function()
             local used = 0
@@ -215,7 +221,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
             return used
         end)
         local count = table.getn(cells)
-        local function gap() return math.max(scale(6), (self.Width() - self.Used()) / (count - 1)) end
+        local function gap() return math.max(scale(4), (self.Width() - self.Used()) / count) end
         for index, cell in ipairs(cells) do
             local own, before = cell, cells[index - 1]
             if before then
@@ -223,7 +229,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
                 Layouter(own.Line):AtTopIn(self, 3):AtBottomIn(self, 3):Width(1):End()
                 own.Line.Left:Set(function() return math.floor(own.Group.Left() - gap() / 2) end)
             else
-                own.Group.Left:Set(function() return self.Left() end)
+                own.Group.Left:Set(function() return math.floor(self.Left() + math.max(0, self.Width() - self.Used() - (count - 1) * gap()) / 2) end)
             end
         end
     end,
@@ -239,7 +245,9 @@ local CustomLobbyMapFacts = ClassUI(Group) {
             return
         end
         local width, height = CustomLobbyMapCatalog.SizeInKm(scenario)
-        self.Texts.Size:SetText((width or Unknown) .. " x " .. (height or Unknown) .. " km")
+        -- a square map with one number, as in the list of maps: next to the reclaim there is no room for both
+        self.Texts.Size:SetText(width and width == height and width .. " km"
+            or (width or Unknown) .. " x " .. (height or Unknown) .. " km")
         self.Texts.Players:SetText(tostring(armies))
 
         local tip = self.Cells.Deposits.Tip

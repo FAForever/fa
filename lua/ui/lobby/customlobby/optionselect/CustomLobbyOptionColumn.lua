@@ -228,10 +228,10 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     CreateHeading = function(self, title)
         local row = Group(self.Grid)
         LayoutHelpers.SetDimensions(row, self.ContentWidth, self.RowHeight)
+        local ground = Style.HeadingGround(row)
         local label = Controls.CreateCaption(row, title)
-        Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row, 2):End()
-        local line = Style.Divider(row)
-        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
+        label:SetColor(Style.Color.TextBright)
+        Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row):Over(ground, 1):End()
         return row
     end,
 

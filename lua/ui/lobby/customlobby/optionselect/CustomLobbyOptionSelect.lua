@@ -34,15 +34,15 @@
 --   [All on][off ]  [ Random     ]   └────────────┘    [Units][Reset]
 --                                                      [Cancel][ OK ]
 --
--- In a window too narrow for four columns the picked map is a low card under the maps:
+-- In a window too narrow for four columns the picked map is a low card over the maps:
 --
---   Mods            Map                          Options
---   ┌────────────┐  ┌─────────────────────────┐  ┌────────────┐
---   │            │  │                         │  │            │
---   │            │  └─────────────────────────┘  │            │
---   │            │  ┌─────────┬ name ──────────┐  │            │
+--   Mods            Selected map                  Options
+--   ┌────────────┐  ┌─────────┬ name ──────────┐  ┌────────────┐
 --   │            │  │ preview │ facts          │  │            │
---   └────────────┘  └─────────┴────────────────┘  └────────────┘
+--   │            │  └─────────┴────────────────┘  │            │
+--   │            │  Map                           │            │
+--   │            │  ┌──────────────────────────┐  │            │
+--   └────────────┘  └──────────────────────────┘  └────────────┘
 --
 -- Who doesn't host, and the host while everyone is ready, gets the same dialog to look at (`Viewing`): the mods, the
 -- picked map and the options, but no list of maps. It follows what the host changes. Only the player's own UI mods can
@@ -133,7 +133,7 @@ local Handle = CustomLobbyDialog.CreateHandle()
 ---@field SetupObserver LazyVar                   # viewing: what the host changes
 ---@field Shares number[]
 ---@field View UICustomLobbyOptionSelectView | false
----@field Narrow boolean                          # the picked map stands under the maps
+---@field Narrow boolean                          # the picked map stands over the maps
 ---@field Room LazyVar<string>                    # changes with the game's window
 ---@field RoomObserver LazyVar
 ---@field ResizeThread thread | false
@@ -274,8 +274,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         end
         if self.Narrow then
             Layouter(self.MapDetails):AtLeftIn(self.MapColumn):AtRightIn(self.MapColumn)
-                :AtBottomIn(self, LineBottom + 12 + CardGap):Height(CustomLobbyMapDetails.CompactHeight):End()
-            Layouter(self.MapColumn):AnchorToTop(self.MapDetails, ColumnGap):End()
+                :AtTopIn(self, ColumnsTop):Height(CustomLobbyMapDetails.CompactHeight):End()
+            Layouter(self.MapColumn):AnchorToBottom(self.MapDetails, ColumnGap):End()
         end
 
         Layouter(self.Line):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, LineBottom):Height(1):End()

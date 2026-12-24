@@ -40,6 +40,7 @@
 -- colour that a token already covers, use the token.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
+local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local Themes = import("/lua/ui/lobby/customlobby/customlobbythemes.lua")
@@ -182,6 +183,19 @@ function Divider(parent)
     local bitmap = Bitmap(parent)
     bitmap:SetSolidColor(Color.BorderSubtle)
     bitmap:DisableHitTest()
+    return bitmap
+end
+
+--- The ground of a heading in a list, lighter than the rows, so the heading doesn't pass for one of them.
+---@param row Control
+---@return Bitmap
+function HeadingGround(row)
+    local bitmap = Bitmap(row)
+    bitmap:SetSolidColor(Color.Border)
+    bitmap:DisableHitTest()
+    -- a gap below, or two headings in a row would run together
+    LayoutHelpers.FillParent(bitmap, row)
+    bitmap.Bottom:Set(function() return row.Bottom() - LayoutHelpers.ScaleNumber(1) end)
     return bitmap
 end
 
