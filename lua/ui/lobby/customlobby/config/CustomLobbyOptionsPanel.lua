@@ -128,6 +128,7 @@ end
 ---@field Editable boolean              # what `CanEdit` was when the rows were made
 ---@field ValueList Combo | false       # the open list of an option's values
 ---@field ValueBox Combo | false        # of the row whose list is open
+---@field ClosedBox Combo | false       # of the row whose list the current click has closed
 ---@field EditObserver LazyVar
 ---@field OptionsObserver LazyVar
 ---@field RestrictionsObserver LazyVar
@@ -149,6 +150,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.Editable = canEdit() and true or false
         self.ValueList = false
         self.ValueBox = false
+        self.ClosedBox = false
         self.RowHeight = CurrentRowHeight()
 
         self.HideDefaultsToggle = Controls.CreateCheckbox(self, "<LOC customlobby_0051>Only changed options", true, Style.Size.Small)
@@ -464,9 +466,14 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             end
             if (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.ValueBox ~= box then
                 PaintValueBox(box, event.Type == 'MouseEnter' and 'over' or 'up')
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
                 Tooltip.DestroyMouseoverDisplay()
-                self:OpenValueList(row, option, box)
+                -- the second click closes the list, and the drop-down may have done so already
+                if self.ValueBox == box then
+                    self:CloseValueList()
+                elseif self.ClosedBox ~= box then
+                    self:OpenValueList(row, option, box)
+                end
                 return true
             end
             return false
@@ -539,6 +546,11 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             return
         end
         self.ValueList = false
+        self.ClosedBox = self.ValueBox
+        ForkThread(function()
+            WaitFrames(1)
+            self.ClosedBox = false
+        end)
         if not IsDestroyed(self.ValueBox) then
             PaintValueBox(self.ValueBox, 'up')
         end

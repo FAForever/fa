@@ -470,9 +470,10 @@ local CustomLobbySlotBase = Class(Group) {
     --- see CustomLobbyMenus). Empty menus simply don't show.
     ---@param self UICustomLobbySlotBase
     ---@param event KeyEvent
-    OnRowContext = function(self, event)
+    ---@param anchor? Control     # what has the menu as its drop-down
+    OnRowContext = function(self, event, anchor)
         Tooltip.DestroyMouseoverDisplay()
-        CustomLobbyContextMenu.Show(CustomLobbyMenus.BuildSlotMenu(self.SlotIndex), event.MouseX, event.MouseY)
+        CustomLobbyContextMenu.Show(CustomLobbyMenus.BuildSlotMenu(self.SlotIndex), event.MouseX, event.MouseY, anchor)
     end,
 
     --- Starts a drag from this row. The press only becomes a drag once the cursor
@@ -565,22 +566,21 @@ local CustomLobbySlotBase = Class(Group) {
         return true
     end,
 
-    --- Opens the picker for an editable element, anchored at the cursor.
+    --- Opens the picker for an editable element, under its field.
     ---@param self UICustomLobbySlotBase
     ---@param kind "color" | "faction" | "team"
-    ---@param event KeyEvent
-    OpenPicker = function(self, kind, event)
+    OpenPicker = function(self, kind)
         local player = self.CurrentPlayer
         if not player then
             return
         end
-        local x, y = event.MouseX, event.MouseY
+        local field = self.Fields[kind]
         if kind == "color" then
-            CustomLobbySlotPickers.ShowColorPicker(self.SlotIndex, player, x, y)
+            CustomLobbySlotPickers.ShowColorPicker(self.SlotIndex, player, field)
         elseif kind == "faction" then
-            CustomLobbySlotPickers.ShowFactionPicker(self.SlotIndex, player, x, y)
+            CustomLobbySlotPickers.ShowFactionPicker(self.SlotIndex, player, field)
         elseif kind == "team" then
-            CustomLobbySlotPickers.ShowTeamPicker(self.SlotIndex, player, x, y)
+            CustomLobbySlotPickers.ShowTeamPicker(self.SlotIndex, player, field)
         end
     end,
 
@@ -595,13 +595,14 @@ local CustomLobbySlotBase = Class(Group) {
         if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
             self:HoverField(kind, event.Type == 'MouseEnter')
         end
-        if event.Type ~= 'ButtonPress' then
+        -- two quick clicks after the list was closed open it again
+        if event.Type ~= 'ButtonPress' and not (event.Type == 'ButtonDClick' and self:CanEdit(kind)) then
             return false
         end
         if event.Modifiers.Right then
             self:OnRowContext(event)
         elseif self:CanEdit(kind) then
-            self:OpenPicker(kind, event)
+            self:OpenPicker(kind)
         else
             self:OnRowPress(event)
         end
@@ -672,8 +673,8 @@ local CustomLobbySlotBase = Class(Group) {
         self.MenuZone = Bitmap(self)
         self.MenuZone:SetSolidColor(Style.Color.Transparent)
         self.MenuZone.HandleEvent = function(_, event)
-            if event.Type == 'ButtonPress' then
-                self:OnRowContext(event)
+            if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+                self:OnRowContext(event, not event.Modifiers.Right and self.MenuZone or nil)
                 return true
             elseif (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.Fields.name.State ~= 'dis' then
                 self.Fields.name:SetState(event.Type == 'MouseEnter' and 'over' or 'up')

@@ -95,6 +95,7 @@ local SideGap = 24               -- between the tools and the observers under th
 -- the shares of the areas that grow with the window, and the least they need
 local RightShare, RightMin, RightMax = 0.24, 256, 460
 local LowerShare, LowerMin = 0.36, 250
+local LowerLeast = 200           -- of the lower row, where all seats don't fit over it otherwise
 
 local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
 local LaunchWidth, LaunchHeight = 260, 48
@@ -450,7 +451,8 @@ local CustomLobbyInterface = Class(Group) {
         self.ChatArea.Height:Set(function()
             local room = content.Height() - scaled(HeaderHeight + FooterHeight + 2 * Margin + Gap)
             local lower = math.max(scaled(LowerMin), math.floor(room * LowerShare))
-            return math.max(lower, room - CustomLobbySlotsInterface.UsedHeight(room - lower))
+            -- in a low window the seats come first, or they would run into the chat
+            return math.max(scaled(LowerLeast), room - CustomLobbySlotsInterface.UsedHeight(room - lower))
         end)
         self.ChatArea.Top:Set(function() return self.ChatArea.Bottom() - self.ChatArea.Height() end)
         self.ChatArea.Right:Set(function() return self.Tools.Left() - scaled(Gap) end)

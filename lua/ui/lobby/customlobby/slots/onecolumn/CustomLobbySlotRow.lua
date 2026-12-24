@@ -124,7 +124,13 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.Flag):Left(Columns.LeftEdge(self, 'flag')):Width(Columns.Width('flag')):Height(12):AtVerticalCenterIn(self):End()
         Layouter(self.Rating):Left(Columns.CenteredEdge(self, 'rating', self.Rating)):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.Games):Left(Columns.CenteredEdge(self, 'games', self.Games)):AtVerticalCenterIn(self, Style.TextDrop):End()
-        Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(20):AtVerticalCenterIn(self):End()
+        -- a little smaller in the lowest rows, or those of two rows would touch
+        local function avatarHeight()
+            return math.min(LayoutHelpers.ScaleNumber(20), self.Height() - LayoutHelpers.ScaleNumber(2))
+        end
+        Layouter(self.Avatar):Right(Columns.RightEdge(self, 'avatar')):AtVerticalCenterIn(self)
+            :Height(avatarHeight):Width(function() return 2 * avatarHeight() end):End()
+        self.Avatar.Left:Set(function() return self.Avatar.Right() - self.Avatar.Width() end)
         Layouter(self.Name):Left(Columns.LeftEdge(self, 'name')):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self, Style.TextDrop):End()
         self.Name:SetClipToWidth(true)
 

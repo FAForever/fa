@@ -112,11 +112,15 @@ end
 
 --- The selected-path LazyVar, created + seeded on first call. Subscribe with `Derive` to react to
 --- background changes. Seeding rule: an explicit stored value (a path, or `false` for "None") is
---- honoured; with nothing stored yet there is no image, only the plain backdrop of the theme.
+--- honoured; with nothing stored yet it is the painting of our faction.
 ---@return LazyVar
 function GetSelectedLazy()
     if not SelectedLazy then
-        SelectedLazy = LazyVarCreate(Prefs.GetFromCurrentProfile(PrefsKey) or false)
+        local stored = Prefs.GetFromCurrentProfile(PrefsKey)
+        if stored == nil then
+            stored = FactionBackground
+        end
+        SelectedLazy = LazyVarCreate(stored)
     end
     return SelectedLazy
 end

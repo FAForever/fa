@@ -44,7 +44,7 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- a row gets as much height as the table has for it, within reason
-local MinRowHeight, MaxRowHeight = 20, 30
+local MinRowHeight, MaxRowHeight = 19, 30
 local ColumnHeaderHeight = 24     -- the column labels over the rows
 
 --- The height of a row, scaled.

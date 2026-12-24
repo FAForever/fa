@@ -836,6 +836,15 @@ function CreateCombo(parent, rows)
     combo._text:SetDropShadow(false)
     combo._list:SetColors(Style.Color.TextBody, Style.Color.Popup, Style.Color.TextBright, Style.Color.RowHover,
         Style.Color.TextBright, Style.Color.RowHover)
+    -- the second of two quick clicks closes it again, like a slow one
+    local handleEvent = combo.HandleEvent
+    combo.HandleEvent = function(control, event)
+        if event.Type == 'ButtonDClick' then
+            event = table.copy(event)
+            event.Type = 'ButtonPress'
+        end
+        return handleEvent(control, event)
+    end
     return combo
 end
 

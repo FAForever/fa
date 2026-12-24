@@ -168,7 +168,7 @@ local function CreateCover()
     local cover = Bitmap(GetFrame(0))
     cover:SetSolidColor(Style.Color.Transparent)
     cover.HandleEvent = function(control, event)
-        if event.Type == 'ButtonPress' then
+        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
             Hide()
             return true
         end
@@ -178,12 +178,34 @@ local function CreateCover()
     return cover
 end
 
---- Opens a context menu at the screen point, populated with `entries` (no-op for an
---- empty list). Replaces any menu already open.
+--- Places a list under the control that opens it, or over it where the window ends, or else beside it. So it leaves the
+--- control free, and a second click there closes the list.
+---@param list Control
+---@param anchor Control
+function PlaceUnder(list, anchor)
+    local frame = GetFrame(0)
+    local left, top = anchor.Left(), anchor.Bottom()
+    if top + list.Height() > frame.Bottom() then
+        if anchor.Top() - list.Height() >= frame.Top() then
+            top = anchor.Top() - list.Height()
+        elseif anchor.Right() + list.Width() <= frame.Right() then
+            left = anchor.Right()
+        else
+            left = anchor.Left() - list.Width()
+        end
+    end
+    -- fixed numbers, as the control may be gone before the list
+    list.Left:Set(math.max(0, math.min(left, frame.Right() - list.Width())))
+    list.Top:Set(math.max(0, math.min(top, frame.Bottom() - list.Height())))
+end
+
+--- Opens a context menu at the screen point, or under the control that has it as its drop-down, populated with `entries`
+--- (no-op for an empty list). Replaces any menu already open.
 ---@param entries UICustomLobbyContextMenuItem[]
 ---@param x number
 ---@param y number
-function Show(entries, x, y)
+---@param anchor? Control
+function Show(entries, x, y, anchor)
     Hide()
     if not entries or table.empty(entries) then
         return
@@ -203,11 +225,15 @@ function Show(entries, x, y)
     Instance.Depth:Set(baseDepth + 20)
     ModuleTrash:Add(Instance)
 
-    -- keep the menu fully on-screen
-    local left = math.min(x, frame.Right() - Instance.Width())
-    local top = math.min(y, frame.Bottom() - Instance.Height())
-    Instance.Left:Set(math.max(0, left))
-    Instance.Top:Set(math.max(0, top))
+    if anchor then
+        PlaceUnder(Instance, anchor)
+    else
+        -- keep the menu fully on-screen
+        local left = math.min(x, frame.Right() - Instance.Width())
+        local top = math.min(y, frame.Bottom() - Instance.Height())
+        Instance.Left:Set(math.max(0, left))
+        Instance.Top:Set(math.max(0, top))
+    end
 
     -- Esc closes the menu before it would reach the lobby's leave handler
     EscapeHandler.PushEscapeHandler(function() Hide() end)

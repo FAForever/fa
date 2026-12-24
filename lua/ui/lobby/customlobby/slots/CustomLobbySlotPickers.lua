@@ -39,6 +39,7 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local GameColors = import("/lua/gamecolors.lua").GameColors
 local Factions = import("/lua/factions.lua").Factions
+local CustomLobbyContextMenu = import("/lua/ui/lobby/customlobby/customlobbycontextmenu.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
@@ -91,7 +92,7 @@ local function CreateCover()
     local cover = Bitmap(GetFrame(0))
     cover:SetSolidColor(Style.Color.Transparent)
     cover.HandleEvent = function(control, event)
-        if event.Type == 'ButtonPress' then
+        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
             Hide()
             return true
         end
@@ -115,12 +116,11 @@ local function CreatePanel(width, height)
     return panel
 end
 
---- Shows `panel` at the screen point, kept on-screen, above the slot rows' raised hit area, with the
+--- Shows `panel` under the field that opens it, above the slot rows' raised hit area, with the
 --- click-outside cover and an Esc handler. Replaces any picker already open.
 ---@param panel Group
----@param x number
----@param y number
-local function Mount(panel, x, y)
+---@param anchor Control
+local function Mount(panel, anchor)
     local frame = GetFrame(0)
     local baseDepth = frame:GetTopmostDepth()
 
@@ -131,10 +131,7 @@ local function Mount(panel, x, y)
     ModuleTrash:Add(panel)
     Instance = panel
 
-    local left = math.min(x, frame.Right() - panel.Width())
-    local top = math.min(y, frame.Bottom() - panel.Height())
-    panel.Left:Set(math.max(0, left))
-    panel.Top:Set(math.max(0, top))
+    CustomLobbyContextMenu.PlaceUnder(panel, anchor)
 
     EscapeHandler.PushEscapeHandler(function() Hide() end)
 end
@@ -158,16 +155,15 @@ local function SelectedFactions(selected, indices)
     return out
 end
 
---- Opens the faction multi-toggle for `slot`'s player at the screen point. Each row is a faction with a
+--- Opens the faction multi-toggle for `slot`'s player under its field. Each row is a faction with a
 --- tick box; clicking toggles it and applies live (more than one ticked = random among them). The last
 --- ticked faction can't be un-ticked, so a player always has at least one allowed faction. Only the
 --- factions the map allows at this seat's start spot are offered (per-map faction availability); when
 --- the map places no restriction, every faction is offered.
 ---@param slot number
 ---@param player UICustomLobbyPlayer
----@param x number
----@param y number
-function ShowFactionPicker(slot, player, x, y)
+---@param anchor Control
+function ShowFactionPicker(slot, player, anchor)
     Hide()
 
     -- the real-faction indices to offer: the map's per-spot set, or all factions when unrestricted
@@ -251,7 +247,7 @@ function ShowFactionPicker(slot, player, x, y)
         Layouter(label):AnchorToRight(icon, 6):AtVerticalCenterIn(row):End()
     end
 
-    Mount(panel, x, y)
+    Mount(panel, anchor)
 end
 
 --#endregion
@@ -281,9 +277,8 @@ end
 --- colours taken by another seated player are greyed and inert; the player's current colour is framed.
 ---@param slot number
 ---@param player UICustomLobbyPlayer
----@param x number
----@param y number
-function ShowColorPicker(slot, player, x, y)
+---@param anchor Control
+function ShowColorPicker(slot, player, anchor)
     Hide()
     local colors = GameColors.PlayerColors
     local total = table.getn(colors)
@@ -337,7 +332,7 @@ function ShowColorPicker(slot, player, x, y)
             :Top(function() return panel.Top() + scaled(top) end):End()
     end
 
-    Mount(panel, x, y)
+    Mount(panel, anchor)
 end
 
 --#endregion
@@ -349,9 +344,8 @@ end
 --- Clicking applies + closes. The current team is highlighted.
 ---@param slot number
 ---@param player UICustomLobbyPlayer
----@param x number
----@param y number
-function ShowTeamPicker(slot, player, x, y)
+---@param anchor Control
+function ShowTeamPicker(slot, player, anchor)
     Hide()
     local entries = {}
     table.insert(entries, { label = "No team", team = 1 })
@@ -397,7 +391,7 @@ function ShowTeamPicker(slot, player, x, y)
         Layouter(label):AtLeftIn(row, LabelPadX):AtVerticalCenterIn(row):End()
     end
 
-    Mount(panel, x, y)
+    Mount(panel, anchor)
 end
 
 --#endregion

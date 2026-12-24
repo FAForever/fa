@@ -21,8 +21,7 @@
 --******************************************************************************************************
 
 -- How the lobby looks: like the FAF client that started it, in one of the client's themes, or like the game's own lobby
--- ("vanilla"). The player chooses in the lobby's settings. Until then it is the client's look when the client that
--- started the game has a link to the lobby, and the game's own otherwise.
+-- ("vanilla"). The player chooses in the lobby's settings. Until then it is the game's own.
 --
 -- A theme of the client is a skin of generated textures plus the colours of `CustomLobbyThemes`; `CustomLobbyStyle`
 -- hands the colours out as LazyVars, so a change shows at once. The client says which one its player uses
@@ -80,11 +79,7 @@ end
 --- Which look the lobby has.
 ---@return UICustomLobbyLook
 function GetLook()
-    local chosen = Prefs.GetFromCurrentProfile(LookKey)
-    if chosen == 'client' or chosen == 'vanilla' then
-        return chosen
-    end
-    return HasCommandLineArg('/lobbylink') and 'client' or 'vanilla'
+    return Prefs.GetFromCurrentProfile(LookKey) == 'client' and 'client' or 'vanilla'
 end
 
 --- Adds the skin of a theme to the game's.
