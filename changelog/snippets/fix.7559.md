@@ -1,1 +1,1 @@
-- Fix the mass killed in the unit view being too low for units with five stars (#7559).
+- Fix the mass killed in the unit view being too low for units with five stars. The value drops when such a unit is given to another player, because only its veterancy experience is passed on (#7559).
