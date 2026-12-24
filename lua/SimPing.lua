@@ -112,15 +112,6 @@ function GetPingID(owner)
     return false
 end
 
-function OnArmyDefeat(armyID)
-    armyID = armyID - 1
-    if PingMarkers[armyID] then
-        for i, v in PingMarkers[armyID] do
-            UpdateMarker({Action = 'delete', ID = i, Owner = armyID})
-        end
-    end
-end
-
 function OnArmyChange()
     Sync.MaxPingMarkers = MaxPingMarkers
     --Flush all of the current markers on the UI side
