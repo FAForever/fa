@@ -261,9 +261,10 @@ class GitHub:
                                     input=json.dumps(body) if body is not None else None)
             if result.returncode == 0:
                 return json.loads(result.stdout) if result.stdout.strip() else None
-            # Another attempt does not change a refusal (4xx), and a POST that
-            # failed may still have created something
-            if delay is None or "POST" in args or re.search(r"HTTP 4\d\d", result.stderr):
+            # Another attempt does not change a refusal (4xx), a POST that failed
+            # may still have created something, and a PATCH has the text of a
+            # comment that may have changed since, see Status.save
+            if delay is None or "POST" in args or "PATCH" in args or re.search(r"HTTP 4\d\d", result.stderr):
                 raise RuntimeError(f"gh {' '.join(args)} failed: {result.stderr.strip()}")
             time.sleep(delay)
 
@@ -385,7 +386,7 @@ class Status:
                 print(f"Could not delete the outdated status comment {comment_id}: {error}")
         self.stale = []
 
-    def save(self, updates, notify=None):
+    def save(self, updates, notify=None, attempt=0):
         """Merges the updates into the metadata, which is read again first so
         that fields written by a parallel run are kept, and writes the comment.
         A run that writes between that read and the write is handled by
@@ -396,12 +397,12 @@ class Status:
 
         `notify` is (key, users, reason). It deletes and reposts the comment to
         mention the users, once per key. Returns the URL of the comment."""
-        if self.id and LIVE:
-            fresh = self.gh.get_comment(self.id)
+        if LIVE:
+            fresh = self.gh.get_comment(self.id) if self.id else None
             if fresh:
                 self._read(fresh)
             else:
-                # Another run reposted it in the meantime, continue from that one
+                # Another run may have created or reposted it in the meantime
                 self.id, self.data = None, {}
                 self.load()
 
@@ -409,6 +410,10 @@ class Status:
             known, new = self.data.get(field), updates.get(field)
             if known and new and known["at"] > new["at"]:
                 updates = {k: v for k, v in updates.items() if k != field}
+        # Of two approvals in the same second, the one of what is offered counts
+        known, new = self.data.get("approved"), updates.get("approved")
+        if known and new and known["at"] == new["at"] and known["sha"] != new["sha"] != (self.data.get("check") or {}).get("approve"):
+            updates = {k: v for k, v in updates.items() if k != "approved"}
         self.data.update(updates)
         # Each write adds a token to the ones it read. A write that is missing
         # later was overwritten by a run that read the comment before it
@@ -435,11 +440,14 @@ class Status:
                 try:
                     self._read(self.gh.edit_comment(self.id, body))
                 except RuntimeError as error:
-                    if "HTTP 404" not in str(error):
+                    gone = "HTTP 404" in str(error)
+                    if attempt == len(RETRY_DELAYS) or not gone and re.search(r"HTTP 4\d\d", str(error)):
                         raise
-                    # Another run reposted it since it was read
-                    self.id, self.data = None, {}
-                    return self.load().save(updates)
+                    if not gone:
+                        time.sleep(RETRY_DELAYS[attempt])
+                    # Another run may have changed or reposted it since it was
+                    # read, so the next attempt reads it again
+                    return self.save(updates, attempt=attempt + 1)
         else:
             # The old comment is only deleted once its replacement exists, so
             # that a failed request never loses the approval and the history
@@ -869,7 +877,8 @@ def record(gh, cfg, name, event):
         if stageable(cfg, current):
             # Retargeted to develop, which does not approve anything
             status.save({"labeled": True, "removed": None, "final": None, "checking": True})
-        elif current["open"] and current["base"] != "develop" and status.data.get("labeled") and not removal_known:
+        # Also when it was closed since, which starts no job with another base
+        elif current["base"] != "develop" and status.data.get("labeled") and not removal_known:
             status.save({"labeled": False, "removed": {"by": sender, "at": t, "retargeted": True}, "checking": False},
                         (f"removed:{t}", {status.author, approver} - {sender},
                          f"{sender} retargeted this pull request away from `develop`, so it is no longer staged"))
@@ -925,6 +934,9 @@ def mentions(status, c, author):
         found.append((f"conflict:{conflict['key']}", [pushed["by"]], "the latest push conflicts with what is staged"))
     elif new_conflict and "labeled_told" not in updates:
         found.append((f"conflict:{conflict['key']}", [author, approver], "a new merge conflict appeared"))
+    elif conflict and by_push and pushed["by"] != author and before.get("latest") == c["latest"]:
+        # A check that saw it before the push was recorded told the author
+        found.append((f"pushed:{pushed['at']}", [pushed["by"]], "the latest push conflicts with what is staged"))
 
     if not found:
         return None, updates
@@ -1116,6 +1128,9 @@ def annotate(lines, singular, plural_text):
 def deploy(gh, cfg, result, staging, deployed_sha, previous, manual_by):
     """Records the outcome of a deployment on every pull request it concerns"""
     branch, label, t = cfg["branch"], cfg["label"], iso(now())
+    if result == "success" and deployed_sha and commit_available(deployed_sha):
+        # The same when the report is run again
+        t = iso(parse_time(git_out("show", "--no-patch", "--format=%cI", deployed_sha)))
     staging = staging or git_out("rev-parse", f"origin/{branch}")
     heads = pull_heads()
     included = staged_prs(staging, heads)

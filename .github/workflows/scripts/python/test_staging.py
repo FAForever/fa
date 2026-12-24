@@ -64,9 +64,9 @@ class ScratchRepository(unittest.TestCase):
         self._save = staging.Status.save
         test = self
 
-        def save(status, updates, notify=None):
+        def save(status, updates, notify=None, **options):
             test.saved.append((status.pr, dict(updates)))
-            return self._save(status, updates, notify)
+            return self._save(status, updates, notify, **options)
 
         staging.Status.save = save
         self._cwd = os.getcwd()
@@ -314,7 +314,7 @@ class StatusTest(ScratchRepository):
         super().setUp()
         self.gh, self.minutes = CommentingGitHub(), 0
         staging.LIVE = True
-        for name, value in (("CONFIRM_DELAY", 0), ("_now", None)):
+        for name, value in (("CONFIRM_DELAY", 0), ("RETRY_DELAYS", (0, 0)), ("_now", None)):
             patch = mock.patch.object(staging, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -575,6 +575,83 @@ class OutdatedEventsTest(StatusTest):
         self.assertEqual(self.data(1)["approved"], later)
 
 
+class ParallelWritesTest(StatusTest):
+    """What another run writes between two requests of a run"""
+
+    def approve_during(self, request, before):
+        """Records the approval of a push during a request of another run, which
+        gets no answer when the approval came `before` it was done"""
+        def interrupted(*args):
+            setattr(self.gh, request, original)
+            with quiet():
+                staging.Status(self.gh, CONFIG, 1).load().save({"approved": self.approval})
+            if before:
+                raise RuntimeError("gh api failed: gh: Bad Gateway (HTTP 502)")
+            return original(*args)
+        original = getattr(self.gh, request)
+        setattr(self.gh, request, interrupted)
+
+    def test_edit_that_fails_does_not_undo_an_approval(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.approval = {"sha": self.push(1, "a.txt", "more"), "by": "maintainer", "at": "2026-12-01T00:00:00Z"}
+        status = staging.Status(self.gh, CONFIG, 1).load()
+        self.approve_during("edit_comment", True)
+        with quiet(), mock.patch.object(staging.time, "sleep"):
+            status.save({"checking": True})
+        self.assertEqual(self.data(1)["approved"], self.approval)
+        self.assertTrue(self.data(1)["checking"])
+
+    def test_edit_that_keeps_failing(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        status = staging.Status(self.gh, CONFIG, 1).load()
+        failed = mock.Mock(side_effect=RuntimeError("gh api failed: gh: Bad Gateway (HTTP 502)"))
+        with mock.patch.object(self.gh, "edit_comment", failed), mock.patch.object(staging.time, "sleep"), \
+                self.assertRaises(RuntimeError):
+            status.save({"checking": True})
+        self.assertEqual(failed.call_count, 3)
+
+    def test_first_label_during_a_check(self):
+        head = self.open(1, "a.txt")
+        labeled = self.add_label(1)
+        original = self.gh.write_access
+        def label_meanwhile(user):
+            # The check has looked for the comment by now
+            self.gh.write_access = original
+            self.record(labeled)
+            return original(user)
+        self.gh.write_access = label_meanwhile
+        self.check()
+        self.assertEqual(self.data(1)["approved"]["sha"], head)
+
+    def test_two_ticks_in_one_second(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        first = self.push(1, "a.txt", "more")
+        self.handle(self.event(1, "synchronize", "author1"))
+        old = staging.Status(self.gh, CONFIG, 1).load()
+        second = self.push(1, "a.txt", "even more")
+        self.handle(self.event(1, "synchronize", "author1"))
+        ticked = self.tick(1, second)
+        self.record(ticked)
+        with quiet():
+            old.save({"approved": {"sha": first, "by": "maintainer", "at": self.data(1)["approved"]["at"]}})
+        self.assertEqual(self.data(1)["approved"]["sha"], second)
+
+    def test_later_tick_in_the_same_second(self):
+        first = self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        second = self.push(1, "a.txt", "more")
+        self.handle(self.event(1, "synchronize", "author1"))
+        ticked = self.tick(1, second)
+        with quiet():
+            staging.Status(self.gh, CONFIG, 1).load().save(
+                {"approved": {"sha": first, "by": "other", "at": ticked[1]["comment"]["updated_at"]}})
+        self.record(ticked)
+        self.assertEqual(self.data(1)["approved"]["sha"], second)
+
+
 class ApprovalTest(StatusTest):
     """A commit is only staged when somebody with write access approved it"""
 
@@ -747,6 +824,10 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual(count, 3)
         self.assertIsInstance(self.ask("gh: Resource not accessible (HTTP 403)")[0], RuntimeError)
 
+    def test_edit_is_not_repeated_with_the_same_text(self):
+        # The comment may have changed since, Status.save reads it again
+        self.assertEqual(self.ask("gh: Bad Gateway (HTTP 502)", request=lambda gh: gh.edit_comment(1, "text"))[1], 1)
+
     def test_comment_is_not_created_twice(self):
         answer, count = self.ask("gh: Bad Gateway (HTTP 502)", request=lambda gh: gh.create_comment(1, "text"))
         self.assertIsInstance(answer, RuntimeError)
@@ -900,10 +981,36 @@ class RetargetTest(StatusTest):
             self.check()
         self.assertFalse(self.data(1)["labeled"])
 
+    def test_closed_before_the_retargeting_is_recorded(self):
+        for n, merged_at in ((1, None), (2, "2026-11-20T12:00:00Z")):
+            self.open(n, f"{n}.txt")
+            self.handle(self.add_label(n))
+            retargeted = self.retarget(n, "other")
+            self.gh.prs[n].update(open=False, merged_at=merged_at)
+            # The closed event has another base and starts no job
+            self.handle(retargeted)
+            self.assertFalse(self.data(n)["labeled"])
+            self.assertIn("retargeted away from `develop`", self.text(n))
+
     def test_edited_description(self):
         self.open(1, "a.txt")
         self.gh.prs[1]["labels"].append(CONFIG["label"])
         self.assertFalse(staging.relevant(CONFIG, *self.event(1, "edited", changes={"body": {"from": "old"}})))
+
+
+class RepeatedReportTest(StatusTest):
+
+    def test_time_of_the_deployment(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        tip = self.stage_labeled()
+        run("switch", "--quiet", "--detach", tip, cwd=self.repo)
+        deployed = self.commit("version.txt", "deployed", date="2026-11-20T11:00:00Z")
+        self.wait(600)
+        with quiet():
+            staging.deploy(self.gh, CONFIG, "success", tip, deployed, "", "")
+        self.assertEqual(self.data(1)["deployed"]["at"], "2026-11-20T11:00:00Z")
+        self.assertEqual(self.data(1)["deployed"]["since"], "2026-11-20T11:00:00Z")
 
 
 class ReplacedCheckTest(StatusTest):
@@ -964,6 +1071,29 @@ class ReplacedCheckTest(StatusTest):
         self.push(1, "a.txt", "more")
         self.handle(self.event(1, "synchronize", "pusher"))
         self.assertIn("🔔 @author1 @maintainer: new commits are waiting for approval; a new merge conflict appeared", self.text(1))
+
+    def test_conflict_that_another_check_saw_first(self):
+        self.open(1, "a.txt", trusted=True)
+        self.handle(self.add_label(1))
+        self.develop_conflict()
+        self.push(1, "base.txt", "conflict")
+        self.check()
+        self.assertIn("🔔 @author1 @maintainer: a new merge conflict appeared", self.text(1))
+        self.handle(self.event(1, "synchronize", "pusher"))
+        self.assertIn("🔔 @pusher: the latest push conflicts with what is staged", self.text(1))
+        comment = self.comment(1)["id"]
+        self.check()
+        self.assertEqual(self.comment(1)["id"], comment, "mentioned again")
+
+    def test_conflict_of_the_author_that_another_check_saw_first(self):
+        self.open(1, "a.txt", trusted=True)
+        self.handle(self.add_label(1))
+        self.develop_conflict()
+        self.push(1, "base.txt", "conflict")
+        self.check()
+        comment = self.comment(1)["id"]
+        self.handle(self.event(1, "synchronize", "author1"))
+        self.assertEqual(self.comment(1)["id"], comment, "mentioned again")
 
     def test_snippet_that_another_check_saw_first(self):
         self.open(1, "a.txt", trusted=True)
