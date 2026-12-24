@@ -1980,7 +1980,7 @@ function GetUnitsInMultiRect(category, rectangles, aiBrain, requireBuilt)
         if units then
             units = EntityCategoryFilterDown(category, units)
             for _, unit in units do
-                if (aiBrain and unit:GetAIBrain() == aiBrain) and
+                if (not aiBrain or unit:GetAIBrain() == aiBrain) and
                     not (requireBuilt and unit:IsBeingBuilt())
                 then
                     entitiesInAreaCount = entitiesInAreaCount + 1
@@ -2007,7 +2007,7 @@ function FindUnitInMultiRect(rectangles, category, aiBrain, requireBuilt)
         if units then
             units = EntityCategoryFilterDown(category, units)
             for _, unit in units do
-                if (aiBrain and unit:GetAIBrain() == aiBrain) and
+                if (not aiBrain or unit:GetAIBrain() == aiBrain) and
                     not (requireBuilt and unit:IsBeingBuilt())
                 then
                     return unit
