@@ -21,8 +21,10 @@ run_test() {
 
 # make sure the test files run in the tests directory
 run_test "./tests/utility/color.spec.lua"
+run_test "./tests/utility/customlobbybalancer.spec.lua"
 run_test "./tests/utility/customlobbyconnections.spec.lua"
 run_test "./tests/utility/customlobbypatchnotes.spec.lua"
+run_test "./tests/utility/customlobbyunitcategories.spec.lua"
 run_test "./tests/utility/customlobbyunitstats.spec.lua"
 run_test "./tests/utility/moddependencies.spec.lua"
 run_test "./tests/utility/stats.spec.lua"
