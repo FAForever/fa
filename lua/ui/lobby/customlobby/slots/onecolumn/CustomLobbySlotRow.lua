@@ -120,16 +120,14 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
     ---@param self UICustomLobbySlotRow
     LayoutContents = function(self)
         -- fixed production columns (the header row lines up over these); see CustomLobbySlotColumns.
-        -- left group: # · flag · rating · games · Nickname(flex)
         Layouter(self.SlotNumber):Left(Columns.LeftEdge(self, 'number')):Width(Columns.Width('number')):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.Flag):Left(Columns.LeftEdge(self, 'flag')):Width(Columns.Width('flag')):Height(12):AtVerticalCenterIn(self):End()
         Layouter(self.Rating):Left(Columns.LeftEdge(self, 'rating')):Width(Columns.Width('rating')):AtVerticalCenterIn(self, Style.TextDrop):End()
         Layouter(self.Games):Left(Columns.LeftEdge(self, 'games')):Width(Columns.Width('games')):AtVerticalCenterIn(self, Style.TextDrop):End()
-        Layouter(self.Name):Left(Columns.NameLeftEdge(self)):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self, Style.TextDrop):End()
+        Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(20):AtVerticalCenterIn(self):End()
+        Layouter(self.Name):Left(Columns.LeftEdge(self, 'name')):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self, Style.TextDrop):End()
         self.Name:SetClipToWidth(true)
 
-        -- right group: avatar · color · faction · team · cpu · ping · ready
-        Layouter(self.Avatar):Left(Columns.LeftEdge(self, 'avatar')):Width(Columns.Width('avatar')):Height(16):AtVerticalCenterIn(self):End()
         Layouter(self.ColorSwatch):Left(Columns.LeftEdge(self, 'color', 6)):AtVerticalCenterIn(self):Width(30):Height(11):End()
         Layouter(self.FactionIcons):Left(Columns.LeftEdge(self, 'faction', 6)):AtVerticalCenterIn(self):End()
         self:LayoutFactionIcons()
@@ -140,10 +138,10 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
         Layouter(self.Ready):Left(Columns.LeftEdge(self, 'ready')):AtVerticalCenterIn(self):Width(28):Height(28):End()
 
         Layouter(self.Fields.name)
-            :Left(Columns.NameLeftEdge(self, -6)):Right(Columns.NameFieldRightEdge(self)):AtVerticalCenterIn(self):Height(FieldHeight)
+            :Left(Columns.LeftEdge(self, 'name', -6)):Right(Columns.RightEdge(self, 'name')):AtVerticalCenterIn(self):Height(FieldHeight)
             :End()
         for _, kind in { 'color', 'faction', 'team' } do
-            Layouter(self.Fields[kind]):Left(Columns.LeftEdge(self, kind)):Width(Columns.Width(kind)):AtVerticalCenterIn(self):Height(FieldHeight):End()
+            Layouter(self.Fields[kind]):Left(Columns.LeftEdge(self, kind)):Right(Columns.RightEdge(self, kind)):AtVerticalCenterIn(self):Height(FieldHeight):End()
         end
         Layouter(self.MenuZone):AtRightIn(self.Fields.name):AtTopIn(self.Fields.name):Width(26):Height(FieldHeight):Over(self, 20):End()
 

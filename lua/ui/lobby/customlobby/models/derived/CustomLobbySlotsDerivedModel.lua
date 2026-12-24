@@ -195,7 +195,7 @@ local function BuildPlayerView(player)
         rating = rating,
         games = games,
         flag = (player.Country and player.Country ~= "") and ('/countries/' .. player.Country .. '.dds') or false,
-        avatar = CustomLobbyAvatars.Resolve(player.Avatar),
+        avatar = CustomLobbyAvatars.Of(player),
         factionIcons = FactionIcons(player),
     }
 end

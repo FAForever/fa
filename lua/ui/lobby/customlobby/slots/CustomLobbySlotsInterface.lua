@@ -40,13 +40,13 @@ local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontr
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyOneColumnSlots = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyonecolumnslots.lua")
+local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
 
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
 local NoticeHeight = 20           -- as high as the heading row, which it lies over
-local NoticeRight = 371           -- clear of the headings of the columns on the right
 
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
 ---@field Trash TrashBag
@@ -117,7 +117,7 @@ local CustomLobbySlotsInterface = Class(Group) {
             Layouter(self.DebugButton):AtLeftIn(self, 240):AtTopIn(self):Width(NoticeHeight):Height(NoticeHeight):End()
         end
 
-        Layouter(self.LockLabel):AtRightIn(self, NoticeRight):AtTopIn(self, 3):End()
+        Layouter(self.LockLabel):Right(Columns.RightEdge(self, 'name', 12)):AtTopIn(self, 3):End()
         Layouter(self.Body):Fill(self):End()
     end,
 

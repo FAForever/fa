@@ -20,45 +20,68 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- Shared column geometry for the one-column slot *table* — the production-lobby arrangement
--- (the former lobby's `CreateSlotsUI` + the `ColumnLayout` control): a fixed set of columns
--- with a wide, flexible Nickname column in the middle. The column header row and every slot row read
--- these same positions, so the headers line up over the values exactly.
+-- Shared column geometry for the one-column slot *table*. The column header row and every slot row read these same
+-- positions, so the headers line up over the values exactly.
 --
---   S  Flag  R  G  Nickname …  Avatar  Color  Faction  Team  CPU  Ping  Ready
+--   S  Flag  R  G  Avatar  Nickname  Color  Faction  Team  CPU  Ping  Ready
 --
--- The left group (#, flag, rating, games) is pinned to the left edge; the right group (color, faction,
--- team, cpu, ping, ready) to the right edge; the Nickname fills the gap between them, so the table adapts to
--- the slot area's width while keeping the columns aligned. The avatar sits at the end of the
--- Nickname column, so a player without one leaves no hole in the row. All sizes are UNscaled px — the
--- helpers apply `ScaleNumber`. Start-aligned contents (never right-aligned numbers), as elsewhere.
+-- The Nickname column is as wide as the longest name there can be, whatever the window. The other columns have the
+-- width they need, and what is left of the row is shared out between those that grow. In a row too narrow for all of
+-- it the names give way. All sizes are unscaled px, the helpers apply `ScaleNumber`.
 
+local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local scaled = LayoutHelpers.ScaleNumber
 
--- left-anchored columns: key -> { leftX, width }
-local LeftCols = {
-    number = { 6, 16 },
-    flag   = { 26, 20 },
-    rating = { 52, 42 },
-    games  = { 96, 38 },
+--- The longest name FAF allows, in its widest letter.
+local WidestName = string.rep("W", 16)
+local MenuWidth = 28              -- after the name, for the arrow of the seat's menu
+local Margin = 8                  -- at both ends of a row
+
+---@class UICustomLobbySlotColumn
+---@field key string
+---@field width number      # what its content needs
+---@field gap number        # to the next column
+---@field grows? boolean    # takes a share of what is left of the row
+
+---@type UICustomLobbySlotColumn[]
+local Columns = {
+    { key = 'number', width = 16, gap = 4 },
+    { key = 'flag', width = 20, gap = 6 },
+    { key = 'rating', width = 38, gap = 4, grows = true },
+    { key = 'games', width = 36, gap = 4, grows = true },
+    { key = 'avatar', width = 40, gap = 12 },      -- the size of FAF's avatars, 40x20
+    { key = 'name', width = 0, gap = 4 },          -- see `NameWidth`
+    { key = 'color', width = 56, gap = 4, grows = true },
+    { key = 'faction', width = 90, gap = 4, grows = true },     -- four small icons and the arrow
+    { key = 'team', width = 52, gap = 4, grows = true },
+    { key = 'cpu', width = 48, gap = 4, grows = true },
+    { key = 'ping', width = 40, gap = 6, grows = true },
+    { key = 'ready', width = 30, gap = 0 },
 }
 
--- the Nickname column fills from here to the right group
-local NameLeftX = 146
-local NameRightGap = 360
+---@type table<string, number>
+local IndexOf = {}
+local GrowingCount = 0
+--- What all columns but the names take, unscaled.
+local FixedWidth = 2 * Margin
+for index, column in Columns do
+    IndexOf[column.key] = index
+    GrowingCount = GrowingCount + (column.grows and 1 or 0)
+    FixedWidth = FixedWidth + column.width + column.gap
+end
 
--- right-anchored columns: key -> { rightGap, width }, where rightGap is the px from the slot area's
--- right edge to this column's RIGHT edge (so the column's left = Right - (rightGap + width))
-local RightCols = {
-    avatar  = { 388, 32 },     -- FAF avatars are 40x20; shown at the same 2:1 ratio
-    color   = { 300, 56 },
-    faction = { 206, 90 },     -- four small icons and the arrow
-    team    = { 150, 52 },
-    cpu     = { 94, 48 },
-    ping    = { 46, 40 },
-    ready   = { 10, 30 },
-}
+--- The width the names would like, scaled.
+local NameWidth = 0
+
+--- Measures the longest name in the table's font. The table calls it before it lays anything out.
+---@param parent Control
+function MeasureNames(parent)
+    local measure = UIUtil.CreateText(parent, "", Style.Size.Label, Style.Font.Label)
+    NameWidth = math.ceil(measure:GetStringAdvance(WidestName)) + scaled(MenuWidth)
+    measure:Destroy()
+end
 
 -- the column headers to draw, with the text and explanation of a tooltip (the flag has none)
 Headers = {
@@ -73,48 +96,62 @@ Headers = {
     { key = 'ready', text = "<LOC lobui_0218>Ready" },
 }
 
---- The unscaled width of a column, as `Layouter(control):Width` takes it.
+--- The unscaled width of a column's content, as `Layouter(control):Width` takes it.
 ---@param key string
 ---@return number
 function Width(key)
-    local c = LeftCols[key] or RightCols[key]
-    return c[2]
+    return Columns[IndexOf[key]].width
 end
 
---- A bound function giving a column's left edge against `parent` (a left- or right-anchored column),
---- for `Layouter(control):Left(Columns.LeftEdge(parent, key))`.
+--- Where a column begins and ends in a row, scaled.
+---@param parent Control
+---@param key string
+---@return number left
+---@return number right
+local function Span(parent, key)
+    local room = parent.Width() - scaled(FixedWidth)
+    local name = math.max(0, math.min(NameWidth, room))
+    local share = math.max(0, room - name) / GrowingCount
+    local left = parent.Left() + scaled(Margin)
+    for index = 1, IndexOf[key] do
+        local column = Columns[index]
+        local width = column.key == 'name' and name or scaled(column.width) + (column.grows and share or 0)
+        if column.key == key then
+            return math.floor(left), math.floor(left + width)
+        end
+        left = left + width + scaled(column.gap)
+    end
+end
+
+--- A bound function giving a column's left edge against `parent`, for `Layouter(control):Left(...)`.
 ---@param parent Control
 ---@param key string
 ---@param inset? number    # unscaled px further in
 ---@return fun(): number
 function LeftEdge(parent, key, inset)
     inset = scaled(inset or 0)
-    local left = LeftCols[key]
-    if left then
-        return function() return parent.Left() + scaled(left[1]) + inset end
+    return function()
+        local left = Span(parent, key)
+        return left + inset
     end
-    local right = RightCols[key]
-    return function() return parent.Right() - scaled(right[1] + right[2]) + inset end
 end
 
---- The right edge of the Nickname column's strip, past the avatar and the arrow.
+--- The same for the column's right edge.
 ---@param parent Control
----@return fun(): number
-function NameFieldRightEdge(parent)
-    return function() return parent.Right() - scaled(NameRightGap) end
-end
-
---- The Nickname column's left edge against `parent`.
----@param parent Control
+---@param key string
 ---@param inset? number    # unscaled px further in
 ---@return fun(): number
-function NameLeftEdge(parent, inset)
-    return function() return parent.Left() + scaled(NameLeftX + (inset or 0)) end
+function RightEdge(parent, key, inset)
+    inset = scaled(inset or 0)
+    return function()
+        local _, right = Span(parent, key)
+        return right - inset
+    end
 end
 
---- Where a name has to end, against `parent`: at the avatar.
+--- Where a name has to end: at the arrow.
 ---@param parent Control
 ---@return fun(): number
 function NameRightEdge(parent)
-    return function() return parent.Right() - scaled(RightCols.avatar[1] + RightCols.avatar[2] + 4) end
+    return RightEdge(parent, 'name', MenuWidth)
 end

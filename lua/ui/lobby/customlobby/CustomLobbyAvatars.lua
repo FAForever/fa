@@ -20,12 +20,27 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The FAF avatars of the people in the lobby. The FAF client keeps the images in a cache folder and hands
--- that folder over with `/avatars <folder>`. A player option carries only the file name (`/avatar`), as
--- everyone's folder is a different one. The client fetches the image of somebody who just joined while
--- the lobby already shows them, so a missing file is looked for again for a while.
+-- The FAF avatars of the people in the lobby. A player picks theirs in the FAF API, the server tells every client,
+-- and only the client can fetch the image. There are two ways to it:
+--
+--   * a client with the link (client/CustomLobbyClientLink.lua) is asked for the avatar of each player who sits down;
+--   * one without it hands its cache folder over with `/avatars <folder>`. A player option then carries the file name
+--     (`/avatar`), as everyone's folder is a different one. That client fetches the image of somebody who just joined
+--     while the lobby already shows them, so a missing file is looked for again for a while.
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
+
+local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
+local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
+
+--- What the client answered, by player name: the file, or false while it is fetched and for a player without one.
+---@type LazyVar<table<string, FileName | false>>
+local Answers = LazyVarCreate({})
+
+--- What asks for the avatars. The trash bag alone doesn't keep them alive.
+---@type LazyVar[]
+local SeatObservers = {}
 
 --- How often a missing image is looked for, and for how long, in seconds.
 local RetryInterval = 2
@@ -90,7 +105,7 @@ end
 --- The image file of an avatar, or false while there is none. Reactive when read inside a LazyVar.
 ---@param name? string     # the `Avatar` of a player, sent by that player
 ---@return FileName | false
-function Resolve(name)
+local function Resolve(name)
     -- a plain file name only: it comes from another machine
     if not Directory or type(name) ~= 'string' or not string.find(name, "^[%w%%_%-%.]+%.%a+$") then
         return false
@@ -101,4 +116,45 @@ function Resolve(name)
         RetryThread = RetryThread or ForkThread(RetryMissing)
     end
     return Paths[name] or false
+end
+
+---@param name string
+---@param file FileName | false
+local function Remember(name, file)
+    local answers = table.copy(Answers())
+    answers[name] = file
+    Answers:Set(answers)
+end
+
+--- The image of a player's avatar, or false while there is none. Reactive when read inside a LazyVar.
+---@param player UICustomLobbyPlayer
+---@return FileName | false
+function Of(player)
+    return player.PlayerName and Answers()[player.PlayerName] or Resolve(player.Avatar)
+end
+
+--- `GetAvatar { name }`: asks for the avatar of a player. `Avatar { name, file }`: the answer, without a file for a
+--- player who wears none.
+---@param trash TrashBag
+function Setup(trash)
+    -- a new lobby asks anew: a player may have changed theirs
+    Answers:Set({})
+    local asked = {}
+    Link.On('Avatar', function(payload)
+        if type(payload.name) == 'string' and type(payload.file) == 'string' then
+            Remember(payload.name, payload.file)
+        end
+    end)
+    SeatObservers = {}
+    for slot, playerVar in CustomLobbyLaunchModel.GetSingleton().Players do
+        SeatObservers[slot] = trash:Add(LazyVarDerive(playerVar, function(playerLazy)
+            local player = playerLazy()
+            local name = player and player.Human and player.PlayerName
+            -- `Supports` first: it says when the client is there
+            if Link.Supports('GetAvatar') and name and not asked[name] then
+                asked[name] = true
+                Link.Send('GetAvatar', { name = name })
+            end
+        end))
+    end
 end

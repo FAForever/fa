@@ -67,6 +67,7 @@ local CustomLobbyOneColumnSlots = Class(Group) {
 
         self.Trash = TrashBag()
         self.Coordinator = coordinator
+        Columns.MeasureNames(self)
 
         -- the production-style column header row, aligned with the row columns (CustomLobbySlotColumns)
         self.Header = Group(self, "CustomLobbySlotColumnHeader")
@@ -117,7 +118,7 @@ local CustomLobbyOneColumnSlots = Class(Group) {
         -- the column header row at the very top, its labels on the shared columns (they line up over
         -- the row values because both read CustomLobbySlotColumns against the same full width)
         Layouter(self.Header):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(ColumnHeaderHeight):End()
-        Layouter(self.NameHeader):Left(Columns.NameLeftEdge(self.Header)):AtVerticalCenterIn(self.Header):End()
+        Layouter(self.NameHeader):Left(Columns.LeftEdge(self.Header, 'name')):AtVerticalCenterIn(self.Header):End()
         for _, col in Columns.Headers do
             Layouter(self.HeaderLabels[col.key])
                 :Left(Columns.LeftEdge(self.Header, col.key)):Width(Columns.Width(col.key))

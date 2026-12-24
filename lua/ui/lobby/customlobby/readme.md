@@ -212,6 +212,8 @@ An old client never sets the argument and an old lobby never says `Hello`, so ne
 | `MapReclaim` | client | `map`, and `props` (trees, rocks) and `wrecks`, both `{ mass, energy }`; without the two for a map that hides its layout or can't be read |
 | `GetMapSlopes` | lobby | `map` (a folder): where can units go on it? Sent when the player first wants to see it |
 | `MapSlopes` | client | `map`, and `file`: a picture of its slopes in the colours of the FAF map editor, square like the preview; without it for a map that hides its layout or can't be read |
+| `GetAvatar` | lobby | `name`: what does this player wear? Sent once for each player who sits down |
+| `Avatar` | client | `name`, and `file`: the image in the client's cache; without it for a player who wears none |
 | `OpenProfile` | lobby | `id`, `name`: the client shows the player's profile |
 | `OpenPatchnotes` | lobby | `version`: the client shows the notes of that game version |
 
