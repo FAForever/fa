@@ -97,7 +97,7 @@ Staging branches make it easier to:
 
 - **Test individual changes or commits**: Force push the `develop` branch to a staging branch, proceed to cherry-pick the desired changes and then trigger the deployment workflow.
 - **Test experimental changes from a pull request**: Force push the branch to a staging branch, then trigger the deployment workflow.
-- **Take a staged pull request out**: Use `git revert` on its commit on the staging branch and keep the `This reverts commit` line in the message. The status comment then reports the pull request as left out.
+- **Take a staged pull request out**: Use `git revert <commit>` on its commit on the staging branch, or `git revert -m 1 <commit>` when it is a merge commit, and keep the `This reverts commit` line in the message. The status comment then reports the pull request as left out.
 
 Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
 
@@ -133,7 +133,7 @@ The comment is reposted with a mention to notify:
 
 When the label is removed or the pull request is merged, the comment shows which commits were deployed, when, and for how long in total. A pull request that is deployed when its label is removed stays deployed until the next deployment. Merging a pull request into `develop` removes its label. Adding the label again continues the history. Only pull requests that target `develop` are staged: one that is retargeted to another branch counts as removed until it targets `develop` again.
 
-**Failed runs**: when GitHub does not answer a request about one pull request, the others are still updated and the run ends as failed. During a staging run, that pull request is left out, because it is unknown whether its commits are approved. Run the failed job again: events are recorded with the time that they happened, so running an old job again never undoes a later approval or removal. Run a failed `Report to labeled pull requests` job again before the next deployment.
+**Failed runs**: when GitHub does not answer a request about one pull request, the others are still updated and the run ends as failed. When a staging run can not read whether the commits of a pull request are approved, it leaves that pull request out. When only the status comment can not be written, the pull request is still staged. Run the failed job again: events are recorded with the time that they happened, so running an old job again never undoes a later approval or removal. Run a failed `Report to labeled pull requests` job again before the next deployment.
 
 The comments are written with the `GITHUB_TOKEN` and show as `github-actions[bot]`. The times of the next stage run and deployment are read from the schedules of the workflows that [staging-labels.json](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/staging-labels.json) names, and the game type name from the label.
 
