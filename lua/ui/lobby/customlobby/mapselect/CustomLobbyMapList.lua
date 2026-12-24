@@ -50,7 +50,7 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- unscaled, from the star on: a column for the size and one for the players
-local SizeWidth, PlayersWidth = 62, 40
+local SizeWidth, PlayersWidth = 76, 40
 local PlayersSign = 12
 local StarSize = 16
 local StarHit = 24         -- the room around it that takes the click
@@ -205,7 +205,7 @@ local CustomLobbyMapList = ClassUI(Group) {
         Layouter(row.PlayersSign):AnchorToLeft(row.Star, 8 + SizeWidth):AtVerticalCenterIn(row):Width(PlayersSign):Height(PlayersSign):Over(row, 2):End()
         Layouter(row.Players):AnchorToLeft(row.PlayersSign, 4):AtVerticalCenterIn(row):End()
         Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Star, 8 + SizeWidth + PlayersWidth):AtVerticalCenterIn(row):End()
-        row.Name:SetClipToWidth(true)
+        Controls.CutOff(row.Name)
 
         -- the background catches the mouse; children are hit-test-disabled so they don't block it
         row.Background.HandleEvent = function(control, event)

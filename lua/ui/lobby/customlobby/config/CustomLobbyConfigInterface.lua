@@ -197,12 +197,13 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
 
         -- the map's name and the quality stand over the preview
         Layouter(self.Name):AtLeftIn(self.MapBox, 2):AtTopIn(self.MapBox, -2):End()
-        self.Name:SetClipToWidth(true)
-        self.Name.Width:Set(function()
-            local room = self.MapBox.Width() - LayoutHelpers.ScaleNumber(4)
+        local function room()
+            local all = self.MapBox.Width() - LayoutHelpers.ScaleNumber(4)
             local quality = self.Quality.TextAdvance()
-            return math.min(self.Name.TextAdvance(), quality > 0 and room - quality - LayoutHelpers.ScaleNumber(12) or room)
-        end)
+            return quality > 0 and all - quality - LayoutHelpers.ScaleNumber(12) or all
+        end
+        Controls.CutOff(self.Name, room)
+        self.Name.Width:Set(function() return math.min(math.ceil(self.Name.TextAdvance()), room()) end)
         Layouter(self.Quality):AtRightIn(self.MapBox, 2):AtVerticalCenterIn(self.Name, 1):End()
 
         Layouter(self.Preview):AtLeftIn(self.MapBox):AtRightIn(self.MapBox):AtTopIn(self.MapBox, HeadHeight):End()

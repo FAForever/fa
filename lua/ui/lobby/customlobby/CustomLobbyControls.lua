@@ -823,6 +823,69 @@ end
 --#endregion
 
 -------------------------------------------------------------------------------
+--#region Text that is cut off
+
+--- Ends `text` in "..." where it has no room, instead of in the middle of a word. From then on its `SetText` takes the
+--- whole text. A text whose width depends on what it says needs `room`, or it would shrink with every cut.
+---@param text Text
+---@param room? fun(): number      # in pixels, what it may take up (default: its width)
+function CutOff(text, room)
+    text:SetClipToWidth(true)
+    room = room or function() return text.Width() end
+    local setText = text.SetText
+    local whole = text:GetText() or ""
+    local observer = false
+
+    local function fit(width)
+        local shown = whole
+        if width > 0 and text:GetStringAdvance(whole) > width + 1 then
+            local low, high = 0, STR_Utf8Len(whole)
+            while low < high do
+                local middle = math.ceil((low + high) / 2)
+                if text:GetStringAdvance(STR_Utf8SubString(whole, 1, middle) .. "...") <= width then
+                    low = middle
+                else
+                    high = middle - 1
+                end
+            end
+            shown = string.gsub(STR_Utf8SubString(whole, 1, low), "%s+$", "") .. "..."
+        end
+        setText(text, shown)
+    end
+
+    text.SetText = function(control, value)
+        whole = value ~= nil and LOC(tostring(value)) or ""
+        if observer then
+            fit(room())
+        else
+            setText(control, whole)
+        end
+    end
+
+    -- its place is not known before the owner is done with the layout
+    ForkThread(function()
+        repeat
+            WaitFrames(1)
+            if IsDestroyed(text) then
+                return
+            end
+        until pcall(room)
+        observer = LazyVarDerive(room, function(roomLazy) fit(roomLazy()) end)
+    end)
+    local onDestroy = text.OnDestroy
+    text.OnDestroy = function(control)
+        if observer then
+            observer:Destroy()
+        end
+        if onDestroy then
+            onDestroy(control)
+        end
+    end
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
 --#region Drop-down
 
 --- A drop-down whose text stands in the middle of its strip. The owner places it and fills it in.
@@ -834,6 +897,7 @@ function CreateCombo(parent, rows)
     LayoutHelpers.AtVerticalCenterIn(combo._text, combo._btnMid, Style.TextDrop)
     LayoutHelpers.AtLeftIn(combo._text, combo._btnLeft, 9)
     combo._text:SetDropShadow(false)
+    CutOff(combo._text)
     combo._list:SetColors(Style.Color.TextBody, Style.Color.Popup, Style.Color.TextBright, Style.Color.RowHover,
         Style.Color.TextBright, Style.Color.RowHover)
     -- the second of two quick clicks closes it again, like a slow one

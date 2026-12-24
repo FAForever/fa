@@ -46,6 +46,7 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -206,7 +207,7 @@ local CustomLobbyModList = ClassUI(Group) {
         Layouter(row.Check):AtLeftIn(row, 6):AtVerticalCenterIn(row):End()
         Layouter(row.Badge):AtRightIn(row, 10):AtVerticalCenterIn(row):End()
         Layouter(row.Name):AnchorToRight(row.Check, 8):AnchorToLeft(row.Badge, 8):AtVerticalCenterIn(row):End()
-        row.Name:SetClipToWidth(true)
+        Controls.CutOff(row.Name)
 
         -- the background catches selection / confirm; the checkbox handles its own clicks, and
         -- the text labels are hit-test-disabled so they don't block the background

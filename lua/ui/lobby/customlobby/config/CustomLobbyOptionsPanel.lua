@@ -406,7 +406,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             value:SetColor(Style.Color.TextBright)
             value:DisableHitTest()
             Layouter(value):AtRightIn(row, 8):AtVerticalCenterIn(row):Over(row, 3):End()
-            value:SetClipToWidth(true)      -- sets a width of its own, so it goes first
+            Controls.CutOff(value, function() return math.floor(row.Width() * ValueShare) end)      -- sets a width of its own, so it goes first
             value.Width:Set(function()
                 return math.min(math.floor(row.Width() * ValueShare), math.ceil(value.TextAdvance()))
             end)
@@ -416,7 +416,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         label:SetColor(Style.Color.TextBody)
         label:DisableHitTest()
         Layouter(label):AtLeftIn(row, LabelLeft):AnchorToLeft(value, 6):AtVerticalCenterIn(row):Over(row, 3):End()
-        label:SetClipToWidth(true)
+        Controls.CutOff(label)
 
         local hover = false
         if option.OnClick then

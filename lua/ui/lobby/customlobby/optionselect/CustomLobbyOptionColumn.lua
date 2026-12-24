@@ -276,13 +276,13 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
         if self.ReadOnly then
             -- at the right edge, and cut off where it would take more than its share
             local most = LayoutHelpers.ScaleNumber(math.floor(self.ContentWidth * ComboShare))
-            combo:SetClipToWidth(true)      -- sets a width of its own, so it goes first
+            Controls.CutOff(combo, function() return most end)      -- sets a width of its own, so it goes first
             combo.Width:Set(function() return math.min(most, math.ceil(combo.TextAdvance())) end)
         else
             LayoutHelpers.SetWidth(combo, math.floor(self.ContentWidth * ComboShare))
         end
         Layouter(label):AtLeftIn(row, LabelLeft):AnchorToLeft(combo, 6):AtVerticalCenterIn(row):Over(row, 3):End()
-        label:SetClipToWidth(true)
+        Controls.CutOff(label)
         label:SetColor(Style.Color.TextBody)
 
         Tooltip.AddControlTooltipManual(label, LOC(option.label) or option.key, LOC(option.help) or "")

@@ -37,6 +37,7 @@ local CustomLobbyCpuTest = import("/lua/ui/lobby/customlobby/customlobbycputest.
 local CustomLobbySlotBase = import("/lua/ui/lobby/customlobby/slots/customlobbyslotbase.lua").SlotBase
 local CustomLobbyPingPill = import("/lua/ui/lobby/customlobby/customlobbypingpill.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Columns = import("/lua/ui/lobby/customlobby/slots/onecolumn/customlobbyslotcolumns.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
@@ -132,7 +133,7 @@ local CustomLobbySlotRow = Class(CustomLobbySlotBase) {
             :Height(avatarHeight):Width(function() return 2 * avatarHeight() end):End()
         self.Avatar.Left:Set(function() return self.Avatar.Right() - self.Avatar.Width() end)
         Layouter(self.Name):Left(Columns.LeftEdge(self, 'name')):Right(Columns.NameRightEdge(self)):AtVerticalCenterIn(self, Style.TextDrop):End()
-        self.Name:SetClipToWidth(true)
+        Controls.CutOff(self.Name)
 
         Layouter(self.ColorSwatch):Left(Columns.CenteredEdge(self, 'color', self.ColorSwatch)):AtVerticalCenterIn(self):Width(30):Height(11):End()
         Layouter(self.FactionIcons):Left(Columns.CenteredEdge(self, 'faction', self.FactionIcons)):AtVerticalCenterIn(self):End()

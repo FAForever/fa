@@ -54,6 +54,8 @@ FoldedHeight = 82
 local ValueTop = 17
 local IconSize, IconGap = 14, 3
 local ValueGap = 6           -- between the two values of a cell
+local TightIcon, TightIconGap, TightValueGap = 11, 2, 4      -- where the strip is too narrow for all of it
+local LeastGap = 8           -- between two cells
 local Unknown = "?"
 
 local MassIcon = "/game/build-ui/icon-mass_bmp.dds"
@@ -96,7 +98,9 @@ end
 ---@field Texts table<string, Text>                            # by the value's key
 ---@field Shown LazyVar<UILobbyScenarioInfo | false>
 ---@field Used LazyVar<number>                                 # what the cells take up together
+---@field Tight LazyVar<boolean>                                # smaller, as the strip is too narrow
 ---@field ReclaimObserver LazyVar
+---@field WidthObserver? LazyVar
 local CustomLobbyMapFacts = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapFacts
@@ -108,6 +112,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
         self.Folded = folded or false
         self.Cells = {}
         self.Texts = {}
+        self.Tight = self.Trash:Add(LazyVarCreate(false))
         for index, entry in ipairs(Cells) do
             self.Cells[entry.Key] = self:CreateCell(entry, index > 1 and not self.Folded)
         end
@@ -163,6 +168,10 @@ local CustomLobbyMapFacts = ClassUI(Group) {
     __post_init = function(self)
         LayoutHelpers.SetHeight(self, self.Folded and FoldedHeight or Height)
         local scale = LayoutHelpers.ScaleNumber
+        local tight = self.Tight
+        local function iconSize() return scale(tight() and TightIcon or IconSize) end
+        local function iconGap() return scale(tight() and TightIconGap or IconGap) end
+        local function valueGap() return scale(tight() and TightValueGap or ValueGap) end
         local cells = {}
         for index, entry in ipairs(Cells) do
             local cell = self.Cells[entry.Key]
@@ -181,8 +190,8 @@ local CustomLobbyMapFacts = ClassUI(Group) {
             local function valuesWidth()
                 local wide = 0
                 for place, value in ipairs(values) do
-                    wide = wide + (place > 1 and scale(ValueGap) or 0) + value.Text.TextAdvance()
-                        + (value.Icon and scale(IconSize + IconGap) or 0)
+                    wide = wide + (place > 1 and valueGap() or 0) + value.Text.TextAdvance()
+                        + (value.Icon and iconSize() + iconGap() or 0)
                 end
                 return wide
             end
@@ -190,13 +199,13 @@ local CustomLobbyMapFacts = ClassUI(Group) {
                 local text, icon, before = entryValue.Text, entryValue.Icon, previous
                 Layouter(text):AtTopIn(cell.Group, ValueTop):End()
                 text.Left:Set(function()
-                    local left = before and before.Text.Left() + before.Text.TextAdvance() + scale(ValueGap) + (before.Icon and scale(IconSize + IconGap) or 0)
+                    local left = before and before.Text.Left() + before.Text.TextAdvance() + valueGap() + (before.Icon and iconSize() + iconGap() or 0)
                         or cell.Group.Left() + (self.Folded and 0 or (cell.Group.Width() - valuesWidth()) / 2)
                     return math.floor(left)
                 end)
                 if icon then
-                    Layouter(icon):AtVerticalCenterIn(text):Width(IconSize):Height(IconSize):End()
-                    icon.Left:Set(function() return math.floor(text.Left() + text.TextAdvance() + scale(IconGap)) end)
+                    Layouter(icon):AtVerticalCenterIn(text):Width(iconSize):Height(iconSize):End()
+                    icon.Left:Set(function() return math.floor(text.Left() + text.TextAdvance() + iconGap()) end)
                 end
                 previous = entryValue
             end
@@ -232,6 +241,43 @@ local CustomLobbyMapFacts = ClassUI(Group) {
                 own.Group.Left:Set(function() return math.floor(self.Left() + math.max(0, self.Width() - self.Used() - (count - 1) * gap()) / 2) end)
             end
         end
+        -- the owner sets the width later
+        self.Trash:Add(ForkThread(function()
+            WaitFrames(1)
+            self.WidthObserver = self.Trash:Add(LazyVarDerive(self.Width, function(widthLazy)
+                widthLazy()
+                self:Fit(true)
+            end))
+        end))
+    end,
+
+    --- Makes the texts and icons smaller where the cells don't fit beside each other.
+    ---@param self UICustomLobbyMapFacts
+    ---@param first? boolean       # the width is known by now
+    Fit = function(self, first)
+        if not (first or self.WidthObserver) then
+            return
+        end
+        self:SetTight(false)
+        local least = (table.getn(Cells) - 1) * LayoutHelpers.ScaleNumber(LeastGap)
+        if self.Used() + least > self.Width() then
+            self:SetTight(true)
+        end
+    end,
+
+    ---@param self UICustomLobbyMapFacts
+    ---@param tight boolean
+    SetTight = function(self, tight)
+        if self.Tight() == tight then
+            return
+        end
+        self.Tight:Set(tight)
+        for _, cell in self.Cells do
+            cell.Label:SetFont(Style.Font.Body, Style.Size.Small - (tight and 2 or 0))
+            for _, value in cell.Values do
+                value.Text:SetFont(Style.Font.Strong, Style.Size.Label - (tight and 2 or 0))
+            end
+        end
     end,
 
     --- Shows the facts of a map.
@@ -263,6 +309,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
             self.Texts.Hydros:SetText(Unknown)
             tip.Body = LOC("<LOC customlobby_0112>The map keeps this to itself.")
         end
+        self:Fit()
         self.Shown:Set(scenario)
         CustomLobbyMapReclaim.Request(scenario)
     end,
@@ -273,6 +320,7 @@ local CustomLobbyMapFacts = ClassUI(Group) {
         local mass, energy = reclaim and reclaim.Mass, reclaim and reclaim.Energy
         self.Texts.Mass:SetText(mass and FormatAmount(mass) or Unknown)
         self.Texts.Energy:SetText(energy and FormatAmount(energy) or Unknown)
+        self:Fit()
         self.Cells.Reclaim.Tip.Body = mass
             and LOCF("<LOC customlobby_0113>What trees, rocks and wrecks hold when the game starts: %s mass and %s energy.",
                 math.floor(mass), math.floor(energy))
