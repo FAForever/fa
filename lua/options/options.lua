@@ -801,7 +801,7 @@ options = {
             },
 
             {
-                title = '<LOC OPTIONS_0323>Painting features',
+                title = '<LOC OPTIONS_0330>Painting features',
                 type = 'header',
 
                 -- these are expected everywhere
@@ -837,7 +837,7 @@ options = {
 
 
             {
-                title = "<LOC options_painting_duration_title>Duration of paintings when observing",
+                title = "<LOC options_painting_duration_observing_title>Duration of paintings when observing",
                 key = 'painting_duration_observing',
                 type = 'slider',
                 default = 15,
