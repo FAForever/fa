@@ -86,7 +86,7 @@ local ScreenShare = 0.96
 
 -- unscaled. An area lies 8 inside the card that `Style.Frame` puts behind it, so between two areas are 16 more
 -- than between their cards.
-local HeaderHeight, FooterHeight = 52, 72
+local HeaderHeight, FooterHeight = 52, 82
 local Margin = 20                -- from the window's edge to an area
 local Gap = 26                   -- between two areas
 local SideWidth = 298            -- the tools and the observers
@@ -97,7 +97,7 @@ local RightShare, RightMin, RightMax = 0.24, 256, 460
 local LowerShare, LowerMin = 0.36, 250
 
 local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
-local LaunchWidth, LaunchHeight = 200, 36
+local LaunchWidth, LaunchHeight = 280, 46
 local ButtonWidth = 116
 
 local LoadAheadDelay = 3         -- in seconds, until the lobby stands and has heard which mods are on
@@ -226,13 +226,13 @@ local CustomLobbyInterface = Class(Group) {
         self.StatusLabel:DisableHitTest()
 
         self.LaunchButton = Controls.CreatePlateButton(self.Content, {
-            Primary = true, Label = "<LOC tooltipui0173>Launch Game", Title = "Launch",
+            Launch = true, Sign = 'play', Label = "<LOC tooltipui0173>Launch Game", Title = "Launch",
             Body = "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the button says what is still missing.",
             OnClick = function() CustomLobbyController.RequestLaunch() end,
         })
         -- everyone else gets ready where the host launches
         self.ReadyButton = Controls.CreatePlateButton(self.Content, {
-            Primary = true, Label = "<LOC lobui_0218>Ready", Title = "<LOC lobui_0218>Ready",
+            Launch = true, Label = "<LOC lobui_0218>Ready", Title = "<LOC lobui_0218>Ready",
             Body = "Tell the host that you are ready to start. Your seat is locked until you take it back.",
             OnClick = function()
                 if self.OwnReady() == 'watching' then
@@ -258,6 +258,7 @@ local CustomLobbyInterface = Class(Group) {
             local ready = readyLazy()
             self.ReadyButton:SetLabel(ready == 'ready' and "<LOC customlobby_0045>Not ready"
                 or ready == 'watching' and "<LOC customlobby_0117>Take a seat" or "<LOC lobui_0218>Ready")
+            self.ReadyButton:SetLook(ready == 'ready' and 'ghost' or 'launch')      -- taking it back is no way forward
             self.ReadyButton:SetEnabled(ready ~= 'unseated')
         end))
         self.HostIDObserver = self.Trash:Add(
