@@ -84,6 +84,8 @@ local AutolobbyConnectionMatrixDot = Class(Bitmap) {
             self:SetSolidColor("Orange")
         elseif status == 'Ready' then
             self:SetSolidColor("Green")
+        elseif status == 'Failed' then
+            self:SetSolidColor("Red")
         end
     end,
 

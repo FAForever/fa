@@ -1,0 +1,1 @@
+- Pass the overkill ratio, not the collider projectile, to the destruction effects of a transport that crashes into a shield. This changes nothing visible (#7466).
