@@ -5,6 +5,7 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
     NeedsUpgrade = false,
     AutoMode = false,
     AutoThread = nil,
+    OrderWaits = nil,
     EnergyRequired = nil,
 
     ---@param self OverchargeWeapon
@@ -24,11 +25,27 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
             unit:IsUnitState('Upgrading')
     end,
 
-    --- Called by the engine before `OnFire`. An overcharge order ends with `OnFire`, also when no shot follows
+    --- The engine only asks this for overcharge orders, and ends the order after `OnFire`. Returning false keeps the
+    --- order waiting.
     ---@param self OverchargeWeapon
     ---@return boolean
     CanWeaponFire = function(self)
-        return self.WeaponCanFire and self:CanOvercharge()
+        local waits = not (self.WeaponCanFire and self:CanOvercharge())
+
+        -- The main gun fires while the order waits, unless the unit is busy with something else
+        if waits ~= self.OrderWaits and not (waits and self:UnitOccupied()) then
+            self.OrderWaits = waits
+            self.unit:SetWeaponEnabledByLabel(self.DesiredWeaponLabel, waits)
+        end
+
+        return not waits
+    end,
+
+    --- Keeps the target of an overcharge order. The engine sets it only once, the order would wait forever without it
+    ---@param self OverchargeWeapon
+    ResetTarget = function(self)
+        if self.enabled and self.Blueprint.OverChargeWeapon then return end
+        DefaultProjectileWeapon.ResetTarget(self)
     end,
 
     ---@param self OverchargeWeapon
@@ -140,6 +157,7 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
         unit.BuildArmManipulator:SetPrecedence(0)
         aimControl:SetHeadingPitch(unit:GetWeaponManipulatorByLabel(weaponLabel):GetHeadingPitch())
         self.enabled = true
+        self.OrderWaits = nil
     end,
 
     ---@param self OverchargeWeapon

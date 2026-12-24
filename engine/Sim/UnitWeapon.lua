@@ -234,7 +234,8 @@ end
 function UnitWeapon:WeaponHasTarget()
 end
 
---- Called by the engine to check if the weapon is allowed to fire.
+--- Called by the engine to check if the weapon is allowed to fire. It only does so for overcharge orders, and the
+--- order waits as long as this returns false.
 ---@type fun(self: Weapon): boolean
 UnitWeapon.CanWeaponFire = nil
 
