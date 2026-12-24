@@ -80,5 +80,4 @@ Shapes = {
     field_over = { Fill = Colors.RowHover, Edge = Colors.BorderStrong },
     ghost_up = Plate('up'), ghost_over = Plate('over'), ghost_dis = Plate('dis'),
     primary_up = Plate('up'), primary_over = Plate('over'), primary_dis = Plate('dis'),
-    launch_up = Plate('up'), launch_over = Plate('over'), launch_dis = Plate('dis'),
 }

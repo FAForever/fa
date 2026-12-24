@@ -343,11 +343,6 @@ def build(name, t):
     box('primary_up', accent, None)
     box('primary_over', over((*accent[:3], 224), surface), None)
     box('primary_dis', over((*accent[:3], 40), surface), None)
-    # the one button that starts the game: in the colour of what is in order, and only outlined while it can't
-    go = get('ok-text')
-    box('launch_up', go, over((255, 255, 255, 70), go))
-    box('launch_over', over((255, 255, 255, 60), go), over((255, 255, 255, 120), go))
-    box('launch_dis', mix(go, 10, surface), mix(go, 32, surface))
     down, tick = DOWN, [(20, 6), (9, 17), (4, 12)]
     signs(out, text, muted, subtle, accent, get('rating'))
 

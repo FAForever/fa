@@ -50,8 +50,8 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local DisabledAlpha = 0.3
 local OffAlpha = 0.45
 
---- The size of the launch button's label.
-local LaunchLabelSize = 18
+--- The label and the icon of a large button, as on the client's "Enter tournament".
+local LargeLabelSize, LargeSignSize = 15, 18
 
 -------------------------------------------------------------------------------
 --#region Icon button
@@ -512,7 +512,7 @@ PlateHeight = 32
 ---@field Toggle? boolean                                # a click flips Active before OnClick runs
 ---@field IsIdle? fun(): boolean                         # a toggle that isn't dimmed while this holds: a filter, while none of its group is on
 ---@field Primary? boolean                               # the way forward, or the tool of a list: filled with the accent colour
----@field Launch? boolean                                # the one that starts the game: a colour of its own and a large label
+---@field Large? boolean                                 # the main button of its page: a larger, bolder label
 ---@field Title? UnlocalizedString                       # tooltip title; without one there is no tooltip
 ---@field Body? UnlocalizedString                        # tooltip text
 ---@field OnClick fun(modifiers: KeyModifiers, active: boolean)
@@ -541,7 +541,7 @@ local PlateButton = Class(Group) {
         self.Enabled = true
         self.Hovered = false
 
-        self.Look = options.Launch and 'launch' or options.Primary and 'primary' or 'ghost'
+        self.Look = options.Primary and 'primary' or 'ghost'
         self.Plate = CustomLobbyBox.Create(self, self.Look .. '_up')
         self.Icon = options.CreateIcon and options.CreateIcon(self)
             or options.Icon and UIUtil.CreateBitmap(self, options.Icon) or false
@@ -549,7 +549,7 @@ local PlateButton = Class(Group) {
             self.Icon:DisableHitTest()
         end
         self.Label = UIUtil.CreateText(self, options.Label or "",
-            options.Launch and LaunchLabelSize or Style.Size.Body, options.Launch and Style.Font.Strong or Style.Font.Button)
+            options.Large and LargeLabelSize or Style.Size.Body, options.Large and Style.Font.Strong or Style.Font.Button)
         self.Label:DisableHitTest()
         self.Sign = options.Sign and CreateSign(self, options.Sign, Style.Color.TextBright) or false
 
@@ -580,8 +580,9 @@ local PlateButton = Class(Group) {
         Layouter(self.Label):AtCenterIn(self):Over(self, 2):End()
         if self.Sign then
             -- the two stand in the middle together
-            Layouter(self.Label):AtHorizontalCenterIn(self, (SignSize + SignGap) / 2):End()
-            Layouter(self.Sign):AnchorToLeft(self.Label, SignGap):AtVerticalCenterIn(self):Over(self, 2):End()
+            local size = self.Options.Large and LargeSignSize or SignSize
+            Layouter(self.Label):AtHorizontalCenterIn(self, (size + SignGap) / 2):End()
+            Layouter(self.Sign):Width(size):Height(size):AnchorToLeft(self.Label, SignGap):AtVerticalCenterIn(self):Over(self, 2):End()
         end
         Layouter(self.Hit):Fill(self):Over(self, 3):End()
         self:ApplyVisual()
@@ -634,7 +635,7 @@ local PlateButton = Class(Group) {
 
     --- Gives the plate another look, for a button that isn't always the way forward.
     ---@param self UICustomLobbyPlateButton
-    ---@param look 'ghost' | 'primary' | 'launch'
+    ---@param look 'ghost' | 'primary'
     SetLook = function(self, look)
         self.Look = look
         self:ApplyVisual()

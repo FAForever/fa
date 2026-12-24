@@ -24,8 +24,7 @@
 --
 -- Looks: 'window' (what the lobby lies on), 'card' (an area of the lobby), 'well' (a list or field inside a card or
 -- dialog), 'menu' (what floats over the rest), 'field' (a box to search in), 'input' (one to write in), 'field_over' (a
--- value that can be changed, under the cursor), and 'ghost' / 'primary' / 'launch' with '_up', '_over'
--- and '_dis' (buttons; 'launch' is the one that starts the game).
+-- value that can be changed, under the cursor), and 'ghost' / 'primary' with '_up', '_over' and '_dis' (buttons).
 --
 -- In the client's themes a look is one small texture of the skin (`/client/<look>.dds`, see
 -- scripts/GenerateClientSkins.py). The game's own look draws them with its art instead, or plainly
