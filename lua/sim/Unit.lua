@@ -5129,18 +5129,23 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         if animbp then
             local animBlock = self:ChooseAnimBlock(animbp)
             if animBlock.Animation then
-                if not self.TransAnimation then
-                    self.TransAnimation = CreateAnimator(self)
-                    self.Trash:Add(self.TransAnimation)
+                local animator = self.TransAnimation
+                if not animator then
+                    animator = CreateAnimator(self)
+                    self.TransAnimation = animator
+                    self.Trash:Add(animator)
                 end
-                self.TransAnimation:PlayAnim(animBlock.Animation)
-                self.TransAnimation:SetRate(rate)
-                WaitFor(self.TransAnimation)
+                animator:PlayAnim(animBlock.Animation)
+                animator:SetRate(rate)
+                WaitFor(animator)
 
                 -- the animator keeps the unit in the last frame, which for some units is not the pose that they stand in.
-                -- A unit that is picked up again in the meantime has to stay folded
-                if isDrop and not (self.TransportBeamUpAnimation or self:IsUnitState('Attached')) then
-                    self.TransAnimation:Destroy()
+                -- A unit that is picked up again in the meantime has to stay folded. Another thread of this function can
+                -- use the same animator, for example when the unit is dropped twice in a short time
+                if isDrop and self.TransAnimation == animator and
+                    not (self.TransportBeamUpAnimation or self:IsUnitState('Attached'))
+                then
+                    animator:Destroy()
                     self.TransAnimation = nil
                 end
             end
