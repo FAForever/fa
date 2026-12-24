@@ -1,1 +1,1 @@
-- Fix the game not loading with mods that loop over the weapons of all units or the categories of all projectiles, such as Patch19 (#7361).
+- Fix the game not loading with mods that change units of another mod which isn't loaded, such as Patch19, or that loop over the weapons of all units (#7361).

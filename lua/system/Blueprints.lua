@@ -941,8 +941,9 @@ function PreModBlueprints(all_bps)
             bp.ModWeapon = nil
         end
 
-        -- More than half of the units have no `Weapon`, and mods loop over these lists. The other tables stay missing:
-        -- reading them gives nil, but `if bp.Economy then` would take an empty one for a real one
+        -- More than half of the units have no `Weapon`. A mod that merges into a unit of another mod, which isn't
+        -- loaded, leaves a unit without `Categories`. The other tables stay missing: reading them gives nil, but
+        -- `if bp.Economy then` would take an empty one for a real one
         bp.Categories = bp.Categories or {}
         bp.CategoriesHash = bp.CategoriesHash or {}
         bp.Weapon = bp.Weapon or {}
