@@ -1773,6 +1773,15 @@ class CorrectedReportTest(ScheduleTest):
             self.assertFalse(self.data(1)["failed"])
             self.assertFalse(self.data(2).get("left_out"))
 
+    def test_older_run_that_fails_after_a_later_one_deployed(self):
+        self.labeled(1)
+        tip = self.scheduled_stage()
+        self.report(200, tip, "2026-12-02T18:00:00Z")
+        for result in ("tests", "failed"):
+            self.report(100, tip, "2026-12-02T19:00:00Z", result=result)
+            self.assertFalse(self.data(1)["failed"])
+            self.assertIn("✅ Deployed", self.text(1))
+
     def test_older_run_that_deploys_after_a_later_one_failed(self):
         self.labeled(1)
         tip = self.scheduled_stage()
@@ -1807,6 +1816,51 @@ class CorrectedReportTest(ScheduleTest):
         self.scheduled_stage("2027-02-02T10:00:00Z")
         self.assertEqual([period["sha"] for period in self.data(1)["history"]], [head])
         self.assertFalse(self.data(1)["deployed"])
+
+    def test_repeated_report_after_a_merge(self):
+        head, = self.labeled(1)
+        tip = self.scheduled_stage()
+        self.scheduled_deploy(tip)
+        self.gh.prs[1].update(open=False, merged_at="2026-12-02T18:30:00Z")
+        self.handle(self.event(1, "closed", merged=True))
+        merged = self.text(1)
+        self.scheduled_deploy(tip, "2026-12-02T20:00:00Z")
+        self.assertEqual(self.text(1), merged)
+        self.scheduled_stage("2027-01-02T10:00:00Z")
+        self.assertEqual([period["sha"] for period in self.data(1)["history"]], [head])
+
+    def test_label_removed_after_a_push_to_a_branch_deployed_by_hand(self):
+        head, = self.labeled(1)
+        self.push_by_hand(head)
+        self.scheduled_deploy(head)
+        self.assertEqual(self.data(1)["deployed"]["sha"], head)
+        self.push(1, "1.txt", "more")
+        self.handle(self.event(1, "synchronize", "author1"))
+        self.handle(self.drop_label(1))
+        next_tip = self.scheduled_stage("2027-01-02T10:00:00Z")
+        self.scheduled_deploy(next_tip, "2027-01-02T11:00:00Z", previous=head)
+        self.assertFalse(self.data(1)["deployed"])
+        self.assertIn("🧪 Tested in FAF Beta", self.text(1))
+
+    def test_return_to_develop_saved_after_a_later_removal(self):
+        def base(name):
+            old, self.gh.prs[1]["base"] = self.gh.prs[1]["base"], name
+            return self.event(1, "edited", changes={"base": {"ref": {"from": old}}})
+        self.labeled(1)
+        self.handle(base("other"))
+        returned, ask = base("develop"), self.gh.pull_request
+        def away_meanwhile(pr):
+            # Between the question for the current state and the write
+            answer = ask(pr)
+            self.gh.pull_request = ask
+            self.record(base("other"))
+            return answer
+        self.gh.pull_request = away_meanwhile
+        self.record(returned)
+        self.assertTrue(self.data(1)["labeled"])
+        self.check(returned)
+        self.assertFalse(self.data(1)["labeled"])
+        self.assertFalse(self.data(1)["checking"])
 
     def test_label_removed_and_taken_out_by_hand(self):
         for take_out in (self.revert, lambda tip: self.push_by_hand(run("rev-parse", "origin/develop", cwd=self.repo))):
