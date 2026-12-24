@@ -20,13 +20,13 @@
 --** SOFTWARE.
 --******************************************************************************************************
 
--- The **large map preview** (Story L159): the lobby's current map in the whole window, to study it closely. It is the
--- same bound `CustomLobbyMapPreview` as in the config column, so it renders the live state and stays in sync, and a
--- click on a start spot takes or swaps it as there. The mouse wheel zooms on the cursor and dragging moves the map.
--- Closed with Esc or the cross.
+-- The **large map preview** (Story L159): the lobby's current map as large as the window allows, to study it closely, in
+-- a card with its name. It is the same bound `CustomLobbyMapPreview` as in the config column, so it renders the live
+-- state and stays in sync, and a click on a start spot takes or swaps it as there. The mouse wheel zooms on the cursor
+-- and dragging moves the map. Closed with Esc, the cross or a click beside the card.
 --
--- It takes the whole window because the engine can't cut a control off at the edge of another one: the zoomed map
--- runs out of the window instead of over the lobby.
+-- The engine can't cut a control off at the edge of another one. So the ground around the map lies over it, in four
+-- pieces, and hides what sticks out of the card when it is zoomed.
 --
 -- A transient singleton (like the other lobby dialogs): one instance, re-opening closes the prior.
 -- The map's texture is freed when it closes (see mapselect/CLAUDE.md).
@@ -38,6 +38,7 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Dragger = import("/lua/maui/dragger.lua").Dragger
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local CustomLobbyBox = import("/lua/ui/lobby/customlobby/customlobbybox.lua")
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
 local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
@@ -48,21 +49,22 @@ local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local Layouter = LayoutHelpers.ReusedLayoutFor
 local scaled = LayoutHelpers.ScaleNumber
 
-local TitleHeight = 36
-local Pad = 10
+local TitleHeight = 26
+local Ring = 12                             -- of the card around the map: a corner of its box, which has nothing inside
+local Margin = 10                           -- around the card
 local LargestZoom, ZoomStep = 8, 1.25       -- per notch of the wheel
 -- over the map, its marks and its buttons, which reach up to 150
-local TitleDepth = 160
+local GroundDepth = 160
 
 ---@class UICustomLobbyLargePreview : Group
 ---@field Trash TrashBag
----@field Backdrop Bitmap
 ---@field Preview UICustomLobbyMapPreview
----@field Area Group                    # the window without the title
+---@field Area Group                    # where the whole map is, and all that shows of a zoomed one
 ---@field Tools UICustomLobbyPreviewTools
----@field TitleGround Bitmap
+---@field Ground table<string, Bitmap>  # around the area, by side
+---@field Card Group
+---@field Box UICustomLobbyBox
 ---@field Title Text
----@field Hint Text
 ---@field CloseButton Group
 ---@field Zoom LazyVar<number>          # 1 = the whole map
 ---@field PanX LazyVar<number>          # how far the map's middle is from the middle, in sizes of the whole map
@@ -81,13 +83,6 @@ local CustomLobbyLargePreview = ClassUI(Group) {
         self.PanX = self.Trash:Add(LazyVarCreate(0))
         self.PanY = self.Trash:Add(LazyVarCreate(0))
 
-        self.Backdrop = Bitmap(self)
-        self.Backdrop:SetSolidColor(Style.Color.Black)
-        self.Backdrop.HandleEvent = function(_, event)
-            self:HandleWheel(event)
-            return self:HandlePress(event)
-        end
-
         self.Area = Group(self)
         self.Area:DisableHitTest()
 
@@ -105,15 +100,30 @@ local CustomLobbyLargePreview = ClassUI(Group) {
         end
         self.Tools = CustomLobbyPreviewTools.Create(self, preview, true, { Area = self.Area, Shown = shown })
 
-        self.TitleGround = Bitmap(self)
-        self.TitleGround:SetSolidColor(Style.Color.Black)
-        self.TitleGround:SetAlpha(0.75)
+        self.Ground = {}
+        for _, side in { 'Left', 'Right', 'Top', 'Bottom' } do
+            local ground = Bitmap(self)
+            ground:SetSolidColor(Style.Color.Black)
+            ground.HandleEvent = function(_, event)
+                if event.Type == 'ButtonPress' then
+                    onClose()
+                    return true
+                end
+                return false
+            end
+            self.Ground[side] = ground
+        end
+
+        self.Card = Group(self)
+        self.Card:DisableHitTest()
+        self.Box = CustomLobbyBox.Create(self, 'card')
+        if self.Box.Fill then
+            self.Box.Fill:SetAlpha(0.0)     -- the game's metal frame, on the black ground
+        end
+
         local scenario = CustomLobbyScenarioDerivedModel.GetScenario()
         self.Title = UIUtil.CreateText(self, (scenario and scenario.Name) or "Map preview", Style.Size.Title, Style.Font.Title)
         self.Title:DisableHitTest()
-        self.Hint = UIUtil.CreateText(self, "<LOC customlobby_0135>Mouse wheel: zoom. Drag: move the map.", Style.Size.Label, Style.Font.Body)
-        self.Hint:SetColor(Style.Color.TextMuted)
-        self.Hint:DisableHitTest()
         self.CloseButton = Controls.CreateCloseButton(self, onClose)
     end,
 
@@ -121,14 +131,28 @@ local CustomLobbyLargePreview = ClassUI(Group) {
     __post_init = function(self)
         local frame = GetFrame(0)
         Layouter(self):Width(function() return frame.Width() end):Height(function() return frame.Height() end):End()
-        Layouter(self.Backdrop):Fill(self):End()
 
-        Layouter(self.TitleGround):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(TitleHeight):Over(self, TitleDepth):End()
-        Layouter(self.Title):AtLeftIn(self, 2 * Pad):AtVerticalCenterIn(self.TitleGround):Over(self.TitleGround, 1):End()
-        Layouter(self.Hint):AtHorizontalCenterIn(self):AtVerticalCenterIn(self.TitleGround):Over(self.TitleGround, 1):End()
-        Layouter(self.CloseButton):AtRightIn(self, Pad):AtVerticalCenterIn(self.TitleGround):Over(self.TitleGround, 1):End()
+        local function whole() return self:WholeSize() end
+        Layouter(self.Area)
+            :Left(function() return math.floor(self.Left() + (self.Width() - whole()) / 2) end)
+            :Top(function() return math.floor(self.Top() + (self.Height() + scaled(TitleHeight) - whole()) / 2) end)
+            :Width(whole):Height(whole)
+            :End()
 
-        Layouter(self.Area):AtLeftIn(self):AtRightIn(self, Pad):AtBottomIn(self):AnchorToBottom(self.TitleGround, Pad):End()
+        local ground = self.Ground
+        Layouter(ground.Left):AtLeftIn(self):AtTopIn(self):AtBottomIn(self):AnchorToLeft(self.Area):Over(self, GroundDepth):End()
+        Layouter(ground.Right):AtRightIn(self):AtTopIn(self):AtBottomIn(self):AnchorToRight(self.Area):Over(self, GroundDepth):End()
+        Layouter(ground.Top):AtLeftIn(self.Area):AtRightIn(self.Area):AtTopIn(self):AnchorToTop(self.Area):Over(self, GroundDepth):End()
+        Layouter(ground.Bottom):AtLeftIn(self.Area):AtRightIn(self.Area):AtBottomIn(self):AnchorToBottom(self.Area):Over(self, GroundDepth):End()
+
+        Layouter(self.Card):AtLeftIn(self.Area, -Ring):AtRightIn(self.Area, -Ring)
+            :AtTopIn(self.Area, -Ring - TitleHeight):AtBottomIn(self.Area, -Ring):End()
+        Layouter(self.Box):Fill(self.Card):Over(self, GroundDepth + 1):End()
+        -- the map is inside the box, so its middle is only behind the name
+        Layouter(self.Box.Pieces[2][2]):AtLeftIn(self.Area):AtRightIn(self.Area):AtTopIn(self.Card, Ring):AnchorToTop(self.Area)
+            :ResetWidth():ResetHeight():End()
+        Layouter(self.Title):AtHorizontalCenterIn(self.Card):AtTopIn(self.Card, 7):Over(self, GroundDepth + 3):End()
+        Layouter(self.CloseButton):AtRightIn(self.Card, 6):AtTopIn(self.Card, 5):Over(self, GroundDepth + 3):End()
 
         local function size()
             return math.floor(self:WholeSize() * self.Zoom())
@@ -146,22 +170,23 @@ local CustomLobbyLargePreview = ClassUI(Group) {
             :End()
     end,
 
-    --- The side of the whole map as it fits into the window.
+    --- The side of the whole map as it fits into the window with its card.
     ---@param self UICustomLobbyLargePreview
     ---@return number
     WholeSize = function(self)
-        return math.max(1, math.min(self.Width(), self.Height() - scaled(TitleHeight)) - 2 * scaled(Pad))
+        local around = 2 * scaled(Margin + Ring)
+        return math.floor(math.max(1, math.min(self.Width() - around, self.Height() - around - scaled(TitleHeight))))
     end,
 
-    --- The middle of the window under the title.
     ---@param self UICustomLobbyLargePreview
     ---@return number x
     ---@return number y
     Middle = function(self)
-        return self.Left() + self.Width() / 2, self.Top() + (self.Height() + scaled(TitleHeight)) / 2
+        local half = self.Area.Width() / 2
+        return self.Area.Left() + half, self.Area.Top() + half
     end,
 
-    --- Moves the map, but no further than its edge.
+    --- Moves the map, but no further than its edge, so it always fills the card.
     ---@param self UICustomLobbyLargePreview
     ---@param x number
     ---@param y number

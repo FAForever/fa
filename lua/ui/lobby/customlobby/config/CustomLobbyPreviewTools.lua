@@ -26,7 +26,7 @@
 --
 -- In the lobby a button is only there if the current map has something to show for it (few maps ship terrain
 -- masks or a briefing). The preview of the options dialog has the overlays that help to choose a map instead. The large
--- view has the overlays of the lobby, in the corner of the window and always there, as its map can be moved away.
+-- view has the overlays of the lobby, in the corner of its card and always there, as its map can be moved away.
 -- TO ADD AN OVERLAY: append it to `Overlays` and teach CustomLobbyScenarioPreview to draw its `Kind`.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
