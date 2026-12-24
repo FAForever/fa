@@ -10,9 +10,6 @@ Civilians are drawn as the strategic icon of a neutral building looks in the gam
 a square in the colour of the civilian army (CivilianArmyColor in lua/GameColors.lua), darker below and on the right,
 in a black frame.
 
-A closed start spot is a red ring, struck through; one that spawns its mass points all the same is a green ring with the
-sign of a deposit. CustomLobbyMapPreview.lua puts them where the ACU of an open spot is.
-
 Needs Pillow.
 """
 import io
@@ -31,10 +28,6 @@ ICONS = {
 }
 SIZES = range(4, 21, 2)
 CIVILIAN = 'burlywood'
-SPOT_SIZES = range(16, 33, 4)     # 16 at every scale the interface can have
-CLOSED, CLOSED_MEX = '#e0243c', '#35c24a'     # close to the text of such a seat in the list
-GROUND = '#15181c'
-DETAIL = 16                       # drawn so many times larger, then shrunk
 
 
 def civilian(size):
@@ -45,26 +38,6 @@ def civilian(size):
     shade = size // 6
     draw.rectangle((1, 1, size - 2 - shade, size - 2 - shade), fill=color)
     return icon
-
-
-def closed_spot(size, color, mex):
-    side = size * DETAIL
-    icon = Image.new('RGBA', (side, side))
-    draw = ImageDraw.Draw(icon)
-
-    def at(*parts):
-        return [part * side for part in parts]
-
-    for radius, fill in ((0.49, 'black'), (0.44, color), (0.33, GROUND)):
-        draw.ellipse(at(0.5 - radius, 0.5 - radius, 0.5 + radius, 0.5 + radius), fill=fill)
-    if mex:
-        draw.pieslice(at(0.29, 0.27, 0.71, 0.69), 180, 360, fill=color)
-        draw.pieslice(at(0.41, 0.39, 0.59, 0.57), 180, 360, fill=GROUND)
-        draw.polygon(at(0.40, 0.57, 0.60, 0.57, 0.50, 0.71), fill=color)
-    else:
-        draw.line(at(0.26, 0.26, 0.74, 0.74), fill=color, width=round(0.11 * side))
-    # with weighted colours, as below
-    return icon.convert('RGBa').resize((size, size), Image.BOX).convert('RGBA')
 
 
 def main(archive):
@@ -86,9 +59,6 @@ def main(archive):
                 icon.resize((size, size), filter).convert('RGBA').save(os.path.join(out, f'{name}-{size}.dds'))
     for size in SIZES:
         civilian(size).save(os.path.join(out, f'civilian-{size}.dds'))
-    for size in SPOT_SIZES:
-        closed_spot(size, CLOSED, False).save(os.path.join(out, f'closed-{size}.dds'))
-        closed_spot(size, CLOSED_MEX, True).save(os.path.join(out, f'closed-mex-{size}.dds'))
 
 
 if __name__ == '__main__':
