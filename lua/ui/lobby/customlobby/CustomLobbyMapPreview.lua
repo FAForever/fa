@@ -137,7 +137,8 @@ local MapPreviewSpawn = ClassUI(Group) {
         LayoutHelpers.AtTopIn(self.Button.teamIndicator, self.Button.marker, -1)
         LayoutHelpers.DepthOverParent(self.Button.markerOverlay, self.Button.marker, 2)
         LayoutHelpers.DepthOverParent(self.Button.teamIndicator, self.Button.marker, 3)
-        LayoutHelpers.DepthOverParent(self.Button.textOverlay, self.Button.marker, 3)
+        -- the X and O of a closed spot look as in the game's old lobby: Arial in every look, behind the ACU
+        self.Button.textOverlay:SetFont('Arial', 20)
         self.Button.textOverlay:DisableHitTest()
     end,
 
