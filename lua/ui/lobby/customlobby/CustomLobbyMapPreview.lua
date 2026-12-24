@@ -65,7 +65,8 @@ local BackdropColor = Style.Color.Black
 -- surface's plain outlines). It is the ACU of the FAF lobby's map, which shows what the spot is:
 --   * a seated player - in their colour, with the number of their team beside it;
 --   * an open spot    - only the outline (click it to sit there);
---   * a closed spot   - a red X; a spawn-mex spot (adaptive maps) - a green O;
+--   * a closed spot   - a red cross instead; one that spawns its mass points all the same (adaptive maps) - the icon of a
+--                       deposit with a small cross;
 --   * the spot the host picked to swap from - on a gold square.
 -- While the game deals the start spots at launch nobody's spot is known, so it shows the teams' sides only.
 -- Under the cursor it lights the seat's row in the player list (`HoveredSlot` of the local model).
@@ -74,6 +75,18 @@ local BackdropColor = Style.Color.Black
 local MarkerWidth, MarkerHeight = 14, 14     -- what the ACU takes up
 local TeamWidth = 8                          -- and the number beside it
 local FillWidth = 8                          -- the inside of its outline
+local ClosedSize, ClosedMexSize = 16, 20     -- the signs of a closed spot
+
+--- The sign of a closed spot, in the size that comes closest to `size` (see scripts/GenerateMapMarkers.py): the engine
+--- would leave out pixels if it had to shrink one.
+---@param name 'closed' | 'closed-mex'
+---@param size number        # unscaled
+---@return FileName
+---@return number            # its width and height, in pixels
+local function ClosedSign(name, size)
+    local pixels = math.max(16, math.min(40, math.floor(LayoutHelpers.ScaleNumber(size) / 4) * 4))
+    return string.format('/textures/ui/common/lobby/markers/%s-%d.dds', name, pixels), pixels
+end
 
 --- What a spawn marker shows (built by the map preview's `GatherSpawnData`).
 ---@class UICustomLobbySpawnMarkerData
@@ -88,6 +101,7 @@ local FillWidth = 8                          -- the inside of its outline
 ---@field Owner UICustomLobbyMapPreview
 ---@field Selection Bitmap
 ---@field Button ACUButton
+---@field Closed Bitmap
 ---@field Hovered boolean
 ---@field Data UICustomLobbySpawnMarkerData | false
 local MapPreviewSpawn = ClassUI(Group) {
@@ -107,6 +121,8 @@ local MapPreviewSpawn = ClassUI(Group) {
         self.Selection:SetSolidColor(Style.Color.Transparent)
         self.Selection:DisableHitTest()
 
+        self.Closed = Bitmap(self)
+        self.Closed:DisableHitTest()
         self.Button = ACUButton(self, true)
         -- no ring around the ACU under the cursor: the seat's row lights up instead
         self.Button.indicator.Play = function() end
@@ -120,7 +136,8 @@ local MapPreviewSpawn = ClassUI(Group) {
         overlay.HandleEvent = function(control, event)
             owner:TrackHover(event)
             -- a button waits for the release of the left mouse button only, so a right click acts on the press
-            if event.Type == 'ButtonPress' and event.Modifiers.Right then
+            -- (the second of two quick ones comes as a double click)
+            if (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Right then
                 self.Button:OnRightClick()
                 return true
             end
@@ -138,6 +155,19 @@ local MapPreviewSpawn = ClassUI(Group) {
         LayoutHelpers.DepthOverParent(self.Button.teamIndicator, self.Button.marker, 3)
         LayoutHelpers.DepthOverParent(self.Button.textOverlay, self.Button.marker, 3)
         self.Button.textOverlay:DisableHitTest()
+        self:LayoutClosed(1)
+        Layouter(self.Closed):Over(self, 8):End()
+    end,
+
+    --- Puts the sign of a closed spot in the middle of the marker.
+    ---@param self UICustomLobbyMapPreviewSpawn
+    ---@param pixels number
+    LayoutClosed = function(self, pixels)
+        local closed = self.Closed
+        closed.Width:Set(pixels)
+        closed.Height:Set(pixels)
+        closed.Left:Set(function() return math.floor((self.Left() + self.Right() - pixels) / 2) end)
+        closed.Top:Set(function() return math.floor((self.Top() + self.Bottom() - pixels) / 2) end)
     end,
 
     --- Nothing to show at this spot (out of the lobby's slot range).
@@ -167,15 +197,19 @@ local MapPreviewSpawn = ClassUI(Group) {
         local button = self.Button
         -- the cascade reveals the button's ring
         button.indicator:Stop()
-        button:SetClosed(data.Closed)
-        if data.SpawnMex then
-            button:SetClosedSpawnMex()
+        -- a closed spot has its sign in place of the ACU, which still takes the clicks
+        button.markerOverlay:SetAlpha(data.Closed and 0.0 or 1.0)
+        self.Closed:SetAlpha(data.Closed and 1.0 or 0.0)
+        if data.Closed then
+            local file, pixels = ClosedSign(data.SpawnMex and 'closed-mex' or 'closed', data.SpawnMex and ClosedMexSize or ClosedSize)
+            self.Closed:SetTexture(file, 0)
+            self:LayoutClosed(pixels)
         end
         local team = data.Closed and 1 or data.Team
         button:SetTeam(team)
         LayoutHelpers.SetWidth(self, MarkerWidth + (team > 1 and TeamWidth or 0))
         self.Selection:SetSolidColor(data.Selected and Style.Color.Gold or Style.Color.Transparent)
-        button:SetColor(data.Color or Style.Color.Transparent)
+        button:SetColor(not data.Closed and data.Color or Style.Color.Transparent)
     end,
 
     --- Lights the row of this spot's seat while the cursor is on the marker.
