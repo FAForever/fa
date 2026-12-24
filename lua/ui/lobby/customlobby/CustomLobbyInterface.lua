@@ -62,6 +62,7 @@ local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
 local CustomLobbyClientFeatures = import("/lua/ui/lobby/customlobby/client/customlobbyclientfeatures.lua")
 local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
+local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
 local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
 local CustomLobbySlotsInterface = import("/lua/ui/lobby/customlobby/slots/customlobbyslotsinterface.lua")
@@ -98,6 +99,8 @@ local LowerShare, LowerMin = 0.36, 250
 local StatusTop, LaunchTop = 7, 27     -- in the bottom bar
 local LaunchWidth, LaunchHeight = 200, 36
 local ButtonWidth = 116
+
+local LoadAheadDelay = 3         -- in seconds, until the lobby stands and has heard which mods are on
 
 --- Whether the interface is only going to make room for a new one.
 local Rebuilding = false
@@ -142,6 +145,16 @@ local Rebuilding = false
 ---@field WindowedObserver LazyVar    # lobby setting: windowed lobby
 local CustomLobbyInterface = Class(Group) {
 
+    --- Reads the units while the player looks at the lobby, so that their dialog opens at once.
+    ---@param self UICustomLobbyInterface
+    LoadAhead = function(self)
+        self.Trash:Add(ForkThread(function()
+            WaitSeconds(LoadAheadDelay)
+            local mods = import("/lua/mods.lua").GetGameMods(CustomLobbyLaunchModel.GetSingleton().GameMods())
+            import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitcatalog.lua").EnsureLoaded(mods, true)
+        end))
+    end,
+
     ---@param self UICustomLobbyInterface
     ---@param parent Control
     __init = function(self, parent)
@@ -157,6 +170,7 @@ local CustomLobbyInterface = Class(Group) {
         CustomLobbyView.Enter()
         CustomLobbyTheme.Enter()
         CustomLobbyClientFeatures.Setup(self.Trash)
+        self:LoadAhead()
 
         -- full-window background image behind the window (cover-fit, keeps aspect ratio); subscribes to the per-peer
         -- selection itself. A solid backdrop shows through when no image is chosen.

@@ -51,6 +51,7 @@ local BarHeight, BarShare = 16, 0.66
 local LineHeight = 20
 local TitleHeight = 29              -- of the band
 local TitleGap = 5                  -- below it
+local StrongSize = 16               -- of the title of a section that stands out
 local FootHeight = 5
 local CostIconSize = 18
 local DotSize = 8
@@ -263,7 +264,8 @@ local CustomLobbyUnitCard = ClassUI(Group) {
         end
         local width = self.CardWidth - IconSize - 3 * Pad
         self.Name = self:CreateText(header, name, Style.Size.Title, White, width, Style.Font.Title)
-        self.Title = self:CreateText(header, title, Style.Size.Small, White, width)
+        self.Title = self:CreateText(header, title, description.Strong and Style.Size.Body or Style.Size.Small,
+            description.Strong and self.Look.Dot or White, width, description.Strong and Style.Font.Strong or nil)
         self.Costs = self:CreateCosts(header, description.Cost, Style.Size.Body + 2, CostIconSize)
         header:DisableHitTest()
     end,
@@ -347,10 +349,11 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     ---@param self UICustomLobbyUnitCard
     ---@param line Group
     ---@param height number
-    AddBand = function(self, line, height)
+    ---@param strong? boolean       # in the stronger of the faction's colours
+    AddBand = function(self, line, height, strong)
         local band, top = Bitmap(line), Bitmap(line)
-        band:SetSolidColor(self.Look.Band)
-        top:SetSolidColor(self.Look.Line)
+        band:SetSolidColor(strong and self.Look.Line or self.Look.Band)
+        top:SetSolidColor(strong and self.Look.Dot or self.Look.Line)
         Layouter(band):AtLeftIn(line, 2):AtRightIn(line, 2):AtTopIn(line):Height(height):Over(line, 1):End()
         Layouter(top):AtLeftIn(line, 1):AtRightIn(line, 1):AtTopIn(line):Height(2):Over(line, 2):End()
     end,
@@ -358,12 +361,14 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     --- Adds the band with the title of a section, or of two beside each other.
     ---@param self UICustomLobbyUnitCard
     ---@param titles string[]
-    AddTitle = function(self, titles)
+    ---@param strong? boolean
+    AddTitle = function(self, titles, strong)
         self:AddLine(3)
         local line = self:AddLine(TitleHeight + TitleGap)
-        self:AddBand(line, TitleHeight)
+        self:AddBand(line, TitleHeight, strong)
         for index, title in titles do
-            local text = self:CreateText(line, title, Style.Size.Label, White, nil, Style.Font.Title)
+            local text = self:CreateText(line, title, strong and StrongSize or Style.Size.Label, White, nil,
+                strong and Style.Font.Strong or Style.Font.Title)
             Layouter(text):AtLeftIn(line, Pad + (index - 1) * (self.CardWidth - Pad) / 2):AtTopIn(line, 7):Over(line, 3):End()
         end
     end,
@@ -654,7 +659,7 @@ local CustomLobbyUnitCard = ClassUI(Group) {
     ---@param section UICustomLobbyUnitSection
     AddSection = function(self, section)
         if not section.UnderBars then
-            self:AddTitle({ section.Title })
+            self:AddTitle({ section.Title }, section.Strong)
         end
         self:AddEntries(section)
         for _, cost in section.Costs or {} do

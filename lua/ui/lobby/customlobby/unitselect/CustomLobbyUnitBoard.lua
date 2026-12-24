@@ -26,7 +26,8 @@
 -- `CustomLobbyUnitCategories` says what goes where, this places it: the boxes are lined up as the database does it,
 -- and whatever is too tall scrolls. The engine can't clip a control, so the board does it itself: what reaches over
 -- its edge is drawn in part (`SetUV`), and a text that doesn't fit whole is left out. A tile is made once per unit and
--- only moved when the filters change.
+-- only moved when the filters change. That takes a while for all of them, so the boxes stand first and the tiles are
+-- made in the frames after that: those in sight from the top down, then the others, so that scrolling finds them there.
 --
 -- The board knows nothing of restrictions. Its owner says how a unit looks (`LookOf`) and gets the clicks.
 
@@ -57,6 +58,9 @@ local Ground = 'ff101010'
 local Folder = CustomLobbyUnitArt.Folder
 local BoxTexture, BoxTextureSize, BoxCorner = Folder .. 'section.png', 88, 36
 local TierTexture, TierTextureHeight = Folder .. 'tier.png', 512
+-- how long a frame may be held up by making tiles, in seconds: by those in sight, and by the others
+local SightShare, HiddenShare = 0.016, 0.004
+local LabelHeight = 20          -- of the tiers' labels, for a box whose tiers have some
 local GreylessAlpha = 0.35      -- of an icon there is no black and white copy of
 
 --- The factions with tiles of their own; one of a mod gets the last.
@@ -174,6 +178,14 @@ end
 ---@field Mark Text | false
 ---@field SignArt UICustomLobbyUnitSign | false
 ---@field Hovered boolean
+---@field Shown boolean
+
+--- Where the tile of a unit goes. It is made when that is in sight.
+---@class UICustomLobbyUnitSpot
+---@field Unit table
+---@field X number
+---@field Y number
+---@field Items UICustomLobbyUnitBoardItem[] | false     # the tile's parts, once it is made
 
 ---@class UICustomLobbyUnitBoardOptions
 ---@field LookOf fun(bp: table): boolean, boolean     # whether the unit is restricted, and whether it is marked
@@ -187,7 +199,10 @@ end
 ---@field Options UICustomLobbyUnitBoardOptions
 ---@field Tiles table<table, UICustomLobbyUnitTile>    # by blueprint
 ---@field Boxes Control[]
----@field Items UICustomLobbyUnitBoardItem[]
+---@field Items UICustomLobbyUnitBoardItem[]     # the boxes and their texts
+---@field Spots UICustomLobbyUnitSpot[]
+---@field Trash TrashBag
+---@field Filler thread | false                  # makes the tiles
 ---@field ContentHeight number
 ---@field Offset number
 ---@field Zoom number
@@ -202,6 +217,9 @@ CustomLobbyUnitBoard = ClassUI(Group) {
         self.Tiles = {}
         self.Boxes = {}
         self.Items = {}
+        self.Spots = {}
+        self.Trash = TrashBag()
+        self.Filler = false
         self.ContentHeight = 0
         self.Offset = 0
         self.Zoom = 1
@@ -229,6 +247,7 @@ CustomLobbyUnitBoard = ClassUI(Group) {
         end
         self.Boxes = {}
         self.Items = {}
+        self.Spots = {}
         for _, tile in self.Tiles do
             self:HideTile(tile)
         end
@@ -280,6 +299,49 @@ CustomLobbyUnitBoard = ClassUI(Group) {
 
         self.ContentHeight = math.max(0, top - BoxGap)
         self:ScrollTo(self.Offset)
+        if not self.Filler then
+            self.Filler = self.Trash:Add(ForkThread(function()
+                WaitFrames(1)
+                while self:MakeTiles() do
+                    WaitFrames(1)
+                end
+                self.Filler = false
+            end))
+        end
+    end,
+
+    --- Makes as many of the missing tiles as one frame has time for. False once all are there.
+    ---@param self UICustomLobbyUnitBoard
+    ---@return boolean
+    MakeTiles = function(self)
+        local start = CurrentTime()
+        local room, offset = self.Height(), self:Scaled(self.Offset)
+        local hidden = {}
+        for _, spot in self.Spots do
+            if not self.Tiles[spot.Unit] then
+                if self:IsInSight(spot, offset, room) then
+                    self:TileOf(spot).Shown = true
+                    self:PlaceItems(spot.Items, offset, room)
+                    if CurrentTime() - start > SightShare then
+                        return true
+                    end
+                else
+                    table.insert(hidden, spot)
+                end
+            end
+        end
+        for _, spot in hidden do
+            if CurrentTime() - start > HiddenShare then
+                return true
+            end
+            self:HideTile(self:TileOf(spot))
+        end
+        return false
+    end,
+
+    ---@param self UICustomLobbyUnitBoard
+    OnDestroy = function(self)
+        self.Trash:Destroy()
     end,
 
     ---@param self UICustomLobbyUnitBoard
@@ -329,8 +391,13 @@ CustomLobbyUnitBoard = ClassUI(Group) {
             end
             return first < second
         end)
+        local labels = false
+        for _, tier in section.Tiers do
+            labels = labels or tier.Label
+        end
+        local head = BoxHead + (labels and LabelHeight or 0)
         local tilesHeight = table.getn(factions) * (Tile + TileGap) - TileGap
-        local height = BoxHead + tilesHeight + BoxFoot
+        local height = head + tilesHeight + BoxFoot
 
         self:AddFrame(left, top, width, height)
         local title = UIUtil.CreateText(self, section.Name, Style.Size.Title, Style.Font.Title)
@@ -358,16 +425,37 @@ CustomLobbyUnitBoard = ClassUI(Group) {
                 local line = Bitmap(self, TierTexture)
                 line:DisableHitTest()
                 table.insert(self.Boxes, line)
-                self:AddItem(line, x - TierGap / 2 - 2, top + BoxHead, 4, tilesHeight, { 0, 0, 1, tilesHeight / TierTextureHeight })
+                self:AddItem(line, x - TierGap / 2 - 2, top + head, 4, tilesHeight, { 0, 0, 1, tilesHeight / TierTextureHeight })
+            end
+            if tier.Label then
+                self:AddLabel(tier.Label, x, top + BoxHead - 2, self:WidthOfTier(tier))
             end
             for row, faction in factions do
                 for column, bp in tier.Rows[faction] or {} do
-                    self:AddTile(bp, x + (column - 1) * (Tile + TileGap), top + BoxHead + (row - 1) * (Tile + TileGap))
+                    table.insert(self.Spots, {
+                        Unit = bp, X = x + (column - 1) * (Tile + TileGap), Y = top + head + (row - 1) * (Tile + TileGap), Items = false,
+                    })
                 end
             end
             x = x + self:WidthOfTier(tier) + TierGap
         end
         return height
+    end,
+
+    --- Adds the label over the tiles of a tier, in the middle.
+    ---@param self UICustomLobbyUnitBoard
+    ---@param label UnlocalizedString
+    ---@param left number
+    ---@param top number
+    ---@param width number
+    AddLabel = function(self, label, left, top, width)
+        local text = UIUtil.CreateText(self, label, Style.Size.Label + 2, Style.Font.Strong)
+        text:SetColor('ffffffff')
+        text:DisableHitTest()
+        table.insert(self.Boxes, text)
+        local textWidth = text.Width() / self:Scaled(1000) * 1000
+        local textHeight = text.Height() / self:Scaled(1000) * 1000
+        self:AddItem(text, left + (width - textWidth) / 2, top + (LabelHeight - textHeight) / 2, textWidth, textHeight)
     end,
 
     --- Adds a box's border and ground, in nine pieces, so the corners keep their shape.
@@ -406,10 +494,11 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     ---@param uv? number[]
     ---@param level? number        # over the boxes
     ---@param crisp? boolean    # keeps its size when the board is scaled to fit
-    AddItem = function(self, control, x, y, width, height, uv, level, crisp)
+    ---@param items? UICustomLobbyUnitBoardItem[]    # where to note it (default: with the boxes)
+    AddItem = function(self, control, x, y, width, height, uv, level, crisp, items)
         level = level or 1
         control.Depth:Set(function() return self.Depth() + level end)
-        table.insert(self.Items, { Control = control, X = x, Y = y, Width = width, Height = height, UV = uv, Crisp = crisp })
+        table.insert(items or self.Items, { Control = control, X = x, Y = y, Width = width, Height = height, UV = uv, Crisp = crisp })
     end,
 
     --#endregion
@@ -417,26 +506,33 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     ---------------------------------------------------------------------------
     --#region Tiles
 
+    --- The tile of a spot with its parts in place, made if it isn't there yet.
     ---@param self UICustomLobbyUnitBoard
-    ---@param bp table
-    ---@param x number
-    ---@param y number
-    AddTile = function(self, bp, x, y)
+    ---@param spot UICustomLobbyUnitSpot
+    ---@return UICustomLobbyUnitTile
+    TileOf = function(self, spot)
+        local bp, x, y = spot.Unit, spot.X, spot.Y
         local tile = self.Tiles[bp] or self:CreateTile(bp)
         self.Tiles[bp] = tile
-        self:AddItem(tile.Plate, x, y, Tile, Tile, { 0, 0, 1, 1 }, 2)
+        if spot.Items then
+            return tile
+        end
+        local items = {}
+        spot.Items = items
+        self:AddItem(tile.Plate, x, y, Tile, Tile, { 0, 0, 1, 1 }, 2, nil, items)
         local size = Tile - 2 * TilePad
-        self:AddItem(tile.Icon, x + TilePad, y + TilePad, size, size, { 0, 0, 1, 1 }, 3)
+        self:AddItem(tile.Icon, x + TilePad, y + TilePad, size, size, { 0, 0, 1, 1 }, 3, nil, items)
         if tile.Sign then
             local sign = tile.SignArt
-            self:AddItem(tile.Sign, x + 2, y + 2, sign.Width, sign.Height, sign.UV, 4, true)
+            self:AddItem(tile.Sign, x + 2, y + 2, sign.Width, sign.Height, sign.UV, 4, true, items)
         end
         if tile.Mark then
             local width = tile.Mark.Width() / self:Scaled(1000) * 1000
             local height = tile.Mark.Height() / self:Scaled(1000) * 1000
-            self:AddItem(tile.Mark, x + Tile - width - 3, y + 1, width, height, nil, 5)
+            self:AddItem(tile.Mark, x + Tile - width - 3, y + 1, width, height, nil, 5, nil, items)
         end
         self:PaintTile(tile)
+        return tile
     end,
 
     ---@param self UICustomLobbyUnitBoard
@@ -445,7 +541,7 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     CreateTile = function(self, bp)
         local options = self.Options
         ---@type UICustomLobbyUnitTile
-        local tile = { Unit = bp, Hovered = false, Grey = false, Sign = false, SignArt = false, Mark = false }
+        local tile = { Unit = bp, Hovered = false, Shown = true, Grey = false, Sign = false, SignArt = false, Mark = false }
 
         tile.Plate = Bitmap(self)
         tile.Plate.HandleEvent = function(control, event)
@@ -493,6 +589,10 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     ---@param self UICustomLobbyUnitBoard
     ---@param tile UICustomLobbyUnitTile
     HideTile = function(self, tile)
+        if not tile.Shown then
+            return
+        end
+        tile.Shown = false
         tile.Plate:Hide()
         tile.Icon:Hide()
         if tile.Sign then
@@ -547,7 +647,35 @@ CustomLobbyUnitBoard = ClassUI(Group) {
     Place = function(self)
         local room = self.Height()
         local offset = self:Scaled(self.Offset)
-        for _, item in self.Items do
+        self:PlaceItems(self.Items, offset, room)
+        for _, spot in self.Spots do
+            -- one that isn't there yet comes with `MakeTiles`
+            local tile = self.Tiles[spot.Unit]
+            if tile and self:IsInSight(spot, offset, room) then
+                self:TileOf(spot).Shown = true
+                self:PlaceItems(spot.Items, offset, room)
+            elseif tile then
+                self:HideTile(tile)
+            end
+        end
+    end,
+
+    ---@param self UICustomLobbyUnitBoard
+    ---@param spot UICustomLobbyUnitSpot
+    ---@param offset number     # how far the content is scrolled, on the screen
+    ---@param room number       # the board's height
+    ---@return boolean
+    IsInSight = function(self, spot, offset, room)
+        local top = self:Scaled(spot.Y) - offset
+        return top < room and top + self:Scaled(Tile) > 0
+    end,
+
+    ---@param self UICustomLobbyUnitBoard
+    ---@param items UICustomLobbyUnitBoardItem[]
+    ---@param offset number     # how far the content is scrolled, on the screen
+    ---@param room number       # the board's height
+    PlaceItems = function(self, items, offset, room)
+        for _, item in items do
             local control, uv = item.Control, item.UV
             local left = math.floor(self:Scaled(item.X))
             local top = math.floor(self:Scaled(item.Y) - offset)

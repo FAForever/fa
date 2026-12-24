@@ -26,8 +26,8 @@
 -- It owns no synced state and changes nothing itself: `OnPicked` tells the dialog which map the player
 -- clicked, and the dialog sets it on OK. A filter never changes the picked map, also when it hides it.
 --
--- The list is text-only: a preview per row leaked memory the game needs in the match (the engine never
--- frees MapPreview textures). The one preview is that of the picked map (`CustomLobbyMapDetails`).
+-- The list is text-only: a preview per row takes too much memory while it shows (see CLAUDE.md). The one preview is
+-- that of the picked map (`CustomLobbyMapDetails`).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")

@@ -89,7 +89,13 @@ Font = {
     Title = UIUtil.bodyFont,
     Button = UIUtil.bodyFont,
     Fixed = UIUtil.fixedFont,
+    --- For what has to stand out. The game's own font has no bolder cut.
+    Strong = LazyVarCreate(),
 }
+Font.Strong:Set(function()
+    local font = UIUtil.bodyFont()
+    return font == Themes.Font and Themes.StrongFont or font
+end)
 
 --- `text` in capitals, also those outside of ASCII, which `string.upper` leaves alone or breaks (UTF-8).
 ---@param text string

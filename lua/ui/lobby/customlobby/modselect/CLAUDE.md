@@ -7,7 +7,7 @@ standalone as its mod manager.
 
 > Read [`../CLAUDE.md`](../CLAUDE.md) first (the lobby's MVC + the layout/init gotchas), then
 > [`../mapselect/CLAUDE.md`](../mapselect/CLAUDE.md) — this dialog mirrors it, including the
-> **texture-leak** rule that keeps the list text-only.
+> **textures** rule that keeps the list text-only.
 
 ## Files
 
@@ -41,11 +41,9 @@ Selection edits (checkbox ticks, preset loads) run through `ModUtilities.Resolve
 `ResolveDisable`, which pull in requirements and drop conflicts; the dialog repaints the list from
 the resulting set. Blacklisted / missing-dependency mods can't be enabled.
 
-## Texture leak (same as mapselect)
+## Mod icons stay in memory
 
-Rows are **text-only** (checkbox + name + badge) for the same reason the map list is: a mod's
-`icon` is a distinct texture per mod, and the engine never frees the textures a `Bitmap`/
-`MapPreview` loads (full writeup in [`../mapselect/CLAUDE.md`](../mapselect/CLAUDE.md)). One icon
+Rows are **text-only** (checkbox + name + badge): a mod's `icon` is a distinct texture per mod, and the engine never
+frees the textures a `Bitmap` loads (see [`../mapselect/CLAUDE.md`](../mapselect/CLAUDE.md)). One icon
 per row × a big vault would leak the memory the game needs in-match. The icon is shown **once**, in
-the detail panel, re-textured per highlighted mod — the same bounded trickle the map dialog's
-single preview accepts.
+the detail panel, for the highlighted mod.

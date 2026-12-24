@@ -30,6 +30,7 @@ local Tooltip = import("/lua/ui/game/tooltip.lua")
 local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
+local CustomLobbyMapFacts = import("/lua/ui/lobby/customlobby/config/customlobbymapfacts.lua")
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
 local CustomLobbyMapFilter = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfilter.lua")
 local CustomLobbyPickerColumn = import("/lua/ui/lobby/customlobby/optionselect/customlobbypickercolumn.lua").CustomLobbyPickerColumn
@@ -39,36 +40,14 @@ local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local Pad = 2
-local NameGap = 12           -- under the preview
+local StripGap = 10          -- under the preview
+local NameGap = 12
 local FactHeight = 18
 local ScrollGap = 18
 
---- Formats a resource amount compactly: 1016424 -> "1.0M", 119858 -> "120k", 950 -> "950".
----@param amount number
----@return string
-local function FormatAmount(amount)
-    if amount >= 1000000 then
-        return string.format("%.1fM", amount / 1000000)
-    elseif amount >= 1000 then
-        return string.format("%.0fk", amount / 1000)
-    end
-    return string.format("%d", math.floor(amount))
-end
-
---- The facts, one line each. A line whose map declares no value is left out.
+--- The other facts, one line each. A line whose map declares no value is left out.
 ---@type { Label: UnlocalizedString, Of: fun(scenario: UILobbyScenarioInfo): string | nil }[]
 local Facts = {
-    {
-        Label = "<LOC _Players>Players",
-        Of = function(scenario) return tostring(CustomLobbyMapFilter.ArmyCount(scenario)) end,
-    },
-    {
-        Label = "<LOC lobui_0342>Size",
-        Of = function(scenario)
-            local width, height = CustomLobbyMapCatalog.SizeInKm(scenario)
-            return width and width .. " x " .. height .. " km"
-        end,
-    },
     {
         Label = "<LOC customlobby_0062>Author",
         Of = function(scenario) return type(scenario.author) == "string" and scenario.author ~= "" and scenario.author end,
@@ -77,20 +56,12 @@ local Facts = {
         Label = "<LOC customlobby_0061>Version",
         Of = function(scenario) return scenario.map_version and tostring(scenario.map_version) end,
     },
-    {
-        Label = "<LOC customlobby_0063>Reclaim",
-        Of = function(scenario)
-            local reclaim = scenario.reclaim
-            if type(reclaim) == "table" and (reclaim[1] or 0) + (reclaim[2] or 0) > 0 then
-                return FormatAmount(reclaim[1] or 0) .. " / " .. FormatAmount(reclaim[2] or 0)
-            end
-        end,
-    },
 }
 
 ---@class UICustomLobbyMapDetails : UICustomLobbyPickerColumn
 ---@field Preview UICustomLobbyMapPreview
 ---@field Tools UICustomLobbyPreviewTools
+---@field Strip UICustomLobbyMapFacts
 ---@field Name Text
 ---@field Url string | false          # the map's allowed web page; the name opens it
 ---@field Facts { Label: Text, Value: Text }[]
@@ -108,6 +79,8 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
 
         self.Preview = CustomLobbyMapPreview.Create(self.Body)
         self.Tools = CustomLobbyPreviewTools.Create(self.Body, self.Preview, false)
+
+        self.Strip = CustomLobbyMapFacts.Create(self.Body)
 
         self.Name = UIUtil.CreateText(self.Body, "", Style.Size.Subtitle, Style.Font.Title)
         self.Name:SetColor(Style.Color.TextBright)
@@ -151,7 +124,8 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
         local body = self.Body
         Layouter(self.Preview):AtLeftIn(body):AtRightIn(body):AtTopIn(body):End()
         self.Preview.Height:Set(function() return self.Preview.Width() end)
-        Layouter(self.Name):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Preview, NameGap):End()
+        Layouter(self.Strip):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Preview, StripGap):End()
+        Layouter(self.Name):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Strip, NameGap):End()
         self.Name:SetClipToWidth(true)
         for _, fact in self.Facts do
             Layouter(fact.Label):AtLeftIn(body, Pad):End()
@@ -204,6 +178,8 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
         self.Tools:Arrange(scenario and { Info = scenario } or false)
         if not scenario then
             self.Preview.Surface:Clear()
+            self.Strip:Hide()
+            self.Strip:SetScenario(false, 0)
             self.Name:SetText("")
             self.Url = false
             self.Description:SetText("")
@@ -217,7 +193,10 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
             end
         end
 
-        self.Preview.Surface:SetScenario(scenario, CustomLobbyMapCatalog.LoadMarkers(scenario))
+        local markers = CustomLobbyMapCatalog.LoadMarkers(scenario)
+        self.Preview.Surface:SetScenario(scenario, markers)
+        self.Strip:Show()
+        self.Strip:SetScenario(scenario, CustomLobbyMapFilter.ArmyCount(scenario), markers)
         self.Name:SetText(LOC(scenario.name) or "?")
         self.Name:SetColor(Style.Color.TextBright)
         self.Url = scenario.url and CustomLobbyLinks.IsAllowed(scenario.url) and scenario.url or false

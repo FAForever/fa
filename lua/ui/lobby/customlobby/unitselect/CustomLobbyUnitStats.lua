@@ -79,6 +79,7 @@ local Grounds = { land = true, sea = true, air = true, amph = true }
 ---@field List? string[]
 ---@field Notes? string[]
 ---@field Upgrades? UICustomLobbyUnitUpgrade[]
+---@field Strong? boolean                       # its title stands out from those of the other sections
 
 ---@class UICustomLobbyUnitBar
 ---@field Text string
@@ -87,6 +88,7 @@ local Grounds = { land = true, sea = true, air = true, amph = true }
 ---@class UICustomLobbyUnitDescription
 ---@field Name string
 ---@field Title string
+---@field Strong? boolean                       # the title stands out
 ---@field Faction string                        # "UEF", "CYBRAN", ...
 ---@field Cost UICustomLobbyUnitCost
 ---@field Health? UICustomLobbyUnitBar
@@ -1148,6 +1150,9 @@ local UpgradeSlots = {
     { Title = "Left arm upgrades", Keys = { LCH = true, LEFT = true } },
 }
 
+--- What a single upgrade is, by its slot.
+local UpgradeTitles = { right = "Right arm upgrade", back = "Back upgrade", left = "Left arm upgrade" }
+
 --- The upgrades of a slot, each after the one it needs.
 ---@param bp UnitBlueprint
 ---@param slot { Title: string, Keys: table<string, true> }
@@ -1183,7 +1188,7 @@ local function Upgrades(bp, slot)
     for _, name in names do
         visit(name)
     end
-    return { Title = slot.Title, Upgrades = list }
+    return { Title = slot.Title, Strong = true, Upgrades = list }
 end
 
 --#endregion
@@ -1222,7 +1227,7 @@ function Describe(bp, projectiles)
     if bp.Type == "UPGRADE" then
         local slot = bp.Tech and string.lower(bp.Tech) or ""
         return {
-            Name = LOC(bp.Name or ""), Title = slot ~= "" and ("Upgrade, " .. slot) or "Upgrade",
+            Name = LOC(bp.Name or ""), Title = UpgradeTitles[slot] or "Upgrade", Strong = true,
             Faction = bp.Faction or "", Ground = false, Sign = false,
             Cost = Cost("", bp),
             Sections = { { Title = "Changes", Stats = DescribeUpgrade(bp) } },

@@ -28,8 +28,7 @@
 -- outside (the Popup's own behaviour).
 --
 -- A transient singleton (like the other lobby dialogs): one instance, re-opening closes the prior.
--- The preview loads one map texture per open — bounded, so the texture-leak rule (see mapselect/
--- CLAUDE.md) isn't tripped.
+-- The map's texture is freed when it closes (see mapselect/CLAUDE.md).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")

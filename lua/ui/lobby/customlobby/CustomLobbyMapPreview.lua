@@ -108,6 +108,8 @@ local MapPreviewSpawn = ClassUI(Group) {
         self.Selection:DisableHitTest()
 
         self.Button = ACUButton(self, true)
+        -- no ring around the ACU under the cursor: the seat's row lights up instead
+        self.Button.indicator.Play = function() end
         self.Button.OnClick = function() owner:OnSpawnPressed(index, false) end
         self.Button.OnRollover = function(_, state)
             self:SetHovered(state == 'enter')
@@ -163,10 +165,8 @@ local MapPreviewSpawn = ClassUI(Group) {
         Group.Show(self)
 
         local button = self.Button
-        -- the cascade reveals the button's ring, which is only for the cursor
-        if not self.Hovered then
-            button.indicator:Stop()
-        end
+        -- the cascade reveals the button's ring
+        button.indicator:Stop()
         button:SetClosed(data.Closed)
         if data.SpawnMex then
             button:SetClosedSpawnMex()

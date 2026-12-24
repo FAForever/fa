@@ -191,7 +191,7 @@ def signs(out, text, muted, subtle, accent, rating):
 
 
 # the icons the lobby uses, by their names in the client
-ICONS = ['maps', 'mods', 'info', 'settings', 'search', 'filter', 'refresh', 'changelog', 'logout', 'globe', 'folder', 'units']
+ICONS = ['maps', 'mods', 'info', 'settings', 'search', 'filter', 'refresh', 'changelog', 'logout', 'globe', 'folder', 'units', 'users']
 
 
 def arc(x0, y0, rx, ry, turn, large, sweep, x1, y1):

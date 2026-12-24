@@ -22,8 +22,7 @@
 
 -- Where units can go on a map: a picture of its slopes in the colours of the FAF map editor, to lie over the map's
 -- preview. Only the .scmap says how high the ground is, and Lua can't read that. So the client paints the picture,
--- keeps it in its cache and says where. It is only asked when the player wants to see one: the engine never frees a
--- texture.
+-- keeps it in its cache and says where. It is only asked when the player wants to see one.
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")

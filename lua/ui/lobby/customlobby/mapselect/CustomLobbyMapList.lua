@@ -21,13 +21,11 @@
 --******************************************************************************************************
 
 -- A scrollable, pooled map list for the map-select dialog: each row shows the map name and a
--- `size · players` badge. Replaces the flat `ItemList` so rows can carry richer content (see
+-- its players and size in columns of their own. Replaces the flat `ItemList` so rows can carry richer content (see
 -- /lua/ui/CLAUDE.md § 6.1).
 --
--- NOTE: rows used to carry a mini map-preview thumbnail, but the engine never releases the
--- textures `MapPreview:SetTextureFromMap` / `SetTexture` allocate — not on re-texture, not on
--- `ClearTexture`, not on `Destroy`, not on dialog close. Scrolling a vault leaked tens of MB
--- that the game needs in-match, so thumbnails were removed. Rows are now text-only.
+-- NOTE: rows used to carry a mini map-preview thumbnail. A `MapPreview` gives its texture back (see CLAUDE.md), but
+-- a map's own picture can take 22 MB while it shows, so a page of them is too much. Rows are text-only.
 --
 -- It is *virtualised*: a fixed pool of row controls (sized to the visible height) is reused as
 -- you scroll. The standard scrollbar contract (GetScrollValues / ScrollLines / ScrollPages /
@@ -45,12 +43,15 @@ local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local WideRow = 300        -- unscaled: from here on a row says "players" instead of "p"
+-- unscaled, from the star on: a column for the size and one for the players
+local SizeWidth, PlayersWidth = 62, 40
+local PlayersSign = 12
 local StarSize = 16
 local StarHit = 24         -- the room around it that takes the click
 local ScrollGap = 18       -- the scrollbar's gutter, inside the list
@@ -78,7 +79,9 @@ end
 ---@field Edge Bitmap
 ---@field Line Bitmap
 ---@field Name Text
----@field Meta Text
+---@field Size Text
+---@field Players Text
+---@field PlayersSign UICustomLobbySign
 ---@field Star Bitmap
 ---@field StarHit Bitmap
 ---@field _starHover boolean
@@ -179,9 +182,13 @@ local CustomLobbyMapList = ClassUI(Group) {
         row.Name = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
         row.Name:DisableHitTest()
 
-        row.Meta = UIUtil.CreateText(row, "", Style.Size.Small, Style.Font.Body)
-        row.Meta:SetColor(Style.Color.TextSecondary)
-        row.Meta:DisableHitTest()
+        row.Size = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Body)
+        row.Size:SetColor(Style.Color.TextBody)
+        row.Size:DisableHitTest()
+        row.Players = UIUtil.CreateText(row, "", Style.Size.Label, Style.Font.Strong)
+        row.Players:SetColor(Style.Color.TextBright)
+        row.Players:DisableHitTest()
+        row.PlayersSign = Controls.CreateSign(row, 'users', Style.Color.TextMuted)
 
         row.Star = Bitmap(row)
         row.Star:DisableHitTest()
@@ -194,8 +201,10 @@ local CustomLobbyMapList = ClassUI(Group) {
         Layouter(row.Line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
         Layouter(row.Star):AtRightIn(row, 4):AtVerticalCenterIn(row):Width(StarSize):Height(StarSize):Over(row, 5):End()
         Layouter(row.StarHit):AtCenterIn(row.Star):Width(StarHit):Height(StarHit):Over(row, 6):End()
-        Layouter(row.Meta):AnchorToLeft(row.Star, 6):AtVerticalCenterIn(row):End()
-        Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Meta, 8):AtVerticalCenterIn(row):End()
+        Layouter(row.Size):AnchorToLeft(row.Star, 8):AtVerticalCenterIn(row):End()
+        Layouter(row.PlayersSign):AnchorToLeft(row.Star, 8 + SizeWidth):AtVerticalCenterIn(row):Width(PlayersSign):Height(PlayersSign):Over(row, 2):End()
+        Layouter(row.Players):AnchorToLeft(row.PlayersSign, 4):AtVerticalCenterIn(row):End()
+        Layouter(row.Name):AtLeftIn(row, 10):AnchorToLeft(row.Star, 8 + SizeWidth + PlayersWidth):AtVerticalCenterIn(row):End()
         row.Name:SetClipToWidth(true)
 
         -- the background catches the mouse; children are hit-test-disabled so they don't block it
@@ -300,13 +309,9 @@ local CustomLobbyMapList = ClassUI(Group) {
 
         row.Name:SetText(LOC(scenario.name) or "?")
 
-        local players = ArmyCount(scenario)
+        row.Players:SetText(tostring(ArmyCount(scenario)))
         local width, height = CustomLobbyMapCatalog.SizeInKm(scenario)
-        if self.Width() >= LayoutHelpers.ScaleNumber(WideRow) then
-            row.Meta:SetText(players .. " " .. LOC("<LOC _Players>Players") .. "  ·  " .. (width or "?") .. " x " .. (height or "?") .. " km")
-        else
-            row.Meta:SetText((width or "?") .. "km  ·  " .. players .. "p")
-        end
+        row.Size:SetText((width == height and (width or "?") or width .. "x" .. height) .. " km")
 
         -- the outermost texels stay with a border of 0
         local star = self.IsFavorite(scenario) and 'star_on' or row._starHover and 'star_over' or 'star'

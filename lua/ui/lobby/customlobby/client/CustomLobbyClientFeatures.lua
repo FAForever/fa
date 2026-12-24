@@ -34,10 +34,10 @@ local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Link = import("/lua/ui/lobby/customlobby/client/customlobbyclientlink.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
 local CustomLobbyClientPresets = import("/lua/ui/lobby/customlobby/client/customlobbyclientpresets.lua")
+local CustomLobbyMapReclaim = import("/lua/ui/lobby/customlobby/client/customlobbymapreclaim.lua")
 local CustomLobbyMapSlopes = import("/lua/ui/lobby/customlobby/client/customlobbymapslopes.lua")
 local CustomLobbyMapFavorites = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapfavorites.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
-local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
 
 local MaxNoticeLength = 300
 
@@ -118,59 +118,6 @@ local function UsePreset()
     end)
 end
 
---- What the current map has to reclaim when the game starts, trees, rocks and wrecks together. Without a client that
---- can tell it is false; without amounts the client doesn't know them, or not yet (`Pending`).
----@class UICustomLobbyMapReclaim
----@field Pending boolean
----@field Mass? number
----@field Energy? number
-
----@type LazyVar<UICustomLobbyMapReclaim | false>
-MapReclaim = LazyVarCreate(false)
-
---- What asks for the reclaim. The trash bag alone doesn't keep them alive.
-local ReclaimSource, ReclaimObserver
-
---- `GetMapReclaim { map }`: asks for what a map (a folder) has to reclaim. Only its .scmap says which props stand on
---- it, and Lua can't read that. `MapReclaim { map, props, wrecks }`, both `{ mass, energy }`: the answer, without the
---- two for a map that hides them or can't be read.
----@param trash TrashBag
-local function Reclaim(trash)
-    local asked = false
-    Link.On('MapReclaim', function(payload)
-        if payload.map ~= asked then
-            return      -- the map has changed since
-        end
-        local reclaim = { Pending = false }
-        if type(payload.props) == 'table' and type(payload.wrecks) == 'table' then
-            reclaim.Mass = (tonumber(payload.props.mass) or 0) + (tonumber(payload.wrecks.mass) or 0)
-            reclaim.Energy = (tonumber(payload.props.energy) or 0) + (tonumber(payload.wrecks.energy) or 0)
-        end
-        MapReclaim:Set(reclaim)
-    end)
-    local folder = trash:Add(LazyVarCreate(false))
-    ReclaimSource = folder
-    folder:Set(function()
-        local scenario = CustomLobbyScenarioDerivedModel.GetScenarioVar()()
-        if not (scenario and Link.Supports('GetMapReclaim')) then
-            return false
-        end
-        local _, _, name = string.find(string.lower(scenario.File), "([^/]+)/[^/]+$")
-        return name or false
-    end)
-    ReclaimObserver = trash:Add(LazyVarDerive(folder, function(folderLazy)
-        local map = folderLazy()
-        if map == asked then
-            return
-        end
-        asked = map
-        MapReclaim:Set(map and { Pending = true })
-        if map then
-            Link.Send('GetMapReclaim', { map = map })
-        end
-    end))
-end
-
 --- `OpenProfile { id, name }`: the client shows a player's profile. The seats' menu offers it.
 ---@param player UICustomLobbyPlayer
 function OpenProfile(player)
@@ -184,7 +131,7 @@ function OpenPatchnotes(version)
 end
 
 ---@type (fun(trash: TrashBag))[]
-local Features = { Theme, Friends, Notice, Favorites, CustomLobbyClientPresets.Setup, UsePreset, Reclaim, CustomLobbyMapSlopes.Setup }
+local Features = { Theme, Friends, Notice, Favorites, CustomLobbyClientPresets.Setup, UsePreset, CustomLobbyMapReclaim.Setup, CustomLobbyMapSlopes.Setup }
 
 --- Sets all features up and opens the link. The interface calls it once the models are there.
 ---@param trash TrashBag

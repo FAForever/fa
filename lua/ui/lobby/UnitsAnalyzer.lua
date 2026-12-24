@@ -1245,6 +1245,9 @@ function GetBlueprints(activeMods, skipGameFiles, taskNotifier)
         bps = LoadBlueprints('*_proj.bp', dir, activeMods, skipGameFiles, true, true, taskNotifier)
         for _, bp in bps.Projectile do
             CacheProjectile(bp)
+            if taskNotifier then
+                taskNotifier:Breathe()
+            end
         end
 
         -- Loading units second so that they can use projectiles
@@ -1253,6 +1256,9 @@ function GetBlueprints(activeMods, skipGameFiles, taskNotifier)
         for _, bp in bps.Unit do
             if not string.find(bp.Source,'proj_') then
                 CacheUnit(bp)
+            end
+            if taskNotifier then
+                taskNotifier:Breathe()
             end
         end
         state = state .. ' loaded: '

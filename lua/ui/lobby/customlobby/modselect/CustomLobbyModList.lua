@@ -25,7 +25,7 @@
 -- same virtualisation, same scrollbar contract — with selection checkboxes added.
 --
 -- Rows are *text-only* (no per-row mod icons) on purpose: a mod's icon is a distinct texture per
--- mod, and the engine never frees the textures a `Bitmap`/`MapPreview` loads (see
+-- mod, and the engine never frees the textures a `Bitmap` loads (see
 -- mapselect/CLAUDE.md). One icon per row × a big vault would leak the memory the game needs
 -- in-match, so the icon is shown once, in the dialog's detail panel, for the highlighted mod.
 --

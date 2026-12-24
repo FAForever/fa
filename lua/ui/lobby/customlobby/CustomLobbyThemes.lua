@@ -28,6 +28,9 @@ Default = 'forgeDark'
 
 Font = "Segoe UI"
 
+--- Its bold cut, for the few words that have to stand out.
+StrongFont = "Segoe UI Semibold"
+
 ---@type table<string, table<string, Color>>
 Themes = {
     forgeDark = {

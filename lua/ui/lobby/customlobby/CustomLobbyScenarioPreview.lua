@@ -30,10 +30,10 @@
 -- texture-leak-safe icon sharing, the aspect-correct positioning, the three-phase init — rather
 -- than each maintaining a copy that drifts (and re-learns the same engine gotchas).
 --
--- Memory: the resource/wreck icons load their texture ONCE into hidden template bitmaps and
--- every marker shares it via `ShareTextures` (the engine never frees per-bitmap textures — see
--- mapselect/CLAUDE.md). The map texture itself is one `MapPreview`; don't instantiate this
--- control per list row.
+-- Memory: the engine keeps every texture a `Bitmap` ever loaded, but a `MapPreview` lets go of its own
+-- (mapselect/CLAUDE.md has the measurements). So the map and all pictures of a single map that lie over it are
+-- `MapPreview`s, which hold a picture only while it shows. The resource/wreck icons load their texture ONCE into
+-- hidden template bitmaps and every marker shares it via `ShareTextures`.
 --
 -- Spawn appearance is the owner's choice via the `CreateSpawnIcon` option: a bound
 -- `CustomLobbyMapPreview` passes faction icons, the picker keeps the outline of the ACU (the
@@ -45,7 +45,6 @@ local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 
 local Group = import("/lua/maui/group.lua").Group
-local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local MapPreview = import("/lua/ui/controls/mappreview.lua").MapPreview
 local CustomLobbyMapSlopes = import("/lua/ui/lobby/customlobby/client/customlobbymapslopes.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
@@ -104,8 +103,10 @@ end
 ---@field Templates table<FileName, Bitmap>     # hidden, by texture; the markers share it
 ---@field SizeObserver? LazyVar
 ---@field Resized boolean                       # drawn anew in the next frame, as the preview got another size
----@field MaskBitmaps table<UICustomLobbyOverlay, Bitmap>
----@field Slopes Bitmap
+---@field Pictured string | false              # the map whose texture `Preview` has
+---@field MaskPictures table<UICustomLobbyOverlay, MapPreview>
+---@field MaskFiles table<UICustomLobbyOverlay, FileName | false>    # what each of them has loaded
+---@field Slopes MapPreview
 ---@field SlopesMap LazyVar<string | false>    # the folder of the map whose slopes are shown
 ---@field SlopesObserver LazyVar
 ---@field SlopesFile FileName | false
@@ -155,17 +156,20 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
 
         self.Preview = MapPreview(self)
+        self.Pictured = false
 
         -- the terrain masks lie over the map texture and under the markers
-        self.MaskBitmaps = {}
+        self.MaskPictures = {}
+        self.MaskFiles = {}
         for kind in MaskFields do
-            local mask = Bitmap(self)
+            local mask = MapPreview(self)
             mask:DisableHitTest()
             mask:Hide()
-            self.MaskBitmaps[kind] = mask
+            self.MaskPictures[kind] = mask
+            self.MaskFiles[kind] = false
         end
 
-        self.Slopes = Bitmap(self)
+        self.Slopes = MapPreview(self)
         self.Slopes:DisableHitTest()
         self.SlopesFile = false
         -- without a picture it stays hidden, also when the whole preview is shown
@@ -186,7 +190,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     ---@param self UICustomLobbyScenarioPreview
     __post_init = function(self)
         Layouter(self.Preview):Fill(self):End()
-        for _, mask in self.MaskBitmaps do
+        for _, mask in self.MaskPictures do
             Layouter(mask):Fill(self.Preview):End()
             mask.Depth:Set(function() return self.Preview.Depth() + 1 end)
         end
@@ -281,19 +285,23 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.ResourceIcons = {}
         self.WreckIcons = {}
         self.CivilianIcons = {}
-        self:LoadMasks()
 
         local info = self.ScenarioInfo
         if not info then
             self.SpawnTrash:Destroy()
             self.SpawnIcons = {}
             self.Preview:ClearTexture()
+            self.Pictured = false
             self:ApplyVisibility()
             return
         end
 
-        if not self.Preview:SetTexture(info.preview) then
-            self.Preview:SetTextureFromMap(info.map)
+        -- the same map is drawn anew for every new size of the window
+        if self.Pictured ~= info.map then
+            self.Pictured = info.map
+            if not self.Preview:SetTexture(info.preview) then
+                self.Preview:SetTextureFromMap(info.map)
+            end
         end
 
         -- a map that is generated to be explored has a placeholder for its picture and keeps the rest to itself
@@ -410,13 +418,23 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
     end,
 
-    --- Loads the scenario's mask textures (`ApplyVisibility` hides the masks a map doesn't have).
+    --- Shows the masks that are switched on and that the map has. The others let go of their pictures.
     ---@param self UICustomLobbyScenarioPreview
-    LoadMasks = function(self)
-        for kind, mask in self.MaskBitmaps do
-            local texture = self.Masks and self.Masks[MaskFields[kind]]
-            if texture then
-                mask:SetTexture(texture)
+    UpdateMasks = function(self)
+        for kind, mask in self.MaskPictures do
+            local file = self.Shown[kind] and self.ScenarioInfo and self.Masks and self.Masks[MaskFields[kind]] or false
+            if file ~= self.MaskFiles[kind] then
+                self.MaskFiles[kind] = file
+                if file then
+                    mask:SetTexture(file)
+                else
+                    mask:ClearTexture()
+                end
+            end
+            if file then
+                mask:Show()
+            else
+                mask:Hide()
             end
         end
     end,
@@ -442,6 +460,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             self.Slopes:SetTexture(file)
             self.Slopes:Show()
         else
+            self.Slopes:ClearTexture()
             self.Slopes:Hide()
         end
     end,
@@ -487,9 +506,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         setVisible(self.CivilianIcons, self.Shown.civilians)
         self:UpdateSlopes()
         setVisible({ self.Slopes }, self.SlopesFile)
-        for kind, mask in self.MaskBitmaps do
-            setVisible({ mask }, self.Shown[kind] and self.Masks and self.Masks[MaskFields[kind]])
-        end
+        self:UpdateMasks()
     end,
 
     --#endregion

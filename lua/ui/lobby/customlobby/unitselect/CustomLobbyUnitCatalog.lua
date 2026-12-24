@@ -26,8 +26,8 @@
 -- host's restriction *choice* — the launch model's `Restrictions` — syncs).
 --
 -- It wraps the heavy `UnitsAnalyzer` blueprint pipeline (the same one the legacy UnitsManager uses)
--- behind a small reactive surface: `EnsureLoaded(activeMods)` kicks off the async fetch, `Progress`
--- / `ProgressText` stream the load progress, and `Factions` fires once with the grouped result —
+-- behind a small reactive surface: `EnsureLoaded(activeMods)` kicks off the async fetch (the interface does so
+-- ahead, a little per frame, once the lobby stands), `Progress` streams the load progress, and `Factions` fires once with the grouped result —
 -- a list of `{ Name, Order, Blueprints, Units }` per faction, where `Units` is the type grouping
 -- (ACU / SCU / AIR / LAND / NAVAL / CONSTRUCT / ECONOMIC / SUPPORT / CIVILIAN / DEFENSES) from
 -- `UnitsAnalyzer.GetUnitsGroups`. The dialog renders one faction tab per entry.
@@ -48,12 +48,19 @@ local FactionOrder = { SERAPHIM = 1, UEF = 2, CYBRAN = 3, AEON = 4, NOMADS = 5 }
 ---@type LazyVar<UICustomLobbyFaction[]>
 local Factions = Create({})
 
---- Load progress in [0, 1] and the current task label, streamed while loading.
-local Progress = Create(0)
-local ProgressText = Create("")
+--- How many blueprint files have been read, and of how many, streamed while loading.
+---@type LazyVar<{ Done: number, Total: number }>
+local Progress = Create({ Done = 0, Total = 0 })
 
 local Loading = false
 local Loaded = false
+
+--- How long the load may hold up a frame, in seconds: while somebody waits for it, and ahead of that.
+local WaitedFor, Ahead = 0.03, 0.004
+
+--- The load that is running.
+---@type TaskNotifier | nil
+local Notifier = nil
 
 --- The sim mods the blueprints were loaded with, as one string.
 local LoadedMods = ""
@@ -108,31 +115,32 @@ end
 --- Kicks off the async blueprint fetch for the given sim mods. Safe to call on every open: it does
 --- nothing while the blueprints for these mods are loaded or on their way.
 ---@param activeMods ModInfo[]      # resolved sim-mod list (e.g. `Mods.GetGameMods(launch.GameMods())`)
-function EnsureLoaded(activeMods)
+---@param ahead? boolean             # nobody waits for it yet: it takes longer, and the lobby stays smooth
+function EnsureLoaded(activeMods, ahead)
     local signature = ModsSignature(activeMods)
     if (Loading or Loaded) and signature == LoadedMods then
+        if Loading and Notifier and not ahead then
+            Notifier.Interval = WaitedFor
+        end
         return
     end
     LoadedMods = signature
     Loading = true
     Loaded = false
-    Progress:Set(0)
-    ProgressText:Set("Loading blueprints…")
+    Progress:Set({ Done = 0, Total = 0 })
     Factions:Set({})
 
     local notifier = import("/lua/ui/lobby/tasknotifier.lua").Create()
     notifier:Reset()
-    notifier.OnProgressCallback = function(task)
-        Progress:Set(notifier.totalProgress or 0)
-        if task and task.name then
-            ProgressText:Set(task.name .. " …")
-        end
+    notifier.Interval = ahead and Ahead or WaitedFor
+    Notifier = notifier
+    notifier.OnProgressCallback = function()
+        Progress:Set({ Done = notifier.currentUpdate or 0, Total = notifier.totalUpdates or 0 })
     end
     notifier.OnCompleteCallback = function()
         Loaded = true
         Loading = false
-        Progress:Set(1)
-        ProgressText:Set("")
+        Notifier = nil
         PublishFactions()
     end
 
@@ -157,16 +165,10 @@ function GetProjectiles()
     return UnitsAnalyzer.GetProjectilesList()
 end
 
---- The load-progress LazyVar in [0, 1].
----@return LazyVar<number>
+--- The files read so far, and how many there are (0 until they are counted).
+---@return LazyVar<{ Done: number, Total: number }>
 function GetProgressVar()
     return Progress
-end
-
---- The current load-task label LazyVar.
----@return LazyVar<string>
-function GetProgressTextVar()
-    return ProgressText
 end
 
 --- Whether the blueprints have finished loading.

@@ -40,6 +40,8 @@ function Create()
         totalUpdates = 0,
         totalProgress = 0,
         lastUpdateTime = CurrentTime(),
+        -- how long the task may keep the UI waiting before it goes on in the next frame, in seconds
+        Interval = 0.25,
         OnProgressCallback = false,
         OnCompleteCallback = false,
         -- reset all tasks and progress
@@ -93,13 +95,20 @@ function Create()
                end
             end
             -- filter out unnecessary UI updates to increase performance
-            if not self.lastUpdateTime or CurrentTime() - self.lastUpdateTime > 0.25 then
-                self.lastUpdateTime = CurrentTime()
+            if not self.lastUpdateTime or CurrentTime() - self.lastUpdateTime > self.Interval then
                 -- notify UI using OnProgress callback
                 if self.OnProgressCallback then
                    self.OnProgressCallback(self.currentTask)
                    WaitSeconds(0.001) -- allow UI to refresh
                 end
+                self.lastUpdateTime = CurrentTime()
+            end
+        end,
+        -- lets the UI go on if the task has kept it waiting for long enough, for work that is no update
+        Breathe = function(self)
+            if self.lastUpdateTime and CurrentTime() - self.lastUpdateTime > self.Interval then
+                WaitSeconds(0.001)
+                self.lastUpdateTime = CurrentTime()
             end
         end,
         -- completes progress of current task and notifies UI

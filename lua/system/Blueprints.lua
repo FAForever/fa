@@ -1130,7 +1130,8 @@ end
 ---@param all_bps BlueprintsTable
 ---@param all_bps BlueprintsTable
 ---@param projectiles? table<string, ProjectileBlueprint> # projectiles that units may use but that this load doesn't include; defaults to the projectiles of the last load
-function PostModBlueprints(all_bps, projectiles)
+---@param skipIcons? boolean # leaves the strategic icons as the game has them, instead of those of UI mods
+function PostModBlueprints(all_bps, projectiles, skipIcons)
     -- Brute51: Modified code for ship wrecks and added code for SCU presets.
     -- removed the pairs() function call in the for loops for better efficiency and because it is not necessary.
     local preset_bps = {}
@@ -1170,7 +1171,9 @@ function PostModBlueprints(all_bps, projectiles)
     -- find custom strategic icons defined by ui mods, this should be the very last thing 
     -- we do before releasing the blueprint values to the game as we want to catch all
     -- units, even those included by mods
-    FindCustomStrategicIcons(all_bps)
+    if not skipIcons then
+        FindCustomStrategicIcons(all_bps)
+    end
     BlueprintLoaderUpdateProgress()
 
     -- a reload or a partial load only has some blueprints, so also look up the projectiles that
@@ -1305,7 +1308,8 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     PreModBlueprints(original_blueprints)
     ModBlueprints(original_blueprints)
     RunModBlueprintFunctions(original_blueprints)
-    PostModBlueprints(original_blueprints, projectiles)
+    -- what isn't registered is only looked at in the lobby, which shows the units as the game has them
+    PostModBlueprints(original_blueprints, projectiles, skipRegistration)
 
     stats.UnitsTotal = table.getsize(original_blueprints.Unit)
     stats.UnitsPreset = stats.UnitsTotal - stats.UnitsOrg - stats.UnitsMod

@@ -290,6 +290,7 @@ end
 
 ---@class UICustomLobbyUnitTier
 ---@field Tech string
+---@field Label? UnlocalizedString        # stands over its tiles
 ---@field Rows table<string, table[]>      # the blueprints by faction, in order
 
 ---@class UICustomLobbyUnitSection

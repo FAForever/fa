@@ -36,7 +36,7 @@
 -- `Restrictions`). `editable = false` → read-only (tiles can't toggle; OK / Clear hidden).
 --
 -- The unit blueprints come from `CustomLobbyUnitCatalog` (reference data, streamed in by
--- `UnitsAnalyzer` for the lobby's sim mods); a progress label shows while they load.
+-- `UnitsAnalyzer` for the lobby's sim mods). The lobby loads them ahead; whoever is faster sees how far that is.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -63,6 +63,7 @@ local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lu
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -79,9 +80,20 @@ local FilterGroupGap = 16
 local SearchWidth = 180
 local ActionHeight = 44
 local BoardGutter = 20       -- the same beside the units
+local ProgressWidth, ProgressHeight = 280, 4
 local SearchDelay = 0.15     -- the units wait this long for the next letter
 
 local DimColor = Style.Color.TextSecondary
+
+--- Where on a commander an upgrade goes, in the order of the unit cards.
+---@type { Slot: string, Label: UnlocalizedString }[]
+local UpgradePlaces = {
+    { Slot = 'RIGHT', Label = "<LOC customlobby_0106>Right arm" },
+    { Slot = 'BACK', Label = "<LOC customlobby_0107>Back" },
+    { Slot = 'LEFT', Label = "<LOC customlobby_0108>Left arm" },
+    { Slot = 'OTHER', Label = "<LOC customlobby_0109>Other" },
+}
+local KnownSlots = { RIGHT = true, BACK = true, LEFT = true }
 
 --- The presets the dialog offers, in groups: by tech level, by kind of unit, and by faction. The game has many more for
 --- single kinds of units (`UnitsRestrictions`); those units can be picked one by one.
@@ -219,6 +231,10 @@ end
 ---@field Upgrades { Unit: table, Text: string }[]
 ---@field UnitScrollbar Scrollbar | false
 ---@field ProgressLabel Text
+---@field ProgressCount Text
+---@field ProgressTrack Bitmap
+---@field ProgressBar Bitmap
+---@field ProgressShare LazyVar<number>
 ---@field SelectButton Button
 ---@field CancelButton Button
 ---@field ClearButton Button
@@ -297,9 +313,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         self.SearchHint:SetColor(Style.Color.TextFaint)
         self.SearchHint:DisableHitTest()
 
-        self.ProgressLabel = UIUtil.CreateText(self.UnitArea, "Loading blueprints…", Style.Size.Subtitle, Style.Font.Body)
-        self.ProgressLabel:SetColor(DimColor)
-        self.ProgressLabel:DisableHitTest()
+        self:CreateProgress()
 
         --#region actions
         self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
@@ -330,12 +344,48 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
                 end
             end))
         self.ProgressObserver = self.Trash:Add(
-            LazyVarDerive(CustomLobbyUnitCatalog.GetProgressTextVar(), function(textLazy)
-                local text = textLazy()
-                if self.Ready and not CustomLobbyUnitCatalog.IsLoaded() then
-                    self.ProgressLabel:SetText(text ~= "" and text or "Loading blueprints…")
-                end
+            LazyVarDerive(CustomLobbyUnitCatalog.GetProgressVar(), function(progressLazy)
+                local progress = progressLazy()
+                local share = progress.Total > 0 and math.min(1, progress.Done / progress.Total) or 0
+                self.ProgressShare:Set(share)
+                self.ProgressCount:SetText(progress.Total > 0
+                    and LOCF("<LOC customlobby_0104>%s of %s files, %s%%", progress.Done, progress.Total, math.floor(share * 100)) or "")
             end))
+    end,
+
+    --- What shows in the units' place while they load: a bar and how many files are read.
+    ---@param self UICustomLobbyUnitSelect
+    CreateProgress = function(self)
+        self.ProgressShare = self.Trash:Add(LazyVarCreate(0))
+        self.ProgressLabel = UIUtil.CreateText(self.UnitArea, "<LOC customlobby_0105>Reading the unit data", Style.Size.Subtitle, Style.Font.Title)
+        self.ProgressLabel:SetColor(Style.Color.TextBody)
+        self.ProgressCount = UIUtil.CreateText(self.UnitArea, "", Style.Size.Small, Style.Font.Body)
+        self.ProgressCount:SetColor(DimColor)
+        self.ProgressTrack = Bitmap(self.UnitArea)
+        self.ProgressTrack:SetSolidColor(Style.Color.Border)
+        self.ProgressBar = Bitmap(self.UnitArea)
+        self.ProgressBar:SetSolidColor(Style.Color.Accent)
+        for _, part in { self.ProgressLabel, self.ProgressCount, self.ProgressTrack, self.ProgressBar } do
+            part:DisableHitTest()
+        end
+    end,
+
+    ---@param self UICustomLobbyUnitSelect
+    LayoutProgress = function(self)
+        Layouter(self.ProgressTrack):AtCenterIn(self.UnitArea):Width(ProgressWidth):Height(ProgressHeight):Over(self.Board, 10):End()
+        Layouter(self.ProgressBar):AtLeftIn(self.ProgressTrack):AtTopIn(self.ProgressTrack):Height(ProgressHeight):Over(self.Board, 11):End()
+        local track, share = self.ProgressTrack, self.ProgressShare
+        self.ProgressBar.Width:Set(function() return math.floor(track.Width() * share()) end)
+        Layouter(self.ProgressLabel):AtHorizontalCenterIn(self.ProgressTrack):AnchorToTop(self.ProgressTrack, 10):Over(self.Board, 10):End()
+        Layouter(self.ProgressCount):AtHorizontalCenterIn(self.ProgressTrack):AnchorToBottom(self.ProgressTrack, 8):Over(self.Board, 10):End()
+    end,
+
+    ---@param self UICustomLobbyUnitSelect
+    ---@param shown boolean
+    ShowProgress = function(self, shown)
+        for _, part in { self.ProgressLabel, self.ProgressCount, self.ProgressTrack, self.ProgressBar } do
+            part:SetHidden(not shown)
+        end
     end,
 
     ---@param self UICustomLobbyUnitSelect
@@ -362,7 +412,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         Layouter(self.PresetLabel):AtLeftIn(self.PresetArea, PresetPad + 4):AtTopIn(self.PresetArea, PresetPad + 4):Over(self.PresetArea, 2):End()
 
         Layouter(self.Board):AtLeftIn(self.UnitArea):AtTopIn(self.UnitArea):AtBottomIn(self.UnitArea):AtRightIn(self.UnitArea, BoardGutter):End()
-        Layouter(self.ProgressLabel):AtHorizontalCenterIn(self.UnitArea):AtVerticalCenterIn(self.UnitArea):End()
+        self:LayoutProgress()
 
         -- one row: Clear on the left, the Cancel / OK pair on the right
         Layouter(self.ClearButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.ActionArea):End()
@@ -389,7 +439,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
         if CustomLobbyUnitCatalog.IsLoaded() then
             self:OnFactionsLoaded(CustomLobbyUnitCatalog.GetFactions())
         else
-            self.ProgressLabel:Show()
+            self:ShowProgress(true)
         end
 
         self:UpdateStats()
@@ -490,7 +540,7 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
     ---@param factions UICustomLobbyFaction[]
     OnFactionsLoaded = function(self, factions)
         self.Factions = factions
-        self.ProgressLabel:Hide()
+        self:ShowProgress(false)
 
         self.Covered = {}
         self.Units, self.Presets, self.Upgrades = {}, {}, {}
@@ -605,27 +655,40 @@ local CustomLobbyUnitSelect = ClassUI(Group) {
 
         -- what the database doesn't list comes after it, in boxes like its own
         local extra = {}
-        local function addExtra(name, entries, accepts)
-            local rows = {}
-            for _, entry in entries do
-                local bp = entry.Unit
-                if accepts(entry) then
-                    rows[bp.Faction] = rows[bp.Faction] or {}
-                    table.insert(rows[bp.Faction], bp)
+        ---@param tiers { Label?: UnlocalizedString, Accepts: fun(entry: table): any }[]
+        local function addExtra(name, entries, tiers)
+            local section = { Name = name, Tiers = {} }
+            for _, tier in ipairs(tiers) do
+                local rows = {}
+                for _, entry in entries do
+                    local bp = entry.Unit
+                    if tier.Accepts(entry) then
+                        rows[bp.Faction] = rows[bp.Faction] or {}
+                        table.insert(rows[bp.Faction], bp)
+                    end
+                end
+                if not table.empty(rows) then
+                    table.insert(section.Tiers, { Tech = '', Label = tier.Label, Rows = rows })
                 end
             end
-            if not table.empty(rows) then
-                table.insert(extra, { Name = name, Tiers = { { Tech = '', Rows = rows } } })
+            if section.Tiers[1] then
+                table.insert(extra, section)
             end
         end
-        addExtra("SACU presets", self.Presets, passesAsUnit)
+        addExtra("SACU presets", self.Presets, { { Accepts = passesAsUnit } })
         -- an upgrade is no kind of unit and has no tech, so those filters leave none
         if table.empty(wanted.Kind) and table.empty(wanted.Tech) then
             for _, commander in { { 'COMMAND', "Upgrades - ACU" }, { 'SUBCOMMANDER', "Upgrades - SACU" } } do
                 local category = commander[1]
-                addExtra(commander[2], self.Upgrades, function(entry)
-                    return entry.Unit.CategoriesHash[category] and passes(entry)
-                end)
+                local tiers = {}
+                for index, place in ipairs(UpgradePlaces) do
+                    local slot = place.Slot     -- a loop's own variables are shared by its closures
+                    tiers[index] = { Label = place.Label, Accepts = function(entry)
+                        return entry.Unit.CategoriesHash[category] and passes(entry)
+                            and (KnownSlots[entry.Unit.Slot] and entry.Unit.Slot or 'OTHER') == slot
+                    end }
+                end
+                addExtra(commander[2], self.Upgrades, tiers)
             end
         end
 
