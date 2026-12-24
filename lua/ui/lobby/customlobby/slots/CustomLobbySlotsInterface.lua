@@ -48,6 +48,9 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local InspectIcon = '/dialogs/zoom_btn/zoom_btn_up.dds' -- /debug-only: toggle the "show control under mouse" overlay
 local NoticeHeight = 20           -- as high as the heading row, which it lies over
 
+--- How much of a height the seats have a use for, scaled.
+UsedHeight = CustomLobbyOneColumnSlots.UsedHeight
+
 ---@class UICustomLobbySlotsInterface : Group, UICustomLobbySlotCoordinator
 ---@field Trash TrashBag
 ---@field LockLabel Text                          # "Locked" notice, visible to everyone while pinned

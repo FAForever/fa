@@ -431,7 +431,7 @@ local CustomLobbyInterface = Class(Group) {
     end,
 
     --- The areas between the two bars. The right column and the lower row get a share of the window, the players'
-    --- table the rest.
+    --- table the rest, but no more than all its seats need: what is over goes to the lower row.
     ---@param self UICustomLobbyInterface
     LayoutAreas = function(self)
         local scaled = LayoutHelpers.ScaleNumber
@@ -449,7 +449,8 @@ local CustomLobbyInterface = Class(Group) {
         Layouter(self.ChatArea):AtLeftIn(content, Margin):AtBottomIn(content, FooterHeight + Margin):End()
         self.ChatArea.Height:Set(function()
             local room = content.Height() - scaled(HeaderHeight + FooterHeight + 2 * Margin + Gap)
-            return math.max(scaled(LowerMin), math.floor(room * LowerShare))
+            local lower = math.max(scaled(LowerMin), math.floor(room * LowerShare))
+            return math.max(lower, room - CustomLobbySlotsInterface.UsedHeight(room - lower))
         end)
         self.ChatArea.Top:Set(function() return self.ChatArea.Bottom() - self.ChatArea.Height() end)
         self.ChatArea.Right:Set(function() return self.Tools.Left() - scaled(Gap) end)

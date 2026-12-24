@@ -54,6 +54,7 @@ local CustomLobbyOptionsDerivedModel = import("/lua/ui/lobby/customlobby/models/
 local CustomLobbyUnitSelect = import("/lua/ui/lobby/customlobby/unitselect/customlobbyunitselect.lua")
 local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyrestrictionsderivedmodel.lua")
 
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -97,6 +98,12 @@ local function Truncate(text, maxChars)
     return text
 end
 
+--- The height of a row, unscaled: that of the options dialog.
+---@return number
+local function CurrentRowHeight()
+    return math.max(MinRowHeight, CustomLobbyView.GetRowHeight())
+end
+
 --- Shows a drop-down as it is, under the cursor ('over') or with its list open ('down').
 ---@param box Combo
 ---@param state 'up' | 'over' | 'down'
@@ -109,6 +116,7 @@ end
 
 ---@class UICustomLobbyOptionsPanel : Bitmap
 ---@field RowHeight number             # unscaled
+---@field RowHeightObserver LazyVar      # it follows the size of the game's window
 ---@field Trash TrashBag
 ---@field Ready boolean
 ---@field HideDefaults boolean
@@ -141,7 +149,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.Editable = canEdit() and true or false
         self.ValueList = false
         self.ValueBox = false
-        self.RowHeight = math.max(MinRowHeight, CustomLobbyView.GetRowHeight())
+        self.RowHeight = CurrentRowHeight()
 
         self.HideDefaultsToggle = Controls.CreateCheckbox(self, "<LOC customlobby_0051>Only changed options", true, Style.Size.Small)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
@@ -193,7 +201,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             :End()
         -- the list ends with a whole option
         self.OptionsGrid.Height:Set(function()
-            local row = LayoutHelpers.ScaleNumber(self.RowHeight)
+            local row = LayoutHelpers.ScaleNumber(CurrentRowHeight())
             return math.max(1, math.floor((self.Bottom() - self.OptionsGrid.Top()) / row)) * row
         end)
         Layouter(self.Empty):AtHorizontalCenterIn(self.OptionsGrid):AtTopIn(self.OptionsGrid, 8):End()
@@ -207,6 +215,31 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.Scrollbar = UIUtil.CreateLobbyVertScrollbar(self.OptionsGrid, 2)
         UIUtil.ForwardWheelToScroll(self.OptionsGrid, self.OptionsGrid)
         self:Refresh()
+        self:FollowWindow()
+    end,
+
+    --- Gives the rows another height when the game's window becomes high enough for it, or too low.
+    ---@param self UICustomLobbyOptionsPanel
+    FollowWindow = function(self)
+        local height = self.Trash:Add(LazyVarCreate(self.RowHeight))
+        height:Set(CurrentRowHeight)
+        self.RowHeightObserver = self.Trash:Add(LazyVarDerive(height, function(heightLazy)
+            if heightLazy() == self.RowHeight then
+                return
+            end
+            -- once everything has its new place
+            ForkThread(function()
+                WaitFrames(1)
+                local now = CurrentRowHeight()
+                if IsDestroyed(self) or now == self.RowHeight then
+                    return
+                end
+                self.RowHeight = now
+                self:CloseValueList()
+                self.OptionsGrid:SetDimensions(1, now)
+                self:Refresh()
+            end)
+        end))
     end,
 
     --- Rebuilds the options grid from the derived model's categories, with the hide-defaults filter

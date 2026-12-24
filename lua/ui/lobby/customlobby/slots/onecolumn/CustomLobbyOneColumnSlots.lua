@@ -47,6 +47,24 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 local MinRowHeight, MaxRowHeight = 20, 30
 local ColumnHeaderHeight = 24     -- the column labels over the rows
 
+--- The height of a row, scaled.
+---@param height number      # of the table, scaled
+---@param seats number
+---@return number
+local function RowHeightIn(height, seats)
+    local room = height - LayoutHelpers.ScaleNumber(ColumnHeaderHeight)
+    return math.max(LayoutHelpers.ScaleNumber(MinRowHeight),
+        math.min(LayoutHelpers.ScaleNumber(MaxRowHeight), math.floor(room / math.max(1, seats))))
+end
+
+--- How much of a height the table has a use for, scaled: what as many seats as there can be fill.
+---@param height number
+---@return number
+function UsedHeight(height)
+    local seats = CustomLobbyLaunchModel.MaxSlots
+    return LayoutHelpers.ScaleNumber(ColumnHeaderHeight) + seats * RowHeightIn(height, seats)
+end
+
 ---@class UICustomLobbyOneColumnSlots : Group
 ---@field Trash TrashBag
 ---@field Coordinator UICustomLobbySlotCoordinator
@@ -96,11 +114,7 @@ local CustomLobbyOneColumnSlots = Class(Group) {
 
         local slotCount = CustomLobbySessionModel.GetSingleton().SlotCount
         self.RowHeight = self.Trash:Add(LazyVarCreate(1))
-        self.RowHeight:Set(function()
-            local room = self.Height() - LayoutHelpers.ScaleNumber(ColumnHeaderHeight)
-            return math.max(LayoutHelpers.ScaleNumber(MinRowHeight),
-                math.min(LayoutHelpers.ScaleNumber(MaxRowHeight), math.floor(room / math.max(1, slotCount()))))
-        end)
+        self.RowHeight:Set(function() return RowHeightIn(self.Height(), slotCount()) end)
 
         self.Rows = {}
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do
