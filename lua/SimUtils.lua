@@ -1206,7 +1206,10 @@ local function TransferUnitsToKiller(self, category)
                 local brainIndex = brain.Army
                 if brainIndex ~= selfIndex and IsAlly(brainIndex, selfIndex) then
                     local brainCommanderKilledTick = brain.CommanderKilledTick
-                    if lastCommanderKilledTick < brainCommanderKilledTick then
+                    -- a player who left has not necessarily lost their ACU
+                    if brainCommanderKilledTick and
+                        (not lastCommanderKilledTick or lastCommanderKilledTick < brainCommanderKilledTick)
+                    then
                         killerIndex = brain.CommanderKilledBy
                         lastCommanderKilledTick = brainCommanderKilledTick
                     end
