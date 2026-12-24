@@ -268,6 +268,11 @@ class PullRequestTests(unittest.TestCase):
 
         with mock.patch.object(self.gh, "comments", broken):
             self.assertEqual(bn.due(self.gh, T0 + timedelta(days=2)), [2])
+        # Damaged metadata doesn't stop the others either, but the job fails
+        self.gh.comments_of[1][0]["body"] = f"{bn.MARKER}\n<!-- balance-news-data: {{broken}} -->"
+        with mock.patch.object(staging, "LIVE", True), self.assertRaisesRegex(RuntimeError, "#1$"):
+            bn.run_flush(self.gh, T0 + timedelta(days=2))
+        self.assertEqual(self.gh.dispatched, ["pr=2"])
 
     def test_removing_the_testing_label_stops_updates(self):
         pr = self.gh.add_pr(1, ["balance: needs review", DEVELOP])
@@ -451,7 +456,31 @@ class StagingTests(ScratchRepository):
         self.assertEqual(bn.announce_staging(gh, news, cfg, T0), shas)  # not the ones announced before
         self.assertEqual(len(news.posts), 2)
         self.assertIn(f"{12 - bn.MAX_COMMITS} older commits", news.posts[1]["content"])
+        self.assertIn(f"/compare/{self.staging}...{shas[-1]}", news.posts[1]["content"])
         self.assertEqual(bn.announce_staging(gh, news, cfg, T0), [])
+
+    def test_pushed_snippets_are_quoted_as_they_ended_up(self):
+        gh, news, cfg = FakeGitHub(), FakeDiscord(), CONFIG[0]
+        for text in ("100 -> 200", "100 -> 150", "100 -> 120"):
+            self.commit(f"Set {text}", "changelog/snippets/balance.9.md", text)
+        self.commit("Try", "changelog/snippets/balance.8.md", "removed later")
+        self.git("rm", "-q", "changelog/snippets/balance.8.md")
+        self.commit("Drop it", "unrelated.txt")
+        self.git("update-ref", "refs/remotes/origin/staging/fafbeta", "HEAD")
+        bn.announce_staging(gh, news, cfg, T0)
+        quote = [line for line in news.posts[0]["content"].splitlines() if line.startswith(">")]
+        self.assertIn("> 100 -> 120", quote)
+        self.assertNotIn("> 100 -> 200", quote)
+        self.assertNotIn("> removed later", quote)
+
+    def test_commits_on_both_branches_are_announced_for_both(self):
+        gh, news = FakeGitHub(), FakeDiscord()
+        self.git("update-ref", "refs/remotes/origin/staging/fafdevelop", self.staging)
+        for _ in range(2):
+            for cfg in CONFIG:
+                bn.announce_staging(gh, news, cfg, T0)
+        self.assertEqual([cfg["branch"] in p["content"] for cfg, p in zip(CONFIG, news.posts)], [True, True])
+        self.assertEqual(len(news.posts), 2)
 
     def test_unavailable_previous_deployment_fails(self):
         with self.assertRaisesRegex(RuntimeError, "not available"):

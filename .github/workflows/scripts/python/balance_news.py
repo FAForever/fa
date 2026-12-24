@@ -399,9 +399,10 @@ def sync_pr(gh, news, config, number, at=None):
     return "pending"
 
 
-def due(gh, at=None):
+def due(gh, at=None, unreadable=None):
     """The open pull requests whose update is due: announced, with a pending
-    change, and quiet for long enough"""
+    change, and quiet for long enough. Pull requests whose state can't be read
+    are added to `unreadable`"""
     at = at or now()
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls?state=open&per_page=100"])
     numbers = []
@@ -410,14 +411,25 @@ def due(gh, at=None):
             continue
         try:
             data = State(gh, pr["number"]).load().data
-        except RuntimeError as error:
-            # The next hourly run tries it again
+        except (RuntimeError, ValueError) as error:
+            if unreadable is not None:
+                unreadable.append(pr["number"])
             print(f"::error::Could not read the news state of #{pr['number']}: {error}", file=sys.stderr)
             continue
         if (data.get("message") and data.get("pending") and data.get("status") == "open"
                 and at - parse_time(data["changed"]) >= QUIET):
             numbers.append(pr["number"])
     return numbers
+
+
+def run_flush(gh, at=None):
+    """Starts the jobs of all updates that are due, then fails if the state of a
+    pull request can't be read, so that a lasting problem is noticed"""
+    unreadable = []
+    started = dispatch(gh, due(gh, at, unreadable))
+    if unreadable:
+        raise RuntimeError(f"Could not read the news state of {', '.join(f'#{n}' for n in unreadable)}")
+    return started
 
 
 def dispatch(gh, numbers):
@@ -506,9 +518,22 @@ def manual_commits(after, exclude):
     return commits
 
 
-def commit_snippet(sha):
+def snippet_names(sha):
     names = git_out("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=AM", "-r", "--root", sha).split()
-    return "\n\n".join(git_out("show", f"{sha}:{n}").strip() for n in sorted(names) if SNIPPET_RE.match(n))
+    return {n for n in names if SNIPPET_RE.match(n)}
+
+
+def commit_snippet(sha):
+    return "\n\n".join(git_out("show", f"{sha}:{n}").strip() for n in sorted(snippet_names(sha)))
+
+
+def pushed_snippets(commits):
+    """The balance snippets that the commits add or change, as they are at the
+    newest one, so without earlier versions and removed snippets"""
+    newest = commits[-1]["sha"]
+    kept = set(git_out("ls-tree", "-r", "--name-only", newest, "--", "changelog/snippets").splitlines())
+    names = set().union(*(snippet_names(c["sha"]) for c in commits)) & kept
+    return "\n\n".join(git_out("show", f"{newest}:{n}").strip() for n in sorted(names))
 
 
 def commit_url(sha):
@@ -520,7 +545,8 @@ def announce_staging(gh, news, cfg, at=None):
     announced yet, in one post. Runs on the schedule from develop rather than on
     the push, whose workflow would come from the staging branch, which includes
     the staged pull requests. A comment on the newest commit records that it and
-    the commits below it were announced"""
+    the commits below it were announced for this branch. When a force push
+    removes that commit, the commits that are left are announced again"""
     at = at or now()
     ref = f"origin/{cfg['branch']}"
     if not staging.commit_available(ref):
@@ -528,7 +554,7 @@ def announce_staging(gh, news, cfg, at=None):
     commits = []
     for commit in reversed(manual_commits(ref, ["origin/develop"])):
         comments = gh.api(f"repos/{REPO}/commits/{commit['sha']}/comments") or []
-        if any(is_news_comment(c) for c in comments):
+        if any(is_news_comment(c) and f"`{cfg['branch']}`" in c["body"] for c in comments):
             break
         commits.insert(0, commit)
     if not commits:
@@ -536,17 +562,19 @@ def announce_staging(gh, news, cfg, at=None):
     newest = commits[-1]["sha"]
     rows = [f"**{fit_title(c['title'])}** ([`{c['sha'][:7]}`](<{commit_url(c['sha'])}>))" for c in commits[-MAX_COMMITS:]]
     if len(commits) > MAX_COMMITS:
-        rows.insert(0, f"{len(commits) - MAX_COMMITS} older commits, and:")
+        rows.insert(0, f"{staging.plural(len(commits) - MAX_COMMITS, 'older commit')}, and:")
     # The stage run replaces the branch, so the scheduled deployment after it
     # doesn't include them
     restaged = stamp(next_cron(cfg["stage_cron"], at))
     head = "\n".join(rows + [f"Pushed to {cfg['branch']} by hand: only in {cfg['name']} if it's deployed before the "
                              f"branch is staged again on {restaged}"])
-    snippets = "\n\n".join(s for s in (commit_snippet(c["sha"]) for c in commits) if s)
-    channel, message = news.post(fit(head, render_snippet(snippets) if snippets else "", "", commit_url(newest)))
+    snippets = pushed_snippets(commits)
+    changes = f"{REPO_URL}/compare/{git_out('rev-parse', commits[0]['sha'] + '^')}...{newest}"
+    channel, message = news.post(fit(head, render_snippet(snippets) if snippets else "", "", changes))
     if news.live:
         gh.api(f"repos/{REPO}/commits/{newest}/comments", "POST",
-               {"body": f"{MARKER}\n📣 Announced in the balance news channel on Discord: {jump(channel, message)}"})
+               {"body": f"{MARKER}\n📣 Announced for `{cfg['branch']}` in the balance news channel on Discord: "
+                        f"{jump(channel, message)}"})
     return [c["sha"] for c in commits]
 
 
@@ -738,7 +766,7 @@ def main(argv=None):
     elif args.command == "issue":
         print(sync_issue(gh, forum, int(args.target)))
     elif args.command == "flush":
-        print(dispatch(gh, due(gh)))
+        print(run_flush(gh))
     elif args.command == "staging":
         print({c["branch"]: announce_staging(gh, news, c) for c in config})
     elif args.command == "release":
