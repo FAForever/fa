@@ -1033,7 +1033,7 @@ end
 local function OverchargeFrame(self, deltaTime)
     local unit = currentSelection[1]
     if not unit or IsDestroyed(unit) then return end
-    -- the stored energy and the unit's overcharge pause change only with a game tick, so once a tick is enough. The
+    -- once a tick is enough: the stored energy and the unit's overcharge pause hardly change in between. The
     -- economy is the focus army's, which can change while the game is paused. Another selection makes a new button
     local tick, army = GameTick(), GetFocusArmy()
     if self._overchargeTick == tick and self._overchargeArmy == army then return end
