@@ -2064,8 +2064,8 @@ if rawget(_G, 'GetEngineInfo') then
     end
 
     -- Interface text: MSDF fonts (text drawn from multi-channel signed distance field atlases) or the
-    -- Windows glyphs as the original game draws them. Only on a faf-re build that has the two console
-    -- variables, which older ones don't
+    -- Windows glyphs as the original game draws them. Only on a faf-re build that has the console
+    -- variable, which older ones don't
     local ConTextMatches = rawget(_G, 'ConTextMatches')
     local function HasCommand(command)
         if not ConTextMatches then
@@ -2083,25 +2083,24 @@ if rawget(_G, 'GetEngineInfo') then
         return false
     end
 
-    if not HasKey(options.ui.items, 'interface_text') and not HasKey(options.video.items, 'interface_text')
-        and HasCommand('ren_MsdfText') and HasCommand('ren_MsdfTextMinSize')
-    then
-        -- The option holds a level, so a saved preference never reaches the console as text. A profile
-        -- that saved the former "Small text original" (1) gets MSDF fonts; it is listed first, as the
-        -- options screen shows the first choice for a value none of them holds
-        local modes = {
-            [0] = { on = '0', minSize = '1' },
-            [2] = { on = '1', minSize = '1' },
-        }
-        table.insert(options.ui.items, {
+    if HasCommand('ren_MsdfText') then
+        local position = table.getn(options.ui.items) + 1
+        for index, item in options.ui.items do
+            if item.key == 'ui_scale' then
+                position = index + 1
+                break
+            end
+        end
+
+        -- MSDF fonts is listed first, as the options screen shows the first choice for a saved value that none of them
+        -- holds: a profile can still have 1, the former "Small text original"
+        table.insert(options.ui.items, position, {
             title = "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text",
             key = 'interface_text',
             type = 'toggle',
             default = 2,
             set = function(key, value, startup)
-                local mode = modes[value] or modes[2]
-                ConExecute("ren_MsdfTextMinSize " .. mode.minSize)
-                ConExecute("ren_MsdfText " .. mode.on)
+                ConExecute("ren_MsdfText " .. (value == 0 and '0' or '1'))
             end,
             custom = {
                 states = {
