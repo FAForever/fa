@@ -65,8 +65,8 @@ local BackdropColor = Style.Color.Black
 -- surface's plain outlines). It is the ACU of the FAF lobby's map, which shows what the spot is:
 --   * a seated player - in their colour, with the number of their team beside it;
 --   * an open spot    - only the outline (click it to sit there);
---   * a closed spot   - a red cross instead; one that spawns its mass points all the same (adaptive maps) - the icon of a
---                       deposit with a small cross;
+--   * a closed spot   - a red ring instead, struck through; one that spawns its mass points all the same (adaptive maps) -
+--                       a green ring with the sign of a deposit;
 --   * the spot the host picked to swap from - on a gold square.
 -- While the game deals the start spots at launch nobody's spot is known, so it shows the teams' sides only.
 -- Under the cursor it lights the seat's row in the player list (`HoveredSlot` of the local model).
@@ -75,16 +75,15 @@ local BackdropColor = Style.Color.Black
 local MarkerWidth, MarkerHeight = 14, 14     -- what the ACU takes up
 local TeamWidth = 8                          -- and the number beside it
 local FillWidth = 8                          -- the inside of its outline
-local ClosedSize, ClosedMexSize = 16, 20     -- the signs of a closed spot
+local ClosedSize = 16                        -- the sign of a closed spot
 
---- The sign of a closed spot, in the size that comes closest to `size` (see scripts/GenerateMapMarkers.py): the engine
---- would leave out pixels if it had to shrink one.
+--- The sign of a closed spot, in the size closest to what the scale asks for (see scripts/GenerateMapMarkers.py): the
+--- engine would leave out pixels if it had to shrink one.
 ---@param name 'closed' | 'closed-mex'
----@param size number        # unscaled
 ---@return FileName
 ---@return number            # its width and height, in pixels
-local function ClosedSign(name, size)
-    local pixels = math.max(16, math.min(40, math.floor(LayoutHelpers.ScaleNumber(size) / 4) * 4))
+local function ClosedSign(name)
+    local pixels = math.max(16, math.min(32, math.floor(LayoutHelpers.ScaleNumber(ClosedSize) / 4) * 4))
     return string.format('/textures/ui/common/lobby/markers/%s-%d.dds', name, pixels), pixels
 end
 
@@ -201,7 +200,7 @@ local MapPreviewSpawn = ClassUI(Group) {
         button.markerOverlay:SetAlpha(data.Closed and 0.0 or 1.0)
         self.Closed:SetAlpha(data.Closed and 1.0 or 0.0)
         if data.Closed then
-            local file, pixels = ClosedSign(data.SpawnMex and 'closed-mex' or 'closed', data.SpawnMex and ClosedMexSize or ClosedSize)
+            local file, pixels = ClosedSign(data.SpawnMex and 'closed-mex' or 'closed')
             self.Closed:SetTexture(file, 0)
             self:LayoutClosed(pixels)
         end
