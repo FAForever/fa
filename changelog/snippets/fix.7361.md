@@ -1,1 +1,1 @@
-- Sanitize default unit and projectile blueprint tables before running ModBlueprints, preventing community mods from crashing on dummy or campaign units (#7361).
+- Fix mods that loop over the categories or weapons of all units failing to load with dummy and campaign units (#7361).
