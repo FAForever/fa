@@ -128,6 +128,12 @@ function OnAllianceChange()
     OnArmyChange()
 end
 
+--- Does nothing any more, as the markers of a defeated army stay. Some mods still call it
+---@deprecated
+---@param armyID Army
+function OnArmyDefeat(armyID)
+end
+
 function UpdateMarker(data)
     if PingMarkers[data.Owner][data.ID] or data.Action == 'renew' then
         if data.Action == 'delete' then
