@@ -197,7 +197,7 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
             if self:CanOvercharge() then
                 DefaultProjectileWeapon.IdleState.OnGotTarget(self)
             else
-                ForkThread(self.WaitUntilCanOCThread, self)
+                self:ForkThread(self.WaitUntilCanOCThread)
             end
         end,
 
