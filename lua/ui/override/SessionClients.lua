@@ -47,8 +47,10 @@ local function PostprocessClients(clients)
         local armiesOfClients = GetArmiesOfClients()
         for i, client in ipairs(clients) do
             local army = armiesOfClients[i]
-            if army ~= focusArmy then
-                client.name = string.format('Player %d', army or i)
+            if not army then
+                client.name = string.format('Observer %d', i)
+            elseif army ~= focusArmy then
+                client.name = string.format('Player %d', army)
             end
         end
     elseif OptionShowPlayerNames == 'allies-only' then
