@@ -41,13 +41,16 @@ jobs:
     outputs:
       staging: ${{ steps.refs.outputs.staging }}
       previous: ${{ steps.refs.outputs.previous }}
+      previous_unknown: ${{ steps.refs.outputs.previous_unknown }}
     steps:
       - name: Resolve references
         id: refs
         run: |
           remote="https://github.com/${{ github.repository }}"
           staging=$(git ls-remote "$remote" refs/heads/staging/fafdevelop | cut -f1)
-          previous=$(git ls-remote "$remote" refs/heads/deploy/fafdevelop | cut -f1)
+          # A failed lookup doesn't stop the deployment, but isn't the same as no previous deployment
+          previous=$(set -o pipefail; git ls-remote "$remote" refs/heads/deploy/fafdevelop | cut -f1) \
+            || echo "previous_unknown=true" >> "$GITHUB_OUTPUT"
           test -n "$staging"
           echo "staging=$staging" >> "$GITHUB_OUTPUT"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
@@ -215,7 +218,8 @@ jobs:
       - name: Post deployment news
         env:
           STAGING: ${{ needs.refs.outputs.staging }}
-          PREVIOUS: ${{ needs.refs.outputs.previous }}
+          # Fails this job instead of reporting everything as new
+          PREVIOUS: ${{ needs.refs.outputs.previous_unknown && 'unknown' || needs.refs.outputs.previous }}
         run: |
           # The staging and previously deployed commits may no longer be on any branch
           git fetch --quiet origin "$STAGING"

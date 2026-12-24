@@ -473,8 +473,9 @@ def flush_pr(gh, news, config, number, at):
     if pr_status(pr) != "open":
         return False
     testing = sorted(c["label"] for c in config if c["label"] in labels_of(pr))
-    if not testing:
-        state.save({"pending": [], "testing": []}, news_comment(state.data), news.live)
+    if (pr["head"]["sha"], pr["title"], testing) != (data.get("head"), data.get("title"), data.get("testing")):
+        # Changed since sync_pr recorded it. The job of that change comes next
+        # and restarts the quiet period
         return False
     snippet = pr_snippet(gh, number, pr["head"]["sha"])
     reasons = set(data["pending"])
@@ -484,8 +485,7 @@ def flush_pr(gh, news, config, number, at):
     # not from when the quiet period ended
     since = parse_time(data["changed"])
     posted = post_update(news, pr, data, config, "open", testing, snippet, reasons, since, at)
-    state.save({**posted, "pending": [], "snippet": digest(snippet), "testing": testing, "head": pr["head"]["sha"],
-                "title": pr["title"]}, news_comment({**state.data, **posted}), news.live)
+    state.save({**posted, "pending": [], "snippet": digest(snippet)}, news_comment({**state.data, **posted}), news.live)
     return True
 
 
@@ -570,7 +570,8 @@ def announce_staging(gh, news, cfg, at=None):
                              f"branch is staged again on {restaged}"])
     snippets = pushed_snippets(commits)
     changes = f"{REPO_URL}/compare/{git_out('rev-parse', commits[0]['sha'] + '^')}...{newest}"
-    channel, message = news.post(fit(head, render_snippet(snippets) if snippets else "", "", changes))
+    tail = f"[All changes](<{changes}>)" if len(commits) > 1 else ""
+    channel, message = news.post(fit(head, render_snippet(snippets) if snippets else "", tail, changes))
     if news.live:
         gh.api(f"repos/{REPO}/commits/{newest}/comments", "POST",
                {"body": f"{MARKER}\n📣 Announced for `{cfg['branch']}` in the balance news channel on Discord: "
@@ -578,8 +579,8 @@ def announce_staging(gh, news, cfg, at=None):
     return [c["sha"] for c in commits]
 
 
-def fit_title(title):
-    return title if len(title) <= 100 else f"{title[:99]}…"
+def fit_title(title, limit=100):
+    return title if len(title) <= limit else f"{title[:limit - 1]}…"
 
 
 def staged_in(sha):
@@ -641,7 +642,7 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     exclude = [previous if have_previous else None, "origin/develop"]
     for commit in manual_commits(staging_sha, exclude):
         if commit_snippet(commit["sha"]):
-            rows.append(f"- Pushed by hand: {commit['title']} ([`{commit['sha'][:7]}`](<{commit_url(commit['sha'])}>))")
+            rows.append(f"- Pushed by hand: {fit_title(commit['title'])} ([`{commit['sha'][:7]}`](<{commit_url(commit['sha'])}>))")
 
     if not rows:
         return []
@@ -689,6 +690,8 @@ def release_news(gh, news, released, previous):
     for sha, title, number in release_commits(released, previous):
         if number in shipped:
             continue
+        # A pull request's title has at most 256 characters, a commit's any number
+        title = fit_title(title, 256)
         if not commit_snippet(sha):
             if not number or not any(label in labels_of(gh.api(f"repos/{REPO}/pulls/{number}")) for label in NEWS_LABELS):
                 continue
@@ -748,6 +751,14 @@ def sync_issue(gh, forum, number):
 #endregion
 
 
+def item_number(text):
+    """The number of a pull request or issue. Only as GitHub writes it, because
+    the workflow names the concurrency group after the text"""
+    if not re.fullmatch(r"[1-9][0-9]*", text or ""):
+        raise ValueError(f"Not a pull request or issue number: {text!r}")
+    return int(text)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=["pr", "issue", "staging", "flush", "deployment", "release"])
@@ -762,9 +773,9 @@ def main(argv=None):
     forum = Discord(os.environ.get("DISCORD_BALANCE_FORUM_WEBHOOK", ""), "Balance forum")
 
     if args.command == "pr":
-        print(run_pr(gh, news, config, int(args.target)))
+        print(run_pr(gh, news, config, item_number(args.target)))
     elif args.command == "issue":
-        print(sync_issue(gh, forum, int(args.target)))
+        print(sync_issue(gh, forum, item_number(args.target)))
     elif args.command == "flush":
         print(run_flush(gh))
     elif args.command == "staging":

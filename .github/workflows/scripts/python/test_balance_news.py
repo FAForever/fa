@@ -298,6 +298,25 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(self.sync(T0), "announced")
         self.assertIn("Merged: in FAF Develop on", self.news.posts[0]["content"])
 
+    def test_a_change_during_the_job_waits_for_its_own_quiet_period(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr["head"]["sha"] = "b" * 40
+        self.sync(T0)
+        pr["title"] = "Edited while the update job runs"
+        later = T0 + timedelta(days=2)
+        self.assertFalse(bn.flush_pr(self.gh, self.news, CONFIG, 1, later))
+        self.assertEqual(len(self.news.posts), 1)
+        self.assertEqual(self.sync(later), "pending")
+        self.assertEqual(flush(self.gh, self.news, CONFIG, later + timedelta(hours=23)), [])
+        self.assertEqual(flush(self.gh, self.news, CONFIG, later + timedelta(hours=24)), [1])
+
+    def test_only_canonical_numbers_are_accepted(self):
+        self.assertEqual(bn.item_number("7462"), 7462)
+        for text in ("07462", "+7462", " 7462", "7_462", "0", "x"):
+            with self.assertRaises(ValueError):
+                bn.item_number(text)
+
     def test_an_old_merge_is_not_news(self):
         self.gh.add_pr(1, ["balance: needs review"], state="closed", merged=True)
         self.assertEqual(self.sync(T0 + timedelta(days=8)), "not announced")
@@ -482,6 +501,19 @@ class StagingTests(ScratchRepository):
         self.assertEqual([cfg["branch"] in p["content"] for cfg, p in zip(CONFIG, news.posts)], [True, True])
         self.assertEqual(len(news.posts), 2)
 
+    def test_short_posts_link_all_changes_too(self):
+        gh, news, cfg = FakeGitHub(), FakeDiscord(), CONFIG[0]
+        bn.announce_staging(gh, news, cfg, T0)
+        shas = [self.commit(f"wip {i}", "wip.txt") for i in range(8)]
+        self.git("update-ref", "refs/remotes/origin/staging/fafbeta", "HEAD")
+        bn.announce_staging(gh, news, cfg, T0)
+        self.assertIn("1 older commit, and:", news.posts[1]["content"])
+        self.assertIn(f"/compare/{self.staging}...{shas[-1]}", news.posts[1]["content"])
+
+    def test_an_unknown_previous_deployment_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "not available"):
+            bn.deployment_news(FakeGitHub(), FakeDiscord(), CONFIG[0], self.staging, "unknown", T0)
+
     def test_unavailable_previous_deployment_fails(self):
         with self.assertRaisesRegex(RuntimeError, "not available"):
             bn.deployment_news(FakeGitHub(), FakeDiscord(), CONFIG[0], self.staging, "e" * 40, T0)
@@ -581,6 +613,11 @@ class ReleaseTests(ScratchRepository):
         for previous in ("", "e" * 40):
             with self.assertRaisesRegex(RuntimeError, "not available"):
                 bn.release_news(self.gh, self.news, self.released, previous)
+
+    def test_long_commit_titles_are_cut(self):
+        sha = self.commit("t" * 2001, "changelog/snippets/balance.long.md")
+        bn.release_news(self.gh, self.news, sha, self.live)  # the fake checks the length limit
+        self.assertIn(bn.commit_url(sha), self.news.posts[0]["content"])
 
     def test_long_lists_are_split(self):
         rows = [f"- Change {i} " + "x" * 90 for i in range(60)]
