@@ -26,7 +26,7 @@ SNIPPET = "{% unit xsb2401 %}\nYolona Oss: Experimental Missile Launcher\n{% end
 class FakeDiscord(bn.Discord):
     def __init__(self):
         super().__init__("https://discord.test/webhook", "fake")
-        self.posts, self.edits, self.next_id = [], [], 100
+        self.posts, self.edits, self.next_id, self.deleted = [], [], 100, set()
 
     @property
     def live(self):
@@ -42,6 +42,7 @@ class FakeDiscord(bn.Discord):
     def edit(self, message, content, thread=None):
         assert len(content) <= bn.MAX_MESSAGE
         self.edits.append((message, content))
+        return message not in self.deleted
 
 
 class FakeGitHub:
@@ -54,14 +55,11 @@ class FakeGitHub:
 
     def add_pr(self, number, labels=(), state="open", merged=False, head="a" * 40, title=None):
         self.prs[number] = {"number": number, "title": title or f"Change {number}", "state": state,
-                            "merged": merged, "merged_at": "x" if merged else None,
+                            "merged": merged, "merged_at": staging.iso(T0) if merged else None,
                             "labels": [{"name": n} for n in labels], "head": {"sha": head}}
         return self.prs[number]
 
     def _run(self, args):
-        if args[0] == "workflow":
-            self.dispatched.append(args[-1])
-            return None
         path = args[-1]
         if path.startswith(f"repos/{REPO}/pulls?state=open"):
             return [[p for p in self.prs.values() if p["state"] == "open"]]
@@ -72,6 +70,10 @@ class FakeGitHub:
         return [files]
 
     def api(self, path, method="GET", body=None):
+        if path.endswith("/balance-news.yaml/dispatches"):
+            assert method == "POST" and body["ref"] == "develop"
+            self.dispatched.append(f"pr={body['inputs']['pr']}")
+            return None
         if "/commits/" in path:
             sha = path.split("/commits/")[1].split("/")[0]
             if method == "POST":
@@ -210,7 +212,7 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(self.sync(T0 + timedelta(hours=1)), "closed")
         pr.update(state="open")
         self.assertEqual(self.sync(T0 + timedelta(hours=2)), "reopened")
-        pr.update(state="closed", merged=True, merged_at="x")
+        pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(self.sync(T0 + timedelta(hours=3)), "merged")
 
     def test_merge_waiting_for_the_update_is_posted_as_the_merge(self):
@@ -221,7 +223,7 @@ class PullRequestTests(unittest.TestCase):
         at = T0 + timedelta(days=2)
         self.assertEqual(bn.due(self.gh, at), [1])
         # Merged before the started job runs: the job posts the merge, not the update
-        pr.update(state="closed", merged=True, merged_at="x")
+        pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "merged")
         self.assertIn("Merged: in", self.news.posts[-1]["content"])
         self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "already final")
@@ -241,15 +243,31 @@ class PullRequestTests(unittest.TestCase):
     def test_one_failing_dispatch_does_not_block_the_others(self):
         started = []
 
-        def run(args):
-            if "pr=1" in args:
+        def api(path, method, body):
+            if body["inputs"]["pr"] == "1":
                 raise RuntimeError("HTTP 500")
-            started.append(args[-1])
+            started.append(body["inputs"]["pr"])
 
-        self.gh._run = run
+        self.gh.api = api
         with mock.patch.object(staging, "LIVE", True), self.assertRaisesRegex(RuntimeError, "#1"):
             bn.dispatch(self.gh, [1, 2])
-        self.assertEqual(started, ["pr=2"])
+        self.assertEqual(started, ["2"])
+
+    def test_one_unreadable_state_does_not_block_the_others(self):
+        for number in (1, 2):
+            pr = self.gh.add_pr(number, ["balance: needs review", BETA])
+            bn.sync_pr(self.gh, self.news, CONFIG, number, T0)
+            pr["head"]["sha"] = "b" * 40
+            bn.sync_pr(self.gh, self.news, CONFIG, number, T0)
+        comments = self.gh.comments
+
+        def broken(number):
+            if number == 1:
+                raise RuntimeError("HTTP 500")
+            return comments(number)
+
+        with mock.patch.object(self.gh, "comments", broken):
+            self.assertEqual(bn.due(self.gh, T0 + timedelta(days=2)), [2])
 
     def test_removing_the_testing_label_stops_updates(self):
         pr = self.gh.add_pr(1, ["balance: needs review", DEVELOP])
@@ -264,7 +282,7 @@ class PullRequestTests(unittest.TestCase):
     def test_merge_is_posted_right_away_once(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
         self.sync(T0)
-        pr.update(state="closed", merged=True, merged_at="x")
+        pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(self.sync(T0 + timedelta(minutes=5)), "merged")
         self.assertIn("live with the next release", self.news.posts[-1]["content"])
         self.assertEqual(self.sync(T0 + timedelta(minutes=6)), "already final")
@@ -274,6 +292,39 @@ class PullRequestTests(unittest.TestCase):
         self.gh.add_pr(1, ["balance: needs review"], state="closed", merged=True)
         self.assertEqual(self.sync(T0), "announced")
         self.assertIn("Merged: in FAF Develop on", self.news.posts[0]["content"])
+
+    def test_an_old_merge_is_not_news(self):
+        self.gh.add_pr(1, ["balance: needs review"], state="closed", merged=True)
+        self.assertEqual(self.sync(T0 + timedelta(days=8)), "not announced")
+        self.assertEqual(self.news.posts, [])
+
+    def test_a_merge_labeled_later_estimates_from_the_merge(self):
+        self.gh.add_pr(1, ["balance: needs review"], state="closed", merged=True)
+        self.assertEqual(self.sync(T0 + timedelta(days=6)), "announced")
+        self.assertIn(bn.stamp(bn.next_deployment(CONFIG[1], T0)), self.news.posts[0]["content"])
+
+    def test_a_deleted_announcement_is_posted_again(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        old = data_of(self.gh, 1)["message"]
+        self.news.deleted.add(old)
+        pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
+        self.assertEqual(self.sync(T0), "merged")
+        self.assertIn("Merged: in", self.news.posts[-1]["content"])
+        data = data_of(self.gh, 1)
+        self.assertNotEqual(data["message"], old)
+        self.assertIn(f"/{data['message']}", self.gh.comments_of[1][0]["body"])
+
+    def test_only_a_missing_message_counts_as_deleted(self):
+        discord = bn.Discord("https://discord.test/webhook", "test")
+        for error, result in ((None, True), ("Discord PATCH failed: 404 {}", False)):
+            with mock.patch.object(staging, "LIVE", True), \
+                    mock.patch.object(discord, "_request", side_effect=error and RuntimeError(error)):
+                self.assertIs(discord.edit("1", "x"), result)
+        with mock.patch.object(staging, "LIVE", True), \
+                mock.patch.object(discord, "_request", side_effect=RuntimeError("Discord PATCH failed: 500 ")):
+            with self.assertRaises(RuntimeError):
+                discord.edit("1", "x")
 
     def test_dry_run_writes_no_comment(self):
         self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -381,11 +432,26 @@ class StagingTests(ScratchRepository):
         cfg = CONFIG[0]
         posted = bn.announce_staging(gh, news, cfg, T0)
         self.assertEqual(posted, [self.manual_plain, self.manual_balance])
-        self.assertIn("> Faster T1 tanks", news.posts[1]["content"])
-        self.assertIn(f"Pushed to {cfg['branch']}", news.posts[0]["content"])
+        self.assertEqual(len(news.posts), 1)
+        content = news.posts[0]["content"]
+        self.assertIn("Manual tweak", content)
+        self.assertIn("> Faster T1 tanks", content)
+        # The stage run on the 1st at 22:00 replaces the branch
+        self.assertIn(f"staged again on {bn.stamp(datetime(2027, 1, 1, 22, 0, tzinfo=timezone.utc))}", content)
         self.assertIn("discord.com/channels/", gh.commit_comments[self.manual_balance][0]["body"])
         self.assertEqual(bn.announce_staging(gh, news, cfg, T0), [])
         self.assertEqual(bn.announce_staging(gh, news, CONFIG[1], T0), [])  # no such branch here
+
+    def test_a_pushed_branch_is_one_post(self):
+        gh, news, cfg = FakeGitHub(), FakeDiscord(), CONFIG[0]
+        bn.announce_staging(gh, news, cfg, T0)
+        long = "\n".join("z" * 90 for _ in range(40))  # the fake checks the length limit
+        shas = [self.commit(f"wip {i} " + "y" * 300, "changelog/snippets/balance.wip.md", long) for i in range(12)]
+        self.git("update-ref", "refs/remotes/origin/staging/fafbeta", "HEAD")
+        self.assertEqual(bn.announce_staging(gh, news, cfg, T0), shas)  # not the ones announced before
+        self.assertEqual(len(news.posts), 2)
+        self.assertIn(f"{12 - bn.MAX_COMMITS} older commits", news.posts[1]["content"])
+        self.assertEqual(bn.announce_staging(gh, news, cfg, T0), [])
 
     def test_unavailable_previous_deployment_fails(self):
         with self.assertRaisesRegex(RuntimeError, "not available"):

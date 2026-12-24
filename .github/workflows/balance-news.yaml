@@ -14,7 +14,8 @@
 # branches are limited to `develop`, so that no other branch's workflow can read its secrets, with a
 # webhook of the balance news channel in the `DISCORD_BALANCE_NEWS_WEBHOOK` secret and one of the
 # balance forum channel in `DISCORD_BALANCE_FORUM_WEBHOOK`. Without them the messages are only
-# written to the run summary.
+# written to the run summary. Also an Actions policy that allows this workflow's events, see
+# "Balance news" in `docs/deployment.md`.
 
 name: Balance news
 

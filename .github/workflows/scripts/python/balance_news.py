@@ -22,7 +22,7 @@ that have a balance label or a balance snippet are listed with links to their
 announcements and to the patch notes. A release without any posts nothing.
 
 Manual staging commits: commits pushed by hand to a staging branch are
-announced within the hour, quoting their balance snippet if they have one.
+announced within the hour in one post, quoting their balance snippets.
 
 Balance ideas: an issue with the community interest label gets a post in the
 balance forum, and its closing and reopening are posted in that thread.
@@ -84,6 +84,13 @@ TAG_RE = re.compile(r"\{%.*?%\}", re.S)
 VERSION_RE = re.compile(r"^local Version = ['\"](\d+)['\"]", re.M)
 MERGED_SUBJECT_RE = re.compile(r"\(#(\d+)\)$")
 
+# The commits pushed by hand to a staging branch that one post lists
+MAX_COMMITS = 7
+
+# A pull request that was merged longer ago is not announced any more, so that
+# relabeling or editing an old one isn't news
+MERGED_NEWS_AGE = timedelta(days=7)
+
 # Discord: don't ping anyone named in a title, and don't unfurl GitHub links
 NO_MENTIONS = {"parse": []}
 SUPPRESS_EMBEDS = 1 << 2
@@ -141,11 +148,19 @@ class Discord:
         return message["channel_id"], message["id"]
 
     def edit(self, message, content, thread=None):
+        """Returns whether the message still exists for this webhook"""
         if not self.live:
             self._print(f"edit of {message}", content)
-            return
+            return True
         url = f"{self.url}/messages/{message}" + (f"?thread_id={thread}" if thread else "")
-        self._request("PATCH", url, {"content": content, "allowed_mentions": NO_MENTIONS})
+        try:
+            self._request("PATCH", url, {"content": content, "allowed_mentions": NO_MENTIONS})
+        except RuntimeError as error:
+            # Deleted by a moderator, or posted by a webhook that was replaced
+            if "failed: 404" not in str(error):
+                raise
+            return False
+        return True
 
 
 def jump(channel, message=None):
@@ -316,6 +331,16 @@ def digest(text):
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
 
 
+def post_update(news, pr, data, config, status, testing, snippet, reasons, since, at):
+    """Edits the announcement and posts the update that links to it. When the
+    announcement is gone, posts it again instead. Returns the state to save"""
+    if news.edit(data["message"], announcement(pr, config, status, testing, snippet, since, updated=at)):
+        news.post(update_line(pr, data, config, status, testing, reasons, since))
+        return {}
+    channel, message = news.post(announcement(pr, config, status, testing, snippet, since))
+    return {"channel": channel, "message": message}
+
+
 def sync_pr(gh, news, config, number, at=None):
     """Compares a pull request with its recorded state and posts what is due"""
     at = at or now()
@@ -327,13 +352,18 @@ def sync_pr(gh, news, config, number, at=None):
     testing = sorted(c["label"] for c in config if c["label"] in labels) if status == "open" else []
     state = State(gh, number).load()
     data = state.data
+    # A merged pull request can be labeled or edited later, which doesn't change
+    # the deployments it is in
+    since = parse_time(pr["merged_at"]) if status == "merged" else at
     seen = {"head": pr["head"]["sha"], "title": pr["title"], "testing": testing, "status": status}
 
     if not data.get("message"):
         if status == "closed" or (status == "open" and not testing):
             return "not announced"
+        if status == "merged" and at - since > MERGED_NEWS_AGE:
+            return "not announced"
         snippet = pr_snippet(gh, number, pr["head"]["sha"])
-        channel, message = news.post(announcement(pr, config, status, testing, snippet, at))
+        channel, message = news.post(announcement(pr, config, status, testing, snippet, since))
         new = {**seen, "channel": channel, "message": message, "snippet": digest(snippet),
                "changed": iso(at), "pending": [], "announced": iso(at)}
         state.save(new, news_comment(new) if news.live else "", news.live)
@@ -343,9 +373,8 @@ def sync_pr(gh, news, config, number, at=None):
         if data.get("status") != "open":
             return "already final"
         snippet = pr_snippet(gh, number, pr["head"]["sha"])
-        news.edit(data["message"], announcement(pr, config, status, testing, snippet, at, updated=at))
-        news.post(update_line(pr, data, config, status, testing, [], at))
-        state.save({**seen, "pending": [], "changed": iso(at)}, news_comment(data), news.live)
+        posted = post_update(news, pr, data, config, status, testing, snippet, [], since, at)
+        state.save({**seen, **posted, "pending": [], "changed": iso(at)}, news_comment({**data, **posted}), news.live)
         return status
 
     # Compared with the recorded fields, not the pending reasons, so that each
@@ -379,7 +408,12 @@ def due(gh, at=None):
     for pr in (p for page in pages for p in page):
         if not any(label in labels_of(pr) for label in NEWS_LABELS):
             continue
-        data = State(gh, pr["number"]).load().data
+        try:
+            data = State(gh, pr["number"]).load().data
+        except RuntimeError as error:
+            # The next hourly run tries it again
+            print(f"::error::Could not read the news state of #{pr['number']}: {error}", file=sys.stderr)
+            continue
         if (data.get("message") and data.get("pending") and data.get("status") == "open"
                 and at - parse_time(data["changed"]) >= QUIET):
             numbers.append(pr["number"])
@@ -396,7 +430,8 @@ def dispatch(gh, numbers):
             print(f"Would start the news job of #{number}", file=sys.stderr)
             continue
         try:
-            gh._run(["workflow", "run", "balance-news.yaml", "--repo", REPO, "--ref", "develop", "-f", f"pr={number}"])
+            gh.api(f"repos/{REPO}/actions/workflows/balance-news.yaml/dispatches", "POST",
+                   {"ref": "develop", "inputs": {"pr": str(number)}})
         except RuntimeError as error:
             print(f"::error::Could not start the news job of #{number}: {error}", file=sys.stderr)
             failed.append(number)
@@ -436,10 +471,9 @@ def flush_pr(gh, news, config, number, at):
     # The deployment that the change makes it into follows from when it was made,
     # not from when the quiet period ended
     since = parse_time(data["changed"])
-    news.edit(data["message"], announcement(pr, config, "open", testing, snippet, since, updated=at))
-    news.post(update_line(pr, data, config, "open", testing, reasons, since))
-    state.save({"pending": [], "snippet": digest(snippet), "testing": testing, "head": pr["head"]["sha"],
-                "title": pr["title"]}, news_comment(state.data), news.live)
+    posted = post_update(news, pr, data, config, "open", testing, snippet, reasons, since, at)
+    state.save({**posted, "pending": [], "snippet": digest(snippet), "testing": testing, "head": pr["head"]["sha"],
+                "title": pr["title"]}, news_comment({**state.data, **posted}), news.live)
     return True
 
 
@@ -483,28 +517,41 @@ def commit_url(sha):
 
 def announce_staging(gh, news, cfg, at=None):
     """Announces the commits pushed by hand to a staging branch that were not
-    announced yet. Runs on the schedule from develop rather than on the push,
-    whose workflow would come from the staging branch, which includes the
-    staged pull requests. A comment on the commit records the announcement"""
+    announced yet, in one post. Runs on the schedule from develop rather than on
+    the push, whose workflow would come from the staging branch, which includes
+    the staged pull requests. A comment on the newest commit records that it and
+    the commits below it were announced"""
     at = at or now()
     ref = f"origin/{cfg['branch']}"
     if not staging.commit_available(ref):
         return []
-    posted = []
-    for commit in manual_commits(ref, ["origin/develop"]):
-        sha = commit["sha"]
-        comments = gh.api(f"repos/{REPO}/commits/{sha}/comments") or []
+    commits = []
+    for commit in reversed(manual_commits(ref, ["origin/develop"])):
+        comments = gh.api(f"repos/{REPO}/commits/{commit['sha']}/comments") or []
         if any(is_news_comment(c) for c in comments):
-            continue
-        snippet = commit_snippet(sha)
-        head = (f"**{commit['title']}** ([`{sha[:7]}`](<{commit_url(sha)}>))\n"
-                f"Pushed to {cfg['branch']}: expected in {cfg['name']} on {stamp(next_cron(cfg['deploy_cron'], at))}")
-        channel, message = news.post(fit(head, render_snippet(snippet) if snippet else "", "", commit_url(sha)))
-        if news.live:
-            gh.api(f"repos/{REPO}/commits/{sha}/comments", "POST",
-                   {"body": f"{MARKER}\n📣 Announced in the balance news channel on Discord: {jump(channel, message)}"})
-        posted.append(sha)
-    return posted
+            break
+        commits.insert(0, commit)
+    if not commits:
+        return []
+    newest = commits[-1]["sha"]
+    rows = [f"**{fit_title(c['title'])}** ([`{c['sha'][:7]}`](<{commit_url(c['sha'])}>))" for c in commits[-MAX_COMMITS:]]
+    if len(commits) > MAX_COMMITS:
+        rows.insert(0, f"{len(commits) - MAX_COMMITS} older commits, and:")
+    # The stage run replaces the branch, so the scheduled deployment after it
+    # doesn't include them
+    restaged = stamp(next_cron(cfg["stage_cron"], at))
+    head = "\n".join(rows + [f"Pushed to {cfg['branch']} by hand: only in {cfg['name']} if it's deployed before the "
+                             f"branch is staged again on {restaged}"])
+    snippets = "\n\n".join(s for s in (commit_snippet(c["sha"]) for c in commits) if s)
+    channel, message = news.post(fit(head, render_snippet(snippets) if snippets else "", "", commit_url(newest)))
+    if news.live:
+        gh.api(f"repos/{REPO}/commits/{newest}/comments", "POST",
+               {"body": f"{MARKER}\n📣 Announced in the balance news channel on Discord: {jump(channel, message)}"})
+    return [c["sha"] for c in commits]
+
+
+def fit_title(title):
+    return title if len(title) <= 100 else f"{title[:99]}…"
 
 
 def staged_in(sha):
