@@ -1,4 +1,4 @@
-- Fix a bug where multi-weapon units had unexpected fire rate drops. Soul Ripper and Mongoose have their weapon reload times increased to keep the DPS they had previously, except that the Mongoose now deals more DPS while moving. Rarely-affected units are not adjusted (#7363, [FA-Binary-Patches#179](https://github.com/FAForever/FA-Binary-Patches/pull/179)).
+- Fix a bug where multi-weapon units had unexpected fire rate drops. Soul Ripper and Mongoose have their weapon reload times increased to keep the DPS they had previously, except that the Mongoose now deals more DPS while moving. Rarely-affected units are not adjusted. The engine part of the fix is [FA-Binary-Patches#179](https://github.com/FAForever/FA-Binary-Patches/pull/179) (#7363).
   - Soul Ripper: Experimental Gunship
     - Heavy Electron Bolter (x2)
       - Reload time: 0.7s (928.6 displayed DPS, 649.9 average actual DPS) -> 1.0s (650 displayed and actual DPS)
