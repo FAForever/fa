@@ -1,1 +1,1 @@
-- Fix units surviving the defeat of their player inside of a transport or carrier that an ally lent (#7507).
+- Fix units surviving the defeat of their player inside of a transport or carrier that an ally lent, and units that were lent inside of a transport not counting as lent (#7507).

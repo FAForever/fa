@@ -284,6 +284,66 @@ end
 
 local sharedUnits = {}
 
+--- Keeps track of who a transferred unit belongs to, for the share conditions
+---@param unit Unit
+---@param oldowner Army
+local function RegisterSharedUnit(unit, oldowner)
+    local sharedUnitsTable = sharedUnits[oldowner]
+    if not sharedUnitsTable then
+        sharedUnitsTable = {}
+        sharedUnits[oldowner] = sharedUnitsTable
+    end
+    table.insert(sharedUnitsTable, unit)
+    unit.oldowner = oldowner
+end
+
+---@class CargoOwner
+---@field UnitId UnitId
+---@field Owner Army
+---@field Cargo? CargoOwner[] # Of the units inside this one, if it is a transport or carrier too
+
+--- Returns who the units inside a transport or carrier belong to
+---@param unit Unit
+---@return CargoOwner[]?
+local function GetCargoOwners(unit)
+    if not unit.KillCargo then
+        return
+    end
+
+    local owners = {}
+    for _, cargo in unit:GetCargo() do
+        table.insert(owners, {
+            UnitId = cargo.UnitId,
+            Owner = cargo.oldowner or cargo.Army,
+            Cargo = GetCargoOwners(cargo),
+        })
+    end
+    return owners
+end
+
+--- Registers the units inside a transferred transport or carrier, which are new units too
+---@param unit Unit
+---@param owners CargoOwner[]
+---@param transportOwner Army # Of units that `GetCargo` didn't return before, such as aircraft that were refueling
+local function RegisterSharedCargo(unit, owners, transportOwner)
+    for _, cargo in unit:GetCargo() do
+        local owner, cargoOwners = transportOwner, nil
+        -- the order may be another one than before the transfer
+        for k, data in owners do
+            if data.UnitId == cargo.UnitId then
+                owner, cargoOwners = data.Owner, data.Cargo
+                owners[k] = nil
+                break
+            end
+        end
+
+        RegisterSharedUnit(cargo, owner)
+        if cargoOwners then
+            RegisterSharedCargo(cargo, cargoOwners, owner)
+        end
+    end
+end
+
 --- Transfers units to an army, returning the new units (since changing the army
 --- replaces the units with new ones)
 ---@param units Unit[]
@@ -351,6 +411,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local fuelRatio = 0
         local activeEnhancements
         local oldowner = unit.oldowner
+        local cargoOwners = GetCargoOwners(unit)
         local LastTickDamaged = unit--[[@as ACUUnit]].LastTickDamaged
         local upgradesTo = unit.UpgradesTo
         local defaultBuildRate
@@ -468,19 +529,13 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         newUnits[newUnitCount] = newUnit
 
         if IsAlly(owner, toArmy) then
-            if not oldowner then
-                oldowner = owner
+            RegisterSharedUnit(newUnit, oldowner or owner)
+            if cargoOwners then
+                RegisterSharedCargo(newUnit, cargoOwners, oldowner or owner)
             end
-
-            local sharedUnitsTable = sharedUnits[oldowner]
-            if not sharedUnitsTable then
-                sharedUnitsTable = {}
-                sharedUnits[oldowner] = sharedUnitsTable
-            end
-            table.insert(sharedUnitsTable, newUnit)
+        else
+            newUnit.oldowner = oldowner
         end
-
-        newUnit.oldowner = oldowner
 
         -- A F T E R
 
