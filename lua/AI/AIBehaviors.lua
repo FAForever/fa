@@ -1123,7 +1123,8 @@ end
 ---@param position Vector
 ---@param heading number
 function TempestBuiltUnitMoveOut(unit, platoon, position, heading)
-    if heading >= 270 or heading <= 90 then
+    -- the heading is in radians, 0 is towards +z
+    if math.cos(heading) >= 0 then
         position =  {position[1], position[2], position[3] + 20}
     else
         position = {position[1], position[2], position[3] - 20}
