@@ -65,7 +65,7 @@ local SmallPreview, LargePreview = 200, 680
 local MassSize = { 4, 10 }
 local HydroSize = { 6, 14 }
 local WreckSize = { 4, 11 }
-local CivilianSize = { 4, 11 }
+local CivilianSize = { 6, 12 }
 local SpawnSize = 16         -- as large as its texture
 local SpreadSteps = 30       -- at most, to move spawn icons apart
 
@@ -75,6 +75,10 @@ local SpreadSteps = 30       -- at most, to move spawn icons apart
 
 --- Which field of `UICustomLobbyScenarioMasks` holds each mask overlay's texture.
 local MaskFields = { water = 'Water', cliffs = 'Cliffs', buildable = 'Buildable' }
+
+--- The overlay each kind of mark belongs to.
+---@type table<string, UICustomLobbyOverlay>
+local MarkerOverlays = { mass = 'resources', hydro = 'resources', wreck = 'wrecks', civilian = 'civilians' }
 
 --- The ACU as the game's maps show a start position: its outline, over `color` if there is one. The owner sizes it.
 ---@param parent Control
@@ -111,6 +115,8 @@ end
 ---@field SlopesObserver LazyVar
 ---@field SlopesFile FileName | false
 ---@field SpawnIcons table<number, Control>
+---@field SpawnPlaces { Icon: Control, Position: Vector2 }[]
+---@field MarkerSizes string                   # of the marks as they are drawn, see `GatherMarkerSizes`
 ---@field ResourceIcons Control[]
 ---@field WreckIcons Control[]
 ---@field CivilianIcons Control[]
@@ -136,6 +142,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.SpawnTrash = self.Trash:Add(TrashBag())
 
         self.SpawnIcons = {}
+        self.SpawnPlaces = {}
+        self.MarkerSizes = ""
         self.ResourceIcons = {}
         self.WreckIcons = {}
         self.CivilianIcons = {}
@@ -285,11 +293,13 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         self.ResourceIcons = {}
         self.WreckIcons = {}
         self.CivilianIcons = {}
+        self.MarkerSizes = self:GatherMarkerSizes()
 
         local info = self.ScenarioInfo
         if not info then
             self.SpawnTrash:Destroy()
             self.SpawnIcons = {}
+            self.SpawnPlaces = {}
             self.Preview:ClearTexture()
             self.Pictured = false
             self:ApplyVisibility()
@@ -311,13 +321,14 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
                 table.insert(self.ResourceIcons, icon)
             end
             self.WreckIcons = self:BuildMarkers(self.Markers.Wrecks, 'wreck', WreckSize)
-            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, 'civilian', CivilianSize)
+            self.CivilianIcons = self:BuildMarkers(self.Markers.Civilians, 'civilian', CivilianSize, true)
         end
         self:RenderSpawns()
         self:ApplyVisibility()
     end,
 
-    --- Draws the scenario anew once the preview has its new size. While a window is dragged there are many of them.
+    --- Once the preview has its new size the start spots need another distance from each other, and the marks are drawn
+    --- anew if they get another size. While a window is dragged or a map zoomed there are many of them.
     ---@param self UICustomLobbyScenarioPreview
     RenderResized = function(self)
         if self.Resized then
@@ -328,7 +339,11 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             WaitFrames(1)
             if not IsDestroyed(self) then
                 self.Resized = false
-                self:Render()
+                if self:GatherMarkerSizes() ~= self.MarkerSizes then
+                    self:Render()
+                else
+                    self:SpreadSpawns(self.SpawnPlaces)
+                end
             end
         end))
     end,
@@ -338,6 +353,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
     RenderSpawns = function(self)
         self.SpawnTrash:Destroy()
         self.SpawnIcons = {}
+        self.SpawnPlaces = {}
 
         local info = self.ScenarioInfo
         if not (info and self.Markers and info.size) then
@@ -349,14 +365,12 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             return
         end
 
-        local places = {}
         for index, position in positions do
             local icon = self.SpawnTrash:Add(self.CreateSpawnIcon(self, index))
             -- each on a level of its own, so that the parts of two of them never mix
             local level = 10 + 5 * index
             icon.Depth:Set(function() return self.Preview.Depth() + level end)
-            local x, y = self:PointOnPreview(info.size[1], info.size[2], position[1], position[2])
-            table.insert(places, { Icon = icon, X = x, Y = y })
+            table.insert(self.SpawnPlaces, { Icon = icon, Position = position })
             icon.Left:Set(0)
             icon.Top:Set(0)
 
@@ -369,7 +383,7 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
 
             self.SpawnIcons[index] = icon
         end
-        self:SpreadSpawns(places)
+        self:SpreadSpawns(self.SpawnPlaces)
 
         if not self.Shown.spawns then
             self:ApplyVisibility()
@@ -378,10 +392,19 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
 
     --- Puts the spawn icons on their points, and those that would cover each other beside each other.
     ---@param self UICustomLobbyScenarioPreview
-    ---@param places { Icon: Control, X: number, Y: number }[]     # the centres, from the preview's corner
-    SpreadSpawns = function(self, places)
+    ---@param spawns { Icon: Control, Position: Vector2 }[]
+    SpreadSpawns = function(self, spawns)
+        local count = table.getn(spawns)
+        if count == 0 then
+            return
+        end
+        local size = self.ScenarioInfo.size
         local width, height = self.Preview.Width(), self.Preview.Height()
-        local count = table.getn(places)
+        local places = {}      -- the centres, from the preview's corner
+        for index, spawn in spawns do
+            local x, y = self:PointOnPreview(size[1], size[2], spawn.Position[1], spawn.Position[2])
+            places[index] = { Icon = spawn.Icon, Position = spawn.Position, X = x, Y = y, FromX = x, FromY = y }
+        end
         for _ = 1, SpreadSteps do
             local moved = false
             for i = 1, count do
@@ -412,9 +435,8 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             end
         end
         for _, place in places do
-            local icon, x, y = place.Icon, place.X, place.Y
-            icon.Left:Set(function() return math.floor(self.Preview.Left() + x - 0.5 * icon.Width() + 0.5) end)
-            icon.Top:Set(function() return math.floor(self.Preview.Top() + y - 0.5 * icon.Height() + 0.5) end)
+            self:PlaceMarker(place.Icon, size[1], size[2], place.Position[1], place.Position[2],
+                place.X - place.FromX, place.Y - place.FromY)
         end
     end,
 
@@ -465,24 +487,67 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
         end
     end,
 
+    --- How large an icon is on the preview as it is now, in pixels.
+    ---@param self UICustomLobbyScenarioPreview
+    ---@param sizes { [1]: number, [2]: number }   # on a small and on a large preview
+    ---@return number
+    MarkerPixels = function(self, sizes)
+        local width = self.Preview.Width() / LayoutHelpers.ScaleNumber(1)
+        local grown = math.max(0, math.min(1, (width - SmallPreview) / (LargePreview - SmallPreview)))
+        local wanted = LayoutHelpers.ScaleNumber(sizes[1] + grown * (sizes[2] - sizes[1]))
+        return math.max(SmallestMarker, math.min(LargestMarker, 2 * math.floor(wanted / 2 + 0.5)))
+    end,
+
+    --- The sizes of all kinds of marks, to compare. With civilians also about how large the preview is, as more of them
+    --- have room on a larger one.
+    ---@param self UICustomLobbyScenarioPreview
+    ---@return string
+    GatherMarkerSizes = function(self)
+        local civilians = self.Markers and self.Markers.Civilians
+        local room = civilians and civilians[1] and math.floor(self.Preview.Width() / 100) or 0
+        return string.format("%d %d %d %d %d", self:MarkerPixels(MassSize), self:MarkerPixels(HydroSize),
+            self:MarkerPixels(WreckSize), self:MarkerPixels(CivilianSize), room)
+    end,
+
     --- Places one icon on each of `points`.
     ---@param self UICustomLobbyScenarioPreview
     ---@param points Vector2[]
     ---@param name string                          # of the texture
     ---@param sizes { [1]: number, [2]: number }   # on a small and on a large preview
+    ---@param apart? boolean                       # leaves out those that would cover another: of framed squares only the frames would be left
     ---@return Bitmap[]
-    BuildMarkers = function(self, points, name, sizes)
-        local width = self.Preview.Width() / LayoutHelpers.ScaleNumber(1)
-        local grown = math.max(0, math.min(1, (width - SmallPreview) / (LargePreview - SmallPreview)))
-        local wanted = LayoutHelpers.ScaleNumber(sizes[1] + grown * (sizes[2] - sizes[1]))
-        local iconSize = math.max(SmallestMarker, math.min(LargestMarker, 2 * math.floor(wanted / 2 + 0.5)))
+    BuildMarkers = function(self, points, name, sizes, apart)
+        local iconSize = self:MarkerPixels(sizes)
         local template = self:TemplateOf(string.format(MarkerTexture, name, iconSize))
         local size = self.ScenarioInfo.size
+        local overlay = MarkerOverlays[name]
         local icons = {}
+        local taken = {}
+
+        --- Keeps a mark hidden whose overlay is off, also when the whole preview is shown.
+        local function StaysHidden(_, hidden)
+            return not hidden and not self.Shown[overlay]
+        end
+
+        --- Whether there is room for an icon at `x`, `y`, which it takes then.
+        local function TakeRoom(x, y)
+            for _, other in taken do
+                -- the frames of two neighbours may share a line
+                if math.abs(other[1] - x) < iconSize - 1 and math.abs(other[2] - y) < iconSize - 1 then
+                    return false
+                end
+            end
+            table.insert(taken, { x, y })
+            return true
+        end
+
         for _, point in points do
-            local icon = self.MarkerTrash:Add(self:CreateMarkerIcon(template, iconSize))
-            self:PlaceMarker(icon, size[1], size[2], point[1], point[2])
-            table.insert(icons, icon)
+            if not apart or TakeRoom(self:PointOnPreview(size[1], size[2], point[1], point[2])) then
+                local icon = self.MarkerTrash:Add(self:CreateMarkerIcon(template, iconSize))
+                icon.OnHide = StaysHidden
+                self:PlaceMarker(icon, size[1], size[2], point[1], point[2])
+                table.insert(icons, icon)
+            end
         end
         return icons
     end,
@@ -594,17 +659,26 @@ local CustomLobbyScenarioPreview = ClassUI(Group) {
             yOffset + (pz / mapHeight) * (size - 2) * yFactor
     end,
 
-    --- Centres an overlay control on a map coordinate, on whole pixels: between two of them it would blur.
+    --- Centres an overlay control on a map coordinate, on whole pixels: between two of them it would blur. It stays
+    --- there while the preview is moved or gets another size.
     ---@param self UICustomLobbyScenarioPreview
     ---@param icon Control
     ---@param mapWidth number
     ---@param mapHeight number
     ---@param px number
     ---@param pz number
-    PlaceMarker = function(self, icon, mapWidth, mapHeight, px, pz)
-        local x, y = self:PointOnPreview(mapWidth, mapHeight, px, pz)
-        icon.Left:Set(function() return math.floor(self.Preview.Left() + x - 0.5 * icon.Width() + 0.5) end)
-        icon.Top:Set(function() return math.floor(self.Preview.Top() + y - 0.5 * icon.Height() + 0.5) end)
+    ---@param offsetX? number    # in pixels
+    ---@param offsetY? number
+    PlaceMarker = function(self, icon, mapWidth, mapHeight, px, pz, offsetX, offsetY)
+        offsetX, offsetY = (offsetX or 0) + 0.5, (offsetY or 0) + 0.5
+        icon.Left:Set(function()
+            local x = self:PointOnPreview(mapWidth, mapHeight, px, pz)
+            return math.floor(self.Preview.Left() + x + offsetX - 0.5 * icon.Width())
+        end)
+        icon.Top:Set(function()
+            local _, y = self:PointOnPreview(mapWidth, mapHeight, px, pz)
+            return math.floor(self.Preview.Top() + y + offsetY - 0.5 * icon.Height())
+        end)
     end,
 
     --#endregion

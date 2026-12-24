@@ -25,7 +25,8 @@
 -- map (`CustomLobbyEnlargeButton` has their looks), so the map keeps all of the room and stays free.
 --
 -- In the lobby a button is only there if the current map has something to show for it (few maps ship terrain
--- masks or a briefing). The preview of the options dialog has the overlays that help to choose a map instead.
+-- masks or a briefing). The preview of the options dialog has the overlays that help to choose a map instead. The large
+-- view has the overlays of the lobby, in the corner of the window and always there, as its map can be moved away.
 -- TO ADD AN OVERLAY: append it to `Overlays` and teach CustomLobbyScenarioPreview to draw its `Kind`.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
@@ -81,8 +82,13 @@ local Overlays = {
         Title = "Wrecks", Body = "Show or hide the prebuilt wreckage.",
     },
     {
-        Kind = 'civilians', Place = 'dialog', Texture = '/icons/presets/eng-civilans.dds', On = false,
-        Title = "Civilians", Body = "Show or hide where civilian buildings and units stand.",
+        Kind = 'civilians', Texture = '/lobby/markers/civilian-12.dds', Size = 12, On = false,
+        Title = "<LOC customlobby_0133>Civilians",
+        Body = "<LOC customlobby_0134>Show or hide where civilian buildings and units stand.",
+        -- the options dialog has only the map's info at hand
+        Available = function(scenario)
+            return not scenario.Markers or table.getn(scenario.Markers.Civilians or {}) > 0
+        end,
     },
     {
         Kind = 'slopes', Texture = '/icons/units/land_up.dds', On = false,
@@ -111,9 +117,15 @@ local Overlays = {
     },
 }
 
+--- For the large view.
+---@class UICustomLobbyLargePreviewToolsOptions
+---@field Area Control                               # what the buttons are in the corner of, instead of the map
+---@field Shown table<UICustomLobbyOverlay, boolean>    # the overlays to begin with
+
 ---@class UICustomLobbyPreviewTools : Group
 ---@field Trash TrashBag
 ---@field Preview UICustomLobbyMapPreview
+---@field Large UICustomLobbyLargePreviewToolsOptions | false
 ---@field Buttons { Button: UICustomLobbyMapButton, Used?: boolean, Available?: fun(scenario: UICustomLobbyScenario): any }[]    # from the top down
 ---@field ScenarioObserver? LazyVar
 ---@field ClientObserver? LazyVar
@@ -123,14 +135,16 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
     ---@param parent Control
     ---@param preview UICustomLobbyMapPreview
     ---@param inLobby boolean
-    __init = function(self, parent, preview, inLobby)
+    ---@param large? UICustomLobbyLargePreviewToolsOptions
+    __init = function(self, parent, preview, inLobby, large)
         Group.__init(self, parent, "CustomLobbyPreviewTools")
         self:DisableHitTest()
         self.Trash = TrashBag()
         self.Preview = preview
+        self.Large = large or false
         self.Buttons = {}
 
-        if inLobby then
+        if inLobby and not large then
             table.insert(self.Buttons, { Button = CustomLobbyEnlargeButton.Create(self, preview) })
         end
         local surface = preview.Surface
@@ -142,12 +156,16 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
                     Title = overlay.Title, Body = overlay.Body,
                     OnClick = function(_, active) surface:SetOverlayVisible(kind, active) end,
                 })
-                button:SetActive(overlay.On)
-                surface:SetOverlayVisible(kind, overlay.On)
+                local on = overlay.On
+                if large then
+                    on = large.Shown[kind] or false
+                end
+                button:SetActive(on)
+                surface:SetOverlayVisible(kind, on)
                 table.insert(self.Buttons, { Button = button, Available = overlay.Available })
             end
         end
-        if inLobby then
+        if inLobby and not large then
             table.insert(self.Buttons, {
                 Button = CustomLobbyEnlargeButton.CreateMapButton(self, preview, {
                     Icon = '/BUTTON/log/_btn_up.dds', IconSize = 16,
@@ -156,6 +174,8 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
                 }),
                 Available = function(scenario) return scenario.Briefing end,
             })
+        end
+        if inLobby then
             self.ScenarioObserver = self.Trash:Add(
                 LazyVarDerive(CustomLobbyScenarioDerivedModel.GetScenarioVar(), function(scenarioLazy)
                     self:Arrange(scenarioLazy())
@@ -172,7 +192,7 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
 
     ---@param self UICustomLobbyPreviewTools
     __post_init = function(self)
-        Layouter(self):Fill(self.Preview):End()
+        Layouter(self):Fill(self.Large and self.Large.Area or self.Preview):End()
         self:Arrange(self.ScenarioObserver and CustomLobbyScenarioDerivedModel.GetScenario() or false)
     end,
 
@@ -200,7 +220,7 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
     ---@param self UICustomLobbyPreviewTools
     Paint = function(self)
         for _, tool in ipairs(self.Buttons) do
-            tool.Button:SetShown(self.Preview.Hovered and tool.Used or false)
+            tool.Button:SetShown((self.Large or self.Preview.Hovered) and tool.Used or false)
         end
     end,
 
@@ -215,7 +235,8 @@ local CustomLobbyPreviewTools = ClassUI(Group) {
 ---@param parent Control
 ---@param preview UICustomLobbyMapPreview
 ---@param inLobby boolean
+---@param large? UICustomLobbyLargePreviewToolsOptions
 ---@return UICustomLobbyPreviewTools
-Create = function(parent, preview, inLobby)
-    return CustomLobbyPreviewTools(parent, preview, inLobby)
+Create = function(parent, preview, inLobby, large)
+    return CustomLobbyPreviewTools(parent, preview, inLobby, large)
 end

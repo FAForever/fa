@@ -33,7 +33,6 @@ local Group = import("/lua/maui/group.lua").Group
 local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
-local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
@@ -151,11 +150,13 @@ Create = function(parent, preview)
         CreateIcon = CreateSign, IconSize = SignSize,
         Title = "Enlarge", Body = "Open a large view of the map to study it closely.",
         OnClick = function()
+            -- here, as the large view has buttons of this file too
+            local CustomLobbyLargePreview = import("/lua/ui/lobby/customlobby/customlobbylargepreview.lua")
             -- the dialog covers the preview, which then can't tell when the cursor leaves
             button.Button.Hovered = false
             preview.Hovered = false
             preview:OnHoverChanged(false)
-            CustomLobbyLargePreview.Open(GetFrame(0), preview.Surface.Shown.slopes)
+            CustomLobbyLargePreview.Open(GetFrame(0), preview.Surface.Shown)
         end,
     })
     return button
