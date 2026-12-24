@@ -1,1 +1,1 @@
-- Fix attack move orders being accepted for units of other players (#7505).
+- Fix orders for attack moves, ferry routes, and assisting the selected engineer being accepted for units of other players (#7505).

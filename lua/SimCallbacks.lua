@@ -140,7 +140,8 @@ Callbacks.AutoOvercharge = function(data, units)
 end
 
 Callbacks.PersistFerry = function(data, units)
-    local transports = EntityCategoryFilterDown(CategoriesTransportation, SecureUnits(units))
+    units = SecureUnits(units)
+    local transports = EntityCategoryFilterDown(CategoriesTransportation, units)
     if TableEmpty(transports) then return end
     local start = data.route[1]
 
@@ -532,7 +533,7 @@ Callbacks.SelectHighestEngineerAndAssist = function(data, selection)
         if not target or not target.Army then return end
         if not OkayToMessWithArmy(target.Army) then return end
 
-        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, selection)
+        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, SecureUnits(selection))
         IssueClearCommands(noACU)
         IssueGuard(noACU, target)
     end
