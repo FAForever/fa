@@ -358,7 +358,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         local values = option.Option and option.Option.values
         local box = false
         local value
-        if self.Editable and values and table.getn(values) > 1 then
+        if self.Editable and values and table.getn(values) > 0 then
             -- only the look of a drop-down: its own list would run out of the window (see `OpenValueList`)
             box = Controls.CreateCombo(row, 1)
             box:AddItems({ option.ValueText }, 1)
