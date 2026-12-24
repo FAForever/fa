@@ -688,9 +688,10 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     --- from paying for nothing once the missile is complete, until the silo continues
     ---@param self Unit
     PausedSiloThread = function(self)
-        ---@type table<EntityId, Unit>
         local stopped = {}
-        while self:IsPaused() and self:IsUnitState('SiloBuildingAmmo') do
+        self.PausedSiloAssisters = stopped
+        -- the build can also be stopped while the silo is paused
+        while self:IsUnitState('SiloBuildingAmmo') do
             if self:GetWorkProgress() >= 1 then
                 for id, repairer in self.Repairers do
                     if not repairer.Dead and repairer.ActiveConsumption and repairer:GetFocusUnit() == self then
@@ -702,16 +703,28 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             WaitTicks(5)
         end
 
-        for _, repairer in stopped do
+        self:ResumePausedSiloAssisters()
+    end,
+
+    --- Lets the units that `PausedSiloThread` stopped pay again
+    ---@param self Unit
+    ResumePausedSiloAssisters = function(self)
+        for _, repairer in self.PausedSiloAssisters or {} do
             if not repairer.Dead and not repairer:IsPaused() and repairer:GetFocusUnit() == self then
                 repairer:SetActiveConsumptionActive()
             end
         end
+        self.PausedSiloAssisters = nil
         self.PausedSiloThreadHandle = nil
     end,
 
     ---@param self Unit
     OnUnpaused = function(self)
+        if self.PausedSiloThreadHandle then
+            KillThread(self.PausedSiloThreadHandle)
+            self:ResumePausedSiloAssisters()
+        end
+
         if self:IsUnitState('Building') or self:IsUnitState('Upgrading') or self:IsUnitState('Repairing') then
             self:SetActiveConsumptionActive()
             self:PlayUnitAmbientSound('ConstructLoop')
