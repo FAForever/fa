@@ -120,12 +120,13 @@ local CustomLobbyOneColumnSlots = Class(Group) {
         Layouter(self.Header):AtLeftIn(self):AtRightIn(self):AtTopIn(self):Height(ColumnHeaderHeight):End()
         Layouter(self.NameHeader):Left(Columns.LeftEdge(self.Header, 'name')):AtVerticalCenterIn(self.Header):End()
         for _, col in Columns.Headers do
-            Layouter(self.HeaderLabels[col.key])
-                :Left(Columns.LeftEdge(self.Header, col.key)):Width(Columns.Width(col.key))
+            -- in the middle like the values; a word may be wider than its column
+            local label = self.HeaderLabels[col.key]
+            Layouter(label)
+                :Left(Columns.CenteredEdge(self.Header, col.key, label))
                 :AtVerticalCenterIn(self.Header)
                 :End()
         end
-        self.HeaderLabels.ready:SetCenteredHorizontally(true)     -- wider than its column
 
         -- stack the rows top-to-bottom under the header (slot i sits under slot i-1)
         for slot = 1, CustomLobbyLaunchModel.MaxSlots do

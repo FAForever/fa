@@ -25,9 +25,10 @@
 --
 --   S  Flag  R  G  Avatar  Nickname  Color  Faction  Team  CPU  Ping  Ready
 --
--- The Nickname column is as wide as the longest name there can be, whatever the window. The other columns have the
--- width they need, and what is left of the row is shared out between those that grow. In a row too narrow for all of
--- it the names give way. All sizes are unscaled px, the helpers apply `ScaleNumber`.
+-- The Nickname column is as wide as the longest name there can be, whatever the window. The other columns are as wide
+-- as their content, which stands in their middle, as do their headers. What is left of the row is shared out evenly
+-- between the gaps, so the columns stay equally far apart in any window. In a row too narrow for all of it the names
+-- give way. All sizes are unscaled px, the helpers apply `ScaleNumber`.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -42,33 +43,30 @@ local Margin = 8                  -- at both ends of a row
 ---@class UICustomLobbySlotColumn
 ---@field key string
 ---@field width number      # what its content needs
----@field gap number        # to the next column
----@field grows? boolean    # takes a share of what is left of the row
+---@field gap number        # to the next column, at least; less after a column with air around its content
 
 ---@type UICustomLobbySlotColumn[]
 local Columns = {
-    { key = 'number', width = 16, gap = 4 },
-    { key = 'flag', width = 20, gap = 6 },
-    { key = 'rating', width = 38, gap = 4, grows = true },
-    { key = 'games', width = 36, gap = 4, grows = true },
+    { key = 'number', width = 16, gap = 8 },
+    { key = 'flag', width = 20, gap = 10 },
+    { key = 'rating', width = 30, gap = 10 },      -- four digits, as the games: equally far from the flag and from them
+    { key = 'games', width = 30, gap = 12 },
     { key = 'avatar', width = 40, gap = 12 },      -- the size of FAF's avatars, 40x20
-    { key = 'name', width = 0, gap = 4 },          -- see `NameWidth`
-    { key = 'color', width = 56, gap = 4, grows = true },
-    { key = 'faction', width = 90, gap = 4, grows = true },     -- four small icons and the arrow
-    { key = 'team', width = 52, gap = 4, grows = true },
-    { key = 'cpu', width = 48, gap = 4, grows = true },
-    { key = 'ping', width = 40, gap = 6, grows = true },
+    { key = 'name', width = 0, gap = 2 },          -- see `NameWidth`
+    { key = 'color', width = 68, gap = 0 },        -- the swatch, and room for the arrow on both sides
+    { key = 'faction', width = 104, gap = 0 },     -- four small icons, and room for the arrow on both sides
+    { key = 'team', width = 48, gap = 4 },
+    { key = 'cpu', width = 48, gap = 8 },
+    { key = 'ping', width = 40, gap = 8 },
     { key = 'ready', width = 30, gap = 0 },
 }
 
 ---@type table<string, number>
 local IndexOf = {}
-local GrowingCount = 0
 --- What all columns but the names take, unscaled.
 local FixedWidth = 2 * Margin
 for index, column in Columns do
     IndexOf[column.key] = index
-    GrowingCount = GrowingCount + (column.grows and 1 or 0)
     FixedWidth = FixedWidth + column.width + column.gap
 end
 
@@ -111,15 +109,15 @@ end
 local function Span(parent, key)
     local room = parent.Width() - scaled(FixedWidth)
     local name = math.max(0, math.min(NameWidth, room))
-    local share = math.max(0, room - name) / GrowingCount
+    local share = math.max(0, room - name) / (table.getn(Columns) - 1)
     local left = parent.Left() + scaled(Margin)
     for index = 1, IndexOf[key] do
         local column = Columns[index]
-        local width = column.key == 'name' and name or scaled(column.width) + (column.grows and share or 0)
+        local width = column.key == 'name' and name or scaled(column.width)
         if column.key == key then
             return math.floor(left), math.floor(left + width)
         end
-        left = left + width + scaled(column.gap)
+        left = left + width + scaled(column.gap) + share
     end
 end
 
@@ -146,6 +144,19 @@ function RightEdge(parent, key, inset)
     return function()
         local _, right = Span(parent, key)
         return right - inset
+    end
+end
+
+--- A bound function giving the left edge that puts `control` in the middle of a column, on a whole pixel: a text
+--- between two pixels (as with `SetCenteredHorizontally`) shows slivers of the neighbouring letters of its font.
+---@param parent Control
+---@param key string
+---@param control Control
+---@return fun(): number
+function CenteredEdge(parent, key, control)
+    return function()
+        local left, right = Span(parent, key)
+        return math.floor((left + right - control.Width()) / 2)
     end
 end
 
