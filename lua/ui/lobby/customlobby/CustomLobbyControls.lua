@@ -852,14 +852,17 @@ end
 ---@class UICustomLobbyField : Group
 ---@field Box UICustomLobbyBox
 ---@field Arrow Bitmap
+---@field ArrowInset number      # unscaled, from the right edge
 ---@field Shown boolean
 ---@field State UICustomLobbyFieldState | false
 local Field = Class(Group) {
 
     ---@param self UICustomLobbyField
     ---@param parent Control
-    __init = function(self, parent)
+    ---@param arrowInset? number
+    __init = function(self, parent, arrowInset)
         Group.__init(self, parent, "CustomLobbyField")
+        self.ArrowInset = arrowInset or 5
         self.Box = CustomLobbyBox.Create(self, 'field_over')
         self.Arrow = Bitmap(self)
         self.Shown = true
@@ -871,7 +874,8 @@ local Field = Class(Group) {
     ---@param self UICustomLobbyField
     __post_init = function(self)
         Layouter(self.Box):Fill(self):End()
-        Layouter(self.Arrow):AtRightIn(self, 5):AtVerticalCenterIn(self):Width(14):Height(14):Over(self, 2):End()
+        -- a little lower than the middle, where the digits and small letters beside it have theirs
+        Layouter(self.Arrow):AtRightIn(self, self.ArrowInset):AtVerticalCenterIn(self, 1):Width(14):Height(14):Over(self, 2):End()
     end,
 
     --- Shows or hides the strip through its opacity: `Show()` of the row would bring back a hidden one.
@@ -896,9 +900,10 @@ local Field = Class(Group) {
 }
 
 ---@param parent Control
+---@param arrowInset? number     # unscaled, of the arrow from the right edge (default 5)
 ---@return UICustomLobbyField
-function CreateField(parent)
-    return Field(parent)
+function CreateField(parent, arrowInset)
+    return Field(parent, arrowInset)
 end
 
 --#endregion

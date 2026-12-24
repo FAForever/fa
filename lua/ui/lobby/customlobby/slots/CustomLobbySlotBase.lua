@@ -664,9 +664,10 @@ local CustomLobbySlotBase = Class(Group) {
     CreateFields = function(self)
         self.Fields = {
             name = Controls.CreateField(self),
-            color = Controls.CreateField(self),
-            faction = Controls.CreateField(self),
-            team = Controls.CreateField(self),
+            -- the arrow in the middle of what is free beside the value
+            color = Controls.CreateField(self, 2),
+            faction = Controls.CreateField(self, 2),
+            team = Controls.CreateField(self, 2),
         }
         self.MenuZone = Bitmap(self)
         self.MenuZone:SetSolidColor(Style.Color.Transparent)
