@@ -37,9 +37,9 @@ class ExceptionList(unittest.TestCase):
 
 
 class Output(unittest.TestCase):
-    def run_check(self, code: str, **environment: str):
+    def run_check(self, code: str, files: dict[str, str] | None = None, **environment: str):
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.py")
-        with TemporaryRepository({"lua/sim/a.lua": code}) as repository:
+        with TemporaryRepository({"lua/sim/a.lua": code} | (files or {})) as repository:
             command = [sys.executable, script, "--root", repository.root]
             variables = {**os.environ, "GITHUB_ACTIONS": "", **environment}
             return subprocess.run(command, capture_output=True, encoding="utf-8", env=variables)
@@ -55,6 +55,15 @@ class Output(unittest.TestCase):
         self.assertIn("lua/sim/a.lua:2: [undefined-global] 'typo' is not defined.", result.stdout)
         self.assertIn("::error file=lua/sim/a.lua,line=2,title=undefined-global::'typo' is not defined.", result.stdout)
         self.assertIn("  undefined-global | lua/sim/a.lua | typo", result.stdout)
+
+    def test_syntax_error_hides_what_follows_from_it(self):
+        use = "import('/lua/module.lua').Exported()\n"
+        self.assertEqual(self.run_check(use).returncode, 0)
+        result = self.run_check(use, {"lua/module.lua": "function Exported(\n"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("lua/module.lua:2: [syntax]", result.stdout)
+        self.assertNotIn("lua/sim/a.lua", result.stdout)
+        self.assertIn("1 mistake found.", result.stdout)
 
     def test_no_annotations_outside_of_github(self):
         self.assertNotIn("::error", self.run_check("LOG(typo)\n").stdout)

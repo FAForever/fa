@@ -54,6 +54,12 @@ def main() -> int:
         findings += check_localization.check(repository)
         rules |= check_localization.RULES
     summary = f"Checked {len(repository.sources)} files ({', '.join(checks)})"
+
+    broken = [finding for finding in findings if finding.rule == "syntax"]
+    if broken:
+        # What such a file defines is unknown, so the other checks would report the files that use it
+        findings, rules = broken, {"syntax": rules["syntax"]}
+        summary += ", only for syntax errors because of these"
     return report(findings, rules, Exceptions(), summary)
 
 

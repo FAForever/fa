@@ -52,11 +52,14 @@ def main() -> int:
     for name, command in tests:
         print(f"{name} ({' '.join(command[1:])}): ", end="", flush=True)
         result = subprocess.run(command, cwd=ROOT, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if result.returncode == 0:
-            print("passed")
-        else:
+        output = result.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+        if result.returncode != 0:
             failed.append(name)
-            print("FAILED\n" + result.stdout.decode("utf-8", "replace").replace("\r\n", "\n"))
+            print("FAILED\n" + output)
+        elif "please remove it" in output:
+            print("passed\n" + output)  # exceptions that aren't needed any more
+        else:
+            print("passed")
 
     for text in left_out:
         print(f"Left out: {text}.")

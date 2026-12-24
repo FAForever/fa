@@ -226,7 +226,8 @@ def missing_asset(blueprints):
     for source in asset_sources(blueprints):
         for path, line in asset_references(source):
             if path not in paths and path not in blueprints.game_files and path not in blueprints.generated_meshes:
-                yield source.path, line, "/" + path, f"There is no file '/{path}'."
+                message = f"Neither the repository nor the list of the game's files (tests/static/game-files.txt) has '/{path}'."
+                yield source.path, line, "/" + path, message
 
 
 @rule("blueprint-category", "No blueprint has the category, so the expression doesn't match what it should.")
