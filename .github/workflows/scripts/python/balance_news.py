@@ -22,7 +22,8 @@ that have a balance label or a balance snippet are listed with links to their
 announcements and to the patch notes. A release without any posts nothing.
 
 Manual staging commits: commits pushed by hand to a staging branch are
-announced within the hour in one post, quoting their balance snippets.
+announced in one post by the next hourly run, quoting their balance snippets.
+Commits that are replaced before that run are not announced.
 
 Balance ideas: an issue with the community interest label gets a post in the
 balance forum, and its closing and reopening are posted in that thread.
@@ -83,6 +84,10 @@ UNIT_RE = re.compile(r"\{%\s*unit\s+(\w+)\s*%\}\s*(.*?)\s*\{%\s*endunit\s*%\}", 
 TAG_RE = re.compile(r"\{%.*?%\}", re.S)
 VERSION_RE = re.compile(r"^local Version = ['\"](\d+)['\"]", re.M)
 MERGED_SUBJECT_RE = re.compile(r"\(#(\d+)\)$")
+
+# The news is posted after the push to the deploy branch. The server deploys it
+# after that, and could still fail
+ROLLOUT = "usually available within 10 minutes"
 
 # The commits pushed by hand to a staging branch that one post lists
 MAX_COMMITS = 7
@@ -310,9 +315,9 @@ def labels_of(pr):
     return [label["name"] for label in pr["labels"]]
 
 
-def pr_snippet(gh, number, head):
+def pr_snippet(gh, number):
     """The balance changelog snippets that the pull request adds or changes, read
-    through the API at its head commit. The code of the pull request is never
+    through the API at its latest commit. The code of the pull request is never
     checked out"""
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls/{number}/files?per_page=100"])
     files = [f for page in pages for f in page if SNIPPET_RE.match(f["filename"]) and f["status"] != "removed"]
@@ -362,7 +367,7 @@ def sync_pr(gh, news, config, number, at=None):
             return "not announced"
         if status == "merged" and at - since > MERGED_NEWS_AGE:
             return "not announced"
-        snippet = pr_snippet(gh, number, pr["head"]["sha"])
+        snippet = pr_snippet(gh, number)
         channel, message = news.post(announcement(pr, config, status, testing, snippet, since))
         new = {**seen, "channel": channel, "message": message, "snippet": digest(snippet),
                "changed": iso(at), "pending": [], "announced": iso(at)}
@@ -372,7 +377,7 @@ def sync_pr(gh, news, config, number, at=None):
     if status != "open":
         if data.get("status") != "open":
             return "already final"
-        snippet = pr_snippet(gh, number, pr["head"]["sha"])
+        snippet = pr_snippet(gh, number)
         posted = post_update(news, pr, data, config, status, testing, snippet, [], since, at)
         state.save({**seen, **posted, "pending": [], "changed": iso(at)}, news_comment({**data, **posted}), news.live)
         return status
@@ -468,6 +473,9 @@ def flush_pr(gh, news, config, number, at):
         return False
     if at - parse_time(data["changed"]) < QUIET:
         return False
+    # Read before the pull request, so that the comparison below also finds a
+    # commit that was pushed while the snippet was read
+    snippet = pr_snippet(gh, number)
     pr = gh.api(f"repos/{REPO}/pulls/{number}")
     state = State(gh, number).load()
     if pr_status(pr) != "open":
@@ -477,7 +485,6 @@ def flush_pr(gh, news, config, number, at):
         # Changed since sync_pr recorded it. The job of that change comes next
         # and restarts the quiet period
         return False
-    snippet = pr_snippet(gh, number, pr["head"]["sha"])
     reasons = set(data["pending"])
     if digest(snippet) != data.get("snippet"):
         reasons.add("snippet")
@@ -601,10 +608,16 @@ def develop_base(sha):
     return git_out("merge-base", sha, "origin/develop") or None
 
 
+def available(sha):
+    """Only for a full commit hash: the workflows pass another text when they
+    couldn't look up the previous deployment, which could be the name of a tag"""
+    return bool(re.fullmatch(r"[0-9a-f]{40}", sha)) and staging.commit_available(sha)
+
+
 def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     """Posts what changed for balance since the previous deployment"""
     at = at or now()
-    if previous and not staging.commit_available(previous):
+    if previous and not available(previous):
         # Comparing with nothing would report every staged pull request as new
         raise RuntimeError(f"The previous deployment {previous} is not available, no news is posted")
     have_previous = bool(previous)
@@ -647,7 +660,8 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     if not rows:
         return []
     name = cfg["deploy_workflow"].removeprefix("deploy-").removesuffix(".yaml")
-    head = f"**{cfg['name']} deployed** {stamp(at)}: balance changes since the last deployment"
+    head = (f"**{cfg['name']} is being updated** {stamp(at)}, {ROLLOUT}. "
+            "Balance changes since the last deployment:")
     tail = f"[Full changelog](<{CHANGELOG_URL}{name}>)"
     post_rows(news, head, rows, tail)
     return rows
@@ -681,7 +695,7 @@ def release_news(gh, news, released, previous):
     """Posts the balance changes of a live release: the commits since the
     previous release that have a balance snippet or whose pull request has a
     balance label. Either one can be missing on a balance change"""
-    if not previous or not staging.commit_available(previous):
+    if not available(previous):
         raise RuntimeError(f"The previous release {previous or '(none)'} is not available, no news is posted")
     # A hotfix can ship a commit that was cherry-picked from develop, which the
     # next release contains again as a different commit
@@ -704,7 +718,7 @@ def release_news(gh, news, released, previous):
     if not rows:
         return []
     version = VERSION_RE.search(git_out("show", f"{released}:lua/version.lua"))[1]
-    post_rows(news, f"**Game version {version} is released** with these balance changes:", rows,
+    post_rows(news, f"**Game version {version} is being released**, {ROLLOUT}. Balance changes:", rows,
               f"[Patch notes](<{CHANGELOG_URL}{version}#balance>)")
     return rows
 

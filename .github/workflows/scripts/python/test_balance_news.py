@@ -52,6 +52,7 @@ class FakeGitHub:
         self.next_comment = 1
         self.broken = set()
         self.dispatched = []
+        self.while_reading = None  # called when a snippet is read
 
     def add_pr(self, number, labels=(), state="open", merged=False, head="a" * 40, title=None):
         self.prs[number] = {"number": number, "title": title or f"Change {number}", "state": state,
@@ -81,6 +82,8 @@ class FakeGitHub:
             return self.commit_comments.get(sha, [])
         if "/contents/snippet" in path:
             number = int(path.rsplit("snippet", 1)[1])
+            if self.while_reading:
+                self.while_reading()
             return {"content": base64.b64encode(self.snippets[number].encode()).decode()}
         if "/pulls/" in path:
             number = int(path.rsplit("/", 1)[1])
@@ -311,6 +314,18 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(flush(self.gh, self.news, CONFIG, later + timedelta(hours=23)), [])
         self.assertEqual(flush(self.gh, self.news, CONFIG, later + timedelta(hours=24)), [1])
 
+    def test_a_commit_while_the_snippet_is_read_waits_too(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr["head"]["sha"] = "b" * 40
+        self.sync(T0)
+        self.gh.while_reading = lambda: pr["head"].update(sha="c" * 40)
+        later = T0 + timedelta(days=2)
+        self.assertFalse(bn.flush_pr(self.gh, self.news, CONFIG, 1, later))
+        self.assertEqual((len(self.news.posts), self.news.edits), (1, []))
+        self.assertEqual(self.sync(later), "pending")
+        self.assertEqual(flush(self.gh, self.news, CONFIG, later + timedelta(hours=24)), [1])
+
     def test_only_canonical_numbers_are_accepted(self):
         self.assertEqual(bn.item_number("7462"), 7462)
         for text in ("07462", "+7462", " 7462", "7_462", "0", "x"):
@@ -511,6 +526,7 @@ class StagingTests(ScratchRepository):
         self.assertIn(f"/compare/{self.staging}...{shas[-1]}", news.posts[1]["content"])
 
     def test_an_unknown_previous_deployment_fails(self):
+        self.git("tag", "unknown", self.previous)
         with self.assertRaisesRegex(RuntimeError, "not available"):
             bn.deployment_news(FakeGitHub(), FakeDiscord(), CONFIG[0], self.staging, "unknown", T0)
 
@@ -577,7 +593,7 @@ class ReleaseTests(ScratchRepository):
             f"- Only a snippet ([#21](<{bn.pr_url(21)}>))",
             f"- No pull request ([`{direct[:7]}`](<{bn.commit_url(direct)}>))",
         ])
-        self.assertIn("Game version 2 is released", self.news.posts[0]["content"])
+        self.assertIn("Game version 2 is being released", self.news.posts[0]["content"])
         self.assertIn("/changelog/2#balance", self.news.posts[0]["content"])
 
     def test_a_cherry_picked_hotfix_is_not_listed_again(self):
