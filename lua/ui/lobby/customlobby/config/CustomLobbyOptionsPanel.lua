@@ -30,10 +30,11 @@
 -- its values and the picked one is set right away, through the same intent as the options dialog. For everyone
 -- else the list only shows.
 --
--- Options that come from the map or a mod are flagged with a gold marker + tinted label; the
--- marker's tooltip names the precise origin (`Map: …` / `Mod: …`), and an option's help shows as a
--- tooltip on its label. All of this is read straight from the **options derived model** (categorized,
--- enriched, schema-cached) — the panel does no schema gathering or value interpretation itself.
+-- It looks like the list of the options dialog (`CustomLobbyOptionColumn`): an option that is not at its default has a
+-- bar at its start and a tinted ground, and the values stand in drop-downs while they can be changed. An option's help
+-- shows as a tooltip on its label, with the map or mod it comes from. All of this is read straight from the **options
+-- derived model** (categorized, enriched, schema-cached) — the panel does no schema gathering or value interpretation
+-- itself.
 --
 -- It is a tab panel: created when its tab is selected and destroyed on switch, so it's the
 -- live/visible panel for its whole lifetime — model observers just rebuild it. `Initialize` (called
@@ -56,12 +57,13 @@ local CustomLobbyRestrictionsDerivedModel = import("/lua/ui/lobby/customlobby/mo
 local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
-local RowHeight = 25       -- the option's name on the left, its value on the right
+local MinRowHeight = 30    -- the option's name on the left, its value on the right; a drop-down stands in it
 local HeadHeight = 24      -- the checkbox over the list
 local ScrollGap = 18       -- the scrollbar's gutter
-local MaxValueShare = 0.55     -- how much of the row a long value may take
+local ValueShare = 0.46      -- of a row's width: a drop-down, and the most a value may take as text
+local EdgeWidth = 3          -- the bar at the start of a changed option's row
+local LabelLeft = 14
 local LabelMaxChars = 24
-local ArrowSpace = 24        -- right of the values, while they can be changed
 local ListRows = 10          -- a value list shows this many at once
 local ListMinShare = 0.5     -- of a row's width
 local ListPadding = 44       -- next to the longest value: the list's border and scrollbar
@@ -69,12 +71,9 @@ local ListPadding = 44       -- next to the longest value: the list's border and
 local OptionUtil = import("/lua/ui/optionutil.lua")
 local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
-
-local SpecialColor = Style.Color.Warning      -- marker + label tint for a map/mod option
-local NormalColor = Style.Color.TextMuted
-local ValueColor = Style.Color.TextBody
 
 --- The collapsed categories, by category key (Story 178). Module-level so it survives the panel
 --- being destroyed and rebuilt on every tab switch; per player, never synced.
@@ -98,7 +97,18 @@ local function Truncate(text, maxChars)
     return text
 end
 
+--- Shows a drop-down as it is, under the cursor ('over') or with its list open ('down').
+---@param box Combo
+---@param state 'up' | 'over' | 'down'
+local function PaintValueBox(box, state)
+    local art = box.buttonBitmaps
+    box._btnLeft:SetTexture(art.left[state])
+    box._btnMid:SetTexture(art.mid[state])
+    box._btnRight:SetTexture(art.right[state])
+end
+
 ---@class UICustomLobbyOptionsPanel : Bitmap
+---@field RowHeight number             # unscaled
 ---@field Trash TrashBag
 ---@field Ready boolean
 ---@field HideDefaults boolean
@@ -109,7 +119,7 @@ end
 ---@field CanEdit LazyVar<boolean>
 ---@field Editable boolean              # what `CanEdit` was when the rows were made
 ---@field ValueList Combo | false       # the open list of an option's values
----@field ValueField UICustomLobbyField | false     # marks the row whose list is open
+---@field ValueBox Combo | false        # of the row whose list is open
 ---@field EditObserver LazyVar
 ---@field OptionsObserver LazyVar
 ---@field RestrictionsObserver LazyVar
@@ -130,7 +140,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         self.CanEdit = canEdit
         self.Editable = canEdit() and true or false
         self.ValueList = false
-        self.ValueField = false
+        self.ValueBox = false
+        self.RowHeight = math.max(MinRowHeight, CustomLobbyView.GetRowHeight())
 
         self.HideDefaultsToggle = Controls.CreateCheckbox(self, "<LOC customlobby_0051>Only changed options", true, Style.Size.Small)
         self.HideDefaultsToggle:SetCheck(self.HideDefaults, true)
@@ -143,7 +154,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             "Show only the options that have been changed from their default value.")
 
         -- the one column is as wide as the grid (the rows bind to it), so the item width doesn't matter
-        self.OptionsGrid = Grid(self, 1, RowHeight)
+        self.OptionsGrid = Grid(self, 1, self.RowHeight)
         -- an open value list hangs on its row, so it closes when the rows move
         local scrollSetTop = self.OptionsGrid.ScrollSetTop
         self.OptionsGrid.ScrollSetTop = function(grid, axis, top)
@@ -182,7 +193,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             :End()
         -- the list ends with a whole option
         self.OptionsGrid.Height:Set(function()
-            local row = LayoutHelpers.ScaleNumber(RowHeight)
+            local row = LayoutHelpers.ScaleNumber(self.RowHeight)
             return math.max(1, math.floor((self.Bottom() - self.OptionsGrid.Top()) / row)) * row
         end)
         Layouter(self.Empty):AtHorizontalCenterIn(self.OptionsGrid):AtTopIn(self.OptionsGrid, 8):End()
@@ -274,20 +285,19 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@return Group
     CreateSectionHeader = function(self, header)
         local row = Group(self.OptionsGrid)
-        LayoutHelpers.SetHeight(row, RowHeight)
+        LayoutHelpers.SetHeight(row, self.RowHeight)
         row.Width:Set(function() return self.OptionsGrid.Width() end)
 
         local ground = Style.HeadingGround(row)
         local hover = Style.HoverOverlay(row)
         Layouter(hover):Fill(row):Over(ground, 1):End()
 
-        local title = Style.Capitals(Truncate(LOC(header.Header), LabelMaxChars))
+        local title = Truncate(LOC(header.Header), LabelMaxChars)
         if header.Collapsed then
             title = title .. " (" .. header.Count .. ")"
         end
-        local label = UIUtil.CreateText(row, title, Style.Size.Tiny, Style.Font.Body)
+        local label = Controls.CreateCaption(row, title)
         label:SetColor(Style.Color.TextBright)
-        label:DisableHitTest()
         Layouter(label):AtLeftIn(row, 6):AtVerticalCenterIn(row):Over(ground, 2):End()
 
         local marker = UIUtil.CreateText(row, header.Collapsed and "+" or "–", Style.Size.Label, Style.Font.Strong)
@@ -319,44 +329,59 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
         return row
     end,
 
-    --- Builds an option: its name (after a marker if a map or mod brings it) and on the right its value. Both
-    --- have their help as tooltip. While the setup can be changed, the values have an arrow and a click on the
-    --- row lists what the option can be. Everything is pre-resolved on the bundle.
+    --- Builds an option: its name and on the right its value. Both have their help as tooltip. While the setup can be
+    --- changed, the value stands in a drop-down and a click on the row lists what the option can be. Everything is
+    --- pre-resolved on the bundle.
     ---@param self UICustomLobbyOptionsPanel
     ---@param option UICustomLobbyOption
     ---@return Group
     CreateOptionRow = function(self, option)
         local row = Group(self.OptionsGrid)
-        LayoutHelpers.SetHeight(row, RowHeight)
+        LayoutHelpers.SetHeight(row, self.RowHeight)
         row.Width:Set(function() return self.OptionsGrid.Width() end)
 
-        local line = Style.Divider(row)
-        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):End()
-
-        local label = UIUtil.CreateText(row, option.Label, Style.Size.Body, Style.Font.Body)
-        label:SetColor(option.Origin and SpecialColor or NormalColor)
-        label:DisableHitTest()
-        local value = UIUtil.CreateText(row, option.ValueText, Style.Size.Body, Style.Font.Body)
-        value:SetColor(ValueColor)
-        value:DisableHitTest()
-        Layouter(value):AtRightIn(row, self.Editable and ArrowSpace or 2):AtVerticalCenterIn(row):Over(row, 4):End()
-        value:SetClipToWidth(true)
-        value.Left:Set(function()
-            return value.Right() - math.min(value.TextAdvance(), math.floor(row.Width() * MaxValueShare))
-        end)
-        Layouter(label):AtLeftIn(row, option.Origin and 13 or 0):AnchorToLeft(value, 8):AtVerticalCenterIn(row):End()
-        label:SetClipToWidth(true)
-
-        local valueLeft = function() return value.Left() - LayoutHelpers.ScaleNumber(8) end
-
-        -- the restricted units have no values to pick from
-        local values = option.Option and option.Option.values
-        local field = false
-        if self.Editable and values and table.getn(values) > 1 then
-            field = Controls.CreateField(row)
-            Layouter(field):Left(valueLeft):AtRightIn(row):AtTopIn(row, 1):AtBottomIn(row, 2):Over(row, 1):End()
-            field:SetState('up')
+        -- the restricted units have no default
+        if option.IsDefault == false then
+            local ground = Bitmap(row)
+            ground:SetSolidColor(Style.Color.RowChanged)
+            ground:DisableHitTest()
+            Layouter(ground):Fill(row):End()
+            local edge = Bitmap(row)
+            edge:SetSolidColor(Style.Color.RowChangedEdge)
+            edge:DisableHitTest()
+            Layouter(edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
         end
+        local line = Style.Divider(row)
+        Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
+
+        -- the restricted units have no values to pick from either
+        local values = option.Option and option.Option.values
+        local box = false
+        local value
+        if self.Editable and values and table.getn(values) > 1 then
+            -- only the look of a drop-down: its own list would run out of the window (see `OpenValueList`)
+            box = Controls.CreateCombo(row, 1)
+            box:AddItems({ option.ValueText }, 1)
+            box:DisableHitTest(true)
+            Layouter(box):AtRightIn(row, 2):AtVerticalCenterIn(row):Over(row, 3):End()
+            box.Width:Set(function() return math.floor(row.Width() * ValueShare) end)
+            value = box
+        else
+            value = UIUtil.CreateText(row, option.ValueText, Style.Size.Label, Style.Font.Body)
+            value:SetColor(Style.Color.TextBright)
+            value:DisableHitTest()
+            Layouter(value):AtRightIn(row, 8):AtVerticalCenterIn(row):Over(row, 3):End()
+            value:SetClipToWidth(true)      -- sets a width of its own, so it goes first
+            value.Width:Set(function()
+                return math.min(math.floor(row.Width() * ValueShare), math.ceil(value.TextAdvance()))
+            end)
+        end
+
+        local label = UIUtil.CreateText(row, option.Label, Style.Size.Label, Style.Font.Body)
+        label:SetColor(Style.Color.TextBody)
+        label:DisableHitTest()
+        Layouter(label):AtLeftIn(row, LabelLeft):AnchorToLeft(value, 6):AtVerticalCenterIn(row):Over(row, 3):End()
+        label:SetClipToWidth(true)
 
         local hover = false
         if option.OnClick then
@@ -364,36 +389,33 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             Layouter(hover):Fill(row):End()
         end
 
-        local valueZone = self:CreateRowZone(row, field, option, hover)
-        Layouter(valueZone):Left(valueLeft):AtRightIn(row):AtTopIn(row):AtBottomIn(row):Over(row, 5):End()
-        local labelZone = self:CreateRowZone(row, field, option, hover)
-        Layouter(labelZone):AtLeftIn(row):AnchorToLeft(valueZone):AtTopIn(row):AtBottomIn(row):Over(row, 5):End()
+        local valueZone = self:CreateRowZone(row, box, option, hover)
+        Layouter(valueZone):AnchorToRight(label, 2):AtRightIn(row):AtTopIn(row):AtBottomIn(row):Over(row, 20):End()
+        local labelZone = self:CreateRowZone(row, box, option, hover)
+        Layouter(labelZone):AtLeftIn(row):AnchorToLeft(valueZone):AtTopIn(row):AtBottomIn(row):Over(row, 20):End()
         if option.ValueHelp then
             Tooltip.AddControlTooltipManual(valueZone, option.ValueText, option.ValueHelp)
         end
-        if option.Help then
-            Tooltip.AddControlTooltipManual(labelZone, option.Label, option.Help)
-        end
-
+        local help = option.Help or ""
         if option.Origin then
-            local marker = Bitmap(row)
-            marker:SetSolidColor(SpecialColor)
-            Layouter(marker):AtLeftIn(row, 1):AtVerticalCenterIn(row):Width(6):Height(6):Over(row, 6):End()
-            local prefix = (option.Origin.Kind == 'scenario') and "Map: " or "Mod: "
-            Tooltip.AddControlTooltipManual(marker, "Source", prefix .. option.Origin.Name)
+            local origin = (option.Origin.Kind == 'scenario' and "Map: " or "Mod: ") .. option.Origin.Name
+            help = help == "" and origin or help .. " (" .. origin .. ")"
+        end
+        if help ~= "" then
+            Tooltip.AddControlTooltipManual(labelZone, option.Label, help)
         end
         return row
     end,
 
-    --- A part of an option's row that takes the mouse: it carries a tooltip and, with a field, opens the values. The row
+    --- A part of an option's row that takes the mouse: it carries a tooltip and, with a drop-down, opens the values. The row
     --- of a restricted unit has no values, a click on it opens the unit restrictions.
     ---@param self UICustomLobbyOptionsPanel
     ---@param row Group
-    ---@param field UICustomLobbyField | false
+    ---@param box Combo | false
     ---@param option UICustomLobbyOption
     ---@param hover Bitmap | false
     ---@return Bitmap
-    CreateRowZone = function(self, row, field, option, hover)
+    CreateRowZone = function(self, row, box, option, hover)
         local zone = Bitmap(row)
         zone:SetSolidColor(Style.Color.Transparent)
         zone.HandleEvent = function(_, event)
@@ -404,14 +426,14 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
                 Tooltip.DestroyMouseoverDisplay()
                 option.OnClick()
                 return true
-            elseif not field then
+            elseif not box then
                 return false
             end
-            if (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.ValueField ~= field then
-                field:SetState(event.Type == 'MouseEnter' and 'lit' or 'up')
+            if (event.Type == 'MouseEnter' or event.Type == 'MouseExit') and self.ValueBox ~= box then
+                PaintValueBox(box, event.Type == 'MouseEnter' and 'over' or 'up')
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 Tooltip.DestroyMouseoverDisplay()
-                self:OpenValueList(row, option, field)
+                self:OpenValueList(row, option, box)
                 return true
             end
             return false
@@ -424,8 +446,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     ---@param self UICustomLobbyOptionsPanel
     ---@param row Group
     ---@param option UICustomLobbyOption
-    ---@param field UICustomLobbyField
-    OpenValueList = function(self, row, option, field)
+    ---@param box Combo
+    OpenValueList = function(self, row, option, box)
         self:CloseValueList()
 
         local schema = option.Option
@@ -463,8 +485,8 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             end
         end
         self.ValueList = combo
-        self.ValueField = field
-        field:SetState('over')
+        self.ValueBox = box
+        PaintValueBox(box, 'down')
         EscapeHandler.PushEscapeHandler(function() self:CloseValueList() end)
 
         -- after this click, which would close the list again
@@ -484,10 +506,10 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
             return
         end
         self.ValueList = false
-        if not IsDestroyed(self.ValueField) then
-            self.ValueField:SetState('up')
+        if not IsDestroyed(self.ValueBox) then
+            PaintValueBox(self.ValueBox, 'up')
         end
-        self.ValueField = false
+        self.ValueBox = false
         EscapeHandler.PopEscapeHandler()
         if IsDestroyed(combo) then
             return

@@ -88,7 +88,7 @@ local OptionUtil = import("/lua/ui/optionutil.lua")
 --- A category of options: the lobby's, the map's, or one mod's (Story 177).
 ---@class UICustomLobbyOptionCategory
 ---@field Key     'lobby' | 'scenario' | string      # `mod:<uid>` for a mod's category
----@field Title   string                            # "Lobby", "Scenario", or the mod's name
+---@field Title   string                            # "Lobby", "Map", or the mod's name
 ---@field Options UICustomLobbyOption[]
 
 --- The fully-derived options view: the categories + the count changed from default.
@@ -113,7 +113,7 @@ local function EmptyOptions()
     return {
         Categories = {
             { Key = 'lobby',    Title = "Lobby",    Options = {} },
-            { Key = 'scenario', Title = "Scenario", Options = {} },
+            { Key = 'scenario', Title = "<LOC customlobby_0066>Map", Options = {} },
         },
         NonDefaultCount = 0,
     }
@@ -232,7 +232,7 @@ local function BuildOptions(self, scenario, gameMods, values)
     table.sort(modCategories, function(a, b) return string.lower(a.Title) < string.lower(b.Title) end)
     local categories = {
         { Key = 'lobby',    Title = "Lobby",    Options = lobby },
-        { Key = 'scenario', Title = "Scenario", Options = scenarioOpts },
+        { Key = 'scenario', Title = "<LOC customlobby_0066>Map", Options = scenarioOpts },
     }
     for _, category in modCategories do
         table.insert(categories, category)

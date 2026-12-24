@@ -27,7 +27,7 @@
 --
 -- The Nickname column is as wide as the longest name there can be, whatever the window. The other columns are as wide
 -- as their content, which stands in their middle, as do their headers. What is left of the row is shared out evenly
--- between the gaps, so the columns stay equally far apart in any window. In a row too narrow for all of it the names
+-- between the gaps, so the columns stay equally far apart in any window; only the avatar stays with its name. In a row too narrow for all of it the names
 -- give way. All sizes are unscaled px, the helpers apply `ScaleNumber`.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
@@ -44,6 +44,7 @@ local Margin = 8                  -- at both ends of a row
 ---@field key string
 ---@field width number      # what its content needs
 ---@field gap number        # to the next column, at least; less after a column with air around its content
+---@field joined? boolean   # stays that close to the next column
 
 ---@type UICustomLobbySlotColumn[]
 local Columns = {
@@ -51,7 +52,7 @@ local Columns = {
     { key = 'flag', width = 20, gap = 10 },
     { key = 'rating', width = 30, gap = 10 },      -- four digits, as the games: equally far from the flag and from them
     { key = 'games', width = 30, gap = 12 },
-    { key = 'avatar', width = 40, gap = 12 },      -- the size of FAF's avatars, 40x20
+    { key = 'avatar', width = 40, gap = 8, joined = true },     -- the size of FAF's avatars, 40x20
     { key = 'name', width = 0, gap = 2 },          -- see `NameWidth`
     { key = 'color', width = 68, gap = 0 },        -- the swatch, and room for the arrow on both sides
     { key = 'faction', width = 104, gap = 0 },     -- four small icons, and room for the arrow on both sides
@@ -65,9 +66,12 @@ local Columns = {
 local IndexOf = {}
 --- What all columns but the names take, unscaled.
 local FixedWidth = 2 * Margin
+--- How many gaps share the spare room: not the one after the last column.
+local WideGaps = -1
 for index, column in Columns do
     IndexOf[column.key] = index
     FixedWidth = FixedWidth + column.width + column.gap
+    WideGaps = WideGaps + (column.joined and 0 or 1)
 end
 
 --- The width the names would like, scaled.
@@ -109,7 +113,7 @@ end
 local function Span(parent, key)
     local room = parent.Width() - scaled(FixedWidth)
     local name = math.max(0, math.min(NameWidth, room))
-    local share = math.max(0, room - name) / (table.getn(Columns) - 1)
+    local share = math.max(0, room - name) / WideGaps
     local left = parent.Left() + scaled(Margin)
     for index = 1, IndexOf[key] do
         local column = Columns[index]
@@ -117,7 +121,7 @@ local function Span(parent, key)
         if column.key == key then
             return math.floor(left), math.floor(left + width)
         end
-        left = left + width + scaled(column.gap) + share
+        left = left + width + scaled(column.gap) + (column.joined and 0 or share)
     end
 end
 
