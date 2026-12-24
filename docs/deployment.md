@@ -44,6 +44,7 @@ Most of the preparation steps are automated to reduce the likelihood of errors.
 - - (4.1) Add an introduction at the top of the changelog.
 - - (4.2) Add the contributors at the bottom.
 - - (4.3) If it is not one of the quarterly patches, change the title from `Game patch` to `Hotfix`
+- - (4.4) The changelog has the notes of the engine version that `FAF Develop` uses. If this patch has an earlier engine version, or none from scfa-re, remove the notes of the later versions and their links in the `Engine` section. The changelog of the next patch then includes them again.
 
 - (5) Commit these changes to the changelog branch.
 - (6) Allow some time for the other maintainers to review the changelog.
@@ -98,7 +99,7 @@ Staging branches make it easier to:
 - **Test individual changes or commits**: Force push the `develop` branch to a staging branch, proceed to cherry-pick the desired changes and then trigger the deployment workflow.
 - **Test experimental changes from a pull request**: Force push the branch to a staging branch, then trigger the deployment workflow.
 
-Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.cronhub.io/) in the workflow files.
+Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
 
 #### Testing pull requests with labels
 
@@ -157,11 +158,17 @@ Each deployment workflow picks up commits from a staging branch, post-processes 
 - FAF Beta Balance: `staging/fafbeta` -> `staging/fafbeta`
 - FAF Develop: `staging/fafdevelop` -> `staging/fafdevelop`
 
-The deployment workflows for FAF Beta Balance and FAF Develop are triggered periodically. You can review the schedule by evaluating the [cron expression](https://crontab.cronhub.io/) in the workflow files.
+The deployment workflows for FAF Beta Balance and FAF Develop are triggered periodically. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
 
 The [FAForever API](https://github.com/FAForever/faf-java-api/blob/develop/src/main/java/com/faforever/api/deployment/GitHubDeploymentService.java) registers the push to a deployment branch via webhook. The server creates and updates a [deployment status](https://github.com/FAForever/fa/deployments). During this process, the server retrieves and processes the relevant game files. If successful, the new game version becomes available within approximately 5 to 10 minutes.
 
 These workflows exist to apply some post processing of blueprints and various Lua modules. Not all of the post processing is implemented yet.
+
+### Balance news
+
+The [balance news workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/balance-news.yaml) and the deployment workflows post balance changes to Discord. The [script](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/python/balance_news.py) describes what is posted when.
+
+**Repository settings**: the workflow needs its own Actions policy (Settings → Actions → Policies), because an Actions policy limits a workflow to the events it lists. The policy must target `.github/workflows/balance-news.yaml` and allow the events `pull_request_target`, `issues`, `schedule`, and `workflow_dispatch`, without an actor restriction. Without it, GitHub blocks `pull_request_target` and no pull request is announced. The Discord webhooks are secrets of the `balance-news` environment, whose deployment branches must be limited to `develop`.
 
 ## Related deployments
 

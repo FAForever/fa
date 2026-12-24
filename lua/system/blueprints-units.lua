@@ -1,6 +1,5 @@
 -- upvalue for performance
 local TableFind = table.find
-local TableGetn = table.getn
 
 local MathMax = math.max
 local MathFloor = math.floor
@@ -51,52 +50,10 @@ local TechToVetMultipliers = {
     COMMAND = 2,
 }
 
----@param weapon WeaponBlueprint
-local function CalculatedDamage(weapon)
-    local ProjectileCount = MathMax(1, TableGetn(weapon.RackBones[1].MuzzleBones or { 'nehh' }),
-        weapon.MuzzleSalvoSize or 1)
-    if weapon.RackFireTogether then
-        ProjectileCount = ProjectileCount * MathMax(1, TableGetn(weapon.RackBones or { 'nehh' }))
-    end
-    return ((weapon.Damage or 0) + (weapon.NukeInnerRingDamage or 0)) * ProjectileCount * (weapon.DoTPulses or 1)
-end
-
---- Determines the expected Damage Per Second (dps) of the weapon
----@param weapon WeaponBlueprint
----@return number
-local function DetermineWeaponDPS(weapon)
-    --- With thanks to Sean 'Balthazar' Wheeldon
-
-    -- Base values
-    local ProjectileCount
-    if weapon.MuzzleSalvoDelay == 0 then
-        ProjectileCount = MathMax(1, TableGetn(weapon.RackBones[1].MuzzleBones or { 'nehh' }))
-    else
-        ProjectileCount = (weapon.MuzzleSalvoSize or 1)
-    end
-    if weapon.RackFireTogether then
-        ProjectileCount = ProjectileCount * MathMax(1, TableGetn(weapon.RackBones or { 'nehh' }))
-    end
-    -- Game logic rounds the timings to the nearest tick --  MathMax(0.1, 1 / (weapon.RateOfFire or 1)) for unrounded values
-    local DamageInterval = MathFloor((MathMax(0.1, 1 / (weapon.RateOfFire or 1)) * 10) + 0.5) / 10 +
-        ProjectileCount *
-        (MathMax(weapon.MuzzleSalvoDelay or 0, weapon.MuzzleChargeDelay or 0) * (weapon.MuzzleSalvoSize or 1))
-    local Damage = ((weapon.Damage or 0) + (weapon.NukeInnerRingDamage or 0)) * ProjectileCount * (weapon.DoTPulses or 1
-        )
-
-    -- Beam calculations.
-    if weapon.BeamLifetime and weapon.BeamLifetime == 0 then
-        -- Unending beam. Interval is based on collision delay only.
-        DamageInterval = 0.1 + (weapon.BeamCollisionDelay or 0)
-    elseif weapon.BeamLifetime and weapon.BeamLifetime > 0 then
-        -- Uncontinuous beam. Interval from start to next start.
-        DamageInterval = DamageInterval + weapon.BeamLifetime
-        -- Damage is calculated as a single glob, beam weapons are typically underappreciated
-        Damage = Damage * (weapon.BeamLifetime / (0.1 + (weapon.BeamCollisionDelay or 0)))
-    end
-
-    return (Damage / DamageInterval) or 0
-end
+-- the blueprint loading state has no `import`, so load the shared module into a table instead
+local BlueprintUtils = setmetatable({}, { __index = _G })
+doscript("/lua/shared/BlueprintUtils.lua", BlueprintUtils)
+local GetWeaponDPS = BlueprintUtils.GetWeaponDPS
 
 --- Determines the expected weapon category
 ---@param weapon WeaponBlueprint
@@ -130,7 +87,8 @@ end
 
 --- Post process a unit
 ---@param unit UnitBlueprint
-local function PostProcessUnit(unit)
+---@param projectiles table<string, ProjectileBlueprint> # to count projectile fragments
+local function PostProcessUnit(unit, projectiles)
     if table.find(unit.Categories, "SUBCOMMANDER") then
         table.insert(unit.Categories, "SACU_BEHAVIOR")
     end
@@ -484,7 +442,7 @@ local function PostProcessUnit(unit)
         }
 
         for k, weapon in pairs(weapons) do
-            local dps = DetermineWeaponDPS(weapon)
+            local dps = GetWeaponDPS(weapon, projectiles, unit)
             local category = DetermineWeaponCategory(weapon)
             if category then
                 damagePerRangeCategory[category] = damagePerRangeCategory[category] + dps
@@ -938,9 +896,11 @@ end
 --- Post-processes all units
 ---@param allBlueprints BlueprintsTable
 ---@param units UnitBlueprint[]
-function PostProcessUnits(allBlueprints, units)
+---@param projectiles? table<string, ProjectileBlueprint> # to count projectile fragments, defaults to `allBlueprints.Projectile`
+function PostProcessUnits(allBlueprints, units, projectiles)
+    projectiles = projectiles or allBlueprints.Projectile
     for _, unit in pairs(units) do
-        PostProcessUnit(unit)
+        PostProcessUnit(unit, projectiles)
     end
 
     for _, unit in pairs(units) do

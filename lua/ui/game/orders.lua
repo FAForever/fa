@@ -66,7 +66,7 @@ local function CreateOrderGlow(parent)
     end
 end
 
-local hotkeyLabel_addLabel = import("/lua/keymap/hotkeylabelsui.lua").addLabel
+local SetHotkeyLabel = import("/lua/keymap/hotkeylabelsui.lua").SetLabel
 local orderKeys = {}
 
 function setOrderKeys(orderKeys_)
@@ -1033,6 +1033,12 @@ end
 local function OverchargeFrame(self, deltaTime)
     local unit = currentSelection[1]
     if not unit or IsDestroyed(unit) then return end
+    -- once a tick is enough: the stored energy and the unit's overcharge pause hardly change in between. The
+    -- economy is the focus army's, which can change while the game is paused. Another selection makes a new button
+    local tick, army = GameTick(), GetFocusArmy()
+    if self._overchargeTick == tick and self._overchargeArmy == army then return end
+    self._overchargeTick = tick
+    self._overchargeArmy = army
     local weapon = FindOCWeapon(unit:GetBlueprint())
     if not weapon then
         self:SetNeedsFrameUpdate(false)
@@ -1114,6 +1120,22 @@ end
 ---@field ButtonTextFunc? fun(button: Button): string
 ---@field extraInfo? any
 
+---@class UIOrderButton : Checkbox
+---@field _data OrderInfo
+---@field _order CommandCap | ToggleCap
+---@field _curHelpText string
+---@field _reusable boolean     # whether `AddOrder` can use this button again for the same order
+---@field _stale boolean        # whether no order claimed this button since the last selection change
+---@field _hovered? boolean
+---@field _toggleMode? number
+---@field _toggleState? number
+---@field _script? string
+---@field _cursor? string
+---@field _unit? UserUnit[]
+---@field _pod? UserUnit[]
+---@field toggleModeIcon? Bitmap
+---@field mixedModeIcon? Bitmap
+
 
 --- Sets up an orderInfo for each order that comes in
 --- preferredSlot is custom data that is used to determine what slot the order occupies
@@ -1188,8 +1210,81 @@ local overrideFunctionTable = {
     AutoDeployBehavior = AutoDeployBehavior,
 }
 
+--- Ends the hover of an order button: its tooltip and its glow
+---@param checkbox UIOrderButton
+local function EndHover(checkbox)
+    checkbox._hovered = false
+    Tooltip.DestroyMouseoverDisplay()
+    if controls.orderGlow then
+        controls.orderGlow:Destroy()
+        controls.orderGlow = false
+        KillThread(glowThread)
+    end
+end
+
+--- Returns true when a button for this order has no state of its own beyond what `SetOrder` sets
+---@param orderInfo OrderInfo
+---@return boolean
+local function IsReusable(orderInfo)
+    return not orderInfo.onframe and not orderInfo.ButtonTextFunc
+        and (not orderInfo.initialStateFunc or orderInfo.initialStateFunc == AttackOrderInit)
+end
+
+--- Puts an order button in the initial state of its order
+---@param checkbox UIOrderButton
+---@param orderInfo OrderInfo
+local function SetOrder(checkbox, orderInfo)
+    checkbox._data = orderInfo
+    checkbox._curHelpText = orderInfo.helpText
+    checkbox.OnClick = orderInfo.behavior
+    checkbox._reusable = IsReusable(orderInfo)
+    checkbox._stale = false
+    checkbox._toggleMode = nil
+    checkbox._script = nil
+    checkbox._cursor = nil
+    checkbox._unit = nil
+    checkbox._pod = nil
+
+    if checkbox:IsChecked() then
+        checkbox:SetCheck(false, true)
+    end
+    if checkbox.toggleModeIcon then
+        checkbox.toggleModeIcon:SetAlpha(0, true)
+    end
+
+    SetHotkeyLabel(checkbox, checkbox, orderKeys[orderInfo.helpText])
+end
+
+--- Destroys the order buttons that can't be reused, and marks the others as stale until `AddOrder` claims them
+local function RetireOrders()
+    local cols, rows = controls.orderButtonGrid:GetDimensions()
+    for row = 1, rows do
+        for col = 1, cols do
+            local checkbox = controls.orderButtonGrid:GetItem(col, row)
+            if checkbox and checkbox._reusable then
+                checkbox._stale = true
+            elseif checkbox then
+                controls.orderButtonGrid:DestroyItem(col, row, true)
+            end
+        end
+    end
+end
+
+--- Destroys the order buttons that `AddOrder` did not claim since `RetireOrders`
+local function DestroyStaleOrders()
+    local cols, rows = controls.orderButtonGrid:GetDimensions()
+    for row = 1, rows do
+        for col = 1, cols do
+            local checkbox = controls.orderButtonGrid:GetItem(col, row)
+            if checkbox and checkbox._stale then
+                controls.orderButtonGrid:DestroyItem(col, row, true)
+            end
+        end
+    end
+end
+
 --[[
-Add an order to a particular slot, destroys what's currently in the slot if anything
+Add an order to a particular slot. Reuses the button in the slot if it is for the same order, else destroys it
 Returns checkbox if you need to add any data to the structure
 
 The orderInfo format is:
@@ -1204,19 +1299,27 @@ Since this is a table, if you need any more information, for instance, the comma
 you can add it to the table and it will be ignored, so you're safe to put whatever info you need in to it. When the
 OnClick callback is called, self._data will contain this info.
 --]]
+---@param orderInfo OrderInfo
+---@param slot number
+---@param batchMode? boolean defaults to `false`
+---@return UIOrderButton
 local function AddOrder(orderInfo, slot, batchMode)
     batchMode = batchMode or false
 
+    local cols, rows = controls.orderButtonGrid:GetDimensions()
+    local row = math.ceil(slot / cols)
+    local col = math.mod(slot - 1, cols) + 1
+
+    local current = controls.orderButtonGrid:GetItem(col, row)
+    if current and current._stale and IsReusable(orderInfo)
+        and current._data.helpText == orderInfo.helpText and current._data.bitmapId == orderInfo.bitmapId
+    then
+        SetOrder(current, orderInfo)
+        return current
+    end
+
+    ---@type UIOrderButton
     local checkbox = Checkbox(controls.orderButtonGrid, GetOrderBitmapNames(orderInfo.bitmapId))
-
-    -- Set the info in to the data member for retrieval
-    checkbox._data = orderInfo
-
-    -- Set up initial help text
-    checkbox._curHelpText = orderInfo.helpText
-
-    -- Set up click handler
-    checkbox.OnClick = orderInfo.behavior
 
     if orderInfo.onframe then
         checkbox.EnableEffect = Bitmap(checkbox, UIUtil.UIFile('/game/orders/glow-02_bmp.dds'))
@@ -1265,7 +1368,7 @@ local function AddOrder(orderInfo, slot, batchMode)
         checkbox.buttonText:SetText(orderInfo.ButtonTextFunc(checkbox))
         checkbox.buttonText:SetColor('ffffffff')
         checkbox.buttonText:SetDropShadow(true)
-        if Prefs.GetFromCurrentProfile('options').show_hotkeylabels and orderKeys[orderInfo.helpText] then
+        if Prefs.GetOption('show_hotkeylabels') and orderKeys[orderInfo.helpText] then
             LayoutHelpers.AtTopIn(checkbox.buttonText, checkbox)
         else
             LayoutHelpers.AtBottomIn(checkbox.buttonText, checkbox)
@@ -1282,6 +1385,7 @@ local function AddOrder(orderInfo, slot, batchMode)
     checkbox.HandleEvent = function(self, event)
         if event.Type == 'MouseEnter' then
             Tooltip.CreateMouseoverDisplay(self, self._curHelpText, nil, true)
+            self._hovered = true
 
             if not self:IsDisabled() then
                 if controls.orderGlow then
@@ -1291,55 +1395,38 @@ local function AddOrder(orderInfo, slot, batchMode)
                 glowThread = CreateOrderGlow(self)
             end
         elseif event.Type == 'MouseExit' then
-            Tooltip.DestroyMouseoverDisplay()
-            if controls.orderGlow then
-                controls.orderGlow:Destroy()
-                controls.orderGlow = false
-                KillThread(glowThread)
-            end
+            EndHover(self)
         end
         Checkbox.HandleEvent(self, event)
     end
 
-    -- Calculate row and column, remove old item, add new checkbox
-    local cols, rows = controls.orderButtonGrid:GetDimensions()
-    local row = math.ceil(slot / cols)
-    local col = math.mod(slot - 1, cols) + 1
+    if IsReusable(orderInfo) then
+        checkbox.OnDisable = function(self)
+            -- a disabled control isn't hit tested, so it gets no MouseExit
+            if self._hovered then
+                EndHover(self)
+            end
+            Checkbox.OnDisable(self)
+        end
+    end
+
     controls.orderButtonGrid:DestroyItem(col, row, batchMode)
     controls.orderButtonGrid:SetItem(checkbox, col, row, batchMode)
 
-    -- Handle Hotbuild labels
-    if orderKeys[orderInfo.helpText] then
-        hotkeyLabel_addLabel(checkbox, checkbox, orderKeys[orderInfo.helpText])
-    end
+    SetOrder(checkbox, orderInfo)
 
     return checkbox
 end
 
--- Creates the buttons for the common orders, and then disables them if they aren't in the order set
+--- Creates the buttons for the common orders, and disables those that aren't in the order set
+---@param availableOrders CommandCap[]
+---@param init? boolean true when there is no selection to initialize the buttons for, defaults to `false`
 local function CreateCommonOrders(availableOrders, init)
-    for key in commonOrders do
-        local orderInfo = standardOrdersTable[key]
-
-        local orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
-        orderCheckbox._order = key
-        orderCheckbox._toggleState = 0
-
-        if not init and orderInfo.initialStateFunc then
-            orderInfo.initialStateFunc(orderCheckbox, currentSelection)
-        end
-
-        orderCheckbox:Disable()
-
-        orderCheckboxMap[key] = orderCheckbox
-    end
-
-    for index, availOrder in availableOrders do
-        if not standardOrdersTable[availOrder] then continue end -- Skip any orders we don't have in our table
-        if commonOrders[availOrder] then
-            local ck = orderCheckboxMap[availOrder]
-            ck:Enable()
-        end
+    -- enable each button at most once, and a reused one only when it is disabled: it then keeps its hover state. A button
+    -- that can't be reused always gets its OnEnable, which its order can use to show an icon
+    local enabled = {}
+    for _, availOrder in availableOrders do
+        enabled[availOrder] = true
     end
 
     local units = {}
@@ -1354,10 +1441,30 @@ local function CreateCommonOrders(availableOrders, init)
         for _, availOrder in availableOrders do
             if (availOrder == 'RULEUCC_RetaliateToggle' and not table.empty(EntityCategoryFilterDown(categories.MOBILE, units)))
                     or not table.empty(EntityCategoryFilterDown(categories.ENGINEER - categories.POD, units)) then
-                orderCheckboxMap['AttackMove']:Enable()
+                enabled['AttackMove'] = true
                 break
             end
         end
+    end
+
+    for key in commonOrders do
+        local orderInfo = standardOrdersTable[key]
+
+        local orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
+        orderCheckbox._order = key
+        orderCheckbox._toggleState = 0
+
+        if not init and orderInfo.initialStateFunc then
+            orderInfo.initialStateFunc(orderCheckbox, currentSelection)
+        end
+
+        if not enabled[key] then
+            orderCheckbox:Disable()
+        elseif not orderCheckbox._reusable or orderCheckbox:IsDisabled() then
+            orderCheckbox:Enable()
+        end
+
+        orderCheckboxMap[key] = orderCheckbox
     end
 end
 
@@ -1626,7 +1733,11 @@ function ApplyOverrides(standardOrdersTable, newSelection)
     -- override sets to false will prevent that order from showing up
     if orderDiffs ~= nil then
         for orderKey, override in orderDiffs do
-            if override then
+            if override and not standardOrdersTable[orderKey] then
+                WARN('Attempted to override an order that does not exist: ' .. tostring(orderKey))
+            elseif override then
+                -- the entry is shared with `defaultOrdersTable`
+                standardOrdersTable[orderKey] = table.copy(standardOrdersTable[orderKey])
                 for key, value in override do
                     -- if we have a function override, we'll need to get it from the table
                     -- overrideFunctionTable takes a string and gives a function of the same name
@@ -1653,12 +1764,11 @@ end
 function SetAvailableOrders(availableOrders, availableToggles, newSelection)
     -- Save new selection
     currentSelection = newSelection
-    -- Clear existing orders
     orderCheckboxMap = {}
-    controls.orderButtonGrid:DestroyAllItems(true)
+    RetireOrders()
 
-    -- Create our copy of orders table
-    standardOrdersTable = table.deepcopy(defaultOrdersTable)
+    -- Create our copy of orders table. The entries are shared: `ApplyOverrides` copies the ones it changes
+    standardOrdersTable = table.copy(defaultOrdersTable)
 
     -- Apply any overrides
     ApplyOverrides(standardOrdersTable, newSelection)
@@ -1680,7 +1790,7 @@ function SetAvailableOrders(availableOrders, availableToggles, newSelection)
 
     CreateAltOrders(availableOrders, availableToggles, currentSelection)
 
-
+    DestroyStaleOrders()
     controls.orderButtonGrid:EndBatch()
     if table.empty(currentSelection) and controls.bg.Mini then
         controls.bg.Mini(true)

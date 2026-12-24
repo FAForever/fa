@@ -9,6 +9,7 @@ local options = Prefs.GetFromCurrentProfile('options')
 local UnitDescriptions = import("/lua/ui/help/unitdescription.lua").Description
 local WrapText = import("/lua/maui/text.lua").WrapText
 local armorDefinition = import("/lua/armordefinition.lua").armordefinition
+local BlueprintUtils = import("/lua/shared/blueprintutils.lua")
 
 local controls = import("/lua/ui/controls.lua").Get()
 
@@ -601,78 +602,8 @@ function WrapAndPlaceText(bp, builder, descID, control)
                                 info.NukeInnerRingDamage + info.NukeOuterRingDamage, info.NukeOuterRingDamage,
                                 info.NukeInnerRingRadius, info.NukeOuterRingRadius, info.MinRadius, info.MaxRadius)
                         else
-                            --DPS Calculations
-                            local Damage = info.Damage
-                            if info.DamageToShields then
-                                Damage = Damage + info.DamageToShields
-                            end
-                            if info.BeamLifetime > 0 then
-                                Damage = Damage * (1 + MathFloor(MATH_IRound(info.BeamLifetime*10)/(MATH_IRound(info.BeamCollisionDelay*10)+1)))
-                            else
-                                Damage = Damage * (info.DoTPulses or 1) + (info.InitialDamage or 0)
-                                local ProjectilePhysics = __blueprints[info.ProjectileId].Physics
-                                while ProjectilePhysics do
-                                    Damage = Damage * (ProjectilePhysics.Fragments or 1)
-                                    ProjectilePhysics = __blueprints[string.lower(ProjectilePhysics.FragmentId or '')].Physics
-                                end
-                            end
-
-                            --Simulate the firing cycle to get the reload time.
-                            local CycleProjs = 0 --Projectiles fired per cycle
-                            local CycleTime = 0
-
-                            --Various delays need to be adapted to game tick format.
-                            local FiringCooldown = math.max(0.1, MATH_IRound(10 / info.RateOfFire) / 10)
-                            local ChargeTime = info.RackSalvoChargeTime or 0
-                            if ChargeTime > 0 then
-                                ChargeTime = math.max(0.1, MATH_IRound(10 * ChargeTime) / 10)
-                            end
-                            local MuzzleDelays = info.MuzzleSalvoDelay or 0
-                            if MuzzleDelays > 0 then
-                                MuzzleDelays = math.max(0.1, MATH_IRound(10 * MuzzleDelays) / 10)
-                            end
-                            local MuzzleChargeDelay = info.MuzzleChargeDelay or 0
-                            if MuzzleChargeDelay and MuzzleChargeDelay > 0 then
-                                MuzzleDelays = MuzzleDelays + math.max(0.1, MATH_IRound(10 * MuzzleChargeDelay) / 10)
-                            end
-                            local ReloadTime = info.RackSalvoReloadTime or 0
-                            if ReloadTime > 0 then
-                                ReloadTime = math.max(0.1, MATH_IRound(10 * ReloadTime) / 10)
-                            end
-
-                            -- Keep track that the firing cycle has a constant rate
-                            local singleShot = true
-                            --OnFire is called from FireReadyState at this point, so we need to track time
-                            --to know how much the fire rate cooldown has progressed during our fire cycle.
-                            local SubCycleTime = 0
-                            local RackBones = info.RackBones
-                            if RackBones then --Teleport damage will not have a rack bone
-                                --Save the rack count so we can correctly calculate the final rack's fire cooldown
-                                local RackCount = table.getsize(RackBones)
-                                for index, Rack in RackBones do
-                                    local MuzzleCount = info.MuzzleSalvoSize
-                                    if info.MuzzleSalvoDelay == 0 then
-                                        MuzzleCount = table.getsize(Rack.MuzzleBones)
-                                    end
-                                    if MuzzleCount > 1 or info.RackFireTogether and RackCount > 1 then singleShot = false end
-                                    CycleProjs = CycleProjs + MuzzleCount
-
-                                    SubCycleTime = SubCycleTime + MuzzleCount * MuzzleDelays
-                                    if not info.RackFireTogether and index ~= RackCount then
-                                        if FiringCooldown <= SubCycleTime + ChargeTime then
-                                            CycleTime = CycleTime + SubCycleTime + ChargeTime + math.max(0.1, FiringCooldown - SubCycleTime - ChargeTime)
-                                        else
-                                            CycleTime = CycleTime + FiringCooldown
-                                        end
-                                        SubCycleTime = 0
-                                    end
-                                end
-                            end
-                            if FiringCooldown <= (SubCycleTime + ChargeTime + ReloadTime) then
-                                CycleTime = CycleTime + SubCycleTime + ReloadTime + ChargeTime + math.max(0.1, FiringCooldown - SubCycleTime - ChargeTime - ReloadTime)
-                            else
-                                CycleTime = CycleTime + FiringCooldown
-                            end
+                            local Damage = BlueprintUtils.GetWeaponDamagePerFiring(info)
+                            local CycleProjs, CycleTime, constantRate = BlueprintUtils.GetWeaponFiringCycle(info)
 
                             local DPS = 0
                             if not info.ManualFire and info.WeaponCategory ~= 'Kamikaze' and info.WeaponCategory ~= 'Defense' then
@@ -694,7 +625,7 @@ function WrapAndPlaceText(bp, builder, descID, control)
                             end
 
                             -- Avoid saying a unit fires a salvo when it in fact has a constant rate of fire
-                            if singleShot and ReloadTime == 0 and CycleProjs > 1 then
+                            if constantRate and CycleProjs > 1 then
                                 CycleTime = CycleTime / CycleProjs
                                 CycleProjs = 1
                             end
