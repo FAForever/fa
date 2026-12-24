@@ -1013,8 +1013,8 @@ end
 
 --- Readable texts for the engine's / our ejection reason keys; anything else is shown as sent.
 local EjectionReasons = {
-    KickedByHost = "the host removed you from the lobby",
-    TimedOutToHost = "the host stopped hearing from you",
+    KickedByHost = "<LOC customlobby_0129>The host removed you from the lobby.",
+    TimedOutToHost = "<LOC customlobby_0131>The host stopped hearing from you.",
 }
 
 --- The prefix of a kick reason that carries the host's message (`KickedByHost|<message>`).
@@ -1031,13 +1031,14 @@ function KickReason(message)
     return KickPrefix .. trimmed
 end
 
---- The readable text of an ejection reason, a kick message included.
+--- The readable text of an ejection reason, and the message of a kick that has one.
 ---@param reason string
----@return string
+---@return UnlocalizedString text
+---@return string? message
 local function EjectionText(reason)
     reason = tostring(reason)
     if string.sub(reason, 1, string.len(KickPrefix)) == KickPrefix then
-        return EjectionReasons.KickedByHost .. ' ("' .. string.sub(reason, string.len(KickPrefix) + 1) .. '")'
+        return "<LOC customlobby_0130>The host removed you from the lobby:", string.sub(reason, string.len(KickPrefix) + 1)
     end
     return EjectionReasons[reason] or reason
 end
@@ -1069,14 +1070,16 @@ end
 --- Tells the player why the lobby is over, and leaves it on OK without asking again. Only the first
 --- reason counts: after an ejection the link to the host closes too.
 ---@param instance UICustomLobbyInstance
----@param text string
-local function LeaveWithNotice(instance, text)
+---@param title UnlocalizedString
+---@param text UnlocalizedString
+---@param detail? string
+local function LeaveWithNotice(instance, title, text, detail)
     if instance.IsOver then
         return
     end
     instance.IsOver = true
     CloseDialogs()      -- a question about the silent host has its answer now
-    TrackDialog(CustomLobbyQuestion.Ask(text, "OK", function()
+    TrackDialog(CustomLobbyQuestion.Tell(title, text, detail, function()
         import("/lua/ui/lobby/lobby.lua").Leave(true)
     end))
 end
@@ -1087,7 +1090,7 @@ end
 function OnConnectionFailed(instance, reason)
     LOG("CustomLobby: connection failed: " .. tostring(reason))
     local strings = import("/lua/ui/lobby/lobbycomm.lua").Strings
-    LeaveWithNotice(instance, LOCF(strings.ConnectionFailed, LOC(strings[reason] or tostring(reason))))
+    LeaveWithNotice(instance, "<LOC customlobby_0132>No connection", LOCF(strings.ConnectionFailed, LOC(strings[reason] or tostring(reason))))
 end
 
 --- Called when the host ejects us (a kick, or a rejected game version). Shows why, and leaves the
@@ -1096,7 +1099,7 @@ end
 ---@param reason string
 function OnEjected(instance, reason)
     LOG("CustomLobby: ejected: " .. tostring(reason))
-    LeaveWithNotice(instance, "You left the lobby: " .. EjectionText(reason) .. ".")
+    LeaveWithNotice(instance, "<LOC customlobby_0128>You left the lobby", EjectionText(reason))
 end
 
 --- Called when the engine reports a peer's established connections. Tells the server (the ICE

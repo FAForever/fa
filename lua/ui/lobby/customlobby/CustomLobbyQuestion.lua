@@ -21,7 +21,8 @@
 --******************************************************************************************************
 
 -- The lobby's short questions: `Ask` for a yes or no, `Prompt` for a line of text. Both look like the client's
--- dialogs: the text on the left, the buttons on the right under it with the way forward last.
+-- dialogs: the text on the left, the buttons on the right under it with the way forward last. `Tell` only says something:
+-- a large title with lines under it, all centred.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -41,11 +42,15 @@ local QuestionWidth = 420
 local Inset = 24
 local ButtonGap = 32
 local LineHeight = 20
+local TitleHeight = 40          -- with the gap under it
 local ButtonWidth = 110
 local MaxInputLength = 200
+local TitleSize = Style.Size.Hero + 4
 
 ---@class UICustomLobbyQuestionOptions
+---@field Title? UnlocalizedString         # large, over the text; everything is centred then
 ---@field Text UnlocalizedString
+---@field Detail? string                    # on lines of its own under the text, brighter than it
 ---@field Input? string                     # asks for a line of text, starting from this one
 ---@field OkText UnlocalizedString
 ---@field OnOk fun()
@@ -54,6 +59,7 @@ local MaxInputLength = 200
 
 ---@class UICustomLobbyQuestion : UICustomLobbyDialogContent
 ---@field Options UICustomLobbyQuestionOptions
+---@field Title Text | false
 ---@field Lines Text[]
 ---@field Input Edit | false
 ---@field Ok UICustomLobbyPlateButton
@@ -67,18 +73,17 @@ local Question = Class(Group) {
         Group.__init(self, parent, "CustomLobbyQuestion")
         self.Options = options
 
-        -- a line to measure with, which becomes the first
-        local first = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
-        local wrapped = WrapText(LOC(options.Text), LayoutHelpers.ScaleNumber(QuestionWidth - 2 * Inset), function(text)
-            return first:GetStringAdvance(text)
-        end)
+        self.Title = false
+        if options.Title then
+            self.Title = UIUtil.CreateText(self, options.Title, TitleSize, Style.Font.Title)
+            self.Title:SetColor(Style.Color.TextBright)
+            self.Title:DisableHitTest()
+        end
+
         self.Lines = {}
-        for index, text in wrapped do
-            local line = index == 1 and first or UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
-            line:SetText(text)
-            line:SetColor(Style.Color.TextBright)
-            line:DisableHitTest()
-            self.Lines[index] = line
+        self:AddLines(LOC(options.Text), options.Detail and Style.Color.TextSecondary or Style.Color.TextBright)
+        if options.Detail then
+            self:AddLines(options.Detail, Style.Color.TextBright)
         end
 
         self.Input = false
@@ -96,11 +101,39 @@ local Question = Class(Group) {
             and Controls.CreatePlateButton(self, { Label = options.CancelText, OnClick = options.OnCancel }) or false
     end,
 
+    --- Adds a text under those before it, on as many lines as it needs.
+    ---@param self UICustomLobbyQuestion
+    ---@param text string
+    ---@param color Color
+    AddLines = function(self, text, color)
+        -- a line to measure with, which becomes the first
+        local first = UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+        local wrapped = WrapText(text, LayoutHelpers.ScaleNumber(QuestionWidth - 2 * Inset), function(part)
+            return first:GetStringAdvance(part)
+        end)
+        for index, part in wrapped do
+            local line = index == 1 and first or UIUtil.CreateText(self, "", Style.Size.Label, Style.Font.Body)
+            line:SetText(part)
+            line:SetColor(color)
+            line:DisableHitTest()
+            table.insert(self.Lines, line)
+        end
+    end,
+
     ---@param self UICustomLobbyQuestion
     __post_init = function(self)
         local below = Inset
-        for _, line in self.Lines do
-            Layouter(line):AtLeftIn(self, Inset):AtTopIn(self, below):End()
+        if self.Title then
+            Layouter(self.Title):AtHorizontalCenterIn(self):AtTopIn(self, below):End()
+            below = below + TitleHeight
+        end
+        for _, line in ipairs(self.Lines) do
+            Layouter(line):AtTopIn(self, below):End()
+            if self.Title then
+                LayoutHelpers.AtHorizontalCenterIn(line, self)
+            else
+                LayoutHelpers.AtLeftIn(line, self, Inset)
+            end
             below = below + LineHeight
         end
         if self.Input then
@@ -111,7 +144,12 @@ local Question = Class(Group) {
         end
         below = below + ButtonGap
 
-        Layouter(self.Ok):AtRightIn(self, Inset):AtTopIn(self, below):Width(ButtonWidth):Height(Controls.PlateHeight):End()
+        Layouter(self.Ok):AtTopIn(self, below):Width(ButtonWidth):Height(Controls.PlateHeight):End()
+        if self.Title and not self.Cancel then
+            LayoutHelpers.AtHorizontalCenterIn(self.Ok, self)
+        else
+            LayoutHelpers.AtRightIn(self.Ok, self, Inset)
+        end
         if self.Cancel then
             Layouter(self.Cancel):AnchorToLeft(self.Ok, Style.Space.Lg):AtTopIn(self, below)
                 :Width(ButtonWidth):Height(Controls.PlateHeight):End()
@@ -171,15 +209,10 @@ function Prompt(title, text, onInput)
     return popup
 end
 
---- Asks a question with one or two buttons. Enter presses the first; Esc the second, or the only one.
---- The dialog closes before the button's callback runs.
----@param text UnlocalizedString
----@param okText UnlocalizedString
----@param onOk? fun()
----@param cancelText? UnlocalizedString
----@param onCancel? fun()
+--- Opens a question that only its buttons and keys close, which it does before their callback runs.
+---@param options UICustomLobbyQuestionOptions      # its callbacks may be missing
 ---@return Popup
-function Ask(text, okText, onOk, cancelText, onCancel)
+local function Show(options)
     local popup
     local answered = false
 
@@ -195,13 +228,35 @@ function Ask(text, okText, onOk, cancelText, onCancel)
             end
         end
     end
-    local ok = answer(onOk)
-    local cancel = cancelText and answer(onCancel) or ok
+    options.OnOk = answer(options.OnOk)
+    options.OnCancel = options.CancelText and answer(options.OnCancel) or options.OnOk
 
     popup = CustomLobbyDialog.CreateHandle():Open(GetFrame(0), function(parent)
-        return Question(parent, { Text = text, OkText = okText, OnOk = ok, CancelText = cancelText, OnCancel = cancel })
+        return Question(parent, options)
     end)
-    popup.OnEscapePressed = cancel
+    popup.OnEscapePressed = options.OnCancel
     popup.OnShadowClicked = function() end
     return popup
+end
+
+--- Asks a question with one or two buttons. Enter presses the first; Esc the second, or the only one.
+--- The dialog closes before the button's callback runs.
+---@param text UnlocalizedString
+---@param okText UnlocalizedString
+---@param onOk? fun()
+---@param cancelText? UnlocalizedString
+---@param onCancel? fun()
+---@return Popup
+function Ask(text, okText, onOk, cancelText, onCancel)
+    return Show({ Text = text, OkText = okText, OnOk = onOk, CancelText = cancelText, OnCancel = onCancel })
+end
+
+--- Tells the player something, with one button. Enter and Esc press it.
+---@param title UnlocalizedString
+---@param text UnlocalizedString
+---@param detail? string      # under the text, as it is
+---@param onOk? fun()
+---@return Popup
+function Tell(title, text, detail, onOk)
+    return Show({ Title = title, Text = text, Detail = detail, OkText = "<LOC _Ok>OK", OnOk = onOk })
 end
