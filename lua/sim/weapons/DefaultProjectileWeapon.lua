@@ -40,7 +40,20 @@ local function UnitClearBusy(weapon, unit)
 end
 
 local MathClamp = math.clamp
+local MathMax = math.max
 local MathSqrt = math.sqrt
+local MATH_IRound = MATH_IRound
+
+--- Returns the rate at which an animator's animation takes `duration` seconds, rounded to whole ticks.
+--- The engine adds up the animation's time in single precision, so a rate that ends it exactly on a
+--- tick can end it one tick late. This rate ends it in the middle of the last tick instead.
+---@param animator Animator
+---@param duration number
+---@return number
+local function GetRateForDuration(animator, duration)
+    local ticks = MathMax(1, MATH_IRound(10 * duration))
+    return 10 * animator:GetAnimationDuration() / (ticks - 0.5)
+end
 
 ---@class WeaponSalvoData
 ---@field target? Unit | Prop   if absent, will use `targetPos` instead
@@ -542,7 +555,13 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         if animationReload and not self.Animator then
             local animator = CreateAnimator(self.unit)
             self.Animator = animator
-            animator:PlayAnim(animationReload):SetRate(bp.AnimationReloadRate or 1)
+            animator:PlayAnim(animationReload)
+            local duration = bp.AnimationReloadDuration
+            if duration then
+                animator:SetRate(GetRateForDuration(animator, duration))
+            else
+                animator:SetRate(bp.AnimationReloadRate or 1)
+            end
         end
     end,
 
@@ -599,7 +618,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             self.Trash:Add(unpackAnimator)
         end
         if unpackAnimator then
-            unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
+            local duration = bp.WeaponUnpackAnimationDuration
+            if duration then
+                unpackAnimator:SetRate(GetRateForDuration(unpackAnimator, duration))
+            else
+                unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
+            end
             self.WeaponPackState = 'Unpacking'
             WaitFor(unpackAnimator)
         end
@@ -618,7 +642,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         local unpackAnimator = self.UnpackAnimator
         if unpackAnimator then
             if bp.WeaponUnpackAnimation then
-                unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
+                local duration = bp.WeaponPackAnimationDuration or bp.WeaponUnpackAnimationDuration
+                if duration then
+                    unpackAnimator:SetRate(-GetRateForDuration(unpackAnimator, duration))
+                else
+                    unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
+                end
             end
 
             self.WeaponPackState = 'Packing'
@@ -1121,10 +1150,15 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                         break
                     end
 
+                    -- A unit given to another army is replaced by a new unit that receives its silo ammo,
+                    -- and the old unit is destroyed. Its weapon thread can still run later in that tick,
+                    -- so a destroyed unit must not fire a counted projectile: the ammo it would spend
+                    -- already belongs to the new unit.
                     local proj
-                    if not countedProjectile or
-                        (bp.NukeWeapon and self.unit:GetNukeSiloAmmoCount() > 0) or
-                        (not bp.NukeWeapon and self.unit:GetTacticalSiloAmmoCount() > 0)
+                    if not countedProjectile or (not unit:BeenDestroyed() and (
+                        (bp.NukeWeapon and unit:GetNukeSiloAmmoCount() > 0) or
+                        (not bp.NukeWeapon and unit:GetTacticalSiloAmmoCount() > 0)
+                    ))
                     then
                         proj = self:CreateProjectileAtMuzzle(muzzle)
                     end

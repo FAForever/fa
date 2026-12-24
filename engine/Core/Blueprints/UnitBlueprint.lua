@@ -33,7 +33,7 @@
 ---@alias UnitId BlueprintId
 
 
--- read more here: https://wiki.faforever.com/en/Blueprints
+-- read more here: https://wiki.faforever.com/Development/Modding/Blueprints
 
 ---@class UnitBlueprint: EntityBlueprint
 --- Table keyed with a `ScriptTask`'s `TaskName` that determines the properties of the order button for that ability.
@@ -241,6 +241,20 @@
 ---@field LiftFactor number
 --- maximum airspeed
 ---@field MaxAirspeed number
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `2.5` for this field and `0.05` for the relative one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to `0` instead.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+---
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
+---@field RandomElevationDeltaMaxAbsolute? number
 --- minimum combat airspeed
 ---@field MinAirspeed? number
 --- time to predict ahead for moving targets
@@ -251,6 +265,40 @@
 ---@field RandomMaxChangeCombatStateTime? number
 --- random min time to switch combat state in seconds for winged aircraft. Defaults to 3
 ---@field RandomMinChangeCombatStateTime? number
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `0.05` for this field and `2.5` for the absolute one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to no variation instead.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
+---@field RandomElevationDeltaMaxRelative? number
+--- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMaxRise` is set, neither is used
+---@field RandomElevationMin? number
+--- Distance to upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMin` is set, neither is used
+---@field RandomElevationMaxRise? number
 --- distance from target at which to start turning to align with it
 ---@field StartTurnDistance number
 --- Length of time in seconds allowed for sustained turn before we re-try a different approach. Defaults to 10
@@ -1136,13 +1184,11 @@
 ---@field ComputeRollOffPoint? boolean
 ---@field DragCoefficient number unused
 --- preferred height above (negative for below) land or water surface
+---@see UnitBlueprintAir.RandomElevationMin # Randomized air unit elevation lower bound
+---@see UnitBlueprintAir.RandomElevationMaxRise # Randomized air unit elevation distance to upper bound
 ---@field Elevation number
 --- if true, terrain under building's skirt will be flattened
 ---@field FlattenSkirt boolean
---- Determines what cells this unit occupies for pathfinding.
---- Mobile units are forced to use the closest footprint spec that is defined in `footprints.lua`.
---- Structures can define their own footprints.
----@field Footprint FootprintBlueprint
 --- unit fuels up at this rate per second. Required for air staging to undock automatically.
 ---@field FuelRechargeRate number
 --- unit has fuel for this number of seconds. Required for air staging to undock automatically.
@@ -1207,9 +1253,9 @@
 ---@field SkirtOffsetX number
 --- offset of top edge of skirt from left edge of footprint
 ---@field SkirtOffsetZ number
---- unit construction pad Size X for building
+--- unit construction pad Size X for building. Must be at least as large as the unit's footprint.
 ---@field SkirtSizeX number
---- unit construction pad Size Z for building
+--- unit construction pad Size Z for building. Must be at least as large as the unit's footprint.
 ---@field SkirtSizeZ number
 --- Stands upright regardless of terrain
 ---@field StandUpright boolean

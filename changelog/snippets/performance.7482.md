@@ -1,0 +1,1 @@
+- Reduce the time the build menu takes to update when units that can build are selected by more than half (#7482).

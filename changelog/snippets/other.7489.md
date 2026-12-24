@@ -1,0 +1,1 @@
+- Document that the list items in a changelog snippet are separated by an empty line (#7489).

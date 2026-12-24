@@ -124,6 +124,11 @@ Button = ClassUI(Bitmap) {
             dragger.OnRelease = function(dragger, x, y)
                 dragger:Destroy()
                 self.mDragger = nil
+                -- The button can be destroyed while the mouse is held on it, e.g. when Enter
+                -- closes a QuickDialog. Don't click a button that no longer exists
+                if IsDestroyed(self) then
+                    return
+                end
                 if self.mMouseOver and not self._isDisabled then
                     self:SetTexture(self.mHighlight)
                     self:OnRolloverEvent('exit')
@@ -132,12 +137,15 @@ Button = ClassUI(Bitmap) {
                 end
             end
             dragger.OnCancel = function(dragger)
+                dragger:Destroy()
+                self.mDragger = nil
+                if IsDestroyed(self) then
+                    return
+                end
                 if self.mMouseOver and not self._isDisabled then
                     self:SetTexture(self.mHighlight)
                     self:Play()
                 end
-                dragger:Destroy()
-                self.mDragger = nil
             end
             self.mDragger = dragger
             if self.mClickCue then
@@ -202,6 +210,9 @@ FixableButton = ClassUI(Button) {
             dragger.OnRelease = function(dragger, x, y)
                 dragger:Destroy()
                 self.mDragger = nil
+                if IsDestroyed(self) then
+                    return
+                end
                 if self.mMouseOver and not self._isDisabled then
                     self:OnRolloverEvent('exit')
                     self:OnClick(event.Modifiers)
