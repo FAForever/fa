@@ -69,6 +69,10 @@ AIPlatoonSimpleFactory = Class(AIPlatoon) {
             end
 
             local unit = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
 
             -- cache builder type
             self.BuilderType = unit.Blueprint.LayerCategory
@@ -98,8 +102,12 @@ AIPlatoonSimpleFactory = Class(AIPlatoon) {
             -- determine what to build through the factory manager
 
             local factory = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not factory then
+                return
+            end
 
-            local builder = self.Base.FactoryManager:GetHighestBuilder(self, units[1], self.BuilderType)
+            local builder = self.Base.FactoryManager:GetHighestBuilder(self, factory, self.BuilderType)
 
             if builder then
                 local candidates = EntityCategoryGetUnitList(builder.BuilderData.Categories * self.BuildableCategories)

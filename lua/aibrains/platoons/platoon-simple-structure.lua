@@ -62,8 +62,14 @@ AIPlatoonSimpleStructure = Class(AIPlatoon) {
                 return
             end
 
+            local unit = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
+
             -- determine unit type
-            local categoriesHashed = units[1].Blueprint.CategoriesHash
+            local categoriesHashed = unit.Blueprint.CategoriesHash
             for k, category in UnitTypeOrder do
                 if categoriesHashed[category] then
                     self.BuilderType = category
@@ -90,8 +96,13 @@ AIPlatoonSimpleStructure = Class(AIPlatoon) {
                 return
             end
 
-            -- check if the unit can upgrade
             local unit = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
+
+            -- check if the unit can upgrade
             local upgradeId = unit.Blueprint.General.UpgradesTo
             if upgradeId then
                 if not IsDestroyed(unit) then
@@ -143,10 +154,15 @@ AIPlatoonSimpleStructure = Class(AIPlatoon) {
                 return
             end
 
+            local unit = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
+
             -- try to upgrade
             local builderData = builder.BuilderData
             if builderData.UseUpgradeToBlueprintField then
-                local unit = units[1]
                 local upgradeId = unit.Blueprint.General.UpgradesTo
                 if not upgradeId then
                     self:LogWarning(string.format('the field "UseUpgradeToBlueprintField" is set but no field "UpgradesTo" in blueprint %s exists'
