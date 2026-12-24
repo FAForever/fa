@@ -277,14 +277,9 @@ local function TakeSlot(instance, ownerId, slot)
         if from == slot then
             return
         end
-        -- a ready player's seat is locked: a move request that raced the ready flag (sent before the
-        -- player readied, handled after) is dropped, not applied (Story L74)
-        local seated = launch.Players[from]()
-        if seated and seated.Human and seated.Ready then
-            LOG("CustomLobby: ignoring a move for " .. tostring(seated.PlayerName) .. " — ready since the request")
-            return
-        end
-        player = table.copy(seated)
+        -- a ready player may move too and has to ready up again: a click on the own row readies, so a
+        -- refusal here looks as if seats can't be changed at all
+        player = table.copy(launch.Players[from]())
         CustomLobbyLaunchModel.ClearPlayer(launch, from)
         -- the player relocated; the seat it left must not stay locked (the lock was theirs)
         if ClearSlotLock(from) then
