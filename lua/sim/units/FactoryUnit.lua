@@ -34,6 +34,7 @@ local categoriesENGINEER = categories.ENGINEER
 ---@field BuildEffectBones string[]
 ---@field FactoryBuildFailed boolean
 ---@field RollOffPoint Vector
+---@field HiddenUnitBeingBuilt? Unit
 FactoryUnit = ClassUnit(StructureUnit) {
 
     RollOffAnimationRate = 10,
@@ -364,6 +365,16 @@ FactoryUnit = ClassUnit(StructureUnit) {
         return spin, fx, fy, fz
     end,
 
+    --- Shows the unit again that the building state hides while it attaches the unit to the factory.
+    ---@param self FactoryUnit
+    ShowHiddenUnitBeingBuilt = function(self)
+        local unitBeingBuilt = self.HiddenUnitBeingBuilt
+        self.HiddenUnitBeingBuilt = nil
+        if unitBeingBuilt and not IsDestroyed(unitBeingBuilt) then
+            unitBeingBuilt:ShowBone(0, true)
+        end
+    end,
+
     ---@param self FactoryUnit
     ---@param unitBeingBuilt Unit
     StartBuildFx = function(self, unitBeingBuilt)
@@ -439,10 +450,14 @@ FactoryUnit = ClassUnit(StructureUnit) {
 
             local unitBeingBuilt = self.UnitBeingBuilt --[[@as Unit]]
 
+            -- with `AI_Instabuild` the unit is finished before this thread runs. It can have hidden bones of its own by
+            -- then, and nobody would stop the build effects again
+            local isFinished = unitBeingBuilt:GetFractionComplete() >= 1
+
             -- to help prevent a 1-tick rotation on most units
-            local hasEnhancements = unitBeingBuilt.Blueprint.Enhancements
-            if not hasEnhancements then
+            if not isFinished and not unitBeingBuilt.Blueprint.Enhancements then
                 unitBeingBuilt:HideBone(0, true)
+                self.HiddenUnitBeingBuilt = unitBeingBuilt
             end
 
             -- determine and preserve the roll off point
@@ -454,14 +469,20 @@ FactoryUnit = ClassUnit(StructureUnit) {
 
             self.BuildBoneRotator:SetGoal(spin)
             unitBeingBuilt:AttachBoneTo(-2, self, self.Blueprint.Display.BuildAttachBone or 0)
-            self:StartBuildFx(unitBeingBuilt)
+            if not isFinished then
+                self:StartBuildFx(unitBeingBuilt)
+            end
 
             -- prevents a 1-tick rotating visual 'glitch' of unit
             -- as it is being attached and the rotator is applied
             WaitTicks(3)
-            if not hasEnhancements then
-                unitBeingBuilt:ShowBone(0, true)
-            end
+            self:ShowHiddenUnitBeingBuilt()
+        end,
+
+        --- The unit can be finished before `Main` shows it again, which ends the thread.
+        ---@param self FactoryUnit
+        OnExitState = function(self)
+            self:ShowHiddenUnitBeingBuilt()
         end,
     },
 
