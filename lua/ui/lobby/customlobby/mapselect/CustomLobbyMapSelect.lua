@@ -26,6 +26,8 @@
 -- It owns no synced state and changes nothing itself: `OnPicked` tells the dialog which map the player
 -- clicked, and the dialog sets it on OK. A filter never changes the picked map, also when it hides it.
 --
+-- For who can't change the game (`Viewing`) a click only shows the map, and the button leads back to the map of the game.
+--
 -- The list is text-only: a preview per row takes too much memory while it shows (see CLAUDE.md). The one preview is
 -- that of the picked map (`CustomLobbyMapDetails`).
 
@@ -51,6 +53,8 @@ local AllTab, FavoritesTab = 1, 2
 ---@field Filter UICustomLobbyMapFilter
 ---@field List UICustomLobbyMapList
 ---@field Empty Text
+---@field Viewing boolean
+---@field GameFile FileName | false            # lowercased; the map of the game
 ---@field PickedFile FileName | false          # lowercased
 ---@field Scenarios UILobbyScenarioInfo[]
 ---@field Filtered UILobbyScenarioInfo[]
@@ -64,9 +68,12 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
     ---@param parent Control
     ---@param scenarioFile FileName | false     # the map to start on
     ---@param onPicked fun(scenario: UILobbyScenarioInfo)
-    __init = function(self, parent, scenarioFile, onPicked)
+    ---@param viewing? boolean
+    __init = function(self, parent, scenarioFile, onPicked, viewing)
         CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC customlobby_0066>Map", Sign = 'maps' })
         self.PickedFile = scenarioFile and string.lower(scenarioFile)
+        self.GameFile = self.PickedFile
+        self.Viewing = viewing or false
         self.OnPicked = onPicked
         self.Scenarios = CustomLobbyMapCatalog.GetScenarios()
         self.Filtered = {}
@@ -87,7 +94,11 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
                 CustomLobbyMapFilter.Open(self.Tool, self.Filter, function() self:Populate() end)
             end,
         })
-        self:SetFooter({ {
+        self:SetFooter({ self.Viewing and {
+            Sign = 'maps', Label = "<LOC customlobby_0126>Map of the game", Title = "<LOC customlobby_0126>Map of the game",
+            Body = "<LOC customlobby_0127>Show the map the host has picked again.",
+            OnClick = function() self:PickGameMap() end,
+        } or {
             Sign = 'refresh', Label = "<LOC lobui_0501>Random", Title = "<LOC lobui_0501>Random", Body = "Pick a random map of the list above.",
             OnClick = function() self:PickRandom() end,
         } })
@@ -175,7 +186,35 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
         self.Tabs[FavoritesTab]:SetLabel(LOC("<LOC customlobby_0054>Favourites") .. " (" .. table.getn(favorites) .. ")")
         local narrowed = self.Filter:Count()
         self.Tool:SetLabel(LOC("<LOC customlobby_0056>Filter") .. (narrowed > 0 and " " .. narrowed or ""))
-        self.Footer[1]:SetEnabled(not table.empty(self.Filtered))
+        self:PaintFooter()
+    end,
+
+    ---@param self UICustomLobbyMapSelect
+    PaintFooter = function(self)
+        if self.Viewing then
+            self.Footer[1]:SetEnabled(self.GameFile and self.PickedFile ~= self.GameFile and true or false)
+        else
+            self.Footer[1]:SetEnabled(not table.empty(self.Filtered))
+        end
+    end,
+
+    --- Lights the map the host has picked, instead of the one the player looks at.
+    ---@param self UICustomLobbyMapSelect
+    ---@param file FileName | false
+    SetGameMap = function(self, file)
+        self.GameFile = file and string.lower(file)
+        self.PickedFile = self.GameFile
+        self:ShowPicked()
+        self:PaintFooter()
+    end,
+
+    --- Goes back to the map of the game, also when the filter hides it.
+    ---@param self UICustomLobbyMapSelect
+    PickGameMap = function(self)
+        local scenario = self.GameFile and CustomLobbyMapCatalog.LoadInfo(self.GameFile)
+        if scenario then
+            self:Pick(scenario)
+        end
     end,
 
     --- The picked map's row, or nil while the list doesn't have it.
@@ -202,6 +241,7 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
         if file ~= self.PickedFile then
             self.PickedFile = file
             self.OnPicked(scenario)
+            self:PaintFooter()
         end
         self:ShowPicked()
     end,
@@ -238,7 +278,8 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
 ---@param parent Control
 ---@param scenarioFile FileName | false
 ---@param onPicked fun(scenario: UILobbyScenarioInfo)
+---@param viewing? boolean
 ---@return UICustomLobbyMapSelect
-Create = function(parent, scenarioFile, onPicked)
-    return CustomLobbyMapSelect(parent, scenarioFile, onPicked)
+Create = function(parent, scenarioFile, onPicked, viewing)
+    return CustomLobbyMapSelect(parent, scenarioFile, onPicked, viewing)
 end

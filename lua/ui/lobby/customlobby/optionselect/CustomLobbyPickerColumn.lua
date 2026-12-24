@@ -141,6 +141,12 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         end
     end,
 
+    ---@param self UICustomLobbyPickerColumn
+    ---@param title UnlocalizedString
+    SetTitle = function(self, title)
+        self.Header:SetText(Style.Capitals(LOC(title)))
+    end,
+
     --- Adds the tabs; `onSelect` runs when the player picks another one.
     ---@param self UICustomLobbyPickerColumn
     ---@param tabs { Title: UnlocalizedString, Body: UnlocalizedString }[]

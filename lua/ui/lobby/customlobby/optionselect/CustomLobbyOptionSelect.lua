@@ -44,12 +44,9 @@
 --   │            │  ┌──────────────────────────┐  │            │
 --   └────────────┘  └──────────────────────────┘  └────────────┘
 --
--- Who doesn't host, and the host while everyone is ready, gets the same dialog to look at (`Viewing`): the mods, the
--- picked map and the options, but no list of maps. It follows what the host changes. Only the player's own UI mods can
--- be switched, and OK applies those.
---
---   Mods            Selected map      Options
---   ┌────────────┐  ┌──────────────┐  ┌────────────┐
+-- Who doesn't host, and the host while everyone is ready, gets the same dialog to look at (`Viewing`). It follows what
+-- the host changes. Only the player's own UI mods can be switched, and OK applies those. A map clicked in the list is
+-- only shown; the options stay those of the game.
 --
 -- The dialog has a fixed size, since the lists make their rows for it. When the game's window changes, it is opened
 -- anew with everything the player has picked so far.
@@ -105,9 +102,6 @@ local RestTime = 0.12
 local WideShares = { 0.21, 0.25, 0.23, 0.31 }
 --- And mods, map with the picked map under it, options.
 local NarrowShares = { 0.25, 0.40, 0.35 }
---- To look at: mods, picked map, options.
-local ViewingShares = { 0.29, 0.32, 0.39 }
-local ViewingWidth = 1240
 local MinDetails = 280          -- unscaled: what the picked map needs for a column of its own
 local ResizeRest = 0.2          -- in seconds, until the game's window counts as resized
 
@@ -155,7 +149,7 @@ local Handle = CustomLobbyDialog.CreateHandle()
 ---@field NameBox Edit | Text
 ---@field Columns UICustomLobbyPickerColumn[]
 ---@field ModColumn UICustomLobbyModColumn
----@field MapColumn UICustomLobbyMapSelect | false
+---@field MapColumn UICustomLobbyMapSelect
 ---@field MapDetails UICustomLobbyMapDetails
 ---@field OptionColumn UICustomLobbyOptionColumn
 ---@field Line Bitmap
@@ -181,9 +175,9 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.PickedAt = 0
         self.MapThread = false
 
-        self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(self.Viewing and ViewingWidth or MaxWidth, MaxHeight)
-        self.Shares = self.Viewing and ViewingShares or WideShares
-        self.Narrow = not self.Viewing and self:ColumnWidth(3) < MinDetails
+        self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(MaxWidth, MaxHeight)
+        self.Shares = WideShares
+        self.Narrow = self:ColumnWidth(3) < MinDetails
         if self.Narrow then
             self.Shares = NarrowShares
         end
@@ -213,14 +207,13 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
         self.ModColumn = CustomLobbyModColumn.Create(self, current.Mods,
             function(selection) self:OnModsPicked(selection) end, self.Viewing)
-        self.MapColumn = not self.Viewing
-            and CustomLobbyMapSelect.Create(self, self.ScenarioFile, function(scenario) self:OnMapPicked(scenario) end) or false
+        self.MapColumn = CustomLobbyMapSelect.Create(self, self.ScenarioFile,
+            function(scenario) self:OnMapPicked(scenario) end, self.Viewing)
         self.MapDetails = CustomLobbyMapDetails.Create(self, self.Narrow)
         self.OptionColumn = CustomLobbyOptionColumn.Create(self, self:ColumnWidth(table.getn(self.Shares)), self.Values,
             function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
             not self.Viewing and function() self:ResetOptions() end or nil)
-        self.Columns = self.Viewing and { self.ModColumn, self.MapDetails, self.OptionColumn }
-            or { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
+        self.Columns = { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
         self.View = view or false
 
         self.Line = Style.Divider(self)
@@ -330,6 +323,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
                 changed = true
                 self.ScenarioFile = now.ScenarioFile
                 self.MapOptions = CustomLobbyMapCatalog.LoadOptions(self.ScenarioFile)
+                self.PendingMap = false
+                self.MapColumn:SetGameMap(self.ScenarioFile)
                 self:ShowMap(self.ScenarioFile and CustomLobbyMapCatalog.LoadInfo(self.ScenarioFile) or nil)
             end
             if changed then
@@ -394,6 +389,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param scenario UILobbyScenarioInfo | nil
     ShowMap = function(self, scenario)
         self.MapDetails:SetScenario(scenario)
+        self.MapDetails:SetTitle(self.Viewing and scenario and string.lower(scenario.file) ~= string.lower(self.ScenarioFile or "")
+            and "<LOC customlobby_0125>Another map" or "<LOC customlobby_0057>Selected map")
         local problem = self.MapDetails.Problem
         self.Warning:SetText(problem or "")
         self.ConfirmButton:SetEnabled(self.Viewing or not problem)
@@ -450,6 +447,12 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ApplyPendingMap = function(self)
         local scenario = self.PendingMap
         self.PendingMap = false
+        if self.Viewing then
+            if scenario then
+                self:ShowMap(scenario)
+            end
+            return
+        end
         if scenario and scenario.file ~= self.ScenarioFile then
             self:ApplyMap(scenario)
         end
@@ -506,8 +509,6 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     OnDialogKey = function(self, keyCode)
         if keyCode == UIUtil.VK_ENTER then
             self:Confirm()
-        elseif self.Viewing then
-            return
         elseif keyCode == UIUtil.VK_UP then
             self.MapColumn:PickNext(-1)
         elseif keyCode == UIUtil.VK_DOWN then
