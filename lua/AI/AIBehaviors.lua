@@ -479,13 +479,21 @@ end
 function AirStagingThread(unit)
     local aiBrain = unit:GetAIBrain()
     while not unit.Dead do
+        local stuck, ready = false, true
         for k, v in unit.Refueling do
             if v.Dead then
                 unit.Refueling[k] = nil
+            elseif v:IsUnitState('Attached') then
+                if v:GetFuelRatio() < 0.9 or v:GetHealthPercent() < 0.9 then
+                    ready = false
+                elseif not v:IsUnitState('Refueling') then
+                    -- a mobile platform got an order, which ends the refueling without undocking the unit
+                    stuck = true
+                end
 
             -- a unit takes off by itself once it is refueled and repaired. If the order to land got lost then it is
             -- idle too, and its refit thread sends it back when it has to
-            elseif v:IsIdleState() and not v:IsUnitState('Attached') then
+            elseif v:IsIdleState() then
                 unit.Refueling[k] = nil
                 v.Loading = false
 
@@ -495,6 +503,11 @@ function AirStagingThread(unit)
                 end
                 aiBrain:AssignUnitToPlatoon(plat, v, 'Attack', 'GrowthFormation')
             end
+        end
+
+        if stuck and ready then
+            IssueToUnitClearCommands(unit)
+            IssueToUnitTransportUnload(unit, unit:GetPosition())
         end
         WaitSeconds(10)
     end
