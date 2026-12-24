@@ -278,8 +278,6 @@ UnitBlueprint{
             RackSalvoSize = 3,
             RackSlavedToTurret = false,
             RangeCategory = "UWRC_DirectFire",
-            -- 9.1s keeps the DPS from when the gatling cannon's busy state blocked this weapon (6.7s reload), but only while
-            -- stationary. That block cost more DPS while moving, as this weapon was rarely aimed in the gaps between salvos.
             RateOfFire = 10/91, --10/integer interval in ticks
             TargetPriorities = {
                 "TECH1 MOBILE",
