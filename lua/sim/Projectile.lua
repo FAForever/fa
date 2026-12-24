@@ -26,7 +26,7 @@ local CreateEmitterAtBone = CreateEmitterAtBone
 local CreateEmitterAtEntity = CreateEmitterAtEntity
 local EntityCategoryContains = EntityCategoryContains
 
-local GetTrueEnemyUnitsInSphere = import("/lua/utilities.lua").GetTrueEnemyUnitsInSphere
+local ApplyStun = import("/lua/utilities.lua").ApplyStun
 local DebugProjectileComponent = import("/lua/sim/projectiles/components/debugprojectilecomponent.lua").DebugProjectileComponent
 
 local ProjectileMethods = moho.projectile_methods
@@ -754,24 +754,6 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
         end
     end,
 
-    --- Stuns enemy units around the projectile. Does not need the launcher, which may be destroyed by now
-    ---@param self Projectile
-    ---@param buff BlueprintBuff
-    StunNearbyEnemies = function(self, buff)
-        local category = buff.TargetAllow and ParseEntityCategory(buff.TargetAllow) or categories.ALLUNITS
-        if buff.TargetDisallow then
-            category = category - ParseEntityCategory(buff.TargetDisallow)
-        end
-
-        local targets = GetTrueEnemyUnitsInSphere(self, self:GetPosition(), buff.Radius, category)
-        for _, target in targets or {} do
-            -- Exclude things currently flying around
-            if target.Layer ~= 'Air' then
-                target:SetStunned(buff.Duration or 1)
-            end
-        end
-    end,
-
     --- Called by Lua to process buffs on impact
     ---@param self Projectile
     ---@param target Unit
@@ -798,7 +780,8 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
                             target:AddBuff(v)
                         end
                     elseif v.BuffType == 'STUN' and v.Radius and v.Radius > 0 then
-                        self:StunNearbyEnemies(v)
+                        -- the stun doesn't need the launcher, which may be destroyed by now
+                        ApplyStun(self, v)
                     end
                 end
             end

@@ -196,6 +196,31 @@ function GetTrueEnemyUnitsInSphere(allyUnit, position, radius, categories)
     return unitsInRadius
 end
 
+--- Applies a buff of the type `STUN`, except to units that are flying
+---@param origin Unit | Projectile
+---@param buff BlueprintBuff     # Stuns the enemies of the origin if it has a radius, otherwise the origin itself
+---@param position? Vector       # Center of the stun, defaults to the position of the origin
+function ApplyStun(origin, buff, position)
+    local category = buff.TargetAllow and ParseEntityCategory(buff.TargetAllow) or categories.ALLUNITS
+    if buff.TargetDisallow then
+        category = category - ParseEntityCategory(buff.TargetDisallow)
+    end
+
+    local targets
+    if buff.Radius and buff.Radius > 0 then
+        targets = GetTrueEnemyUnitsInSphere(origin, position or origin:GetPosition(), buff.Radius, category)
+    elseif EntityCategoryContains(category, origin) then
+        targets = { origin }
+    end
+
+    -- Exclude things currently flying around
+    for _, target in targets or {} do
+        if target.Layer ~= 'Air' then
+            target:SetStunned(buff.Duration or 1)
+        end
+    end
+end
+
 ---@see GetDistanceBetweenTwoPoints2(x1, z1, x2, z2) # for a 2D option
 ---@param x1 number
 ---@param y1 number
