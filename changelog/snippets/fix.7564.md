@@ -1,1 +1,1 @@
-- Fix script errors when pausing UEF tech 3 air and naval factories that did not build yet, and when UEF engineering stations are destroyed right after their doors open (#7564).
+- Fix script errors when pausing UEF tech 3 air and naval factories that did not build yet, and when UEF engineering stations are destroyed right after their doors open. Mods can also create the Harms on land and the projectile `CIFEMP01` without an error (#7564).
