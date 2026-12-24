@@ -62,6 +62,7 @@ import tempfile
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote
 
@@ -386,7 +387,7 @@ class Status:
                 print(f"Could not delete the outdated status comment {comment_id}: {error}")
         self.stale = []
 
-    def save(self, updates, notify=None, attempt=0):
+    def save(self, updates, notify=None, attempt=0, again=None):
         """Merges the updates into the metadata, which is read again first so
         that fields written by a parallel run are kept, and writes the comment.
         A run that writes between that read and the write is handled by
@@ -396,7 +397,11 @@ class Status:
         finish in any order and can be run again.
 
         `notify` is (key, users, reason). It deletes and reposts the comment to
-        mention the users, once per key. Returns the URL of the comment."""
+        mention the users, once per key. Returns the URL of the comment.
+
+        When the write fails or is lost, `again` is called with the number of the
+        next attempt instead of writing the same updates, which may no longer be
+        right after what another run wrote."""
         if LIVE:
             fresh = self.gh.get_comment(self.id) if self.id else None
             if fresh:
@@ -447,7 +452,7 @@ class Status:
                         time.sleep(RETRY_DELAYS[attempt])
                     # Another run may have changed or reposted it since it was
                     # read, so the next attempt reads it again
-                    return self.save(updates, attempt=attempt + 1)
+                    return again(attempt=attempt + 1) if again else self.save(updates, attempt=attempt + 1)
         else:
             # The old comment is only deleted once its replacement exists, so
             # that a failed request never loses the approval and the history
@@ -455,28 +460,27 @@ class Status:
                 self.stale.append(self.id)
             self._read(self.gh.create_comment(self.pr, body))
         self._delete_stale()
-        unconfirmed.append((self, token, dict(updates)))
+        unconfirmed.append((self, token, dict(updates), again))
         return self.url
 
 
-# Writes of this run as (status, token, updates), see confirm_writes
+# Writes of this run as (status, token, updates, again), see confirm_writes
 unconfirmed = []
 
 
-def confirm_writes(again=None, rounds=3):
+def confirm_writes(rounds=3):
     """Writes the updates of this run again where a parallel run overwrote them.
 
     Two runs that read a status comment before either writes it would otherwise
     keep only the fields of the one that writes last. Called by the record and
-    deploy commands, whose fields are not recomputed by the next check. `again`
-    is called instead when the updates may no longer be right."""
+    deploy commands, whose fields are not recomputed by the next check."""
     for _ in range(rounds):
         if not unconfirmed:
             return
         pending = unconfirmed[:]
         unconfirmed.clear()
         time.sleep(CONFIRM_DELAY)
-        for status, token, updates in pending:
+        for status, token, updates, again in pending:
             with guarded(status.pr):
                 # The newest comment counts, a parallel run may have reposted it
                 status.id, status.data = None, {}
@@ -822,7 +826,7 @@ def stageable(cfg, pull_request):
     return pull_request["open"] and pull_request["base"] == "develop" and cfg["label"] in pull_request["labels"]
 
 
-def record(gh, cfg, name, event):
+def record(gh, cfg, name, event, attempt=0):
     """Records what an event changed, before the check runs. Jobs can finish in
     any order and can be run again, so an event that is outdated by now changes
     nothing"""
@@ -851,6 +855,8 @@ def record(gh, cfg, name, event):
     pr, action, sender = event["pull_request"], event["action"], event["sender"]["login"]
     labels = [label["name"] for label in pr["labels"]]
     status = Status(gh, cfg, pr["number"], pr["user"]["login"]).load()
+    # The state of the pull request may have changed by the time of another attempt
+    save = partial(status.save, attempt=attempt, again=partial(record, gh, cfg, name, event))
     approver = (status.data.get("approved") or {}).get("by")
     current = gh.pull_request(pr["number"])
     # A removal that is already recorded, or a later one
@@ -863,40 +869,41 @@ def record(gh, cfg, name, event):
         # Triage members can add labels too, only write access approves
         if gh.write_access(sender):
             updates["approved"] = {"sha": pr["head"]["sha"], "by": sender, "at": t}
-        status.save(updates)
+        save(updates)
 
     elif action == "unlabeled" and event["label"]["name"] == label:
         # Removing the label of a merged pull request is part of closing it
         if sender == BOT or pr.get("merged") or not status.id or label in current["labels"] or removal_known:
             return
-        status.save({"labeled": False, "removed": {"by": sender, "at": t}, "checking": False},
-                    (f"removed:{t}", {status.author, approver} - {sender},
-                     f"{sender} removed this pull request from staging"))
+        save({"labeled": False, "removed": {"by": sender, "at": t}, "checking": False},
+             (f"removed:{t}", {status.author, approver} - {sender},
+              f"{sender} removed this pull request from staging"))
 
     elif action == "edited":
         if stageable(cfg, current):
             # Retargeted to develop, which does not approve anything
-            status.save({"labeled": True, "removed": None, "final": None, "checking": True})
+            save({"labeled": True, "removed": None, "final": None, "checking": True})
         # Also when it was closed since, which starts no job with another base
         elif current["base"] != "develop" and status.data.get("labeled") and not removal_known:
-            status.save({"labeled": False, "removed": {"by": sender, "at": t, "retargeted": True}, "checking": False},
-                        (f"removed:{t}", {status.author, approver} - {sender},
-                         f"{sender} retargeted this pull request away from `develop`, so it is no longer staged"))
+            save({"labeled": False, "removed": {"by": sender, "at": t, "retargeted": True}, "checking": False},
+                 (f"removed:{t}", {status.author, approver} - {sender},
+                  f"{sender} retargeted this pull request away from `develop`, so it is no longer staged"))
 
     elif action == "closed" and (label in labels or status.data.get("labeled")):
         if pr.get("merged"):
-            merged_at = pr.get("merged_at") or t
-            status.save({"labeled": False, "final": "merged", "checking": False, **close_period(status.data, merged_at)})
+            # First, because `save` can record the event again
             if label in current["labels"]:
                 gh.remove_label(pr["number"], label)
+            merged_at = pr.get("merged_at") or t
+            save({"labeled": False, "final": "merged", "checking": False, **close_period(status.data, merged_at)})
         elif not current["open"]:
-            status.save({"labeled": False, "final": "closed", "removed": {"by": sender, "at": t}, "checking": False})
+            save({"labeled": False, "final": "closed", "removed": {"by": sender, "at": t}, "checking": False})
 
     elif action in ("synchronize", "reopened") and label in labels and stageable(cfg, current):
         updates = {"labeled": True, "removed": None, "final": None, "checking": True}
         if action == "synchronize":
             updates["pushed"] = {"by": sender, "at": t, "sha": pr["head"]["sha"]}
-        status.save(updates)
+        save(updates)
 
 
 def mentions(status, c, author):
@@ -1144,35 +1151,45 @@ def deploy(gh, cfg, result, staging, deployed_sha, previous, manual_by):
             if commit and commit not in included.values():
                 included[n] = commit
 
+    def report(n, attempt=0):
+        status = Status(gh, cfg, n, labeled.get(n, {}).get("author")).load()
+        if not status.id and n not in labeled:
+            return
+        data, notify = status.data, None
+        deployed = data.get("deployed")
+        if result == "success":
+            # Reports can finish in any order and can be run again
+            reported = [(data.get(field) or {}).get("at", "") for field in ("deployed", "left_out")]
+            if max(reported + [period["to"] for period in data.get("history", [])]) > t:
+                return
+            if n in included:
+                # The merge ended the testing
+                if data.get("final") == "merged":
+                    return
+                sha = included[n]
+                updates = close_period(data, t) if deployed and deployed["sha"] != sha else {}
+                since = deployed["since"] if deployed and deployed["sha"] == sha else t
+                updates.update(deployed={"sha": sha, "deploy_sha": deployed_sha, "at": t, "by": manual_by or None, "since": since},
+                               failed=None, left_out=None)
+            else:
+                updates = {**close_period(data, t), "failed": None}
+                if data.get("labeled"):
+                    state = (data.get("check") or {}).get("state")
+                    updates["left_out"] = {"reason": LEFT_OUT_REASONS.get(state, "it was not on the staging branch"), "at": t}
+                    if state == "conflict":
+                        approver = (data.get("approved") or {}).get("by")
+                        notify = (f"left-out:{staging}", [status.author, approver],
+                                  "this pull request was left out of the deployment because of a merge conflict")
+        elif n in included:
+            reason = "tests failed" if result == "tests" else "the deploy run failed"
+            updates = {"failed": {"reason": reason, "at": t, "run": RUN_URL}}
+        else:
+            return
+        status.save(updates, notify, attempt=attempt, again=partial(report, n))
+
     for n in sorted(set(included) | set(before) | set(labeled)):
         with guarded(n):
-            status = Status(gh, cfg, n, labeled.get(n, {}).get("author")).load()
-            if not status.id and n not in labeled:
-                continue
-            data, notify = status.data, None
-            deployed = data.get("deployed")
-            if result == "success":
-                if n in included:
-                    sha = included[n]
-                    updates = close_period(data, t) if deployed and deployed["sha"] != sha else {}
-                    since = deployed["since"] if deployed and deployed["sha"] == sha else t
-                    updates.update(deployed={"sha": sha, "deploy_sha": deployed_sha, "at": t, "by": manual_by or None, "since": since},
-                                   failed=None, left_out=None)
-                else:
-                    updates = {**close_period(data, t), "failed": None}
-                    if data.get("labeled"):
-                        state = (data.get("check") or {}).get("state")
-                        updates["left_out"] = {"reason": LEFT_OUT_REASONS.get(state, "it was not on the staging branch"), "at": t}
-                        if state == "conflict":
-                            approver = (data.get("approved") or {}).get("by")
-                            notify = (f"left-out:{staging}", [status.author, approver],
-                                      "this pull request was left out of the deployment because of a merge conflict")
-            elif n in included:
-                reason = "tests failed" if result == "tests" else "the deploy run failed"
-                updates = {"failed": {"reason": reason, "at": t, "run": RUN_URL}}
-            else:
-                continue
-            status.save(updates, notify)
+            report(n)
 
     # Before the check, which computes its own fields again each time
     confirm_writes()
@@ -1244,8 +1261,7 @@ def main(argv=None):
     elif args.command == "record":
         name, event = load_event()
         record(gh, cfg, name, event)
-        # The state of the pull request may have changed since, an approval stays right
-        confirm_writes((lambda: record(gh, cfg, name, event)) if name == "pull_request_target" else None)
+        confirm_writes()
     elif args.command == "deploy":
         if not args.result:
             parser.error("deploy requires --result")

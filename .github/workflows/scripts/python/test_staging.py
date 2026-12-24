@@ -482,7 +482,7 @@ class OutdatedEventsTest(StatusTest):
         self.gh.prs[1]["labels"].clear()
         self.overwrite(1, before)
         with quiet():
-            staging.confirm_writes(lambda: staging.record(self.gh, CONFIG, *labeled))
+            staging.confirm_writes()
         self.assertFalse(self.data(1)["labeled"])
 
     def test_overwritten_approval_is_written_again(self):
@@ -504,8 +504,8 @@ class OutdatedEventsTest(StatusTest):
         tip, before = self.stage_labeled(), self.comment(1)["body"]
         save = staging.Status.save
 
-        def overwritten(status, updates, notify=None):
-            save(status, updates, notify)
+        def overwritten(status, updates, notify=None, **options):
+            save(status, updates, notify, **options)
             staging.Status.save = save
             self.overwrite(1, before)
 
@@ -524,8 +524,8 @@ class OutdatedEventsTest(StatusTest):
         event.write_text(json.dumps(payload), encoding="utf-8")
         before = self.comment(1)["body"]
 
-        def overwritten_and_removed(status, updates, notify=None):
-            overwritten(status, updates, notify)
+        def overwritten_and_removed(status, updates, notify=None, **options):
+            overwritten(status, updates, notify, **options)
             self.gh.prs[1]["labels"].clear()
 
         staging.Status.save = overwritten_and_removed
@@ -562,7 +562,7 @@ class OutdatedEventsTest(StatusTest):
         self.record(removed)
         self.gh.create_comment(1, old["body"])
         with quiet():
-            staging.confirm_writes(lambda: staging.record(self.gh, CONFIG, *removed))
+            staging.confirm_writes()
         self.assertFalse(staging.Status(self.gh, CONFIG, 1).load().data["labeled"])
 
     def test_overwritten_approval_does_not_replace_a_later_one(self):
@@ -611,6 +611,83 @@ class ParallelWritesTest(StatusTest):
                 self.assertRaises(RuntimeError):
             status.save({"checking": True})
         self.assertEqual(failed.call_count, 3)
+
+    def fail_edit(self, meanwhile=lambda: None):
+        """The next edit gets no answer, after what another run did `meanwhile`"""
+        def failed(*args):
+            self.gh.edit_comment = edit
+            meanwhile()
+            raise RuntimeError("gh api failed: gh: Bad Gateway (HTTP 502)")
+        edit, self.gh.edit_comment = self.gh.edit_comment, failed
+
+    def test_label_whose_edit_fails_during_its_removal(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.handle(self.drop_label(1))
+        labeled = self.add_label(1)
+        self.fail_edit(lambda: self.record(self.drop_label(1, "other")))
+        self.record(labeled)
+        self.assertFalse(self.data(1)["labeled"])
+        self.assertEqual(self.data(1)["removed"]["by"], "other")
+
+    def test_closing_whose_edit_fails_during_the_reopening(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.gh.prs[1]["open"] = False
+        closed = self.event(1, "closed")
+        def reopen():
+            self.gh.prs[1]["open"] = True
+            self.record(self.event(1, "reopened"))
+        self.fail_edit(reopen)
+        self.record(closed)
+        self.assertTrue(self.data(1)["labeled"])
+        self.assertIsNone(self.data(1)["final"])
+
+    def test_merge_whose_edit_fails(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.gh.prs[1]["open"] = False
+        self.fail_edit()
+        # GitHub answers with 404 when the label is removed twice
+        with mock.patch.object(self.gh, "remove_label", mock.Mock(side_effect=self.gh.remove_label)) as remove:
+            self.record(self.event(1, "closed", merged=True))
+        self.assertEqual(remove.call_count, 1)
+        self.assertEqual(self.data(1)["final"], "merged")
+
+    def test_record_whose_edits_keep_failing(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.gh.prs[1]["open"] = False
+        failed = mock.Mock(side_effect=RuntimeError("gh api failed: gh: Bad Gateway (HTTP 502)"))
+        with mock.patch.object(self.gh, "edit_comment", failed), self.assertRaises(RuntimeError):
+            self.record(self.event(1, "closed"))
+        self.assertEqual(failed.call_count, 3)
+
+    def test_merge_during_a_report(self):
+        for lost in ("failed", "overwritten"):
+            with self.subTest(lost):
+                n = len(self.gh.prs) + 1
+                head = self.open(n, f"{n}.txt")
+                self.handle(self.add_label(n))
+                tip = self.stage_labeled()
+                def merge():
+                    self.gh.prs[n]["open"] = False
+                    self.record(self.event(n, "closed", merged=True))
+                if lost == "failed":
+                    self.fail_edit(merge)
+                else:
+                    # The job of the merge read the comment before the report wrote it
+                    edit = self.gh.edit_comment
+                    def overwritten(comment_id, body):
+                        self.gh.edit_comment = edit
+                        merge()
+                        merged, answer = self.comment(n)["body"], edit(comment_id, body)
+                        edit(comment_id, merged)
+                        return answer
+                    self.gh.edit_comment = overwritten
+                self.deploy(tip)
+                self.assertFalse(self.data(n).get("deployed"))
+                self.assertEqual(self.data(n)["final"], "merged")
 
     def test_first_label_during_a_check(self):
         head = self.open(1, "a.txt")
@@ -1011,6 +1088,62 @@ class RepeatedReportTest(StatusTest):
             staging.deploy(self.gh, CONFIG, "success", tip, deployed, "", "")
         self.assertEqual(self.data(1)["deployed"]["at"], "2026-11-20T11:00:00Z")
         self.assertEqual(self.data(1)["deployed"]["since"], "2026-11-20T11:00:00Z")
+
+    def report(self, tip, date, previous=""):
+        """The report of a deployment that was committed at a date"""
+        run("switch", "--quiet", "--detach", tip, cwd=self.repo)
+        deployed = self.commit("version.txt", date, date=date)
+        with quiet():
+            staging.deploy(self.gh, CONFIG, "success", tip, deployed, previous, "")
+
+    def test_older_report_after_a_later_one(self):
+        self.open(1, "a.txt", trusted=True)
+        self.handle(self.add_label(1))
+        first = self.stage_labeled()
+        new = self.push(1, "a.txt", "more")
+        self.handle(self.event(1, "synchronize", "author1"))
+        self.report(self.stage_labeled(), "2026-11-20T12:00:00Z", first)
+        self.report(first, "2026-11-20T11:00:00Z")
+        self.assertEqual(self.data(1)["deployed"]["sha"], new)
+        self.assertFalse(self.data(1).get("history"))
+
+    def test_older_report_after_one_that_left_it_out(self):
+        for labeled in (True, False):
+            with self.subTest(labeled=labeled):
+                n = len(self.gh.prs) + 1
+                self.open(n, f"{n}.txt")
+                self.handle(self.add_label(n))
+                first = self.stage_labeled()
+                self.report(first, "2026-11-20T11:00:00Z")
+                second = self.revert(first)
+                if not labeled:
+                    self.handle(self.drop_label(n))
+                self.report(second, "2026-11-20T12:00:00Z", first)
+                known = self.data(n)["history"]
+                self.assertEqual(len(known), 1)
+                self.report(first, "2026-11-20T11:00:00Z")
+                self.assertFalse(self.data(n)["deployed"])
+                self.assertEqual(self.data(n)["history"], known)
+
+    def test_never_deployed_and_left_out_by_a_later_report(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        first = self.stage_labeled()
+        self.report(self.revert(first), "2026-11-20T12:00:00Z")
+        self.report(first, "2026-11-20T11:00:00Z")
+        self.assertFalse(self.data(1)["deployed"])
+        self.assertEqual(self.data(1)["left_out"]["at"], "2026-11-20T12:00:00Z")
+
+    def test_report_after_the_merge(self):
+        head = self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        tip = self.stage_labeled()
+        self.deploy(tip)
+        self.gh.prs[1]["open"] = False
+        self.handle(self.event(1, "closed", merged=True))
+        self.deploy(tip)
+        self.assertFalse(self.data(1)["deployed"])
+        self.assertEqual([period["sha"] for period in self.data(1)["history"]], [head])
 
 
 class ReplacedCheckTest(StatusTest):
