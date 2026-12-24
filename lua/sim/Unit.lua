@@ -5314,8 +5314,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self.Trash:Add(ForkThread(self.OnDetachedFromTransportThread, self, transport, bone))
         self:MarkWeaponsOnTransport(false)
 
-        -- keep a shield off that was off before, unless it was switched on during the flight
-        if self.ShieldEnabledBeforeTransport ~= false or self:GetScriptBit('RULEUTC_ShieldToggle') then
+        -- keep a shield off that was off before. It can't be toggled during the flight, because the engine ignores the
+        -- toggles of a unit that is attached to a transport
+        if self.ShieldEnabledBeforeTransport ~= false then
             self:EnableShield()
         end
         self.ShieldEnabledBeforeTransport = nil
