@@ -1,1 +1,1 @@
-- Fix mods that loop over the categories or weapons of all units failing to load with dummy and campaign units (#7361).
+- Fix the game not loading with mods that loop over the weapons of all units or the categories of all projectiles, such as Patch19 (#7361).

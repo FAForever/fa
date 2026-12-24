@@ -941,8 +941,8 @@ function PreModBlueprints(all_bps)
             bp.ModWeapon = nil
         end
 
-        -- Dummy, cinematic and campaign units can lack these lists, and mods loop over them. The other tables stay
-        -- missing: reading them gives nil, but `if bp.Economy then` would take an empty one for that of a real unit
+        -- More than half of the units have no `Weapon`, and mods loop over these lists. The other tables stay missing:
+        -- reading them gives nil, but `if bp.Economy then` would take an empty one for a real one
         bp.Categories = bp.Categories or {}
         bp.CategoriesHash = bp.CategoriesHash or {}
         bp.Weapon = bp.Weapon or {}
