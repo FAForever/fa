@@ -919,7 +919,7 @@ function Open(parent)
     Handle:Open(parent, function(frame, close)
         return CustomLobbyUnitSelect(frame, {
             initial = launch.Restrictions() or {},
-            editable = CustomLobbyLocalModel.GetSingleton().IsHost(),
+            editable = CustomLobbyLocalModel.GetSingleton().IsHost() and not CustomLobbyController.OptionsLocked(),
             activeMods = Mods.GetGameMods(launch.GameMods()),
             onConfirm = function(keys)
                 CustomLobbyController.RequestSetRestrictions(keys)

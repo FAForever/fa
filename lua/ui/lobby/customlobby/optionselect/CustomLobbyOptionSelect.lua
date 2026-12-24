@@ -44,6 +44,13 @@
 --   │            │  │ preview │ facts          │  │            │
 --   └────────────┘  └─────────┴────────────────┘  └────────────┘
 --
+-- Who doesn't host, and the host while everyone is ready, gets the same dialog to look at (`Viewing`): the mods, the
+-- picked map and the options, but no list of maps. It follows what the host changes. Only the player's own UI mods can
+-- be switched, and OK applies those.
+--
+--   Mods            Selected map      Options
+--   ┌────────────┐  ┌──────────────┐  ┌────────────┐
+--
 -- The dialog has a fixed size, since the lists make their rows for it. When the game's window changes, it is opened
 -- anew with everything the player has picked so far.
 --
@@ -98,6 +105,9 @@ local RestTime = 0.12
 local WideShares = { 0.21, 0.25, 0.23, 0.31 }
 --- And mods, map with the picked map under it, options.
 local NarrowShares = { 0.25, 0.40, 0.35 }
+--- To look at: mods, picked map, options.
+local ViewingShares = { 0.29, 0.32, 0.39 }
+local ViewingWidth = 1240
 local MinDetails = 280          -- unscaled: what the picked map needs for a column of its own
 local ResizeRest = 0.2          -- in seconds, until the game's window counts as resized
 
@@ -119,6 +129,8 @@ local Handle = CustomLobbyDialog.CreateHandle()
 ---@field Trash TrashBag
 ---@field DialogWidth number
 ---@field DialogHeight number
+---@field Viewing boolean                         # only the own UI mods can be changed
+---@field SetupObserver LazyVar                   # viewing: what the host changes
 ---@field Shares number[]
 ---@field View UICustomLobbyOptionSelectView | false
 ---@field Narrow boolean                          # the picked map stands under the maps
@@ -140,10 +152,10 @@ local Handle = CustomLobbyDialog.CreateHandle()
 ---@field CloseButton Group
 ---@field NameRow Group
 ---@field NameLabel Text
----@field NameBox Edit
+---@field NameBox Edit | Text
 ---@field Columns UICustomLobbyPickerColumn[]
 ---@field ModColumn UICustomLobbyModColumn
----@field MapColumn UICustomLobbyMapSelect
+---@field MapColumn UICustomLobbyMapSelect | false
 ---@field MapDetails UICustomLobbyMapDetails
 ---@field OptionColumn UICustomLobbyOptionColumn
 ---@field Line Bitmap
@@ -158,18 +170,20 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param onConfirm fun(result: UICustomLobbyOptionSelectResult)
     ---@param onCancel fun()
     ---@param view? UICustomLobbyOptionSelectView
-    __init = function(self, parent, current, onConfirm, onCancel, view)
+    ---@param viewing? boolean
+    __init = function(self, parent, current, onConfirm, onCancel, view, viewing)
         Group.__init(self, parent, "CustomLobbyOptionSelect")
         self.Trash = TrashBag()
         self.OnConfirmCb = onConfirm
+        self.Viewing = viewing or false
         self.WasReset = current.WasReset
         self.PendingMap = false
         self.PickedAt = 0
         self.MapThread = false
 
-        self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(MaxWidth, MaxHeight)
-        self.Shares = WideShares
-        self.Narrow = self:ColumnWidth(3) < MinDetails
+        self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(self.Viewing and ViewingWidth or MaxWidth, MaxHeight)
+        self.Shares = self.Viewing and ViewingShares or WideShares
+        self.Narrow = not self.Viewing and self:ColumnWidth(3) < MinDetails
         if self.Narrow then
             self.Shares = NarrowShares
         end
@@ -187,17 +201,26 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.NameRow = Group(self, "NameRow")
         Style.Frame(self.NameRow)
         self.NameLabel = Controls.CreateCaption(self.NameRow, "<LOC customlobby_0052>Game title")
-        self.NameBox = Controls.CreateSearchBox(self, current.Title, "The name of the game in the game list.",
-            function() end, function() self:Confirm() end, "<LOC customlobby_0052>Game title")
-        self.NameBox:SetMaxChars(CustomLobbyController.MaxTitleLength)
+        if self.Viewing then
+            self.NameBox = UIUtil.CreateText(self, current.Title, Style.Size.Label, Style.Font.Body)
+            self.NameBox:SetColor(Style.Color.TextBright)
+            self.NameBox:DisableHitTest()
+        else
+            self.NameBox = Controls.CreateSearchBox(self, current.Title, "The name of the game in the game list.",
+                function() end, function() self:Confirm() end, "<LOC customlobby_0052>Game title")
+            self.NameBox:SetMaxChars(CustomLobbyController.MaxTitleLength)
+        end
 
-        self.ModColumn = CustomLobbyModColumn.Create(self, current.Mods, function(selection) self:OnModsPicked(selection) end)
-        self.MapColumn = CustomLobbyMapSelect.Create(self, self.ScenarioFile, function(scenario) self:OnMapPicked(scenario) end)
+        self.ModColumn = CustomLobbyModColumn.Create(self, current.Mods,
+            function(selection) self:OnModsPicked(selection) end, self.Viewing)
+        self.MapColumn = not self.Viewing
+            and CustomLobbyMapSelect.Create(self, self.ScenarioFile, function(scenario) self:OnMapPicked(scenario) end) or false
         self.MapDetails = CustomLobbyMapDetails.Create(self, self.Narrow)
         self.OptionColumn = CustomLobbyOptionColumn.Create(self, self:ColumnWidth(table.getn(self.Shares)), self.Values,
             function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
-            function() self:ResetOptions() end)
-        self.Columns = { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
+            not self.Viewing and function() self:ResetOptions() end or nil)
+        self.Columns = self.Viewing and { self.ModColumn, self.MapDetails, self.OptionColumn }
+            or { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
         self.View = view or false
 
         self.Line = Style.Divider(self)
@@ -205,11 +228,11 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.Warning:SetColor(Style.Color.NegativeSoft)
         self.Warning:DisableHitTest()
         self.CancelButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC _Cancel>Cancel", Title = "<LOC _Cancel>Cancel", Body = "Leave the game as it is.",
+            Label = "<LOC _Cancel>Cancel", Title = "<LOC _Cancel>Cancel", Body = self.Viewing and "<LOC customlobby_0121>Keep the UI mods you had." or "Leave the game as it is.",
             OnClick = onCancel,
         })
         self.ConfirmButton = Controls.CreatePlateButton(self, {
-            Label = "<LOC _Ok>OK", Primary = true, Title = "<LOC _Ok>OK", Body = "Play with the picked mods, map and options.",
+            Label = "<LOC _Ok>OK", Primary = true, Title = "<LOC _Ok>OK", Body = self.Viewing and "<LOC customlobby_0120>Use the picked UI mods." or "Play with the picked mods, map and options.",
             OnClick = function() self:Confirm() end,
         })
     end,
@@ -232,8 +255,13 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         Layouter(self.CloseButton):AtRightIn(self, Pad - 6):AtTopIn(self, TitleTop - 2):End()
         Layouter(self.NameRow):AtLeftIn(self, Pad + CardGap):AtRightIn(self, Pad + CardGap):AtTopIn(self, NameTop):Height(NameHeight):End()
         Layouter(self.NameLabel):AtLeftIn(self.NameRow, 4):AtVerticalCenterIn(self.NameRow):End()
-        Layouter(self.NameBox):AnchorToRight(self.NameLabel, 20):AtRightIn(self.NameRow):AtVerticalCenterIn(self.NameRow):Height(Controls.SearchHeight):End()
-        self.NameBox.Width:Set(function() return self.NameBox.Right() - self.NameBox.Left() end)
+        Layouter(self.NameBox):AnchorToRight(self.NameLabel, 20):AtRightIn(self.NameRow):AtVerticalCenterIn(self.NameRow):End()
+        if self.Viewing then
+            self.NameBox:SetClipToWidth(true)
+        else
+            LayoutHelpers.SetHeight(self.NameBox, Controls.SearchHeight)
+            self.NameBox.Width:Set(function() return self.NameBox.Right() - self.NameBox.Left() end)
+        end
 
         local left = Pad + CardGap
         for index, column in ipairs(self.Narrow and { self.ModColumn, self.MapColumn, self.OptionColumn } or self.Columns) do
@@ -271,6 +299,43 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self:ShowOptions()
         self:ShowMap(self.ScenarioFile and CustomLobbyMapCatalog.LoadInfo(self.ScenarioFile) or nil)
         self:FollowWindow()
+        if self.Viewing then
+            self:FollowHost()
+        end
+    end,
+
+    --- Shows what the host changes, as long as the dialog is open. Keeps the UI mods the player has picked in it.
+    ---@param self UICustomLobbyOptionSelect
+    FollowHost = function(self)
+        local setup = self.Trash:Add(LazyVarCreate(false))
+        setup:Set(function() return Current() end)
+        self.SetupObserver = self.Trash:Add(LazyVarDerive(setup, function(setupLazy)
+            local now = setupLazy()
+            self.NameBox:SetText(now.Title)
+            local changed = not table.equal(now.Values, self.Values)
+            for key in table.copy(self.Values) do
+                self.Values[key] = nil
+            end
+            for key, value in now.Values do
+                self.Values[key] = value
+            end
+            local gameMods = ModUtilities.FilterSimMods(now.Mods)
+            if not table.equal(gameMods, self.GameMods) then
+                changed = true
+                self.GameMods = gameMods
+                self.ModOptions = OptionUtil.GetModOptions(gameMods)
+                self.ModColumn:SetGameMods(gameMods)
+            end
+            if now.ScenarioFile ~= self.ScenarioFile then
+                changed = true
+                self.ScenarioFile = now.ScenarioFile
+                self.MapOptions = CustomLobbyMapCatalog.LoadOptions(self.ScenarioFile)
+                self:ShowMap(self.ScenarioFile and CustomLobbyMapCatalog.LoadInfo(self.ScenarioFile) or nil)
+            end
+            if changed then
+                self:ShowOptions()
+            end
+        end))
     end,
 
     --- Has the dialog opened anew once the game's window has another size.
@@ -321,7 +386,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         end
         local result, view = self:Result(), { Mods = viewOf(self.ModColumn), Options = viewOf(self.OptionColumn) }
         -- from a thread of its own: this one ends with the dialog
-        ForkThread(function() OpenWith(nil, result, view) end)
+        local viewing = self.Viewing
+        ForkThread(function() OpenWith(nil, result, view, viewing) end)
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -330,7 +396,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.MapDetails:SetScenario(scenario)
         local problem = self.MapDetails.Problem
         self.Warning:SetText(problem or "")
-        self.ConfirmButton:SetEnabled(not problem)
+        self.ConfirmButton:SetEnabled(self.Viewing or not problem)
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -440,6 +506,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     OnDialogKey = function(self, keyCode)
         if keyCode == UIUtil.VK_ENTER then
             self:Confirm()
+        elseif self.Viewing then
+            return
         elseif keyCode == UIUtil.VK_UP then
             self.MapColumn:PickNext(-1)
         elseif keyCode == UIUtil.VK_DOWN then
@@ -450,7 +518,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param self UICustomLobbyOptionSelect
     Confirm = function(self)
         self:ApplyPendingMap()
-        if self.MapDetails.Problem then
+        if self.MapDetails.Problem and not self.Viewing then
             return
         end
         self.OnConfirmCb(self:Result())
@@ -467,7 +535,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
 --- What the dialog starts from: the game as it is, and this player's own UI mods.
 ---@return UICustomLobbyOptionSelectResult
-local function Current()
+function Current()
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local mods = table.copy(launch.GameMods() or {})
     for uid in ModUtilities.GetSelectedUIMods() do
@@ -522,19 +590,25 @@ end
 ---@param parent? Control
 ---@param start UICustomLobbyOptionSelectResult
 ---@param view? UICustomLobbyOptionSelectView
-function OpenWith(parent, start, view)
+---@param viewing? boolean
+function OpenWith(parent, start, view, viewing)
     Handle:Open(parent, function(frame, close)
         return CustomLobbyOptionSelect(frame, start, function(result)
-            Apply(result)
+            if viewing then
+                ModUtilities.SetSelectedUIMods(result.Mods)
+            else
+                Apply(result)
+            end
             close()
-        end, close, view)
+        end, close, view, viewing)
     end)
 end
 
 --- Opens the options dialog over `parent`.
 ---@param parent? Control
-function Open(parent)
-    OpenWith(parent, Current())
+---@param viewing? boolean      # for who can't change the game
+function Open(parent, viewing)
+    OpenWith(parent, Current(), nil, viewing)
 end
 
 --- Closes the dialog if open.

@@ -341,7 +341,7 @@ local CustomLobbyModList = ClassUI(Group) {
         end
 
         row.Name:SetText(mod.title or mod.name or "?")
-        row.Name:SetColor(not canToggle and DisabledNameColor or on and EnabledNameColor or OffNameColor)
+        row.Name:SetColor(not canToggle and (self.Compact and on and Style.Color.TextBody or DisabledNameColor) or on and EnabledNameColor or OffNameColor)
 
         local badge = TypeBadges[mod.type] or TypeBadges.GAME
         if self.Compact and badge.color ~= Style.Color.Negative then

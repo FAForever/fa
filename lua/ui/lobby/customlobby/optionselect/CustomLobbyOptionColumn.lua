@@ -27,6 +27,8 @@
 -- A row is `label … [value]`; the row of an option that is not at its default has a bar at its start and a
 -- tinted ground, like a mod that is on but in another colour. The column doesn't own the values: it reads and writes the table the dialog hands it.
 --
+-- For who can't change the game it is `ReadOnly`: the values are text, and there is no reset.
+--
 -- The list is the native `Grid`, which hides the rows outside of it, so the drop-downs are made once and stay.
 -- The rows are built anew only when the filter or the options change, never for a changed value: that would
 -- destroy the drop-down in use.
@@ -63,6 +65,7 @@ local AllTab, ChangedTab = 1, 2
 ---@field Options ScenarioOption[]
 
 ---@class UICustomLobbyOptionColumn : UICustomLobbyPickerColumn
+---@field ReadOnly boolean                       # the values stand there as text
 ---@field ContentWidth number                     # unscaled, of a row
 ---@field Sections UICustomLobbyOptionSection[]
 ---@field Values table<string, any>
@@ -79,10 +82,11 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param width number                         # unscaled, of the column
     ---@param values table<string, any>            # read and written
     ---@param onUnits fun()                        # opens the unit restrictions
-    ---@param onReset fun()
+    ---@param onReset? fun()                      # without it the column is read-only
     __init = function(self, parent, width, values, onUnits, onReset)
         CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC _Options>Options", Sign = 'settings' })
         self.ContentWidth = width - ScrollGap - 6     -- the body stands in its frame by 3
+        self.ReadOnly = not onReset
         self.Sections = {}
         self.Values = values
         self.Scrollbar = false
@@ -93,16 +97,18 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
             { Title = "<LOC customlobby_0055>Changed", Body = "Only the options that are not at their default." },
         }, function() self:Relist() end)
         self:SetSearch("", "Filter the options by name.", function() self:Relist() end)
-        self:SetFooter({
-            {
-                Sign = 'units', Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units", Body = "Restrict units.",
-                OnClick = onUnits,
-            },
-            {
+        local footer = { {
+            Sign = 'units', Label = "<LOC tooltipui0211>Units", Title = "<LOC tooltipui0211>Units",
+            Body = self.ReadOnly and "<LOC customlobby_0123>See which units are restricted." or "Restrict units.",
+            OnClick = onUnits,
+        } }
+        if onReset then
+            table.insert(footer, {
                 Label = "<LOC _Reset>Reset", Title = "<LOC _Reset>Reset", Body = "Set every option to its default value.",
                 OnClick = onReset,
-            },
-        })
+            })
+        end
+        self:SetFooter(footer)
 
         self.RowHeight = math.max(MinRowHeight, CustomLobbyView.GetRowHeight())
         self.Grid = Grid(self.Body, self.ContentWidth, self.RowHeight)
@@ -139,7 +145,15 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param sections UICustomLobbyOptionSection[]
     SetSections = function(self, sections)
         self.Sections = sections
+        if not self.Ready then
+            return
+        end
+        -- stays where it was scrolled to
+        local _, _, top = self.Grid:GetScrollValues("Vert")
         self:Relist()
+        if top and self.Grid:IsScrollable("Vert") then
+            self.Grid:ScrollSetTop("Vert", top)
+        end
     end,
 
     --- Lists the options that pass the tab and the search.
@@ -203,7 +217,9 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
         end
         self.Tabs[AllTab]:SetLabel(LOCF("<LOC customlobby_0053>All (%d)", all))
         self.Tabs[ChangedTab]:SetLabel(LOC("<LOC customlobby_0055>Changed") .. " (" .. changed .. ")")
-        self.Footer[2]:SetEnabled(changed > 0)
+        if not self.ReadOnly then
+            self.Footer[2]:SetEnabled(changed > 0)
+        end
     end,
 
     ---@param self UICustomLobbyOptionColumn
@@ -236,19 +252,35 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
 
         local line = Style.Divider(row)
 
-        local combo = Controls.CreateCombo(row, 10)
-        combo:AddItems(OptionUtil.ValueLabels(option),
-            OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values)))
-        combo.OnClick = function(_, index)
-            self.Values[option.key] = OptionUtil.ValueKeyOf(option.values[index])
-            self:PaintRow(ground, edge, option)
-            self:PaintCounts()
+        local labels = OptionUtil.ValueLabels(option)
+        local current = OptionUtil.FindValueIndex(option, OptionUtil.GetCurrentValueKey(option, self.Values))
+        local combo
+        if self.ReadOnly then
+            combo = UIUtil.CreateText(row, labels[current] or "", Style.Size.Label, Style.Font.Body)
+            combo:SetColor(Style.Color.TextBright)
+            combo:DisableHitTest()
+        else
+            combo = Controls.CreateCombo(row, 10)
+            combo:AddItems(labels, current)
+            combo.OnClick = function(_, index)
+                self.Values[option.key] = OptionUtil.ValueKeyOf(option.values[index])
+                self:PaintRow(ground, edge, option)
+                self:PaintCounts()
+            end
         end
 
         Layouter(ground):Fill(row):End()
         Layouter(edge):AtLeftIn(row):AtTopIn(row):AtBottomIn(row):Width(EdgeWidth):Over(row, 2):End()
         Layouter(line):AtLeftIn(row):AtRightIn(row):AtBottomIn(row):Height(1):Over(row, 2):End()
-        Layouter(combo):AtRightIn(row, 2):AtVerticalCenterIn(row):Width(math.floor(self.ContentWidth * ComboShare)):Over(row, 3):End()
+        Layouter(combo):AtRightIn(row, self.ReadOnly and 8 or 2):AtVerticalCenterIn(row):Over(row, 3):End()
+        if self.ReadOnly then
+            -- at the right edge, and cut off where it would take more than its share
+            local most = LayoutHelpers.ScaleNumber(math.floor(self.ContentWidth * ComboShare))
+            combo:SetClipToWidth(true)      -- sets a width of its own, so it goes first
+            combo.Width:Set(function() return math.min(most, math.ceil(combo.TextAdvance())) end)
+        else
+            LayoutHelpers.SetWidth(combo, math.floor(self.ContentWidth * ComboShare))
+        end
         Layouter(label):AtLeftIn(row, LabelLeft):AnchorToLeft(combo, 6):AtVerticalCenterIn(row):Over(row, 3):End()
         label:SetClipToWidth(true)
         label:SetColor(Style.Color.TextBody)
@@ -275,7 +307,7 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
 ---@param width number
 ---@param values table<string, any>
 ---@param onUnits fun()
----@param onReset fun()
+---@param onReset? fun()
 ---@return UICustomLobbyOptionColumn
 Create = function(parent, width, values, onUnits, onReset)
     return CustomLobbyOptionColumn(parent, width, values, onUnits, onReset)

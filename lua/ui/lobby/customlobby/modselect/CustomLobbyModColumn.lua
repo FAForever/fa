@@ -25,7 +25,7 @@
 --
 -- It works on a selection of its own and owns no synced state: `OnChanged` hands every new selection to the
 -- dialog, which applies it on OK. Requirements and conflicts are resolved by `ModUtilities`. The dialog with
--- the details of each mod is `CustomLobbyModSelect`, for the players who aren't the host and the main menu.
+-- the details of each mod is `CustomLobbyModSelect`, for the main menu.
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -47,6 +47,7 @@ local TooltipMaxChars = 400
 
 ---@class UICustomLobbyModColumn : UICustomLobbyPickerColumn
 ---@field Selection UIModSelection
+---@field Viewing boolean                   # the sim mods are the host's: only those that are on, and they stay on
 ---@field ListedFirst UIModSelection         # the selection the list is sorted by
 ---@field OnChanged fun(selection: UIModSelection)
 ---@field List UICustomLobbyModList
@@ -61,18 +62,21 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param parent Control
     ---@param selection UIModSelection
     ---@param onChanged fun(selection: UIModSelection)
-    __init = function(self, parent, selection, onChanged)
+    ---@param viewing? boolean
+    __init = function(self, parent, selection, onChanged, viewing)
         CustomLobbyPickerColumn.__init(self, parent, { Title = "Mods", Sign = 'mods' })
         self.Selection = table.copy(selection)
         self.ListedFirst = self.Selection
         self.OnChanged = onChanged
+        self.Viewing = viewing or false
         self.Mods = CustomLobbyModCatalog.GetMods()
         self.Filtered = {}
         self.Ready = false
 
         self:SetTabs({
             { Title = "UI", Body = "Your own mods. They change only your interface; every player has their own." },
-            { Title = "Sim", Body = "The mods of the game. They change it for everyone, so every player needs them, and the game is unranked." },
+            { Title = "Sim", Body = self.Viewing and "<LOC customlobby_0122>The mods of the game, which the host picks."
+                or "The mods of the game. They change it for everyone, so every player needs them, and the game is unranked." },
         }, function() self:Relist() end)
         self:SetSearch("", "Filter the list by mod name or author.", function() self:Relist() end, {
             Sign = 'folder', Label = "<LOC customlobby_0040>Presets", Title = "<LOC lobui_0424>Presets", Body = "Save this selection of mods, or load a saved one.",
@@ -90,6 +94,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
         })
 
         self.List = CustomLobbyModList.Create(self.Body, true)
+        self.List:SetCanToggle(function(mod) return self:CanSwitch(mod) end)
         self.List.OnToggle = function(mod, checked) self:Switch(mod, checked) end
         self.List.OnSelect = function(mod)
             self.List:SetSelection(false)
@@ -138,7 +143,8 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
         for _, mod in self.Mods do
             local text = string.lower((mod.title or "") .. " " .. (mod.author or ""))
             if mod.type ~= 'BLACKLISTED' and mod.type ~= 'NO_DEPENDENCY' and (mod.ui_only and true or false) == uiOnly
-                and (search == "" or string.find(text, search, 1, true)) then
+                and (search == "" or string.find(text, search, 1, true))
+                and (uiOnly or not self.Viewing or self.Selection[mod.uid]) then
                 table.insert(self.Filtered, mod)
             end
         end
@@ -179,13 +185,18 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
                 off = true
             end
         end
-        self.Footer[1]:SetEnabled(off)
-        self.Footer[2]:SetEnabled(on)
+        local locked = self.Viewing and self.ActiveTab == SimTab
+        self.Footer[1]:SetEnabled(off and not locked)
+        self.Footer[2]:SetEnabled(on and not locked)
     end,
 
     ---@param self UICustomLobbyModColumn
     ---@param selection UIModSelection
     SetSelection = function(self, selection)
+        if self.Viewing then
+            -- a preset or a requirement may bring sim mods along
+            selection = table.assimilate(table.copy(ModUtilities.FilterUIMods(selection)), ModUtilities.FilterSimMods(self.Selection))
+        end
         self.Selection = selection
         self:Paint()
         self.OnChanged(selection)
@@ -195,8 +206,26 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param mod UILobbyModInfo
     ---@param on boolean
     Switch = function(self, mod, on)
+        if not self:CanSwitch(mod) then
+            return
+        end
         self:SetSelection(on and ModUtilities.ResolveEnable(self.Selection, mod.uid)
             or ModUtilities.ResolveDisable(self.Selection, mod.uid))
+    end,
+
+    ---@param self UICustomLobbyModColumn
+    ---@param mod UILobbyModInfo
+    ---@return boolean
+    CanSwitch = function(self, mod)
+        return not self.Viewing or mod.ui_only and true or false
+    end,
+
+    --- Takes over the sim mods of the game, next to the UI mods picked here.
+    ---@param self UICustomLobbyModColumn
+    ---@param gameMods UIModSelection
+    SetGameMods = function(self, gameMods)
+        self.Selection = table.assimilate(table.copy(ModUtilities.FilterUIMods(self.Selection)), gameMods)
+        self:Relist()
     end,
 
     ---@param self UICustomLobbyModColumn
@@ -279,7 +308,8 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
 ---@param parent Control
 ---@param selection UIModSelection
 ---@param onChanged fun(selection: UIModSelection)
+---@param viewing? boolean
 ---@return UICustomLobbyModColumn
-Create = function(parent, selection, onChanged)
-    return CustomLobbyModColumn(parent, selection, onChanged)
+Create = function(parent, selection, onChanged, viewing)
+    return CustomLobbyModColumn(parent, selection, onChanged, viewing)
 end

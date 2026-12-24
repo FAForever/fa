@@ -46,7 +46,6 @@ local Group = import("/lua/maui/group.lua").Group
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
 local CustomLobbyOptionsPanel = import("/lua/ui/lobby/customlobby/config/customlobbyoptionspanel.lua")
-local CustomLobbyModSelect = import("/lua/ui/lobby/customlobby/modselect/customlobbymodselect.lua")
 local CustomLobbyOptionSelect = import("/lua/ui/lobby/customlobby/optionselect/customlobbyoptionselect.lua")
 local CustomLobbyPresetSelect = import("/lua/ui/lobby/customlobby/presetselect/customlobbypresetselect.lua")
 local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
@@ -250,15 +249,14 @@ local CustomLobbyConfigInterface = ClassUI(Group) {
     end,
 
     --- Creates the buttons under the options. The host's one opens the setup of the game while it can be changed;
-    --- for everyone else it is the way to their own UI mods, as in the FAF lobby.
+    --- everyone else sees the setup there and picks their own UI mods.
     ---@param self UICustomLobbyConfigInterface
     CreateButtons = function(self)
         self.OptionsButton = Controls.CreatePlateButton(self, {
             Sign = 'settings', Label = "<LOC _Options>Options", Title = "<LOC _Options>Options",
-            Body = "The host sets up the game here: its map, mods, options and unit restrictions. The other players pick their own UI mods.",
+            Body = "<LOC customlobby_0124>The game: its map, mods, options and unit restrictions. The host sets them up, everyone else sees them here and picks their own UI mods.",
             OnClick = function()
-                local dialog = self.CanEditSetup() and CustomLobbyOptionSelect or CustomLobbyModSelect
-                dialog.Open(GetFrame(0))
+                CustomLobbyOptionSelect.Open(GetFrame(0), not self.CanEditSetup())
             end,
         })
         -- a client can save the host's setup for when it hosts itself; the dialog keeps loading to the host

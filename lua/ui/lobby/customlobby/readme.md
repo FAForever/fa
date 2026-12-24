@@ -55,7 +55,7 @@ flowchart TD
   CFG --> UP
   CFG --> MS
   CFG --> OS
-  CFG --> MdS
+  OS --> MdS
   CFG --> US
   CFG --> DScen
   CFG --> DOpt
@@ -124,7 +124,6 @@ flowchart TD
   MSG["Messages"]
   Ctrl["Controller"]
   MS["MapSelect"]
-  MdS["ModSelect"]
   OS["OptionSelect"]
   US["UnitSelect"]
   PS["PresetSelect"]
@@ -140,7 +139,6 @@ flowchart TD
   INST --> Ctrl
   MSG --> Ctrl
   MS --> Ctrl
-  MdS --> Ctrl
   OS --> Ctrl
   US --> Ctrl
   PS --> Ctrl

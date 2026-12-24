@@ -27,12 +27,9 @@
 -- It is a transient picker, NOT a model component: it owns no synced state. It works off the
 -- CustomLobbyModCatalog (reference data, streamed in) and a *working selection set*, and on OK
 -- it just hands that set to an `onConfirm` callback. Where the selection goes is the opener's
--- decision (the MVC boundary):
---   * `Open` (in-lobby)   — sim mods route through the host-authoritative `RequestSetGameMods`
---     intent (synced via the launch model's `GameMods`); UI mods are this peer's own choice and
---     persist locally via `ModUtilities.SetSelectedUIMods`.
---   * `OpenStandalone`    — no lobby; the whole selection persists to the preference file via
---     `ModUtilities.SetSelectedMods` (the main-menu mod-manager use case).
+-- decision: `OpenStandalone`, the mod manager of the main menu, persists all of it to the preference file
+-- via `ModUtilities.SetSelectedMods`. In the lobby the mods are a column of the options dialog
+-- (CustomLobbyModColumn).
 --
 -- Sim-mod checkboxes are read-only for a non-host (`canEditGameMods`); blacklisted / missing-
 -- dependency mods can't be enabled. Selection edits run through `ModUtilities.ResolveEnable` /
@@ -53,9 +50,6 @@ local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 local ModUtilities = import("/lua/ui/modutilities.lua")
 local CustomLobbyModCatalog = import("/lua/ui/lobby/customlobby/modselect/customlobbymodcatalog.lua")
 local CustomLobbyModList = import("/lua/ui/lobby/customlobby/modselect/customlobbymodlist.lua")
-local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
-local CustomLobbyLaunchModel = import("/lua/ui/lobby/customlobby/models/customlobbylaunchmodel.lua")
-local CustomLobbyLocalModel = import("/lua/ui/lobby/customlobby/models/customlobbylocalmodel.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
@@ -1097,28 +1091,6 @@ local function OpenWith(parent, initial, canEditGameMods, onConfirm, onClosed)
             onCancel = close,
         })
     end, onClosed)
-end
-
---- Opens the mod-select dialog for the **lobby**. Sim mods route through the host-authoritative
---- `RequestSetGameMods` intent (a non-host sees them read-only); UI mods persist locally. Starts
---- from the launch model's sim mods + this peer's UI mods.
----@param parent? Control
-function Open(parent)
-    local launch = CustomLobbyLaunchModel.GetSingleton()
-    local isHost = CustomLobbyLocalModel.GetSingleton().IsHost()
-
-    -- seed: host-dictated sim mods (synced) + this peer's own UI mods (local)
-    local initial = table.copy(launch.GameMods() or {})
-    for uid in ModUtilities.GetSelectedUIMods() do
-        initial[uid] = true
-    end
-
-    OpenWith(parent, initial, isHost, function(selection)
-        ModUtilities.SetSelectedUIMods(selection)   -- this peer's UI mods, applied + persisted
-        if isHost then
-            CustomLobbyController.RequestSetGameMods(ModUtilities.FilterSimMods(selection))
-        end
-    end)
 end
 
 --- Opens the mod-select dialog **standalone** (no lobby — the main-menu mod manager). The whole
