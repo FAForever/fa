@@ -109,7 +109,7 @@ local PingPill = Class(Group) {
     ---@param ping number | false
     Render = function(self, state, ping)
         self.Box:SetLook(Looks[state])
-        self.Label:SetText(ping and tostring(ping) or state == 'connecting' and "..." or "-")
+        self.Label:SetText(ping and tostring(ping) or state == 'failed' and "×" or "...")
         self.Label:SetColor(Colors[state])
         self:SetShown(true)
     end,

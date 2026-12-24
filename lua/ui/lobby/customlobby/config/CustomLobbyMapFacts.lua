@@ -23,8 +23,10 @@
 -- What decides whether a map suits the game, in one strip under its preview: how large it is, for how many players, how
 -- many mass points and hydrocarbons it has, and what there is to reclaim on it.
 --
---   Size         Players    Deposits       Reclaim
+--   Size         Players    Mex / Hydro    Reclaim
 --   20 x 20 km   8          120 m   8 h    49k m   334k e
+--
+-- Where there is no room for four side by side, they stand in two rows (`folded`).
 --
 -- The lobby's right column and the options dialog both have it. The owner sets the width; the strip has its height. It
 -- follows what the client counts (`CustomLobbyMapReclaim`), which it asks for the map it shows.
@@ -46,6 +48,9 @@ local Layouter = LayoutHelpers.ReusedLayoutFor
 --- The strip's height, unscaled.
 Height = 38
 
+--- And in two rows.
+FoldedHeight = 82
+
 local ValueTop = 17
 local IconSize, IconGap = 14, 3
 local ValueGap = 8           -- between the two values of a cell
@@ -61,7 +66,7 @@ local HydroIcon = "/lobby/markers/hydro-14.dds"
 local Cells = {
     { Key = 'Size', Label = "<LOC lobui_0342>Size", Values = { { Key = 'Size' } } },
     { Key = 'Players', Label = "<LOC _Players>Players", Values = { { Key = 'Players' } } },
-    { Key = 'Deposits', Label = "<LOC customlobby_0110>Deposits", Values = { { Key = 'MassPoints', Icon = MassPointIcon }, { Key = 'Hydros', Icon = HydroIcon } } },
+    { Key = 'Deposits', Label = "<LOC customlobby_0110>Mex / Hydro", Values = { { Key = 'MassPoints', Icon = MassPointIcon }, { Key = 'Hydros', Icon = HydroIcon } } },
     { Key = 'Reclaim', Label = "<LOC customlobby_0063>Reclaim", Values = { { Key = 'Mass', Icon = MassIcon }, { Key = 'Energy', Icon = EnergyIcon } } },
 }
 
@@ -86,6 +91,7 @@ end
 
 ---@class UICustomLobbyMapFacts : Group
 ---@field Trash TrashBag
+---@field Folded boolean
 ---@field Cells table<string, UICustomLobbyMapFactsCell>
 ---@field Texts table<string, Text>                            # by the value's key
 ---@field Shown LazyVar<UILobbyScenarioInfo | false>
@@ -95,13 +101,15 @@ local CustomLobbyMapFacts = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapFacts
     ---@param parent Control
-    __init = function(self, parent)
+    ---@param folded? boolean
+    __init = function(self, parent, folded)
         Group.__init(self, parent, "CustomLobbyMapFacts")
         self.Trash = TrashBag()
+        self.Folded = folded or false
         self.Cells = {}
         self.Texts = {}
         for index, entry in ipairs(Cells) do
-            self.Cells[entry.Key] = self:CreateCell(entry, index > 1)
+            self.Cells[entry.Key] = self:CreateCell(entry, index > 1 and not self.Folded)
         end
 
         self.Shown = self.Trash:Add(LazyVarCreate(false))
@@ -153,13 +161,14 @@ local CustomLobbyMapFacts = ClassUI(Group) {
 
     ---@param self UICustomLobbyMapFacts
     __post_init = function(self)
-        LayoutHelpers.SetHeight(self, Height)
+        LayoutHelpers.SetHeight(self, self.Folded and FoldedHeight or Height)
         local scale = LayoutHelpers.ScaleNumber
         local cells = {}
         for index, entry in ipairs(Cells) do
             local cell = self.Cells[entry.Key]
             cells[index] = cell
-            Layouter(cell.Group):AtTopIn(self):AtBottomIn(self):End()
+            local row = self.Folded and index > 2 and 1 or 0
+            Layouter(cell.Group):AtTopIn(self, row * (FoldedHeight - Height)):Height(Height):End()
             Layouter(cell.Label):AtLeftIn(cell.Group):AtTopIn(cell.Group):End()
 
             local values, previous = cell.Values, false
@@ -186,6 +195,14 @@ local CustomLobbyMapFacts = ClassUI(Group) {
                 end
                 return math.ceil(math.max(cell.Label.TextAdvance(), wide))
             end)
+        end
+
+        if self.Folded then
+            for index, cell in ipairs(cells) do
+                local second = math.mod(index, 2) == 0
+                cell.Group.Left:Set(function() return math.floor(self.Left() + (second and self.Width() / 2 or 0)) end)
+            end
+            return
         end
 
         -- the room that is left goes between the cells, with a line in the middle
@@ -262,7 +279,8 @@ local CustomLobbyMapFacts = ClassUI(Group) {
 }
 
 ---@param parent Control
+---@param folded? boolean      # in two rows
 ---@return UICustomLobbyMapFacts
-Create = function(parent)
-    return CustomLobbyMapFacts(parent)
+Create = function(parent, folded)
+    return CustomLobbyMapFacts(parent, folded)
 end

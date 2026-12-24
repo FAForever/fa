@@ -25,10 +25,10 @@
 --
 --   Connections                              x
 --             1    2    4    a
---   1 Alice        40   55   90
---   2 Bob     40        61    -
---   4 Carol   55   61        72
---   a Dave    90    -   72
+--   1 Alice    -   40   55   90
+--   2 Bob     40    -   61    ×
+--   4 Carol   55   61    -   72
+--   a Dave    90    ×   72    -
 --   Bob - Dave: No connection
 --   ■ Connected  ■ Connecting or slow  ■ No connection
 --
@@ -268,7 +268,12 @@ local CustomLobbyConnectionsDialog = ClassUI(Group) {
             self.Names[person.Id] = name
 
             for column = 1, count do
-                if column ~= row then
+                if column == row then
+                    -- nobody is connected to themselves
+                    local none = UIUtil.CreateText(grid, "-", Style.Size.Small, Style.Font.Body)
+                    none:SetColor(Style.Color.TextFaint)
+                    place(none, column, row)
+                else
                     local key = CustomLobbyConnections.PairKey(person.Id, people[column].Id)
                     local cell = CustomLobbyPingPill.Create(grid)
                     LayoutHelpers.SetDimensions(cell, count > 16 and MinCell - 2 or 40, CustomLobbyPingPill.Height)

@@ -195,6 +195,16 @@ CustomLobbyPickerColumn = ClassUI(Group) {
         end
     end,
 
+    --- Takes over the tab and the search of the column it replaces. For `Initialize`, as a text needs the place of its box.
+    ---@param self UICustomLobbyPickerColumn
+    ---@param tab number
+    ---@param text string
+    Restore = function(self, tab, text)
+        self:SelectTab(tab)
+        self.Search:SetText(text)
+        self.SearchHint:SetAlpha(text == "" and 1.0 or 0.0)
+    end,
+
     --- What the player searches for, in lower case.
     ---@param self UICustomLobbyPickerColumn
     ---@return string

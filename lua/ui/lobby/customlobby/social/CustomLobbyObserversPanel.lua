@@ -27,7 +27,6 @@
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
-local Tooltip = import("/lua/ui/game/tooltip.lua")
 
 local Group = import("/lua/maui/group.lua").Group
 local Grid = import("/lua/maui/grid.lua").Grid
@@ -59,6 +58,8 @@ local RemoveWidth = 16
 ---@field Trash TrashBag
 ---@field Data LazyVar           # what the rows show: teams, observers, who may remove them, CPU, connections
 ---@field DataObserver LazyVar
+---@field Listed string         # what the rows show but the pings, which change all the time
+---@field Pings table<UILobbyPeerId, UICustomLobbyPingPill>
 local CustomLobbyObserversPanel = ClassUI(Group) {
 
     ---@param self UICustomLobbyObserversPanel
@@ -67,6 +68,8 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         Group.__init(self, parent, "CustomLobbyObserversPanel")
         self.Trash = TrashBag()
         self.Scrollbar = false
+        self.Listed = ""
+        self.Pings = {}
         -- one column whose rows follow the grid's width
         self.Grid = Grid(self, 1, RowHeight)
 
@@ -101,10 +104,38 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         end))
     end,
 
-    --- Rebuilds the rows, staying where the list was scrolled to.
+    --- Shows the data. The rows are only built anew for more than another ping, or the one under the cursor would go
+    --- away with its tooltip.
     ---@param self UICustomLobbyObserversPanel
     ---@param data table
     Render = function(self, data)
+        local listed = tostring(data.IsHost) .. tostring(data.LocalId)
+        for _, team in data.Teams do
+            listed = listed .. "|" .. team.Team .. ":" .. team.Total
+        end
+        for _, observer in data.Observers do
+            listed = listed .. "|" .. tostring(observer.OwnerID) .. " " .. tostring(observer.PlayerName) .. " "
+                .. tostring(observer.PL) .. " " .. tostring(data.Benchmarks[observer.OwnerID])
+        end
+        if listed ~= self.Listed then
+            self.Listed = listed
+            self:BuildRows(data)
+        end
+        for ownerId, ping in self.Pings do
+            local peer = data.Connections.Peers[ownerId]
+            if peer and (ownerId ~= data.LocalId or peer.State ~= 'good') then
+                ping:Render(peer.State, peer.Ping)
+            else
+                ping:Clear()
+            end
+        end
+    end,
+
+    --- Rebuilds the rows, staying where the list was scrolled to.
+    ---@param self UICustomLobbyObserversPanel
+    ---@param data table
+    BuildRows = function(self, data)
+        self.Pings = {}
         local rows = {}
         for _, team in data.Teams do
             table.insert(rows, self:CreateTextRow("Team " .. team.Team .. ": " .. team.Total, Style.Color.TextBody))
@@ -155,7 +186,7 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         return row
     end,
 
-    --- One observer: name, rating, CPU and ping, and for the host an "x" that removes them.
+    --- One observer: name, rating, CPU and ping, and for the host a cross that removes them.
     ---@param self UICustomLobbyObserversPanel
     ---@param observer UICustomLobbyPlayer
     ---@param data table
@@ -176,11 +207,10 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
 
         -- the columns end at the same place whether or not the row can be removed
         local ping = CustomLobbyPingPill.Create(row)
-        ping.Describe = function() return CustomLobbyConnectionsDerivedModel.DescribePeer(data.Connections, ownerId) end
-        local peer = data.Connections.Peers[ownerId]
-        if peer and (ownerId ~= data.LocalId or peer.State ~= 'good') then
-            ping:Render(peer.State, peer.Ping)
+        ping.Describe = function()
+            return CustomLobbyConnectionsDerivedModel.DescribePeer(CustomLobbyConnectionsDerivedModel.GetConnectionsVar()(), ownerId)
         end
+        self.Pings[ownerId] = ping
         Layouter(ping):AtRightIn(row, RemoveWidth + Style.Space.Sm):AtVerticalCenterIn(row):Width(PingWidth):Height(CustomLobbyPingPill.Height):End()
         Layouter(cpu):AnchorToLeft(ping, Style.Space.Md):AtVerticalCenterIn(row):Width(CpuWidth):End()
         Layouter(rating):AnchorToLeft(cpu, Style.Space.Sm):AtVerticalCenterIn(row):Width(RatingWidth):End()
@@ -188,15 +218,14 @@ local CustomLobbyObserversPanel = ClassUI(Group) {
         name:SetClipToWidth(true)
 
         if data.IsHost and ownerId ~= data.LocalId then
-            local remove = Controls.CreateTextButton(row, "x", function()
+            local remove = Controls.CreateRemoveButton(row, LOC("<LOC customlobby_0118>Remove observer"),
+                LOCF("<LOC customlobby_0119>Remove %s from the lobby.", tostring(observer.PlayerName)), function()
                 -- confirm first, with an optional message (Stories L36, L161)
                 import("/lua/ui/lobby/customlobby/customlobbykickprompt.lua").Open(observer.PlayerName, function(message)
                     CustomLobbyController.RequestEjectPeer(ownerId, message)
                 end)
             end)
-            Layouter(remove):AtRightIn(row):AtVerticalCenterIn(row):Width(RemoveWidth):Height(RowHeight - 2):End()
-            Tooltip.AddControlTooltipManual(remove.Bg, "Remove observer",
-                "Remove " .. tostring(observer.PlayerName) .. " from the lobby (host only).")
+            Layouter(remove):AtRightIn(row):AtVerticalCenterIn(row):End()
         end
         return row
     end,

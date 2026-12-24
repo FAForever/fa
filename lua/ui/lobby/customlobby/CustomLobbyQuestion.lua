@@ -83,7 +83,7 @@ local Question = Class(Group) {
 
         self.Input = false
         if options.Input then
-            self.Input = Controls.CreateSearchBox(self, options.Input, "", function() end, options.OnOk)
+            self.Input = Controls.CreateSearchBox(self, options.Input, "", function() end, options.OnOk, options.Text)
             self.Input:SetMaxChars(MaxInputLength)
             self.Input.OnEscPressed = function()
                 EscapeHandler.HandleEsc(false)

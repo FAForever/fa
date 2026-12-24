@@ -27,6 +27,7 @@ local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Tooltip = import("/lua/ui/game/tooltip.lua")
 
+local Group = import("/lua/maui/group.lua").Group
 local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
 local CustomLobbyMapPreview = import("/lua/ui/lobby/customlobby/customlobbymappreview.lua")
 local CustomLobbyPreviewTools = import("/lua/ui/lobby/customlobby/config/customlobbypreviewtools.lua")
@@ -44,6 +45,11 @@ local StripGap = 10          -- under the preview
 local NameGap = 12
 local FactHeight = 18
 local ScrollGap = 18
+local SideGap = 12           -- compact: between the preview and what stands beside it
+local TipLength = 600        -- of the description, in a tooltip
+
+--- The unscaled height of the compact card.
+CompactHeight = 176
 
 --- The other facts, one line each. A line whose map declares no value is left out.
 ---@type { Label: UnlocalizedString, Of: fun(scenario: UILobbyScenarioInfo): string | nil }[]
@@ -59,43 +65,53 @@ local Facts = {
 }
 
 ---@class UICustomLobbyMapDetails : UICustomLobbyPickerColumn
+---@field Compact boolean             # low and wide: the preview on the left, the rest beside it, the description in a tooltip
+---@field Side Group                  # where everything but the preview stands
+---@field About string                # the description, for the tooltip
 ---@field Preview UICustomLobbyMapPreview
 ---@field Tools UICustomLobbyPreviewTools
 ---@field Strip UICustomLobbyMapFacts
 ---@field Name Text
 ---@field Url string | false          # the map's allowed web page; the name opens it
 ---@field Facts { Label: Text, Value: Text }[]
----@field Description TextArea
+---@field Description TextArea | false
 ---@field DescriptionScrollbar Scrollbar
 ---@field Problem string | false       # what is missing for the map to be played
 local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
 
     ---@param self UICustomLobbyMapDetails
     ---@param parent Control
-    __init = function(self, parent)
+    ---@param compact? boolean
+    __init = function(self, parent, compact)
         CustomLobbyPickerColumn.__init(self, parent, { Title = "<LOC customlobby_0057>Selected map", Sign = 'info', Tall = true })
         self.Problem = false
         self.Url = false
+        self.About = ""
+        self.Compact = compact or false
+        self.Side = Group(self.Body, "Side")
+        self.Side:DisableHitTest()
 
         self.Preview = CustomLobbyMapPreview.Create(self.Body)
         self.Tools = CustomLobbyPreviewTools.Create(self.Body, self.Preview, false)
 
-        self.Strip = CustomLobbyMapFacts.Create(self.Body)
+        self.Strip = CustomLobbyMapFacts.Create(self.Body, self.Compact)
 
         self.Name = UIUtil.CreateText(self.Body, "", Style.Size.Subtitle, Style.Font.Title)
         self.Name:SetColor(Style.Color.TextBright)
         self.Name.HandleEvent = function(control, event)
-            if not self.Url then
+            if not self.Url and self.About == "" then
                 return false
             end
             if event.Type == 'MouseEnter' then
-                control:SetColor(Style.Color.Accent)
-                Tooltip.CreateMouseoverDisplay(control,
-                    { text = "Map page", body = "Open the map's web page in your browser." }, nil, true)
+                if self.Url then
+                    control:SetColor(Style.Color.Accent)
+                end
+                Tooltip.CreateMouseoverDisplay(control, self.About ~= "" and { text = self.Name:GetText(), body = self.About }
+                    or { text = "Map page", body = "Open the map's web page in your browser." }, nil, true)
             elseif event.Type == 'MouseExit' then
                 control:SetColor(Style.Color.TextBright)
                 Tooltip.DestroyMouseoverDisplay()
-            elseif event.Type == 'ButtonPress' then
+            elseif event.Type == 'ButtonPress' and self.Url then
                 CustomLobbyLinks.Open(self.Url)
                 return true
             end
@@ -113,23 +129,35 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
             self.Facts[index] = { Label = label, Value = value }
         end
 
-        self.Description = TextArea(self.Body, 100, 80)
-        self.Description:SetFont(Style.Font.Body, Style.Size.Small)
-        self.Description:SetColors(Style.Color.TextBody, Style.Color.Transparent, Style.Color.TextBody, Style.Color.Transparent)
+        self.Description = false
+        if not self.Compact then
+            self.Description = TextArea(self.Body, 100, 80)
+            self.Description:SetFont(Style.Font.Body, Style.Size.Small)
+            self.Description:SetColors(Style.Color.TextBody, Style.Color.Transparent, Style.Color.TextBody, Style.Color.Transparent)
+        end
     end,
 
     ---@param self UICustomLobbyMapDetails
     __post_init = function(self)
         CustomLobbyPickerColumn.__post_init(self)
-        local body = self.Body
-        Layouter(self.Preview):AtLeftIn(body):AtRightIn(body):AtTopIn(body):End()
-        self.Preview.Height:Set(function() return self.Preview.Width() end)
-        Layouter(self.Strip):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Preview, StripGap):End()
-        Layouter(self.Name):AtLeftIn(body, Pad):AtRightIn(body, Pad):AnchorToBottom(self.Strip, NameGap):End()
+        local body, side = self.Body, self.Side
+        if self.Compact then
+            Layouter(self.Preview):AtLeftIn(body):AtTopIn(body):AtBottomIn(body):End()
+            self.Preview.Width:Set(function() return self.Preview.Height() end)
+            Layouter(side):AnchorToRight(self.Preview, SideGap):AtRightIn(body):AtTopIn(body):AtBottomIn(body):End()
+            Layouter(self.Name):AtLeftIn(side):AtRightIn(side):AtTopIn(side):End()
+            Layouter(self.Strip):AtLeftIn(side):AtRightIn(side):AnchorToBottom(self.Name, 6):End()
+        else
+            Layouter(self.Preview):AtLeftIn(body):AtRightIn(body):AtTopIn(body):End()
+            self.Preview.Height:Set(function() return self.Preview.Width() end)
+            Layouter(side):AtLeftIn(body, Pad):AtRightIn(body, Pad):AtTopIn(body):AtBottomIn(body):End()
+            Layouter(self.Strip):AtLeftIn(side):AtRightIn(side):AnchorToBottom(self.Preview, StripGap):End()
+            Layouter(self.Name):AtLeftIn(side):AtRightIn(side):AnchorToBottom(self.Strip, NameGap):End()
+        end
         self.Name:SetClipToWidth(true)
         for _, fact in self.Facts do
-            Layouter(fact.Label):AtLeftIn(body, Pad):End()
-            Layouter(fact.Value):AtRightIn(body, Pad):AnchorToRight(fact.Label, 8):AtVerticalCenterIn(fact.Label):End()
+            Layouter(fact.Label):AtLeftIn(side):End()
+            Layouter(fact.Value):AtRightIn(side):AnchorToRight(fact.Label, 8):AtVerticalCenterIn(fact.Label):End()
             fact.Value:SetClipToWidth(true)
             local label, value = fact.Label, fact.Value
             value.Left:Set(function()
@@ -137,6 +165,9 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
             end)
         end
         self:PlaceFacts({})
+        if not self.Description then
+            return
+        end
 
         -- the text area keeps the size it was made with until `Initialize` binds it: it wraps its text on
         -- that, which reads the sides of a parent that has no place yet
@@ -148,6 +179,9 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
     ---@param self UICustomLobbyMapDetails
     Initialize = function(self)
         local description = self.Description
+        if not description then
+            return
+        end
         description.Height:Set(function() return description.Bottom() - description.Top() end)
         description.Width:Set(function() return description.Right() - description.Left() end)
         self:UpdateScrollbar()
@@ -158,16 +192,19 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
     ---@param values table<number, string>     # by the fact's place in `Facts`
     PlaceFacts = function(self, values)
         local shown = 0
+        local above = self.Compact and self.Strip or self.Name
         for index, fact in ipairs(self.Facts) do
             local value = values[index]
-            Layouter(fact.Label):AnchorToBottom(self.Name, 6 + shown * FactHeight):End()
+            Layouter(fact.Label):AnchorToBottom(above, (self.Compact and 2 or 6) + shown * FactHeight):End()
             fact.Value:SetText(value or "")
             fact.Label:SetAlpha(value and 1.0 or 0.0)
             if value then
                 shown = shown + 1
             end
         end
-        Layouter(self.Description):AnchorToBottom(self.Name, 12 + shown * FactHeight):End()
+        if self.Description then
+            Layouter(self.Description):AnchorToBottom(self.Name, 12 + shown * FactHeight):End()
+        end
     end,
 
     --- Shows a map.
@@ -182,9 +219,8 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
             self.Strip:SetScenario(false, 0)
             self.Name:SetText("")
             self.Url = false
-            self.Description:SetText("")
             self:PlaceFacts({})
-            self:UpdateScrollbar()
+            self:Describe("")
             return
         end
         for _, part in { 'map', 'script', 'save' } do
@@ -200,14 +236,25 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
         self.Name:SetText(LOC(scenario.name) or "?")
         self.Name:SetColor(Style.Color.TextBright)
         self.Url = scenario.url and CustomLobbyLinks.IsAllowed(scenario.url) and scenario.url or false
-        self.Description:SetText(scenario.description and LOC(scenario.description) or "")
-
         local values = {}
         for index, fact in ipairs(Facts) do
-            values[index] = fact.Of(scenario) or nil
+            -- the compact card has a line for one of them
+            values[index] = not (self.Compact and index > 1) and fact.Of(scenario) or nil
         end
         self:PlaceFacts(values)
-        self:UpdateScrollbar()
+        self:Describe(scenario.description and LOC(scenario.description) or "")
+    end,
+
+    --- Shows the description under the facts, or keeps it for the name's tooltip.
+    ---@param self UICustomLobbyMapDetails
+    ---@param text string
+    Describe = function(self, text)
+        if self.Description then
+            self.Description:SetText(text)
+            self:UpdateScrollbar()
+        else
+            self.About = string.len(text) > TipLength and string.sub(text, 1, TipLength) .. "..." or text
+        end
     end,
 
     --- Shows the scrollbar only for a description that doesn't fit.
@@ -222,7 +269,8 @@ local CustomLobbyMapDetails = ClassUI(CustomLobbyPickerColumn) {
 }
 
 ---@param parent Control
+---@param compact? boolean
 ---@return UICustomLobbyMapDetails
-Create = function(parent)
-    return CustomLobbyMapDetails(parent)
+Create = function(parent, compact)
+    return CustomLobbyMapDetails(parent, compact)
 end

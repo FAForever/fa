@@ -297,6 +297,44 @@ function CreateCloseButton(parent, onClick)
     return button
 end
 
+--- A small button with a cross that removes what its row shows. It turns red under the cursor.
+---@param parent Control
+---@param title string        # of the tooltip
+---@param body string
+---@param onClick fun()
+---@return Group
+function CreateRemoveButton(parent, title, body, onClick)
+    local button = Group(parent, "CustomLobbyRemoveButton")
+    LayoutHelpers.SetDimensions(button, 16, 16)
+    local ground = CustomLobbyBox.Create(button, 'ghost_up')
+    local cross = CreateSign(button, 'close', Style.Color.TextMuted)
+    local hit = Bitmap(button)
+    hit:SetSolidColor(Style.Color.Transparent)
+
+    local function light(on)
+        ground:SetLook(on and 'pill_bad' or 'ghost_up')
+        cross:SetTint(on and Style.Color.Negative or Style.Color.TextSecondary)
+    end
+    hit.HandleEvent = function(_, event)
+        if event.Type == 'ButtonPress' then
+            Tooltip.DestroyMouseoverDisplay()
+            onClick()
+            return true
+        elseif event.Type == 'MouseEnter' then
+            light(true)
+            Tooltip.CreateMouseoverDisplay(button, { text = title, body = body }, nil, true)
+        elseif event.Type == 'MouseExit' then
+            light(false)
+            Tooltip.DestroyMouseoverDisplay()
+        end
+        return false
+    end
+    Layouter(ground):Fill(button):End()
+    Layouter(cross):AtCenterIn(button):Width(10):Height(10):Over(button, 2):End()
+    Layouter(hit):Fill(button):Over(button, 5):End()
+    return button
+end
+
 --- The small headline of a column or field, in capitals as the client has them.
 ---@param parent Control
 ---@param label UnlocalizedString

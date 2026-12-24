@@ -114,7 +114,7 @@ end
 ---@field AutoTeamsObserver LazyVar
 ---@field BalanceObserver LazyVar
 ---@field BalanceSlotsObserver LazyVar
----@field Seated LazyVar
+---@field Seated LazyVar                    # has a seat or can take one
 ---@field SeatedObserver LazyVar
 ---@field CanEdit LazyVar
 ---@field CanEditObserver LazyVar
@@ -132,11 +132,14 @@ local CustomLobbyTools = Class(Group) {
 
         self.ObserveButton = Controls.CreateArtButton(self, {
             Art = '/BUTTON/observer/',
-            Title = "<LOC lobui_0288>Become observer", Body = "Leave your seat and watch the game.",
+            Title = "<LOC customlobby_0115>Watch or play",
+            Body = "<LOC customlobby_0116>Leave your seat and watch the game, or take the first free seat again. While you watch, a click on a free seat takes that one.",
             OnClick = function()
                 local slot = CustomLobbyOwnSeat.Get()
                 if slot then
                     CustomLobbyController.RequestMoveToObserver(slot)
+                else
+                    CustomLobbyController.RequestJoinSeat()
                 end
             end,
         })
@@ -312,7 +315,7 @@ local CustomLobbyTools = Class(Group) {
         end))
 
         self.Seated = self.Trash:Add(LazyVarCreate(false))
-        self.Seated:Set(function() return CustomLobbyOwnSeat.Get() ~= nil end)
+        self.Seated:Set(function() return CustomLobbyOwnSeat.Get() ~= nil or CustomLobbyController.CanJoinSeat() end)
         self.SeatedObserver = self.Trash:Add(LazyVarDerive(self.Seated, function(seatedLazy)
             self.ObserveButton:SetEnabled(seatedLazy())
         end))

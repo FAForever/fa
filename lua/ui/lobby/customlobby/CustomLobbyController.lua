@@ -1903,6 +1903,24 @@ function RequestTakeSlot(slot)
     end
 end
 
+--- Whether the local player watches and could play instead: a seat is free, and the host lets players move. Reads
+--- LazyVars.
+---@return boolean
+function CanJoinSeat()
+    local localModel = CustomLobbyLocalModel.GetSingleton()
+    return IsObserverOwner(localModel.LocalPeerId())
+        and (localModel.IsHost() or not CustomLobbySessionModel.GetSingleton().SlotsPinned())
+        and FindFreeSlot() ~= nil
+end
+
+--- The local player, who watches, takes the first free seat.
+function RequestJoinSeat()
+    local slot = FindFreeSlot()
+    if slot and CanJoinSeat() then
+        RequestTakeSlot(slot)
+    end
+end
+
 --- The number of start spots (max players) a scenario declares, or 0 when it can't be read.
 ---@param scenarioFile FileName | false
 ---@return number

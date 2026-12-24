@@ -122,6 +122,14 @@ function ForwardKey(keyCode, event)
     end
 end
 
+--- Whether no other dialog lies over this one.
+---@param popup Popup | false
+---@return boolean
+function IsOnTop(popup)
+    local top = Stack[table.getn(Stack)]
+    return top and top.Popup == popup or false
+end
+
 --- Tracks an open dialog until it closes, and gives it the keyboard.
 ---@param popup Popup
 ---@param takeFocus fun()

@@ -128,7 +128,7 @@ local Rebuilding = false
 ---@field StatusLabel Text
 ---@field LaunchButton UICustomLobbyPlateButton
 ---@field ReadyButton UICustomLobbyPlateButton     # in the launch button's place for everyone but the host
----@field OwnReady LazyVar<'ready' | 'unready' | 'unseated'>
+---@field OwnReady LazyVar<'ready' | 'unready' | 'watching' | 'unseated'>    # 'watching': and could take a seat
 ---@field OwnReadyObserver LazyVar
 ---@field LeaveButton UICustomLobbyPlateButton
 ---@field RehostButton UICustomLobbyPlateButton       # online only: the host restores the last launched game, a client copies this lobby
@@ -234,7 +234,13 @@ local CustomLobbyInterface = Class(Group) {
         self.ReadyButton = Controls.CreatePlateButton(self.Content, {
             Primary = true, Label = "<LOC lobui_0218>Ready", Title = "<LOC lobui_0218>Ready",
             Body = "Tell the host that you are ready to start. Your seat is locked until you take it back.",
-            OnClick = function() CustomLobbyController.RequestSetReady(self.OwnReady() ~= 'ready') end,
+            OnClick = function()
+                if self.OwnReady() == 'watching' then
+                    CustomLobbyController.RequestJoinSeat()
+                else
+                    CustomLobbyController.RequestSetReady(self.OwnReady() ~= 'ready')
+                end
+            end,
         })
         self:CreateBottomButtons()
         --#endregion
@@ -244,13 +250,14 @@ local CustomLobbyInterface = Class(Group) {
         self.OwnReady:Set(function()
             local slot, player = CustomLobbyOwnSeat.Get()
             if not (slot and player) then
-                return 'unseated'
+                return CustomLobbyController.CanJoinSeat() and 'watching' or 'unseated'
             end
             return player.Ready and 'ready' or 'unready'
         end)
         self.OwnReadyObserver = self.Trash:Add(LazyVarDerive(self.OwnReady, function(readyLazy)
             local ready = readyLazy()
-            self.ReadyButton:SetLabel(ready == 'ready' and "<LOC customlobby_0045>Not ready" or "<LOC lobui_0218>Ready")
+            self.ReadyButton:SetLabel(ready == 'ready' and "<LOC customlobby_0045>Not ready"
+                or ready == 'watching' and "<LOC customlobby_0117>Take a seat" or "<LOC lobui_0218>Ready")
             self.ReadyButton:SetEnabled(ready ~= 'unseated')
         end))
         self.HostIDObserver = self.Trash:Add(

@@ -34,6 +34,19 @@
 --   [All on][off ]  [ Random     ]   └────────────┘    [Units][Reset]
 --                                                      [Cancel][ OK ]
 --
+-- In a window too narrow for four columns the picked map is a low card under the maps:
+--
+--   Mods            Map                          Options
+--   ┌────────────┐  ┌─────────────────────────┐  ┌────────────┐
+--   │            │  │                         │  │            │
+--   │            │  └─────────────────────────┘  │            │
+--   │            │  ┌─────────┬ name ──────────┐  │            │
+--   │            │  │ preview │ facts          │  │            │
+--   └────────────┘  └─────────┴────────────────┘  └────────────┘
+--
+-- The dialog has a fixed size, since the lists make their rows for it. When the game's window changes, it is opened
+-- anew with everything the player has picked so far.
+--
 -- It is a transient picker, NOT a model component: it owns no synced state. The columns work on copies, and
 -- OK hands all of it to the host-authoritative intents of the controller at once. Only the unit restrictions
 -- have a dialog of their own, which opens over this one and applies its choice itself.
@@ -63,6 +76,8 @@ local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lu
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
+local LazyVarCreate = import("/lua/lazyvar.lua").Create
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 -- unscaled; it takes the room of the window up to this size
@@ -80,7 +95,13 @@ local ButtonWidth, ButtonHeight, ButtonGap = 130, 32, 6
 local RestTime = 0.12
 
 --- How the columns share the width: mods, map, picked map, options.
-local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
+local WideShares = { 0.21, 0.25, 0.23, 0.31 }
+--- And mods, map with the picked map under it, options.
+local NarrowShares = { 0.25, 0.40, 0.35 }
+local MinDetails = 280          -- unscaled: what the picked map needs for a column of its own
+local ResizeRest = 0.2          -- in seconds, until the game's window counts as resized
+
+local Handle = CustomLobbyDialog.CreateHandle()
 
 ---@class UICustomLobbyOptionSelectResult
 ---@field Title string
@@ -89,10 +110,21 @@ local ColumnShares = { 0.21, 0.25, 0.23, 0.31 }
 ---@field Values table<string, any>
 ---@field WasReset boolean
 
+--- What the columns showed, for the dialog that takes over after a resize.
+---@class UICustomLobbyOptionSelectView
+---@field Mods { Tab: number, Search: string }
+---@field Options { Tab: number, Search: string }
+
 ---@class UICustomLobbyOptionSelect : Group
 ---@field Trash TrashBag
 ---@field DialogWidth number
 ---@field DialogHeight number
+---@field Shares number[]
+---@field View UICustomLobbyOptionSelectView | false
+---@field Narrow boolean                          # the picked map stands under the maps
+---@field Room LazyVar<string>                    # changes with the game's window
+---@field RoomObserver LazyVar
+---@field ResizeThread thread | false
 ---@field ScenarioFile FileName | false            # the picked map
 ---@field GameMods table<string, true>             # the picked sim mods
 ---@field Values table<string, any>
@@ -125,16 +157,22 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param current UICustomLobbyOptionSelectResult
     ---@param onConfirm fun(result: UICustomLobbyOptionSelectResult)
     ---@param onCancel fun()
-    __init = function(self, parent, current, onConfirm, onCancel)
+    ---@param view? UICustomLobbyOptionSelectView
+    __init = function(self, parent, current, onConfirm, onCancel, view)
         Group.__init(self, parent, "CustomLobbyOptionSelect")
         self.Trash = TrashBag()
         self.OnConfirmCb = onConfirm
-        self.WasReset = false
+        self.WasReset = current.WasReset
         self.PendingMap = false
         self.PickedAt = 0
         self.MapThread = false
 
         self.DialogWidth, self.DialogHeight = CustomLobbyView.DialogRoom(MaxWidth, MaxHeight)
+        self.Shares = WideShares
+        self.Narrow = self:ColumnWidth(3) < MinDetails
+        if self.Narrow then
+            self.Shares = NarrowShares
+        end
 
         self.ScenarioFile = current.ScenarioFile
         self.GameMods = ModUtilities.FilterSimMods(current.Mods)
@@ -155,11 +193,12 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
         self.ModColumn = CustomLobbyModColumn.Create(self, current.Mods, function(selection) self:OnModsPicked(selection) end)
         self.MapColumn = CustomLobbyMapSelect.Create(self, self.ScenarioFile, function(scenario) self:OnMapPicked(scenario) end)
-        self.MapDetails = CustomLobbyMapDetails.Create(self)
-        self.OptionColumn = CustomLobbyOptionColumn.Create(self, self:ColumnWidth(4), self.Values,
+        self.MapDetails = CustomLobbyMapDetails.Create(self, self.Narrow)
+        self.OptionColumn = CustomLobbyOptionColumn.Create(self, self:ColumnWidth(table.getn(self.Shares)), self.Values,
             function() CustomLobbyUnitSelect.Open(GetFrame(0)) end,
             function() self:ResetOptions() end)
         self.Columns = { self.ModColumn, self.MapColumn, self.MapDetails, self.OptionColumn }
+        self.View = view or false
 
         self.Line = Style.Divider(self)
         self.Warning = UIUtil.CreateText(self, "", Style.Size.Body, Style.Font.Body)
@@ -180,8 +219,8 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     ---@param index number
     ---@return number
     ColumnWidth = function(self, index)
-        local room = self.DialogWidth - 2 * (Pad + CardGap) - (table.getn(ColumnShares) - 1) * ColumnGap
-        return math.floor(room * ColumnShares[index])
+        local room = self.DialogWidth - 2 * (Pad + CardGap) - (table.getn(self.Shares) - 1) * ColumnGap
+        return math.floor(room * self.Shares[index])
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -197,13 +236,18 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         self.NameBox.Width:Set(function() return self.NameBox.Right() - self.NameBox.Left() end)
 
         local left = Pad + CardGap
-        for index, column in ipairs(self.Columns) do
+        for index, column in ipairs(self.Narrow and { self.ModColumn, self.MapColumn, self.OptionColumn } or self.Columns) do
             local width = self:ColumnWidth(index)
             Layouter(column)
                 :AtLeftIn(self, left):Width(width)
                 :AtTopIn(self, ColumnsTop):AtBottomIn(self, LineBottom + 12 + CardGap)
                 :End()
             left = left + width + ColumnGap
+        end
+        if self.Narrow then
+            Layouter(self.MapDetails):AtLeftIn(self.MapColumn):AtRightIn(self.MapColumn)
+                :AtBottomIn(self, LineBottom + 12 + CardGap):Height(CustomLobbyMapDetails.CompactHeight):End()
+            Layouter(self.MapColumn):AnchorToTop(self.MapDetails, ColumnGap):End()
         end
 
         Layouter(self.Line):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, LineBottom):Height(1):End()
@@ -216,11 +260,68 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     --- /lua/ui/CLAUDE.md § 1).
     ---@param self UICustomLobbyOptionSelect
     Initialize = function(self)
+        local view = self.View
+        if view then
+            self.ModColumn:Restore(view.Mods.Tab, view.Mods.Search)
+            self.OptionColumn:Restore(view.Options.Tab, view.Options.Search)
+        end
         for _, column in self.Columns do
             column:Initialize()
         end
         self:ShowOptions()
         self:ShowMap(self.ScenarioFile and CustomLobbyMapCatalog.LoadInfo(self.ScenarioFile) or nil)
+        self:FollowWindow()
+    end,
+
+    --- Has the dialog opened anew once the game's window has another size.
+    ---@param self UICustomLobbyOptionSelect
+    FollowWindow = function(self)
+        local frame = GetFrame(0)
+        self.ResizeThread = false
+        self.Room = self.Trash:Add(LazyVarCreate(""))
+        self.Room:Set(function() return frame.Width() .. " " .. frame.Height() end)
+        local before = self.Room()
+        self.RoomObserver = self.Trash:Add(LazyVarDerive(self.Room, function(roomLazy)
+            if roomLazy() == before or self.ResizeThread then
+                return
+            end
+            self.ResizeThread = self.Trash:Add(ForkThread(function()
+                local last
+                -- not under another dialog: the new one would lie over it
+                while last ~= self.Room() or not CustomLobbyDialog.IsOnTop(Handle.Popup) do
+                    last = self.Room()
+                    WaitSeconds(ResizeRest)
+                end
+                self.ResizeThread = false
+                if last ~= before then
+                    self:Reopen()
+                end
+            end))
+        end))
+    end,
+
+    --- What the player has picked so far.
+    ---@param self UICustomLobbyOptionSelect
+    ---@return UICustomLobbyOptionSelectResult
+    Result = function(self)
+        return {
+            Title = self.NameBox:GetText() or "",
+            ScenarioFile = self.ScenarioFile,
+            Mods = self.ModColumn.Selection,
+            Values = self.Values,
+            WasReset = self.WasReset,
+        }
+    end,
+
+    ---@param self UICustomLobbyOptionSelect
+    Reopen = function(self)
+        self:ApplyPendingMap()
+        local function viewOf(column)
+            return { Tab = column.ActiveTab, Search = column.Search:GetText() or "" }
+        end
+        local result, view = self:Result(), { Mods = viewOf(self.ModColumn), Options = viewOf(self.OptionColumn) }
+        -- from a thread of its own: this one ends with the dialog
+        ForkThread(function() OpenWith(nil, result, view) end)
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -352,13 +453,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
         if self.MapDetails.Problem then
             return
         end
-        self.OnConfirmCb({
-            Title = self.NameBox:GetText() or "",
-            ScenarioFile = self.ScenarioFile,
-            Mods = self.ModColumn.Selection,
-            Values = self.Values,
-            WasReset = self.WasReset,
-        })
+        self.OnConfirmCb(self:Result())
     end,
 
     ---@param self UICustomLobbyOptionSelect
@@ -369,8 +464,6 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
 
 -------------------------------------------------------------------------------
 --#region Singleton + open / close
-
-local Handle = CustomLobbyDialog.CreateHandle()
 
 --- What the dialog starts from: the game as it is, and this player's own UI mods.
 ---@return UICustomLobbyOptionSelectResult
@@ -425,15 +518,23 @@ local function Apply(result)
     CustomLobbyController.RequestSetGameOptions(OptionUtil.SeedDefaults(schema, values), result.WasReset)
 end
 
---- Opens the options dialog over `parent`. Replaces the one already open.
+--- Opens the dialog with a game to start from. Replaces the one already open.
 ---@param parent? Control
-function Open(parent)
+---@param start UICustomLobbyOptionSelectResult
+---@param view? UICustomLobbyOptionSelectView
+function OpenWith(parent, start, view)
     Handle:Open(parent, function(frame, close)
-        return CustomLobbyOptionSelect(frame, Current(), function(result)
+        return CustomLobbyOptionSelect(frame, start, function(result)
             Apply(result)
             close()
-        end, close)
+        end, close, view)
     end)
+end
+
+--- Opens the options dialog over `parent`.
+---@param parent? Control
+function Open(parent)
+    OpenWith(parent, Current())
 end
 
 --- Closes the dialog if open.
