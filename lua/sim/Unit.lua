@@ -4843,7 +4843,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     end,
 
     --- Repairs the upgrade of a shield structure instead of the structure. While it upgrades, the engine compares the
-    --- health of the shield but applies the repair to the upgrade, so units would pay without an effect
+    --- health of the shield but applies the repair to the upgrade, so units would pay without an effect. That still
+    --- happens to units with several orders when one can't be issued again, as it would get lost
+    ---@see Unit.CanReissueCommandQueue
     ---@param self Unit
     ---@param structure StructureUnit
     ---@param upgrade Unit
