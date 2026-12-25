@@ -3,7 +3,6 @@ local Weapon = import("/lua/sim/weapon.lua").Weapon
 -- upvalue globals for performance
 local GetSurfaceHeight = GetSurfaceHeight
 local GetDistPoints2D = import("/lua/utilities.lua").GetDistanceBetweenTwoPoints2
-local UnitQueueDataToCommand = import("/lua/sim/commands/shared.lua").UnitQueueDataToCommand
 
 local EntityMethods = moho.entity_methods
 local EntityGetPosition = EntityMethods.GetPosition
@@ -41,7 +40,7 @@ local MathSqrt = math.sqrt
 ---@field StateName string?
 ---@field WeaponWantEnabled boolean?
 ---@field WeaponAimWantEnabled boolean?
----@field LaunchOrderedWhileReloading? true # a launch order fired into the reload state, see `RackSalvoReloadState.OnFire`
+---@field LaunchOrderDuringReload? UnitCommand # Launch order that called `OnFire` during the reload
 DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
     FxRackChargeMuzzleFlash = {},
@@ -702,21 +701,6 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         return self.WeaponCanFire
     end,
 
-    --- Returns whether the unit's current order is a launch order (nuke or tactical) of this weapon's type
-    ---@param self DefaultProjectileWeapon
-    ---@return boolean
-    HasLaunchOrder = function(self)
-        local order = self.unit:GetCommandQueue()[1]
-        if not order then
-            return false
-        end
-        local orderType = UnitQueueDataToCommand[order.commandType].Type
-        if self.Blueprint.NukeWeapon then
-            return orderType == 'Nuke'
-        end
-        return orderType == 'Tactical'
-    end,
-
     -- Present for Overcharge to hook into
     ---@param self DefaultProjectileWeapon
     OnWeaponFired = function(self)
@@ -1266,7 +1250,6 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             local unit = self.unit
             unit:SetBusy(true)
             self:PlayFxRackSalvoReloadSequence()
-            self.LaunchOrderedWhileReloading = nil
 
             local bp = self.Blueprint
             local notExclusive = bp.NotExclusive
@@ -1279,12 +1262,11 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
             self:WaitForAndDestroyManips()
 
-            -- fire for the launch order that fired into the reload, as the idle state would have. Ending
-            -- that order clears the target, so a later order that hasn't fired yet (a mobile launcher
-            -- still moving into range) leaves no target and is left to fire on its own
-            if self.LaunchOrderedWhileReloading then
-                self.LaunchOrderedWhileReloading = nil
-                if self:HasLaunchOrder() and self:WeaponHasTarget() then
+            -- launch for the order that fired into the reload, as the idle state would have, unless it ended
+            local launchOrder = self.LaunchOrderDuringReload
+            if launchOrder then
+                self.LaunchOrderDuringReload = nil
+                if launchOrder == unit:GetCommandQueue()[1] then
                     self.IdleState.OnFire(self)
                     return
                 end
@@ -1315,7 +1297,8 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         ---@param self DefaultProjectileWeapon_RackSalvoReloadState
         OnFire = function(self)
             if self.Blueprint.ManualFire then
-                self.LaunchOrderedWhileReloading = true
+                -- the engine returns the same table for an order each time, so this identifies the order
+                self.LaunchOrderDuringReload = self.unit:GetCommandQueue()[1]
             end
         end,
 
