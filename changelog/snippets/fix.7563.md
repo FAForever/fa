@@ -1,0 +1,1 @@
+- Fix the interface appearing in cinematics when the player had hidden it (#7563).
