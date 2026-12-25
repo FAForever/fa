@@ -1,0 +1,1 @@
+- Fix a bug where multi-weapon units had unexpected fire rate drops when their weapons' firing cycles aligned in certain ways. The engine part of the fix is [FA-Binary-Patches#179](https://github.com/FAForever/FA-Binary-Patches/pull/179) (#7363).
