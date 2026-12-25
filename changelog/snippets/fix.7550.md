@@ -1,0 +1,1 @@
+- Fix messages of the other team and texts of markers missing in the chat of replays (#7550).
