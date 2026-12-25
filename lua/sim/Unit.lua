@@ -4688,30 +4688,8 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             return
         end
 
-        -- When adding debuffs we have to make sure that we check for permissions
-        local category = buffTable.TargetAllow and ParseEntityCategory(buffTable.TargetAllow) or categories.ALLUNITS
-        if buffTable.TargetDisallow then
-            category = category - ParseEntityCategory(buffTable.TargetDisallow)
-        end
-
         if bt == 'STUN' then
-            local targets
-            if buffTable.Radius and buffTable.Radius > 0 then
-                -- If the radius is bigger than 0 then we will use the unit as the center of the stun blast
-                targets = utilities.GetTrueEnemyUnitsInSphere(self, stunOrigin or self:GetPosition(), buffTable.Radius, category)
-            else
-                -- The buff will be applied to the unit only
-                if EntityCategoryContains(category, self) then
-                    targets = {self}
-                end
-            end
-
-            -- Exclude things currently flying around
-            for _, target in targets or {} do
-                if target.Layer ~= 'Air' then
-                    target:SetStunned(buffTable.Duration or 1)
-                end
-            end
+            utilities.ApplyStun(self, buffTable, stunOrigin)
         elseif bt == 'MAXHEALTH' then
             self:SetMaxHealth(self:GetMaxHealth() + (buffTable.Value or 0))
         elseif bt == 'HEALTH' then
