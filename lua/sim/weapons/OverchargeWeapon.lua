@@ -148,7 +148,8 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
         local weaponLabel = self.DesiredWeaponLabel
         local aimControl = self.AimControl
         self:SetWeaponEnabled(true)
-        if self:CanOvercharge() then
+        -- For an order, `CanWeaponFire` turns the main gun off once the target is in range
+        if not self.Blueprint.OverChargeWeapon and self:CanOvercharge() then
             unit:SetWeaponEnabledByLabel(weaponLabel, false)
         end
         unit:BuildManipulatorSetEnabled(false)
