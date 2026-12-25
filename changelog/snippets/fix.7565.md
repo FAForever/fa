@@ -1,0 +1,2 @@
+- Fix the UEF tech 2 support land factory and the Scathis not listing all of their abilities (#7565).
+- Correct the muzzle velocity in the blueprint of the Seraphim sniper bot's sniper mode from 90 to 80. Its shots already flew at 80, so unit databases show the right value now and nothing changes in a match (#7565).

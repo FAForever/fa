@@ -304,7 +304,7 @@ UnitBlueprint{
             MuzzleChargeDelay = 0.5,
             MuzzleSalvoDelay = 0,
             MuzzleSalvoSize = 1,
-            MuzzleVelocity = 90,
+            MuzzleVelocity = 80, -- the main gun fires in both modes, this has to match its value
             ProjectileId = "/projectiles/SDFSniperShot02/SDFSniperShot02_proj.bp",
             ProjectileLifetimeUsesMultiplier = 1.15,
             ProjectilesPerOnFire = 1,
