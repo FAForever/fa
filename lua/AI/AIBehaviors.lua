@@ -1032,16 +1032,21 @@ TempestBehavior = function(self)
         return
     end
 
+    local army = aiBrain:GetArmyIndex()
     unit.BuiltUnitCount = 0
     self.Patrolling = false
     while aiBrain:PlatoonExists(self) and not unit.Dead do
         local position = unit:GetPosition()
+        local testHeading = unit:GetHeading()
         local numStrucs = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE - (categories.MASSEXTRACTION + categories.WALL), position, 65, 'Enemy')
         local numNaval = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.NAVAL) * (categories.EXPERIMENTAL + categories.TECH3 + categories.TECH2), position, 65, 'Enemy')
-        while unit.BuiltUnitCount < 8 and (numStrucs > 5 or numNaval > 10) do
+        -- at the unit cap it can't build, and would stand still in front of the enemy
+        while not unit.Dead and unit.BuiltUnitCount < 8 and (numStrucs > 5 or numNaval > 10)
+            and GetArmyUnitCap(army) - GetArmyUnitCostTotal(army) >= 10 do
             self.Patrolling = false
             self.BreakOff = true
             local numAir = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.AIR) * (categories.EXPERIMENTAL + categories.TECH3), position, 65, 'Enemy')
+            local numLand = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.LAND) * (categories.EXPERIMENTAL + categories.TECH3), position, 65, 'Enemy')
             local numDef = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE * (categories.DEFENSE + categories.STRATEGIC), position, 75, 'Enemy')
             local unitToBuild = false
             if numDef > numNaval and numDef > numAir then
@@ -1079,14 +1084,16 @@ TempestBehavior = function(self)
             until not building
 
             if unitBeingBuilt and not unitBeingBuilt.Dead then
-                local testHeading = false
-                testHeading = unit:GetHeading()
                 unit.BuiltUnitCount = unit.BuiltUnitCount + 1
+                unitBeingBuilt.Tempest = unit
                 ScenarioFramework.CreateUnitDestroyedTrigger(TempestUnitDeath, unitBeingBuilt)
                 aiBrain:AssignUnitToPlatoon(self, unitBeingBuilt, 'Attack', 'GrowthFormation')
                 IssueToUnitClearCommands(unitBeingBuilt)
-                unitBeingBuilt:ForkThread(TempestBuiltUnitMoveOut, position, testHeading)
+                unitBeingBuilt:ForkThread(TempestBuiltUnitMoveOut, self, position, testHeading)
             end
+
+            -- the Tempest rolls the unit off for 21 ticks, and does not register a new one before that
+            WaitTicks(25)
             self.BreakOff = false
             numStrucs = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE - (categories.MASSEXTRACTION + categories.WALL), position, 65, 'Enemy')
             numNaval = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.NAVAL) * (categories.EXPERIMENTAL + categories.TECH3 + categories.TECH2), position, 65, 'Enemy')
@@ -1107,7 +1114,7 @@ end
 ---@param unit Unit
 function TempestUnitDeath(unit)
     if unit.Tempest and not unit.Tempest.Dead and unit.Tempest.BuiltUnitCount then
-        unit.Tempest.BuildUnitCount = unit.Tempest.BuildUnitCount - 1
+        unit.Tempest.BuiltUnitCount = unit.Tempest.BuiltUnitCount - 1
     end
 end
 
@@ -1116,7 +1123,8 @@ end
 ---@param position Vector
 ---@param heading number
 function TempestBuiltUnitMoveOut(unit, platoon, position, heading)
-    if heading >= 270 or heading <= 90 then
+    -- the heading is in radians, 0 is towards +z
+    if math.cos(heading) >= 0 then
         position =  {position[1], position[2], position[3] + 20}
     else
         position = {position[1], position[2], position[3] - 20}
