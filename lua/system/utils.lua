@@ -635,7 +635,7 @@ local function TableDiffPath(node, key)
     return path
 end
 
---- Returns every value that differs between two tables, in no particular order
+--- Returns every value that differs between two tables, in no particular order. Use `reprdiff` for a sorted, readable version
 ---
 --- - Nested tables are compared by content and may contain cycles. Metatables are ignored
 --- - A pair of tables that can be reached by several paths is compared once, and reported under a shortest path

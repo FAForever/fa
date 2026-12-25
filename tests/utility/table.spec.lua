@@ -7,6 +7,13 @@ Vector2 = function(x, y) return setmetatable({ x, y }, {}) end
 -- These functions are imported to the global scope in globalInit
 require "./lua/system/utils.lua"
 
+-- `repr.lua` replaces the `repr` that luft uses for its messages
+local luftRepr = repr
+-- The real sizes differ between interpreters
+debug.allocatedsize = function() return 0 end
+require "./lua/system/repr.lua"
+repr = luftRepr
+
 luft.describe("Utils", function()
     luft.describe("table.diff", function()
         luft.test("Equal tables", function()
@@ -102,6 +109,54 @@ luft.describe("Utils", function()
             local proxy = setmetatable({}, { __index = { a = 1 } })
             luft.expect(table.diff(proxy, { a = 1 }))
                 .to.equal({ { path = { "a" }, right = 1 } })
+        end)
+    end)
+
+    luft.describe("reprdiff", function()
+        luft.test("Equal tables", function()
+            luft.expect(reprdiff({ a = 1 }, { a = 1 })).to.equal("")
+        end)
+
+        luft.test("Sorted like repr", function()
+            luft.expect(reprdiff(
+                { a = 1, b = { c = "x" }, [2] = true, z = 'say "hi"' },
+                { a = 1, b = { c = "y" }, [1] = false, ["key with spaces"] = 0, z = 'say "hi!"' }
+            )).to.equal(
+                '+ [1] = false\n' ..
+                '- [2] = true\n' ..
+                '- b.c = "x"\n' ..
+                '+ b.c = "y"\n' ..
+                '+ ["key with spaces"] = 0\n' ..
+                "- z = 'say \"hi\"'\n" ..
+                "+ z = 'say \"hi!\"'"
+            )
+        end)
+
+        luft.test("Keyword keys are quoted", function()
+            luft.expect(reprdiff({ ["end"] = 1, ["continue"] = 1 }, {}))
+                .to.equal('- ["continue"] = 1\n- ["end"] = 1')
+        end)
+
+        luft.test("Multi-line values keep the marker", function()
+            local t = { 1 }
+            luft.expect(reprdiff({}, { a = t }))
+                .to.equal("+ a = { -- " .. tostring(t) .. " (0 bytes)\n+   1 }")
+        end)
+
+        luft.test("Multi-line keys keep the marker", function()
+            local t = { 1 }
+            luft.expect(reprdiff({ [t] = 1 }, {}))
+                .to.equal("- [{ -- " .. tostring(t) .. " (0 bytes)\n-   1 }] = 1")
+        end)
+
+        luft.test("Respects depth", function()
+            local t = { { 1 } }
+            luft.expect(reprdiff({}, { a = t }, { depth = 1 }))
+                .to.equal("+ a = { -- " .. tostring(t) .. " (0 bytes)\n+   {...} -- " .. tostring(t[1]) .. " (0 bytes) }")
+        end)
+
+        luft.test("Non-table roots", function()
+            luft.expect(reprdiff(1, "1")).to.equal('- 1\n+ "1"')
         end)
     end)
 end)
