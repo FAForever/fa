@@ -635,6 +635,14 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
                         IssueToUnitGuard(guard, self)
                     end
                 end
+
+                -- The same happens to units that repair the structure without guarding it, such as engineers that just helped to
+                -- construct it: the engine compares the health of the shield, but the focus of the structure is the upgrade by now
+                for _, repairer in self.Repairers do
+                    if not repairer.Dead and repairer:GetFocusUnit() == self and not repairer:GetGuardedUnit() then
+                        repairer:RepairUpgradeInstead(self, unitBeingBuilt)
+                    end
+                end
             end
         end
 

@@ -938,6 +938,10 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             end)
         end
 
+        if unit.MyShield and unit:IsUnitState('Upgrading') and not self:GetGuardedUnit() then
+            self:ForkThread(self.RepairUpgradingShieldThread, unit)
+        end
+
         -- for AI events
         self.Brain:OnUnitStartRepair(self, unit)
     end,
@@ -4798,8 +4802,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     --- Orders without a callback in `UnitQueueDataToCommand` are dropped
     ---@see Unit.CanReissueCommandQueue
     ---@param self Unit
-    ReissueCommandQueue = function(self)
+    ---@param target? Entity     # Replaces the target of the current order
+    ReissueCommandQueue = function(self, target)
         local queue = self:GetCommandQueue()
+        if target and queue[1] then
+            queue[1].target = target
+        end
         IssueToUnitClearCommands(self)
         local units = { self }
         for _, order in queue do
@@ -4813,6 +4821,39 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                     issueOrder(units, order.target or position)
                 end
             end
+        end
+    end,
+
+    --- Repairs the upgrade of a shield structure instead of the structure. While it upgrades, the engine compares the
+    --- health of the shield but applies the repair to the upgrade, so units would pay without an effect. That still
+    --- happens to units with several orders when one can't be issued again, as it would get lost
+    ---@see Unit.CanReissueCommandQueue
+    ---@param self Unit
+    ---@param structure StructureUnit
+    ---@param upgrade Unit
+    RepairUpgradeInstead = function(self, structure, upgrade)
+        local queue = self:GetCommandQueue()
+        local order = queue[1]
+        if order and self:CanReissueCommandQueue() then
+            self:ReissueCommandQueue(order.target == structure and upgrade or nil)
+        elseif table.getn(queue) < 2 then
+            -- engineering stations and their drones find the upgrade on their own
+            IssueToUnitClearCommands(self)
+        end
+    end,
+
+    --- Lets the unit repair an upgrading shield structure, and then help with the upgrade
+    ---@see Unit.RepairUpgradeInstead
+    ---@param self Unit
+    ---@param structure StructureUnit
+    RepairUpgradingShieldThread = function(self, structure)
+        WaitTicks(1)
+        while not IsDestroyed(structure) and structure:IsUnitState('Upgrading') and self:GetFocusUnit() == structure do
+            if structure:GetHealth() >= structure:GetMaxHealth() then
+                self:RepairUpgradeInstead(structure, structure.UnitBeingBuilt)
+                return
+            end
+            WaitTicks(10)
         end
     end,
 
