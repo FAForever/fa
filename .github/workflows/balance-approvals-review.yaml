@@ -1,0 +1,21 @@
+# Starts `balance-approvals.yaml` after a review, through its `workflow_run` trigger.
+#
+# Reviews on pull requests from forks run this workflow with a read-only token and with the pull
+# request's own copy of this file, so it does nothing itself and needs no permissions. The
+# `workflow_run` then counts the approvals from the default branch.
+
+name: "Balance Team approvals: record review"
+
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  record:
+    name: Record the review
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hand over to the Balance Team approvals workflow
+        run: echo "Reviewed; balance-approvals.yaml counts the approvals."
