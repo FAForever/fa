@@ -1,0 +1,1 @@
+- Fix engineers of an AI staying idle for the rest of the game after the AI lost all of its factories (#7536).
