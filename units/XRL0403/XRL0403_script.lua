@@ -76,8 +76,11 @@ XRL0403 = ClassUnit(CWalkingLandUnit, CConstructionTemplate) {
             self:HideBone('Missile_Turret', true)
         end
 
-        local bpEco = self.Blueprint.Economy
-        self.ReclaimTimeMultiplier = bpEco.BuildRate / bpEco.ReclaimingBuildRate
+        local economy = self.Blueprint.Economy
+        -- Mod units inherit this class without setting the field
+        if economy.ReclaimingBuildRate then
+            self:SetReclaimTimeMultiplier(economy.BuildRate / economy.ReclaimingBuildRate)
+        end
     end,
 
     ---@param self CConstructionUnit
