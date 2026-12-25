@@ -107,6 +107,8 @@
 ---@field Units ScenarioUnitGroup
 ---@field PlatoonBuilders {next_platoon_builder_id: integer, Builders: table<ScenarioBuilderName, PBMPlatoonBuilder>}
 
+local Game = import("/lua/game.lua")
+
 local TableGetn = table.getn
 
 ---@deprecated
@@ -761,7 +763,10 @@ function InitializeArmies()
             -- setup wreckage
             local wreckageGroup = FindUnitGroup("WRECKAGE", tblData.Units)
             if wreckageGroup then
+                -- restricted units are destroyed when created, before they can become wrecks
+                Game.IgnoreRestrictions(true)
                 local _, tblResult = CreatePlatoons(strArmy, wreckageGroup)
+                Game.IgnoreRestrictions(false)
                 ---@cast tblResult -nil
                 for _, unit in tblResult do
                     CreateWreckageUnit(unit)
@@ -1148,8 +1153,16 @@ function CreateArmyGroup(strArmy, strGroup, wreckage, balance)
     if not brain.IgnoreArmyCaps then
         SetIgnoreArmyUnitCap(brain:GetArmyIndex(), true)
     end
+
+    -- restricted units are destroyed when created, before they can become wrecks
+    if wreckage then
+        Game.IgnoreRestrictions(true)
+    end
     local platoonList, tblResult, treeResult = CreatePlatoons(strArmy,
         FindUnitGroup(strGroup, Scenario.Armies[strArmy].Units), nil, nil, nil, nil, balance)
+    if wreckage then
+        Game.IgnoreRestrictions(false)
+    end
 
     if not brain.IgnoreArmyCaps then
         SetIgnoreArmyUnitCap(brain:GetArmyIndex(), false)
