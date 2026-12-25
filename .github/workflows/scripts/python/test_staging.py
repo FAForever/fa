@@ -773,6 +773,25 @@ class ParallelWritesTest(StatusTest):
         self.assertNotIn(CONFIG["label"], self.gh.prs[1]["labels"])
         self.assertEqual(self.data(1)["history"], known["history"])
 
+    def test_overwritten_merge_whose_label_is_not_removed(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.gh.prs[1]["open"] = False
+        merged, before, edit = self.event(1, "closed", merged=True), self.comment(1)["body"], self.gh.edit_comment
+        def overwritten(comment_id, body):
+            """Another run that read the comment before writes it right after"""
+            self.gh.edit_comment = edit
+            written = edit(comment_id, body)
+            edit(comment_id, before)
+            return written
+        self.gh.edit_comment = overwritten
+        failed = mock.Mock(side_effect=RuntimeError("gh api failed: gh: Bad Gateway (HTTP 502)"))
+        with mock.patch.object(self.gh, "remove_label", failed), mock.patch.object(staging, "GitHub", lambda: self.gh), \
+                mock.patch.object(staging, "load_event", lambda: merged), quiet(), self.assertRaises(RuntimeError):
+            staging.main(["record", CONFIG["branch"]])
+        self.assertEqual(self.data(1)["final"], "merged")
+        self.assertFalse(self.data(1)["labeled"])
+
     def test_first_label_during_a_check(self):
         head = self.open(1, "a.txt")
         labeled = self.add_label(1)

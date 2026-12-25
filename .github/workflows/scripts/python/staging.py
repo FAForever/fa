@@ -1267,8 +1267,11 @@ def main(argv=None):
         check(gh, cfg, event=load_event())
     elif args.command == "record":
         name, event = load_event()
-        record(gh, cfg, name, event)
-        confirm_writes()
+        try:
+            record(gh, cfg, name, event)
+        finally:
+            # A merge is also recorded when removing its label fails
+            confirm_writes()
     elif args.command == "deploy":
         if not args.result:
             parser.error("deploy requires --result")
