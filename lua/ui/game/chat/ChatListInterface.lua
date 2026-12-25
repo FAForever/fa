@@ -169,9 +169,12 @@ ChatListInterface = ClassUI(Group) {
             totalHeight = totalHeight + entry.Text.Height()
         end
 
+        -- The texts are measured in screen pixels: pass functions, since the
+        -- Layouter scales plain numbers.
+        local paddedWidth = maxWidth + LayoutHelpers.ScaleNumber(40)
         Layouter(self)
-            :Width(maxWidth + 40)
-            :Height(totalHeight)
+            :Width(function() return paddedWidth end)
+            :Height(function() return totalHeight end)
             :End()
 
         -- Left indent reserves room for the faction badge on player rows.
