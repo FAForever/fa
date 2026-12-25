@@ -40,48 +40,18 @@ local function TakeIntoAccountBuildrate(bp)
     return not TableFind(bp.Economy.BuildableCategory or {'nahh'}, bp.General.UpgradesTo or 'nope') and not bp.Economy.BuildableCategory[2]
 end
 
----@param weapon WeaponBlueprint
-local function CalculatedDamage(weapon)
-    local ProjectileCount = MathMax(1, TableGetn(weapon.RackBones[1].MuzzleBones or {'nehh'}), weapon.MuzzleSalvoSize or 1)
-    if weapon.RackFireTogether then
-        ProjectileCount = ProjectileCount * MathMax(1, TableGetn(weapon.RackBones or {'nehh'}))
-    end
-    return ((weapon.Damage or 0) + (weapon.NukeInnerRingDamage or 0)) * ProjectileCount * (weapon.DoTPulses or 1)
-end
-
----@param weapon WeaponBlueprint
----@return number
-local function CalculatedDPS(weapon)
-    -- Base values
-    local ProjectileCount
-    if weapon.MuzzleSalvoDelay == 0 then
-        ProjectileCount = MathMax(1, TableGetn(weapon.RackBones[1].MuzzleBones or {'nehh'}))
-    else
-        ProjectileCount = (weapon.MuzzleSalvoSize or 1)
-    end
-    if weapon.RackFireTogether then
-        ProjectileCount = ProjectileCount * MathMax(1, TableGetn(weapon.RackBones or {'nehh'}))
-    end
-    -- Game logic rounds the timings to the nearest tick --  MathMax(0.1, 1 / (weapon.RateOfFire or 1)) for unrounded values
-    local DamageInterval = MathFloor((MathMax(0.1, 1 / (weapon.RateOfFire or 1)) * 10) + 0.5) / 10 + ProjectileCount * (MathMax(weapon.MuzzleSalvoDelay or 0, weapon.MuzzleChargeDelay or 0) * (weapon.MuzzleSalvoSize or 1))
-    local Damage = ((weapon.Damage or 0) + (weapon.NukeInnerRingDamage or 0)) * ProjectileCount * (weapon.DoTPulses or 1)
-
-    -- Beam calculations.
-    if weapon.BeamLifetime and weapon.BeamLifetime == 0 then
-        -- Unending beam. Interval is based on collision delay only.
-        DamageInterval = 0.1 + (weapon.BeamCollisionDelay or 0)
-    elseif weapon.BeamLifetime and weapon.BeamLifetime > 0 then
-        -- Unous beam. Interval from start to next start.
-        DamageInterval = DamageInterval + weapon.BeamLifetime
-        -- Damage is calculated as a single glob, beam weapons are typically underappreciated
-        Damage = Damage * (weapon.BeamLifetime / (0.1 + (weapon.BeamCollisionDelay or 0)))
-    end
-
-    return (Damage / DamageInterval) or 0
-end
+-- the blueprint loading state has no `import`, so load the shared module into a table instead
+local BlueprintUtils = setmetatable({}, { __index = _G })
+doscript("/lua/shared/BlueprintUtils.lua", BlueprintUtils)
+local GetWeaponCycleDamage = BlueprintUtils.GetWeaponCycleDamage
+local GetWeaponDPS = BlueprintUtils.GetWeaponDPS
 
 ---@param bp UnitBlueprint
-function SetThreatValuesOfUnit(bp, cache)
+---@param cache table
+---@param projectileBPs? table<string, ProjectileBlueprint> # to count projectile fragments and missile build time; without it neither is counted
+function SetThreatValuesOfUnit(bp, cache, projectileBPs)
+    -- `__blueprints` doesn't exist yet while blueprints load, so don't let the shared module fall back to it
+    projectileBPs = projectileBPs or {}
 
         -- localize for performance
         local TableFind = TableFind
@@ -194,7 +164,7 @@ function SetThreatValuesOfUnit(bp, cache)
                 -- skip weapons part of an enhancement
             else
                 -- dps of weapon
-                local dps = CalculatedDPS(weapon)
+                local dps = GetWeaponDPS(weapon, projectileBPs, bp)
 
                 -- multipliers to scale damage a bit
                 local econMult = 1
@@ -209,7 +179,7 @@ function SetThreatValuesOfUnit(bp, cache)
                 -- Anti submarine
                 elseif weapon.RangeCategory == 'UWRC_AntiNavy' or StringFind(weapon.WeaponCategory or 'nope', 'Anti Navy') then
                     if StringFind(weapon.WeaponCategory or 'nope', 'Bomb') or StringFind(weapon.Label or 'nope', 'Bomb') or weapon.NeedToComputeBombDrop or bp.Air.Winged then
-                        cache.SubThreatLevel = cache.SubThreatLevel + CalculatedDamage(weapon) / 100
+                        cache.SubThreatLevel = cache.SubThreatLevel + GetWeaponCycleDamage(weapon, projectileBPs) / 100
                     else
                         cache.SubThreatLevel = cache.SubThreatLevel + dps / 10
                     end
@@ -223,7 +193,7 @@ function SetThreatValuesOfUnit(bp, cache)
                     end
                 -- Bombers
                 elseif StringFind(weapon.WeaponCategory or 'nope', 'Bomb') or StringFind(weapon.Label or 'nope', 'Bomb') or weapon.NeedToComputeBombDrop then
-                    cache.SurfaceThreatLevel = cache.SurfaceThreatLevel + CalculatedDamage(weapon) / 100
+                    cache.SurfaceThreatLevel = cache.SurfaceThreatLevel + GetWeaponCycleDamage(weapon, projectileBPs) / 100
                 -- Death weapon
                 elseif StringFind(weapon.WeaponCategory or 'nope', 'Death') then
                     cache.EconomyThreatLevel = MathFloor(cache.EconomyThreatLevel + dps / 200)
@@ -273,11 +243,12 @@ function SetThreatValuesOfUnit(bp, cache)
 end
 
 ---@param unitBPs UnitBlueprint[]
-function SetThreatValuesOfUnits(unitBPs)
+---@param projectileBPs? table<string, ProjectileBlueprint> # to count projectile fragments and missile build time; without it neither is counted
+function SetThreatValuesOfUnits(unitBPs, projectileBPs)
     -- re-use for performance
     local cache = {}
 
     for id, bp in unitBPs do
-        SetThreatValuesOfUnit(bp, cache)
+        SetThreatValuesOfUnit(bp, cache, projectileBPs)
     end
 end
