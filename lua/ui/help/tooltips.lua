@@ -871,7 +871,7 @@ Tooltips = {
     },
     options_interface_text = {
         title = "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text",
-        description = "<LOC OPTIONS_INTERFACE_TEXT_DESCRIPTION>Smooth draws interface text from distance-field atlases, sharp at any size. Original draws it with the Windows glyphs, as the original game does. Small text original keeps text with a font size under 13 on the Windows glyphs.",
+        description = "<LOC OPTIONS_INTERFACE_TEXT_DESCRIPTION>MSDF fonts is a modern scalable font renderer built on multi-channel signed distance fields: text stays sharp at any size and interface scale. Original draws text with the Windows glyphs, as the original game does.",
     },
     options_selectedlanguage = {
         title = "<LOC OPTIONS_0007>Language selection",

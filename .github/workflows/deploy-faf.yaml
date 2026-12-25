@@ -38,6 +38,9 @@ jobs:
     needs: [test]
     runs-on: ubuntu-latest
     environment: deploy/faf
+    outputs:
+      staging: ${{ steps.refs.outputs.staging }}
+      previous: ${{ steps.refs.outputs.previous }}
     steps:
       # https://github.com/actions/checkout/tree/v6/
       - name: Checkout FA repository
@@ -46,6 +49,14 @@ jobs:
           ssh-key: ${{ secrets.SSH_FAFOREVER_MACHINE_USER }}
           repository: FAForever/fa
           ref: staging/faf
+
+      # What is released and what it replaces, for the balance news
+      - name: Resolve references
+        id: refs
+        run: |
+          previous=$(git ls-remote origin refs/heads/deploy/faf | cut -f1)
+          echo "staging=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
 
       # Allows us to better understand the game version and the specific commit hash when we receive a log
       - name: Update version references
@@ -83,3 +94,38 @@ jobs:
       - name: Update deploy/faf
         run: |
           git push origin HEAD:deploy/faf --force
+
+  # Posts the balance changes of this release to the Discord balance news channel, see
+  # `balance-news.yaml`
+  news:
+    name: Post balance news
+    needs: [update]
+    environment:
+      name: balance-news
+      deployment: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Post release news
+        env:
+          STAGING: ${{ needs.update.outputs.staging }}
+          PREVIOUS: ${{ needs.update.outputs.previous }}
+        run: |
+          # The released and previously released commits may no longer be on any branch
+          git fetch --quiet origin "$STAGING"
+          if [ -n "$PREVIOUS" ]; then git fetch --quiet origin "$PREVIOUS" || true; fi
+          python3 .github/workflows/scripts/python/balance_news.py release --staging "$STAGING" --previous "$PREVIOUS"
