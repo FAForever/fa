@@ -244,8 +244,6 @@ local orderToCursorCallback = {
 ---@overload fun(parentControl: Control, cameraName: string, depth: number, isMiniMap: boolean, trackCamera: boolean?): WorldView
 WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldViewCameraComponent) {
 
-    PingThreads = {},
-
     ---@param self WorldView
     ---@param parentControl Control
     ---@param cameraName string
@@ -254,6 +252,9 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
     ---@param trackCamera boolean?
     __post_init = function(self, parentControl, cameraName, depth, isMiniMap, trackCamera)
         WorldViewShapeComponent.__post_init(self)
+
+        --- Threads of the pings that this view shows
+        self.PingThreads = {}
 
         --- Contains cursor textures
         self.Cursor = { }
