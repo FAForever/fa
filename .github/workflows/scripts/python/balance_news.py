@@ -26,7 +26,7 @@ announced in one post by the next hourly run, quoting their balance snippets.
 Commits that are replaced before that run are not announced.
 
 Balance ideas: an issue with the community interest label gets a post in the
-balance forum, and its closing and reopening are posted in that thread.
+balance forum. Its comments, closing, and reopening are posted in that thread.
 
 The state of each pull request or issue lives in hidden metadata of a comment
 by this workflow, which also links the Discord message.
@@ -37,7 +37,8 @@ Usage (staging branches and schedules are read like staging.py does):
         Compare the pull request with its recorded state and post what changed,
         including its update once it has been quiet for a day.
     balance_news.py issue <number>
-        Cross-post the issue to the forum, or post its closing or reopening.
+        Cross-post the issue to the forum, and its new comments, closing, or
+        reopening to its thread.
     balance_news.py staging
         Announce commits pushed by hand to the staging branches.
     balance_news.py flush
@@ -67,6 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import staging  # noqa: E402  (shares the GitHub wrapper, schedules and git helpers)
+from discord_markdown import cut, quote, to_discord  # noqa: E402
 from staging import REPO, REPO_URL, STAGED_RE, encode, git_out, iso, next_cron, now, parse_time  # noqa: E402
 
 NEWS_LABELS = ("balance: needs review", "balance: community interest")
@@ -193,11 +195,11 @@ class State:
 
     def __init__(self, gh, number):
         self.gh, self.number = gh, number
-        self.id, self.data = None, {}
+        self.id, self.data, self.comments = None, {}, []
 
     def load(self):
-        found = [c for c in self.gh.comments(self.number)
-                 if is_news_comment(c)]
+        self.comments = self.gh.comments(self.number)
+        found = [c for c in self.comments if is_news_comment(c)]
         if found:
             comment = max(found, key=lambda c: c["id"])
             self.id = comment["id"]
@@ -239,7 +241,7 @@ def render_snippet(text):
     in bold with its blueprint id"""
     text = UNIT_RE.sub(lambda m: f"**{' '.join(m[2].split())}** ({m[1]})", text)
     text = TAG_RE.sub("", text).strip()
-    return "\n".join(f"> {line}" if line.strip() else ">" for line in text.splitlines())
+    return quote(to_discord(text, REPO))
 
 
 def fit(head, quote, tail, more_url):
@@ -375,7 +377,9 @@ def sync_pr(gh, news, config, number, at=None):
         return "announced"
 
     if status != "open":
-        if data.get("status") != "open":
+        # A pull request that was recorded as closed can still be merged: its
+        # reopening isn't recorded when the merge follows before that job ran
+        if data.get("status") in (status, "merged"):
             return "already final"
         snippet = pr_snippet(gh, number)
         posted = post_update(news, pr, data, config, status, testing, snippet, [], since, at)
@@ -728,38 +732,74 @@ def release_news(gh, news, released, previous):
 #region Issues
 
 
-def excerpt(text, limit):
-    text = (text or "").strip()
-    return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0].rstrip() + "\n…"
+CLOSED = {"completed": "🟣 Closed as completed", "not_planned": "⚪ Closed as not planned",
+          "duplicate": "⚪ Closed as duplicate"}
+
+
+def profile(user):
+    return f"[@{user['login']}](<{user['html_url']}>)"
+
+
+def forum_message(head, text, url, tail):
+    """A message with GitHub text between its own lines"""
+    body = cut(to_discord(text, REPO), MAX_MESSAGE - len(head) - len(tail) - 2, f"[… more on GitHub](<{url}>)")
+    return "\n".join(p for p in (head, body, tail) if p)
+
+
+def idea_message(issue):
+    url = issue["html_url"]
+    return forum_message(f"[GitHub issue #{issue['number']}](<{url}>) by {profile(issue['user'])}", issue.get("body"), url,
+                         "-# Cross-posted from GitHub, whose users don't see replies here. "
+                         f"[Comment on the issue](<{url}>) to reach them.")
+
+
+def comment_message(comment):
+    url = comment["html_url"]
+    return forum_message(f"💬 {profile(comment['user'])} [commented on GitHub](<{url}>):", comment["body"], url,
+                         f"-# Cross-posted from GitHub: @{comment['user']['login']} doesn't see replies here. "
+                         f"[Reply on the issue](<{url}>) to reach them.")
+
+
+def state_message(issue):
+    if issue["state"] == "closed":
+        by = issue.get("closed_by")
+        what = CLOSED.get(issue.get("state_reason"), "🟣 Closed") + (f" by {profile(by)}" if by else "")
+    else:
+        what = "🟢 Reopened"
+    return f"**{what}** · [GitHub issue #{issue['number']}](<{issue['html_url']}>)"
 
 
 def sync_issue(gh, forum, number):
+    """Compares an issue with its recorded state and posts what is missing in its
+    thread: the comments after the last cross-posted one, then its closing or
+    reopening. The state is saved after each message, so that a run that fails
+    repeats at most the message it failed at. Later edits of the issue and its
+    comments are not posted, the messages link to them"""
     issue = gh.api(f"repos/{REPO}/issues/{number}")
     if "pull_request" in issue or IDEA_LABEL not in labels_of(issue):
         return "not an idea"
     state = State(gh, number).load()
     data = state.data
-    url = issue["html_url"]
+    result = []
     if not data.get("thread"):
         if issue["state"] != "open":
             return "closed"
-        head = f"**{issue['title']}**\n<{url}>"
-        tail = "-# Cross-posted from GitHub. Discussion here is welcome; decisions are linked on the issue."
-        body = excerpt(issue.get("body"), MAX_MESSAGE - len(head) - len(tail) - 4)
-        thread, _ = forum.post("\n".join(p for p in (head, body, tail) if p), thread_name=issue["title"])
-        new = {"thread": thread, "state": "open"}
+        thread, _ = forum.post(idea_message(issue), thread_name=issue["title"])
+        new = {"thread": thread, "state": "open", "comment": 0}
         state.save(new, forum_comment(new) if forum.live else "", forum.live)
-        return "posted"
-    if issue["state"] == data.get("state"):
-        return "unchanged"
-    if issue["state"] == "closed":
-        reason = {"completed": "completed", "not_planned": "not planned"}.get(issue.get("state_reason"), "closed")
-        line = f"Closed on GitHub ({reason}): <{url}>"
-    else:
-        line = f"Reopened on GitHub: <{url}>"
-    forum.post(line, thread=data["thread"])
-    state.save({"state": issue["state"]}, forum_comment(data), forum.live)
-    return issue["state"]
+        result.append("posted")
+    for comment in sorted(state.comments, key=lambda c: c["id"]):
+        # Also skips the comment of this workflow
+        if comment["id"] <= data.get("comment", 0) or comment["user"]["type"] == "Bot":
+            continue
+        forum.post(comment_message(comment), thread=data["thread"])
+        state.save({"comment": comment["id"]}, forum_comment(data), forum.live)
+        result.append(f"comment {comment['id']}")
+    if issue["state"] != data.get("state"):
+        forum.post(state_message(issue), thread=data["thread"])
+        state.save({"state": issue["state"]}, forum_comment(data), forum.live)
+        result.append(issue["state"])
+    return ", ".join(result) or "unchanged"
 
 
 #endregion

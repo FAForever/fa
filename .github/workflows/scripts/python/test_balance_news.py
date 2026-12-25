@@ -3,7 +3,9 @@ this directory. GitHub and Discord are replaced by fakes; the staging tests use
 a scratch git repository."""
 
 import base64
+import copy
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import balance_news as bn  # noqa: E402
 import staging  # noqa: E402
+from discord_markdown import cut, to_discord  # noqa: E402
 
 REPO = staging.REPO
 T0 = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)  # a Monday
@@ -35,7 +38,8 @@ class FakeDiscord(bn.Discord):
     def post(self, content, thread_name=None, thread=None):
         assert len(content) <= bn.MAX_MESSAGE, len(content)
         self.next_id += 1
-        self.posts.append({"content": content, "thread_name": thread_name, "thread": thread})
+        self.posts.append({"content": content, "thread_name": thread_name, "thread": thread,
+                           "id": str(self.next_id)})
         channel = str(self.next_id) if thread_name else "900"
         return channel, str(self.next_id)
 
@@ -43,6 +47,10 @@ class FakeDiscord(bn.Discord):
         assert len(content) <= bn.MAX_MESSAGE
         self.edits.append((message, content))
         return message not in self.deleted
+
+
+def user(login):
+    return {"login": login, "html_url": f"https://github.com/{login}", "type": "Bot" if login.endswith("[bot]") else "User"}
 
 
 class FakeGitHub:
@@ -89,16 +97,23 @@ class FakeGitHub:
             number = int(path.rsplit("/", 1)[1])
             if number in self.broken:
                 raise RuntimeError("HTTP 500")
-            return self.prs[number]
+            return copy.deepcopy(self.prs[number])
         if "/issues/" in path:
-            return self.issues[int(path.rsplit("/", 1)[1])]
+            return copy.deepcopy(self.issues[int(path.rsplit("/", 1)[1])])
         raise AssertionError(path)
 
-    def comments(self, number):
-        return self.comments_of.get(number, [])
+    def add_issue(self, number, labels=(bn.IDEA_LABEL,), body="An idea", title=None):
+        self.issues[number] = {"number": number, "title": title or f"Idea {number}", "state": "open", "body": body,
+                               "html_url": f"https://github.com/{REPO}/issues/{number}", "user": user("author"),
+                               "labels": [{"name": n} for n in labels]}
+        return self.issues[number]
 
-    def create_comment(self, number, body):
-        comment = {"id": self.next_comment, "body": body, "user": {"login": staging.BOT}}
+    def comments(self, number):
+        return copy.deepcopy(self.comments_of.get(number, []))
+
+    def create_comment(self, number, body, login=staging.BOT):
+        comment = {"id": self.next_comment, "body": body, "user": user(login),
+                   "html_url": f"https://github.com/{REPO}/issues/{number}#issuecomment-{self.next_comment}"}
         self.next_comment += 1
         self.comments_of.setdefault(number, []).append(comment)
         return comment
@@ -217,6 +232,16 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(self.sync(T0 + timedelta(hours=2)), "reopened")
         pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(self.sync(T0 + timedelta(hours=3)), "merged")
+
+    def test_a_merge_right_after_reopening_is_posted(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        pr.update(state="closed")
+        self.assertEqual(self.sync(T0), "closed")
+        # The merge's job replaced the waiting job of the reopening
+        pr.update(merged=True, merged_at=staging.iso(T0))
+        self.assertEqual(self.sync(T0), "merged")
+        self.assertEqual(self.sync(T0), "already final")
 
     def test_merge_waiting_for_the_update_is_posted_as_the_merge(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -373,23 +398,352 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(len(dry.printed), 1)
 
 
+class MarkdownTests(unittest.TestCase):
+    """What GitHub renders and Discord doesn't, or renders as something else"""
+
+    def check(self, *cases):
+        for github, discord in cases:
+            with self.subTest(github):
+                self.assertEqual(to_discord(github, "o/r"), discord)
+
+    def test_what_both_render_is_kept(self):
+        same = "# A\n### B\n**b** *i* _i_ ~~s~~ ***bi*** `c`\n- a\n  - b\n1. c\n> q\nsnake__case__name 2*3 C# a@b.c"
+        self.check((same, same))
+
+    def test_quotes(self):
+        self.check((">a", "> a"), ("> a\n>\n> b", "> a\n> \n> b"), ("> > a", "> a"), (">>> a", "> a"),
+                   ("> [!NOTE]\n> a", "> **Note**\n> a"))
+        self.assertEqual(bn.render_snippet("a\n\n- b\n\n> c"), "> a\n> \n> - b\n> \n> c")
+
+    def test_blocks(self):
+        self.check(("#### A", "### A"), ("A\n===\nB\n---\nc", "# A\n## B\nc"), ("a\n\n---\n\nb", "a\n\nb"),
+                   ("- [ ] a\n- [x] b", "- ☐ a\n- ☑ b"), ("+ a", "- a"), ("-# a", "\\-# a"),
+                   ("|a|b|\n|-|-|\n|1|2|\nend", "```\n|a|b|\n|-|-|\n|1|2|\n```\nend"),
+                   ("- a\n---\nb", "- a\n\nb"))
+
+    def test_characters_with_another_meaning(self):
+        self.check(("__b__ and ||c||", r"**b** and \|\|c\|\|"))
+
+    def test_html(self):
+        self.check(("a<!-- x\ny -->b", "ab"), ("a<br>b", "a\nb"), ("<b>a</b> <kbd>K</kbd>", "**a** `K`"),
+                   ("<details><summary>S</summary>\n\na\n</details>", "**S**\n\na"),
+                   ('<img width="1" alt="A" src="https://i.test/1">', "[image: A](<https://i.test/1>)"),
+                   ("a <b and <t:1:R>", "a <b and <t:1:R>"))
+
+    def test_links(self):
+        self.check(("![A](https://i.test/1)", "[image: A](<https://i.test/1>)"),
+                   ("![image](https://i.test/1)", "[image](<https://i.test/1>)"),
+                   ('[a [b]](https://t.test/ "T")', "[a [b]](<https://t.test/>)"),
+                   ("[![A](https://i.test/1)](https://t.test)", "[A](<https://t.test>)"),
+                   ("[https://t.test](https://t.test)", "<https://t.test>"),
+                   ("https://t.test/__a__/#12 <https://t.test>", "https://t.test/__a__/#12 <https://t.test>"))
+
+    def test_references(self):
+        self.check(("(#12), a/b#3", "([#12](<https://github.com/o/r/issues/12>)), [a/b#3](<https://github.com/a/b/issues/3>)"),
+                   ("@a-b, a@b.c, @x/team", "[@a-b](<https://github.com/a-b>), a@b.c, @x/team"),
+                   ("[see #12 by @a](https://t.test)", "[see #12 by @a](<https://t.test>)"))
+
+    def test_code_is_kept(self):
+        self.check(("`#1 @a __b__ ||c|| <br>`", "`#1 @a __b__ ||c|| <br>`"),
+                   ("```lua\n#1 @a\n#### b\n\n\n```\n#1", "```lua\n#1 @a\n#### b\n\n```\n[#1](<https://github.com/o/r/issues/1>)"),
+                   ("~~~\na\n~~~", "```\na\n```"), ("```\na", "```\na\n```"))
+
+    def test_cutting_leaves_nothing_open(self):
+        self.assertEqual(cut("short", 10, "more"), "short")
+        for text in ("```\n" + "code\n" * 99 + "```", "word [a long link](<https://t.test/x>) " * 20, "x" * 500, "[a b](<u>)\n" * 90):
+            for limit in range(60, 200):
+                short = cut(text, limit, "[more](<u>)")
+                self.assertLessEqual(len(short), limit)
+                self.assertEqual(short.count("```") % 2, 0)
+                self.assertEqual(short.count("["), short.count(">)"), short)
+                self.assertTrue(short.endswith("\n[more](<u>)"))
+
+
 class IssueTests(unittest.TestCase):
+    def setUp(self):
+        self.gh, self.forum = FakeGitHub(), FakeDiscord()
+        self.issue = self.gh.add_issue(5, body="x" * 5000, title="[Balance Idea]: Tight ASF formation")
+
+    def sync(self):
+        return bn.sync_issue(self.gh, self.forum, 5)
+
     def test_forum_post_and_state_changes(self):
-        gh, forum = FakeGitHub(), FakeDiscord()
-        gh.issues[5] = {"title": "[Balance Idea]: Tight ASF formation", "state": "open", "body": "x" * 5000,
-                        "html_url": "https://github.com/x/5", "labels": [{"name": bn.IDEA_LABEL}]}
-        self.assertEqual(bn.sync_issue(gh, forum, 5), "posted")
-        self.assertEqual(forum.posts[0]["thread_name"], gh.issues[5]["title"])
-        self.assertEqual(bn.sync_issue(gh, forum, 5), "unchanged")
-        gh.issues[5].update(state="closed", state_reason="not_planned")
-        self.assertEqual(bn.sync_issue(gh, forum, 5), "closed")
-        self.assertIn("not planned", forum.posts[-1]["content"])
-        self.assertEqual(forum.posts[-1]["thread"], forum.posts[0]["thread"] or "101")
+        self.assertEqual(self.sync(), "posted")
+        post = self.forum.posts[0]
+        self.assertEqual(post["thread_name"], self.issue["title"])
+        self.assertTrue(post["content"].startswith(f"[GitHub issue #5](<{self.issue['html_url']}>) by [@author]"))
+        self.assertIn("more on GitHub", post["content"])
+        self.assertEqual(self.sync(), "unchanged")
+        self.issue.update(state="closed", state_reason="not_planned", closed_by=user("maintainer"))
+        self.assertEqual(self.sync(), "closed")
+        self.assertIn("Closed as not planned by [@maintainer]", self.forum.posts[-1]["content"])
+        self.assertEqual(self.forum.posts[-1]["thread"], data_of(self.gh, 5)["thread"])
+        self.issue.update(state="open", state_reason="reopened")
+        self.assertEqual(self.sync(), "open")
+        self.assertIn("Reopened", self.forum.posts[-1]["content"])
+
+    def test_comments_are_cross_posted_once_and_before_the_closing(self):
+        self.gh.create_comment(5, "Before the label", "a")
+        self.sync()
+        self.gh.create_comment(5, "Reply to #7 " + "y" * 5000, "maintainer")
+        self.gh.create_comment(5, "Summary", "coderabbitai[bot]")
+        self.issue.update(state="closed", state_reason="completed")
+        self.sync()
+        self.assertEqual(self.sync(), "unchanged")
+        first, before, reply, closed = [p["content"] for p in self.forum.posts]
+        self.assertIn("Before the label", before)
+        self.assertIn("[@maintainer](<https://github.com/maintainer>) [commented on GitHub](<", reply)
+        self.assertIn("issues/7>)", reply)
+        self.assertIn("@maintainer doesn't see replies here", reply)
+        self.assertIn("Closed as completed", closed)
 
     def test_other_issues_are_ignored(self):
-        gh = FakeGitHub()
-        gh.issues[6] = {"title": "Bug", "state": "open", "labels": [{"name": "type: bug"}]}
-        self.assertEqual(bn.sync_issue(gh, FakeDiscord(), 6), "not an idea")
+        self.gh.add_issue(6, ["type: bug"])
+        self.assertEqual(bn.sync_issue(self.gh, self.forum, 6), "not an idea")
+
+
+class Crash(Exception):
+    """A job that stopped at a request, before or after it took effect"""
+
+
+class Simulation:
+    """Random events on GitHub, run through the jobs like the workflow does:
+    the runs of one item one after another, with only the newest one waiting.
+    Events also happen between the requests of a running job, and jobs crash
+    before or after a request that writes. Discord and GitHub are fakes, so it
+    doesn't cover triggers, permissions, or what the real services accept"""
+
+    number = 1
+
+    def __init__(self, seed, crashes):
+        self.random = random.Random(seed)
+        self.gh, self.news = FakeGitHub(), FakeDiscord()
+        self.at, self.crashes = T0, 0
+        self.event_rate, self.crash_rate = 0.05, 0.04 if crashes else 0
+        self.waiting = self.running = self.working = False
+        self.log = []
+        for target, name, writes in ((self.gh, "api", False), (self.gh, "comments", False), (self.gh, "_run", False),
+                                     (self.gh, "create_comment", True), (self.gh, "edit_comment", True),
+                                     (self.news, "post", True), (self.news, "edit", True)):
+            setattr(target, name, self.request(getattr(target, name), writes))
+
+    def request(self, call, writes):
+        def run(*args, **kwargs):
+            if not self.running:
+                return call(*args, **kwargs)
+            if self.random.random() < self.event_rate:
+                self.running = False
+                self.event()
+                self.running = True
+            crash = writes and self.random.random() < self.crash_rate and self.random.choice(("before", "after"))
+            if crash != "before":
+                result = call(*args, **kwargs)
+            if crash:
+                self.crashes += 1
+                self.log.append(f"crash {crash} {call.__name__}")
+                raise Crash
+            return result
+        return run
+
+    def trigger(self):
+        """The `if` of the job is evaluated with the labels at the event"""
+        if self.triggers():
+            self.waiting = True
+
+    def work(self):
+        while self.waiting:
+            self.waiting, self.running, self.working = False, True, True
+            try:
+                self.log.append(f"run: {self.job()}")
+            except Crash:
+                pass
+            self.running = self.working = False
+
+    def play(self, steps=40):
+        for _ in range(steps):
+            self.event()
+            # Otherwise the next event replaces the waiting run
+            if self.random.random() < 0.7:
+                self.work()
+            self.check()
+        # A run without a crash catches up on everything
+        self.crash_rate = self.event_rate = 0
+        self.settle()
+        self.check()
+
+
+class IssueSimulation(Simulation):
+    def __init__(self, seed, crashes):
+        super().__init__(seed, crashes)
+        self.issue = self.gh.add_issue(1)
+        self.written = []
+        self.trigger()
+
+    def triggers(self):
+        return bn.IDEA_LABEL in bn.labels_of(self.issue)
+
+    def job(self):
+        return bn.sync_issue(self.gh, self.news, 1)
+
+    def event(self):
+        kind = self.random.choice(("comment", "comment", "bot", "state", "label"))
+        self.log.append(kind)
+        if kind == "comment":
+            self.written.append(f"text {len(self.written)}.")
+            self.gh.create_comment(1, self.written[-1], "someone")
+        elif kind == "bot":
+            # Ignored by the `if` of the job
+            self.gh.create_comment(1, "bot text", "coderabbitai[bot]")
+            return
+        elif kind == "state":
+            closed = self.issue["state"] == "open"
+            self.issue.update(state="closed" if closed else "open", state_reason="completed" if closed else "reopened")
+        else:
+            self.issue["labels"] = [] if self.issue["labels"] else [{"name": bn.IDEA_LABEL}]
+        self.trigger()
+
+    def settle(self):
+        self.issue.update(state="open", labels=[{"name": bn.IDEA_LABEL}])
+        self.trigger()
+        self.work()
+        if self.random.random() < 0.5:
+            self.issue.update(state="closed", state_reason="completed")
+            self.trigger()
+            self.work()
+        texts = [p["content"] for p in self.news.posts]
+        threads = [p for p in self.news.posts if p["thread_name"]]
+        assert len(threads) - 1 <= self.crashes, "too many threads"
+        posted = [t.split("\n")[1] for t in texts if "commented on GitHub" in t]
+        assert list(dict.fromkeys(posted)) == self.written, "comments are missing or out of order"
+        assert len(posted) - len(self.written) <= self.crashes, "comments are repeated without a crash"
+        states = [t for t in texts if "Closed as" in t or "Reopened" in t]
+        # Not after a crash: when a job crashes between posting the closing and
+        # saving it, and the issue is reopened before the next job, nothing says so
+        if not self.crashes:
+            assert ("Closed as" in (states or [""])[-1]) == (self.issue["state"] == "closed"), "wrong state"
+            assert all(("Closed as" in t) == (i % 2 == 0) for i, t in enumerate(states)), "states repeat"
+
+    def check(self):
+        for post in self.news.posts:
+            assert "bot text" not in post["content"], "a bot's comment was posted"
+        threads = {p["thread"] for p in self.news.posts if p["thread"]}
+        assert len(threads) <= 1, "messages in different threads"
+
+
+class PullRequestSimulation(Simulation):
+    def __init__(self, seed, crashes):
+        super().__init__(seed, crashes)
+        self.pr = self.gh.add_pr(1, ["balance: needs review"])
+        self.gh.snippets[1] = "text 0."
+        self.count, self.changed = 0, T0
+        self.trigger()
+
+    def triggers(self):
+        return any(label in bn.NEWS_LABELS for label in bn.labels_of(self.pr))
+
+    def job(self):
+        posts, before = len(self.news.posts), self.changed
+        result = bn.run_pr(self.gh, self.news, CONFIG, 1, self.at)
+        for post in self.news.posts[posts:]:
+            if "Updated (" in post["content"]:
+                assert self.at - before >= bn.QUIET, "an update was posted before the quiet period"
+        return result
+
+    def event(self):
+        kinds = ["commit", "title", "testing", "testing", "news", "state", "merge", "wait", "wait", "wait"]
+        kind = self.random.choice(kinds)
+        if self.working and kind == "wait":
+            return
+        self.log.append(kind)
+        self.count += 1
+        pr = self.pr
+        if kind == "wait":
+            self.at += timedelta(hours=self.random.choice((1, 5, 23, 24, 25, 60)))
+            self.hourly()
+            return
+        if pr["merged"] and kind in ("commit", "state", "merge"):
+            return
+        if kind == "commit":
+            pr["head"]["sha"] = f"{self.count:040x}"
+            self.gh.snippets[1] = f"text {self.count}."
+        elif kind == "title":
+            pr["title"] = f"Title {self.count}"
+        elif kind in ("testing", "news"):
+            name = self.random.choice((BETA, DEVELOP)) if kind == "testing" else "balance: needs review"
+            had = {"name": name} in pr["labels"]
+            pr["labels"] = [n for n in pr["labels"] if n["name"] != name] + ([] if had else [{"name": name}])
+            self.waiting = self.waiting or self.triggers()
+            return
+        elif kind == "state":
+            pr["state"] = "closed" if pr["state"] == "open" else "open"
+        elif self.random.random() < 0.3 and pr["state"] == "open":
+            pr.update(state="closed", merged=True, merged_at=staging.iso(self.at))
+        else:
+            return
+        if kind in ("commit", "title"):
+            # Labels and states can change back before a job sees them
+            self.changed = self.at
+        self.trigger()
+
+    def hourly(self):
+        if bn.due(self.gh, self.at):
+            self.waiting = True
+
+    def settle(self):
+        if {"name": "balance: needs review"} not in self.pr["labels"]:
+            self.pr["labels"].append({"name": "balance: needs review"})
+        self.trigger()
+        self.work()
+        for _ in range(3):
+            self.at += timedelta(hours=25)
+            self.hourly()
+            self.work()
+        assert not bn.due(self.gh, self.at), "an update is still due"
+        data = data_of(self.gh, 1)
+        if not data.get("message"):
+            assert self.pr["state"] == "closed" or not self.testing(), "not announced"
+            return
+        shown = next((c for m, c in reversed(self.news.edits) if m == data["message"]), None) or next(
+            p["content"] for p in self.news.posts if p["id"] == data["message"])
+        if self.pr["merged"]:
+            assert "Merged: in" in shown, "the merge is missing"
+        elif self.pr["state"] == "closed":
+            assert "Closed without merging" in shown, "the closing is missing"
+        elif self.testing() and not self.crashes:
+            # See the state of issues above: the same after a crash
+            assert "Testing: expected in" in shown, "the testing is missing"
+        if self.pr["state"] == "open" and self.testing() and not self.crashes:
+            assert self.pr["title"] in shown, "an old title"
+            assert self.gh.snippets[1] in shown, "an old snippet"
+
+    def testing(self):
+        return any(label in (BETA, DEVELOP) for label in bn.labels_of(self.pr))
+
+    def check(self):
+        posts = [p["content"] for p in self.news.posts]
+        merges = [t for t in posts if "Merged: in" in t]
+        assert len(merges) <= 1 + self.crashes, "a merge was posted twice"
+        announced = [t for t in posts if "· [announcement](" not in t]
+        assert len(announced) <= 1 + self.crashes, "announced twice"
+
+
+class SimulationTests(unittest.TestCase):
+    """BALANCE_NEWS_SEEDS=5000 plays more of them, and a failure names the seed"""
+
+    def play(self, simulation):
+        for seed in range(int(os.environ.get("BALANCE_NEWS_SEEDS", "300"))):
+            for crashes in (False, True):
+                sim = simulation(seed, crashes)
+                try:
+                    sim.play()
+                except Exception as error:
+                    raise AssertionError(f"seed {seed}, crashes {crashes}: {error!r}\n" + "\n".join(sim.log[-40:])) from error
+
+    def test_issues(self):
+        self.play(IssueSimulation)
+
+    def test_pull_requests(self):
+        self.play(PullRequestSimulation)
 
 
 class ScratchRepository(unittest.TestCase):
