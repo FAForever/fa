@@ -5,6 +5,7 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
     NeedsUpgrade = false,
     AutoMode = false,
     AutoThread = nil,
+    OrderWaits = nil,
     EnergyRequired = nil,
 
     ---@param self OverchargeWeapon
@@ -22,6 +23,29 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
             self:UnitOccupied() and not
             unit:IsUnitState('Enhancing') and not
             unit:IsUnitState('Upgrading')
+    end,
+
+    --- The engine only asks this for overcharge orders, and ends the order after `OnFire`. Returning false keeps the
+    --- order waiting.
+    ---@param self OverchargeWeapon
+    ---@return boolean
+    CanWeaponFire = function(self)
+        local waits = not (self.WeaponCanFire and self:CanOvercharge())
+
+        -- The main gun fires while the order waits, unless the unit is busy with something else
+        if waits ~= self.OrderWaits and not (waits and self:UnitOccupied()) then
+            self.OrderWaits = waits
+            self.unit:SetWeaponEnabledByLabel(self.DesiredWeaponLabel, waits)
+        end
+
+        return not waits
+    end,
+
+    --- Keeps the target of an overcharge order. The engine sets it only once, the order would wait forever without it
+    ---@param self OverchargeWeapon
+    ResetTarget = function(self)
+        if self.enabled and self.Blueprint.OverChargeWeapon then return end
+        DefaultProjectileWeapon.ResetTarget(self)
     end,
 
     ---@param self OverchargeWeapon
@@ -124,7 +148,8 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
         local weaponLabel = self.DesiredWeaponLabel
         local aimControl = self.AimControl
         self:SetWeaponEnabled(true)
-        if self:CanOvercharge() then
+        -- For an order, `CanWeaponFire` turns the main gun off once the target is in range
+        if not self.Blueprint.OverChargeWeapon and self:CanOvercharge() then
             unit:SetWeaponEnabledByLabel(weaponLabel, false)
         end
         unit:BuildManipulatorSetEnabled(false)
@@ -133,6 +158,7 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
         unit.BuildArmManipulator:SetPrecedence(0)
         aimControl:SetHeadingPitch(unit:GetWeaponManipulatorByLabel(weaponLabel):GetHeadingPitch())
         self.enabled = true
+        self.OrderWaits = nil
     end,
 
     ---@param self OverchargeWeapon
@@ -172,7 +198,7 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
             if self:CanOvercharge() then
                 DefaultProjectileWeapon.IdleState.OnGotTarget(self)
             else
-                ForkThread(self.WaitUntilCanOCThread, self)
+                self:ForkThread(self.WaitUntilCanOCThread)
             end
         end,
 
