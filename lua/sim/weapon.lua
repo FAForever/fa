@@ -95,6 +95,7 @@ local WeaponMethods = moho.weapon_methods
 ---@field unit Unit
 ---@field MaxRadius? number
 ---@field MinRadius? number
+---@field RangeHidden? boolean # True while the engine's maximum radius is 0 because the upgrade that enables the weapon is missing
 ---@field onTransport boolean # True if the parent unit has been loaded on to a transport unit.
 Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
 
@@ -775,40 +776,32 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
         return self.onTransport
     end,
 
-    --- This is the function to set a weapon enabled.
-    --- If the weapon is enhabled by an enhancement, this will check to see if the unit has the
-    --- enhancement before allowing it to try to be enabled or disabled.
+    --- Enables or disables the weapon. A weapon whose `EnabledByEnhancement` upgrade is missing can't be enabled,
+    --- and disabling it hides its range ring until it is enabled with the upgrade
     ---@param self Weapon
     ---@param enable boolean
     SetWeaponEnabled = function(self, enable)
-        if not IsDestroyed(self) then
-            if not enable then
-                WeaponMethods.ChangeMaxRadius(self, 0)
-                WeaponMethods.ChangeMinRadius(self, 0)
-                self:SetEnabled(enable)
-                return
-            end
-
-            local enabledByEnh = self.Blueprint.EnabledByEnhancement
-            if enabledByEnh then
-                local enhancements = SimUnitEnhancements[self.unit.EntityId]
-                if enhancements then
-                    for _, enh in enhancements do
-                        if enh == enabledByEnh then
-                            WeaponMethods.ChangeMaxRadius(self, self:GetMaxRadius())
-                            WeaponMethods.ChangeMinRadius(self, self:GetMinRadius())
-                            self:SetEnabled(enable)
-                            return
-                        end
-                    end
-                end
-                -- enhancement needed, but doesn't have it; don't allow weapon to be enabled
-                return
-            end
-            WeaponMethods.ChangeMaxRadius(self, self:GetMaxRadius())
-            WeaponMethods.ChangeMinRadius(self, self:GetMinRadius())
-            self:SetEnabled(enable)
+        if IsDestroyed(self) then
+            return
         end
+
+        local enhancement = self.Blueprint.EnabledByEnhancement
+        if enhancement and not self.unit:HasEnhancement(enhancement) then
+            if not enable then
+                -- The engine also draws the rings of disabled weapons. Keep the minimum radius: the inner ring uses the
+                -- lowest one of all weapons with the same `RangeCategory`, so 0 would hide the ring of an installed upgrade
+                self.RangeHidden = true
+                WeaponMethods.ChangeMaxRadius(self, 0)
+                self:SetEnabled(enable)
+            end
+            return
+        end
+
+        if self.RangeHidden then
+            self.RangeHidden = false
+            WeaponMethods.ChangeMaxRadius(self, self:GetMaxRadius())
+        end
+        self:SetEnabled(enable)
     end,
 
     ---@param self Weapon
@@ -856,8 +849,10 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
     ---@param self Weapon
     ---@param radius number
     ChangeMaxRadius = function(self, radius)
-        WeaponMethods.ChangeMaxRadius(self, radius)
         self.MaxRadius = radius
+        if not self.RangeHidden then
+            WeaponMethods.ChangeMaxRadius(self, radius)
+        end
     end,
 
     ---@param self Weapon
