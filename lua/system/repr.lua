@@ -315,14 +315,12 @@ end
 ---@param value any
 local function putDiffSide(inspector, marker, path, value)
     local buf = inspector.buf
-    local newline = inspector.newline
     if buf.n > 0 then
-        puts(buf, newline)
+        puts(buf, inspector.newline)
     end
     puts(buf, marker)
 
-    -- Marks every line of a multi-line key or value
-    inspector.newline = newline .. marker
+    local first = buf.n + 1
     local n = table.getn(path)
     for i = 1, n do
         inspector:putKey(path[i], i == 1)
@@ -331,7 +329,11 @@ local function putDiffSide(inspector, marker, path, value)
         puts(buf, ' = ')
     end
     inspector:putValue(value)
-    inspector.newline = newline
+
+    -- Marks every line of a multi-line key or value, including line breaks inside strings
+    for i = first, buf.n do
+        buf[i] = gsub(buf[i], '\n', '\n' .. marker)
+    end
 end
 
 --- Debugging code to print the differences between two values, formatted like `repr`. Returns an empty string when they are equal

@@ -149,6 +149,11 @@ luft.describe("Utils", function()
                 .to.equal("- [{ -- " .. tostring(t) .. " (0 bytes)\n-   1 }] = 1")
         end)
 
+        luft.test("Line breaks in strings keep the marker", function()
+            luft.expect(reprdiff({ a = "one\ntwo" }, { ["b\nc"] = 1 }))
+                .to.equal('- a = "one\n- two"\n+ ["b\n+ c"] = 1')
+        end)
+
         luft.test("Respects depth", function()
             local t = { { 1 } }
             luft.expect(reprdiff({}, { a = t }, { depth = 1 }))
