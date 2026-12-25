@@ -23,14 +23,14 @@
 local CStructureUnit = import('/lua/cybranunits.lua').CStructureUnit
 local LandFactoryUnit = import('/lua/defaultunits.lua').LandFactoryUnit
 
----@class CConstructionEggUnit : LandFactoryUnit
-CConstructionEggUnit = ClassUnit(LandFactoryUnit) {
+---@class CConstructionEggUnit : CStructureUnit
+CConstructionEggUnit = ClassUnit(CStructureUnit) {
 
     ---@param self CConstructionEggUnit
     ---@param builder Unit
     ---@param layer Layer
     OnStopBeingBuilt = function(self, builder, layer)
-        CStructureUnit.OnStopBeingBuilt(self, builder, layer)
+        LandFactoryUnit.OnStopBeingBuilt(self, builder, layer)
 
         -- The egg has hatched; prevent any interactions with it
         self:SetReclaimable(false)
@@ -43,23 +43,16 @@ CConstructionEggUnit = ClassUnit(LandFactoryUnit) {
 
         local bp = self:GetBlueprint()
         local buildUnit = bp.Economy.BuildUnit
+        local pos = self:GetPosition()
+        local aiBrain = self:GetAIBrain()
 
-        IssueBuildFactory({self}, buildUnit, 1)
-    end,
 
-    --- Sink the egg and destroy it after it finishes building
-    ---@param self CConstructionEggUnit
-    ---@param unitBeingBuilt Unit
-    ---@param order string
-    OnStopBuild = function(self, unitBeingBuilt, order)
-        LandFactoryUnit.OnStopBuild(self, unitBeingBuilt, order)
-
-        self:SetReclaimable(false)
-        self:SetUnSelectable(true)
-        self.CanBeKilled = false
-        self.DisallowCollisions = true
-
-        local bp = self.Blueprint
+        self.Spawn = CreateUnitHPR(
+            buildUnit,
+            aiBrain.Name,
+            pos[1], pos[2], pos[3],
+            0, 0, 0
+        )
 
         self:ForkThread(function()
             self.OpenAnimManip = CreateAnimator(self)

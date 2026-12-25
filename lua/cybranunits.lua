@@ -50,6 +50,7 @@ CCivilianStructureUnit = import('/lua/sim/units/cybran/ccivilianstructureunit.lu
 CQuantumGateUnit = import('/lua/sim/units/cybran/cquantumgateunit.lua').CQuantumGateUnit
 CRadarJammerUnit = import('/lua/sim/units/cybran/cradarjammerunit.lua').CRadarJammerUnit
 CConstructionEggUnit = import('/lua/sim/units/cybran/cconstructioneggunit.lua').CConstructionEggUnit
+CConstructionEggFactoryUnit = import('/lua/sim/units/cybran/cconstructioneggfactoryunit.lua').CConstructionEggFactoryUnit
 CConstructionStructureUnit = import('/lua/sim/units/cybran/cconstructionstructureunit.lua').CConstructionStructureUnit
 CCommandUnit = import('/lua/sim/units/cybran/ccommandunit.lua').CCommandUnit
 
