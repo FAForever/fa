@@ -370,6 +370,9 @@ local function FindSections(grid, position, distance, cache)
     -- allows us to skip the square root
     local distanceSquared = distance * distance
 
+    -- proportion of the area of a tree
+    local thresholdAreaProportion = 0.05
+
     while current > 0 do
         local section = stack[current]
         current = current - 1
@@ -382,9 +385,11 @@ local function FindSections(grid, position, distance, cache)
                 -- flag the neighbor as seen
                 neighbor.HeapIdentifier = seenIdentifier
 
-                -- store the neighbor in the cache
-                cache[head] = neighbor
-                head = head + 1
+                -- store the neighbor in the cache, a small section only connects others and is no place to go to
+                if neighbor.Area > thresholdAreaProportion then
+                    cache[head] = neighbor
+                    head = head + 1
+                end
 
                 -- flag the neighbor as the next place to search
                 local neighborCenter = neighbor.Center
@@ -846,7 +851,7 @@ function PathTo(layer, origin, destination)
     end
 
     -- check if we found a path
-    if not destinationSection.HeapIdentifier == seenIdentifier then
+    if destinationSection.HeapIdentifier ~= seenIdentifier and destinationSection ~= originSection then
         return nil, 'SystemError'
     end
 

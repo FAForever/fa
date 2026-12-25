@@ -1,0 +1,1 @@
+- Fix AI platoons finding no path to some places that they can reach, such as small areas between cliffs (#7582).
