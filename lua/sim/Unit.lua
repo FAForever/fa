@@ -5268,6 +5268,11 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param bone Bone
     OnAttachedToTransport = function(self, transport, bone)
         self:MarkWeaponsOnTransport(true)
+
+        if self.MyShield then
+            self.ShieldEnabledBeforeTransport = self.MyShield.Enabled
+        end
+
         if self:ShieldIsOn() or self.MyShield.Charging then
 
             local shield = self.MyShield
@@ -5290,7 +5295,14 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     OnDetachedFromTransport = function(self, transport, bone)
         self.Trash:Add(ForkThread(self.OnDetachedFromTransportThread, self, transport, bone))
         self:MarkWeaponsOnTransport(false)
-        self:EnableShield()
+
+        -- keep a shield off that was off before. It can't be toggled during the flight, because the engine ignores the
+        -- toggles of a unit that is attached to a transport
+        if self.ShieldEnabledBeforeTransport ~= false then
+            self:EnableShield()
+        end
+        self.ShieldEnabledBeforeTransport = nil
+
         self:EnableDefaultToggleCaps()
         self:TransportAnimation(-1)
         self:DoUnitCallbacks('OnDetachedFromTransport', transport, bone)
