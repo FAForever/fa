@@ -1079,7 +1079,7 @@ function PopulateMapList()
             end
             -- Name filter needs special treatment
             if nameFilter and nameFilter:GetText() ~= "" then
-                passedFiltering = passedFiltering and string.lower(sceninfo.name):find(string.lower(nameFilter:GetText()))
+                passedFiltering = passedFiltering and string.lower(sceninfo.name):find(string.lower(nameFilter:GetText()), 1, true)
             end
         end
 
