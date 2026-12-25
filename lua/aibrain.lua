@@ -68,6 +68,7 @@ local cachedPlatoonUnit = {}
 ---@field CommanderKilledTick number    # When one of our commanders last died. Used for transfering to killer in `decapitation` victory.
 ---@field LastUnitKilledBy Army         # Which army last killed one of our units. Used for transfering to killer in other victory conditions.
 ---@field Army integer # Cached `GetArmyIndex` engine call
+---@field PendingResourceGifts { Tick: integer, [ResourceType]: number } # Given with `GiveResource` on `Tick`, which reaches storage on the next tick
 AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerManagerBrainComponent,
     EnergyManagerBrainComponent, StorageManagerBrainComponent, AIChatBrainComponent, moho.aibrain_methods) {
 
@@ -126,12 +127,45 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
         }
 
         self.PingCallbackList = {}
+        self.PendingResourceGifts = { Tick = -1, MASS = 0, ENERGY = 0 }
 
         EnergyManagerBrainComponent.CreateBrainShared(self)
         FactoryManagerBrainComponent.CreateBrainShared(self)
         StatManagerBrainComponent.CreateBrainShared(self)
         JammerManagerBrainComponent.CreateBrainShared(self)
         StorageManagerBrainComponent.CreateBrainShared(self)
+    end,
+
+    --- Gives resources to brain. They appear in its storage and income stats on the next tick
+    ---@see AIBrain.GetPendingResourceGift # for the amount given this tick
+    ---@param self AIBrain
+    ---@param type ResourceType
+    ---@param amount number
+    GiveResource = function(self, type, amount)
+        moho.aibrain_methods.GiveResource(self, type, amount)
+
+        local pending = self.PendingResourceGifts
+        local tick = GetGameTick()
+        if pending.Tick ~= tick then
+            pending.Tick = tick
+            pending.MASS = 0
+            pending.ENERGY = 0
+        end
+        -- the engine accepts the type in any case
+        type = string.upper(type)
+        pending[type] = pending[type] + amount
+    end,
+
+    --- Returns how much `GiveResource` gave this tick, which isn't in storage yet
+    ---@param self AIBrain
+    ---@param type ResourceType
+    ---@return number
+    GetPendingResourceGift = function(self, type)
+        local pending = self.PendingResourceGifts
+        if pending.Tick ~= GetGameTick() then
+            return 0
+        end
+        return pending[string.upper(type)]
     end,
 
     --- Called after `BeginSession`, at this point all props, resources and initial units exist
@@ -638,8 +672,8 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
     --- Returns list of units by category. Excludes dummy units.
     ---@param self AIBrain
     ---@param cats EntityCategory Unit's category, example: categories.TECH2 .
-    ---@param needToBeIdle boolean true/false Unit has to be idle (appears to be not functional).
-    ---@param requireBuilt? boolean true/false defaults to false which excludes units that are NOT finished (appears to be not functional).
+    ---@param needToBeIdle boolean Unit has to be idle. Not functional, due to an engine bug (see `CAiBrain:GetListOfUnits`)
+    ---@param requireBuilt? boolean Excludes units that are not finished. Defaults to `false`. Not functional, due to an engine bug (see `CAiBrain:GetListOfUnits`)
     ---@return Unit[]
     GetListOfUnits = function(self, cats, needToBeIdle, requireBuilt)
         -- defaults to false, prevent sending nil
