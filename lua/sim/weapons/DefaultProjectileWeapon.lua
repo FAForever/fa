@@ -1265,8 +1265,8 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         Main = function(self)
             local unit = self.unit
             unit:SetBusy(true)
-            self.LaunchOrderedWhileReloading = nil
             self:PlayFxRackSalvoReloadSequence()
+            self.LaunchOrderedWhileReloading = nil
 
             local bp = self.Blueprint
             local notExclusive = bp.NotExclusive
