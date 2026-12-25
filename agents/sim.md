@@ -34,7 +34,7 @@ Put a change on the lowest class that covers every unit it should affect. Change
 - **Construction**: `OnStartBeingBuilt` → `OnBeingBuiltProgress` → `OnStopBeingBuilt` (or `OnFailedToBeBuilt`). `OnStopBeingBuilt` starts idle effects, intel and preset enhancements.
 - **Death**: `DoTakeDamage` calls `Kill` at zero health → `OnKilled` (death weapon, veterancy, brain callback) forks `DeathThread` → `DestroyUnit` creates the wreck and calls `Destroy` → `OnDestroy` destroys `self.Trash` and enters `DeadState`. `Destroy` without `Kill` skips `OnKilled`.
 - **Weapons** share the unit's `Trash`, so weapon threads end with the unit. **Projectiles** own a separate `Trash`. Impacts go through `OnImpact` → `DoDamage`.
-- Table literals in a class body are shared by every instance. Create per-instance tables in `OnCreate` (or `OnPreCreate`).
+- **Transfer** between armies replaces each unit with a new one ([TransferUnitsOwnership](../lua/SimUtils.lua)). Carry state over in `OnBeforeTransfer` and `OnAfterTransfer`, or with `AddTransferCallback`.
 
 ### Cached fields
 

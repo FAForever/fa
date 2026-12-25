@@ -30,10 +30,12 @@ GPG-modified **LuaPlus 5.0**, not 5.1+. [Details](docs/development-start-here/lu
 - `#` starts a comment, so there is no `#t`. Use `table.getn` / `table.getsize`. Varargs use `arg` (`arg.n`).
 - `!=` works as `~=`. Avoid it and `#` comments in new code. `continue` works in loops.
 - `{&h &a}` pre-allocates hash and array slots ([performance.md](agents/performance.md#allocations)).
-- **Indexing `nil` returns `nil`.** `t.a.b` is `nil` when `t.a` is missing, and the repo relies on this. Don't add `and` guards or treat such chains as bugs. Calling `nil` and `t[nil] = v` still error.
+- **Indexing `nil` returns `nil`.** `t.a.b` is `nil` when `t.a` is missing, and the repo relies on this. Don't add `and` guards or treat such chains as bugs. Calling `nil` and `t[nil] = v` still error, and so do `for k, v in nil` and `table.getn(nil)`. `table.getsize(nil)` is `0` and `table.empty(nil)` is `true`.
 - `io` and `os` exist only in the init context. No `require` or C modules.
 - The init files (`init_*.lua`) can use only the globals in [init_data.md](init_data.md). There is no `ConExecute`, and `import` returns `false`.
 - NaN fails every comparison, so a guard like `if x < 0` lets it through. Use `if not (x >= 0)` when a value can be NaN, such as one computed from player input.
+- `<` and `>` between different types don't error: `nil < 1` is `true`. Check for `nil` explicitly.
+- Closures made in a loop share the loop variable, and after a `for ... in` loop it reads `nil`. Copy it to a `local` inside the loop.
 - A thread can't yield inside `pcall` or a metamethod. `WaitSeconds` and the other waits there fail with "attempt to yield across metamethod/C-call boundary". Wait outside the `pcall`.
 
 ### Runtime changes to Lua behavior
@@ -70,7 +72,7 @@ Debugging one: [system.md](agents/system.md#debugging-a-desync).
 
 ## Classes
 
-Use the typed constructors from [lua/system/class.lua](lua/system/class.lua) (`ClassUnit`, `ClassWeapon`, `ClassProjectile`, `ClassShield`, `ClassUI`, `ClassSimple`, …), not plain `Class`. Call base methods explicitly (`Base.Method(self, ...)`); there is no `super`. Put per-instance threads, emitters and entities in `self.Trash`. Unit scripts set `TypeClass`.
+Use the typed constructors from [lua/system/class.lua](lua/system/class.lua) (`ClassUnit`, `ClassWeapon`, `ClassProjectile`, `ClassShield`, `ClassUI`, `ClassSimple`, …), not plain `Class`. Call base methods explicitly (`Base.Method(self, ...)`); there is no `super`. Put per-instance threads, emitters and entities in `self.Trash`. Unit scripts set `TypeClass`. Table literals in a class body are shared by every instance, so create per-instance tables in `__init` or `OnCreate` (`OnPreCreate` for units).
 
 ## Blueprints
 

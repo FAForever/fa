@@ -243,8 +243,9 @@ end
 function Entity:GetParent()
 end
 
---- Returns the position of the entity at a given bone as a vector table that is reused on each
---- call. Writing to this table will not change the position of the entity.
+--- Returns the position of the entity at a given bone as a vector table. Writing to this table
+--- will not change the position of the entity. Without a bone, every call returns the same table,
+--- and only a call updates it, so copy the values to keep a position.
 ---@param bone? Bone defaults to the center bone
 ---@return Vector
 function Entity:GetPosition(bone)

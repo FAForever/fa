@@ -569,6 +569,9 @@ end
 
 --- Returns a table of the various clients in the current session.
 --- Note that this is cached by `/lua/ui/override/SessionClients.lua`
+---
+--- Client indices are not army indices: humans come in player order with observers last, and AIs
+--- have no client.
 ---@return Client[]
 function GetSessionClients()
 end
