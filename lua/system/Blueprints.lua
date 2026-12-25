@@ -269,6 +269,7 @@ local function NewSafeEnv()
         reprs = reprs,
         reprsl = reprsl,
         repru = repru,
+        reprdiff = reprdiff,
 
         -- utility functions
         iscallable = iscallable,
