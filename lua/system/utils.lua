@@ -639,7 +639,7 @@ end
 ---
 --- - Nested tables are compared by content and may contain cycles. Metatables are ignored
 --- - A pair of tables that can be reached by several paths is compared once, and reported under a shortest path
---- - Array elements are compared by index, so removing one from the middle reports every element after it
+--- - Array elements are compared by index, so removing one from the middle shifts the elements after it
 --- - Arguments that aren't tables are compared directly
 ---
 --- ```lua

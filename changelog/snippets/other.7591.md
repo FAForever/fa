@@ -1,1 +1,1 @@
-- Add `table.diff` and `reprdiff` for developers, which list and print the differences between two tables, such as two blueprints. `repr` now quotes `continue` when it is a key, because it is a reserved word (#7591).
+- Add `table.diff` and `reprdiff` for developers, which return the differences between two tables, such as two blueprints, as a list and as readable text. `repr` now quotes `continue` when it is a key, because it is a reserved word (#7591).
