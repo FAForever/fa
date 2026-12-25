@@ -1,0 +1,1 @@
+- Fix UEF engineers losing the effect of their build beam for the rest of the game, and script errors with the build bots of Cybran engineers when their army is defeated (#7551).
