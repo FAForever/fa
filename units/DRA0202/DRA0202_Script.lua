@@ -33,11 +33,11 @@ DRA0202 = ClassUnit(CAirUnit) {
                 ---@param self DRA0202_GroundMissile
                 OnGotTarget = function(self)
                     if self.unit:IsUnitState('Moving') then
-                        self.unit:SetSpeedMult(1.0)
+                        self.unit:SetFueledSpeedMult(1.0)
                     else
                         self.unit:SetBreakOffTriggerMult(2.0)
                         self.unit:SetBreakOffDistanceMult(8.0)
-                        self.unit:SetSpeedMult(0.67)
+                        self.unit:SetFueledSpeedMult(0.67)
                         CIFMissileCorsairWeapon.IdleState.OnGotTarget(self)
                     end
                 end,
@@ -48,11 +48,11 @@ DRA0202 = ClassUnit(CAirUnit) {
                 local unit = self.unit
 
                 if unit:IsUnitState('Moving') then
-                    unit:SetSpeedMult(1.0)
+                    unit:SetFueledSpeedMult(1.0)
                 else
                     unit:SetBreakOffTriggerMult(2.0)
                     unit:SetBreakOffDistanceMult(8.0)
-                    unit:SetSpeedMult(0.67)
+                    unit:SetFueledSpeedMult(0.67)
                     CIFMissileCorsairWeapon.OnGotTarget(self)
                 end
             end,
@@ -63,7 +63,7 @@ DRA0202 = ClassUnit(CAirUnit) {
 
                 unit:SetBreakOffTriggerMult(1.0)
                 unit:SetBreakOffDistanceMult(1.0)
-                unit:SetSpeedMult(1.0)
+                unit:SetFueledSpeedMult(1.0)
                 CIFMissileCorsairWeapon.OnLostTarget(self)
             end,
         },

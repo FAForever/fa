@@ -1,6 +1,7 @@
 local AirUnit = import("/lua/sim/units/airunit.lua").AirUnit
 local AirUnitOnCreate = AirUnit.OnCreate
 local AirUnitOnMotionHorzEventChange = AirUnit.OnMotionHorzEventChange
+local AirUnitOnGotFuel = AirUnit.OnGotFuel
 local AirUnitOnTransportAttach = AirUnit.OnTransportAttach
 local AirUnitOnTransportDetach = AirUnit.OnTransportDetach
 local AirUnitOnAttachedKilled = AirUnit.OnAttachedKilled
@@ -93,7 +94,13 @@ AirTransport = ClassUnit(AirUnit, BaseTransport) {
                 break
             end
         end
-        self:SetSpeedMult(1 - (totalweight / transportspeed))
+        self:SetFueledSpeedMult(1 - (totalweight / transportspeed))
+    end,
+
+    ---@param self AirTransport
+    OnGotFuel = function(self)
+        AirUnitOnGotFuel(self)
+        self:ReduceTransportSpeed()
     end,
 
     ---@param self AirTransport

@@ -30,11 +30,11 @@ XSA0202 = ClassUnit(SAirUnit) {
                 
         OnGotTarget = function(self)
             if self.unit:IsUnitState('Moving') then
-               self.unit:SetSpeedMult(1.0)
+               self.unit:SetFueledSpeedMult(1.0)
             else
                self.unit:SetBreakOffTriggerMult(2.0)
                self.unit:SetBreakOffDistanceMult(8.0)
-               self.unit:SetSpeedMult(0.67)
+               self.unit:SetFueledSpeedMult(0.67)
                SDFBombOtheWeapon.OnGotTarget(self)
             end
         end,                
@@ -42,11 +42,11 @@ XSA0202 = ClassUnit(SAirUnit) {
         
         OnGotTarget = function(self)
             if self.unit:IsUnitState('Moving') then
-               self.unit:SetSpeedMult(1.0)
+               self.unit:SetFueledSpeedMult(1.0)
             else
                self.unit:SetBreakOffTriggerMult(2.0)
                self.unit:SetBreakOffDistanceMult(8.0)
-               self.unit:SetSpeedMult(0.67)
+               self.unit:SetFueledSpeedMult(0.67)
                SDFBombOtheWeapon.OnGotTarget(self)
             end
         end,
@@ -54,7 +54,7 @@ XSA0202 = ClassUnit(SAirUnit) {
         OnLostTarget = function(self)
             self.unit:SetBreakOffTriggerMult(1.0)
             self.unit:SetBreakOffDistanceMult(1.0)
-            self.unit:SetSpeedMult(1.0)
+            self.unit:SetFueledSpeedMult(1.0)
             SDFBombOtheWeapon.OnLostTarget(self)
         end,  	
         },
