@@ -1,1 +1,1 @@
-- (#6628) Fix beams and projectiles not colliding with ally units/shields as expected when `CollideFriendly` is set to `true` in the weapon blueprint.
+- Fix projectiles with `CollideFriendly = true` in the weapon blueprint passing through own and allied units. This affects the missile of the Mercy, which now hits own and allied units in its way. It still passes through own and allied shields (#6628).
