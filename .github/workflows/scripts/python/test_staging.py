@@ -689,6 +689,90 @@ class ParallelWritesTest(StatusTest):
                 self.assertFalse(self.data(n).get("deployed"))
                 self.assertEqual(self.data(n)["final"], "merged")
 
+    def before_the_save(self, meanwhile):
+        """Runs `meanwhile` when the next save reads the comment again"""
+        def changed(*args):
+            self.gh.get_comment = original
+            meanwhile()
+            return original(*args)
+        original, self.gh.get_comment = self.gh.get_comment, changed
+
+    def test_merge_before_a_report_is_saved(self):
+        head = self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        tip = self.stage_labeled()
+        self.deploy(tip)
+        self.wait(60)
+        self.gh.prs[1]["open"] = False
+        self.before_the_save(lambda: self.record(self.event(1, "closed", merged=True)))
+        self.deploy(tip)
+        self.assertFalse(self.data(1)["deployed"])
+        self.assertEqual([period["sha"] for period in self.data(1)["history"]], [head])
+
+    def test_removal_before_a_label_is_saved(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.handle(self.drop_label(1))
+        labeled = self.add_label(1)
+        # Posts a new comment to mention the author
+        self.before_the_save(lambda: self.record(self.drop_label(1, "other")))
+        self.record(labeled)
+        self.assertFalse(self.data(1)["labeled"])
+        self.assertEqual(self.data(1)["removed"]["by"], "other")
+        self.assertEqual(len(self.gh.comments(1)), 1)
+
+    def test_first_comment_and_removal_before_a_label_is_saved(self):
+        self.open(1, "a.txt")
+        labeled, write_access = self.add_label(1), self.gh.write_access
+        def label_and_remove(user):
+            self.gh.write_access = write_access
+            self.record(labeled)
+            self.record(self.drop_label(1, "other"))
+            return write_access(user)
+        self.gh.write_access = label_and_remove
+        self.record(labeled)
+        self.assertFalse(self.data(1)["labeled"])
+        self.assertEqual(len(self.gh.comments(1)), 1)
+
+    def test_comment_that_changes_before_every_save(self):
+        self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.gh.prs[1]["open"] = False
+        original, calls = self.gh.get_comment, []
+        def busy(comment_id):
+            calls.append(comment_id)
+            self.gh.get_comment = original
+            with quiet():
+                staging.Status(self.gh, CONFIG, 1).load().save({"check": {"state": "clean", "sha": str(len(calls))}})
+            self.gh.get_comment = busy
+            return original(comment_id)
+        self.gh.get_comment = busy
+        self.record(self.event(1, "closed"))
+        self.gh.get_comment = original
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(self.data(1)["final"], "closed")
+        self.assertEqual(self.data(1)["check"]["sha"], "3")
+
+    def test_merge_whose_label_is_not_removed(self):
+        head = self.open(1, "a.txt")
+        self.handle(self.add_label(1))
+        self.deploy(self.stage_labeled())
+        self.wait(60)
+        self.gh.prs[1]["open"] = False
+        merged = self.event(1, "closed", merged=True)
+        failed = mock.Mock(side_effect=RuntimeError("gh api failed: gh: Bad Gateway (HTTP 502)"))
+        with mock.patch.object(self.gh, "remove_label", failed), self.assertRaises(RuntimeError):
+            self.record(merged)
+        known = self.data(1)
+        self.assertEqual(known["final"], "merged")
+        self.assertFalse(known["deployed"])
+        self.assertEqual([(period["sha"], period["to"]) for period in known["history"]],
+                         [(head, staging.event_time(*merged))])
+        # The job is run again
+        self.record(merged)
+        self.assertNotIn(CONFIG["label"], self.gh.prs[1]["labels"])
+        self.assertEqual(self.data(1)["history"], known["history"])
+
     def test_first_label_during_a_check(self):
         head = self.open(1, "a.txt")
         labeled = self.add_label(1)
@@ -1103,6 +1187,22 @@ class RepeatedReportTest(StatusTest):
         new = self.push(1, "a.txt", "more")
         self.handle(self.event(1, "synchronize", "author1"))
         self.report(self.stage_labeled(), "2026-11-20T12:00:00Z", first)
+        self.report(first, "2026-11-20T11:00:00Z")
+        self.assertEqual(self.data(1)["deployed"]["sha"], new)
+        self.assertFalse(self.data(1).get("history"))
+
+    def test_later_report_before_an_older_one_is_saved(self):
+        self.open(1, "a.txt", trusted=True)
+        self.handle(self.add_label(1))
+        first = self.stage_labeled()
+        new = self.push(1, "a.txt", "more")
+        self.handle(self.event(1, "synchronize", "author1"))
+        second, get_comment = self.stage_labeled(), self.gh.get_comment
+        def report_later_one(comment_id):
+            self.gh.get_comment = get_comment
+            self.report(second, "2026-11-20T12:00:00Z", first)
+            return get_comment(comment_id)
+        self.gh.get_comment = report_later_one
         self.report(first, "2026-11-20T11:00:00Z")
         self.assertEqual(self.data(1)["deployed"]["sha"], new)
         self.assertFalse(self.data(1).get("history"))

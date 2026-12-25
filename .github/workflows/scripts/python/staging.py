@@ -399,10 +399,13 @@ class Status:
         `notify` is (key, users, reason). It deletes and reposts the comment to
         mention the users, once per key. Returns the URL of the comment.
 
-        When the write fails or is lost, `again` is called with the number of the
-        next attempt instead of writing the same updates, which may no longer be
-        right after what another run wrote."""
+        When the comment changed since it was loaded, or the write fails or is
+        lost, `again` is called with the number of the next attempt instead of
+        writing the same updates, which may no longer be right after what another
+        run wrote. The last attempt writes them even when the comment changed, so
+        that nothing is lost."""
         if LIVE:
+            known = self.data
             fresh = self.gh.get_comment(self.id) if self.id else None
             if fresh:
                 self._read(fresh)
@@ -410,6 +413,8 @@ class Status:
                 # Another run may have created or reposted it in the meantime
                 self.id, self.data = None, {}
                 self.load()
+            if again and self.data != known and attempt < len(RETRY_DELAYS):
+                return again(attempt=attempt + 1)
 
         for field in EVENT_FIELDS:
             known, new = self.data.get(field), updates.get(field)
@@ -891,11 +896,13 @@ def record(gh, cfg, name, event, attempt=0):
 
     elif action == "closed" and (label in labels or status.data.get("labeled")):
         if pr.get("merged"):
-            # First, because `save` can record the event again
-            if label in current["labels"]:
-                gh.remove_label(pr["number"], label)
             merged_at = pr.get("merged_at") or t
-            save({"labeled": False, "final": "merged", "checking": False, **close_period(status.data, merged_at)})
+            try:
+                # First, because `save` can record the event again
+                if label in current["labels"]:
+                    gh.remove_label(pr["number"], label)
+            finally:
+                save({"labeled": False, "final": "merged", "checking": False, **close_period(status.data, merged_at)})
         elif not current["open"]:
             save({"labeled": False, "final": "closed", "removed": {"by": sender, "at": t}, "checking": False})
 
