@@ -1,0 +1,1 @@
+- Fix platoons of AIs giving orders to units that already left them (#7547).
