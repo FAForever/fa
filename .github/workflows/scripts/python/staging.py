@@ -148,6 +148,12 @@ def next_cron(expr, after):
     raise ValueError(f"No time matches {expr}")
 
 
+def run_id(result):
+    """The run that wrote a result into the metadata, some have it as a link"""
+    run = (result or {}).get("run")
+    return None if run is None else int(str(run).rsplit("/", 1)[-1])
+
+
 def due(gh, cfg, kind, data):
     """When the next scheduled run of the `stage` or `deploy` workflow is due.
     GitHub starts scheduled runs up to many hours late, each workflow on its
@@ -155,7 +161,7 @@ def due(gh, cfg, kind, data):
     until the metadata of the status comment has its result"""
     cron = cfg[f"{kind}_cron"]
     results = {"stage": ["staged"], "deploy": ["deployed", "left_out", "failed"]}
-    runs = {k: gh.last_scheduled_run(cfg[f"{k}_workflow"], max((data.get(field) or {}).get("at", "") for field in fields))
+    runs = {k: gh.last_scheduled_run(cfg[f"{k}_workflow"], {run_id(data.get(field)) for field in fields})
             for k, fields in results.items()}
     # With only one of the two, their order would be wrong
     t = next_cron(cron, parse_time(runs[kind]) if all(runs.values()) else now())
@@ -330,11 +336,12 @@ class GitHub:
         return {"open": p["state"] == "open", "base": p["base"]["ref"], "labels": [label["name"] for label in p["labels"]],
                 "merged_at": p.get("merged_at")}
 
-    def last_scheduled_run(self, workflow, seen):
+    def last_scheduled_run(self, workflow, reported):
         """When the last run that the schedule of a workflow started was
-        created. Runs in progress only count when they are this run or were
-        created before a result that was `seen`. None when there is none or when
-        GitHub does not answer"""
+        created. Runs in progress only count when they are this run or one of
+        those that `reported` a result: a run started by hand can finish while
+        a scheduled one waits. None when there is none or when GitHub does not
+        answer"""
         if workflow not in self._scheduled:
             runs = []
             try:
@@ -344,7 +351,7 @@ class GitHub:
                 print(error)
             self._scheduled[workflow] = runs
         return next((r["created_at"] for r in self._scheduled[workflow]
-                     if r["status"] == "completed" or r["id"] == RUN_ID or r["created_at"] <= seen), None)
+                     if r["status"] == "completed" or r["id"] == RUN_ID or r["id"] in reported), None)
 
     def create_comment(self, pr, body):
         return self.api(f"repos/{REPO}/issues/{pr}/comments", "POST", {"body": body})
@@ -931,14 +938,26 @@ def fetch_staging(cfg):
     return git("rev-parse", "--quiet", "--verify", f"origin/{branch}", ok=(0, 1)).stdout.strip() or None
 
 
-def staged_now(status, tip, included):
+def staged_by_run(status, state, sha, tip):
+    """What a stage run records about a pull request. Keeps the result of the
+    run before it, which a deployment that is in progress can have"""
+    before = status.data.get("staged") or {}
+    if before and before["tip"] != tip:
+        previous = {k: before[k] for k in ("tip", "at", "state")}
+    else:
+        previous = before.get("previous")
+    return {"state": state, "sha": sha, "tip": tip, "at": iso(now()), "run": RUN_ID, **({"previous": previous} if previous else {})}
+
+
+def staged_now(status, tip, included, known=None):
     """What the staging branch has of a pull request, given its commit and the
     `included_prs`. The branch tells which commit, also after changes by hand.
     Why there is none is only known from the stage run that made the branch.
 
     Keeps the time of that run, so that this does not replace what a later stage
-    run writes in the meantime"""
-    known, sha = status.data.get("staged"), included.get(status.pr)
+    run writes in the meantime. `known` is the result of a stage run, by default
+    the last one"""
+    known, sha = known or status.data.get("staged"), included.get(status.pr)
     if known and known["tip"] != tip:
         made = tip and commit_available(known["tip"]) and is_ancestor(known["tip"], tip)
         # A stage run that left out everything pushed a commit of develop, which
@@ -952,6 +971,14 @@ def staged_now(status, tip, included):
     if not known:
         return None
     return {**known, "state": "taken out" if known["state"] == "clean" else known["state"], "sha": None}
+
+
+def deployed_state(status, tip, included):
+    """The state of a pull request in the stage run that made a deployment. The
+    branch may have been staged again since the deployment started"""
+    previous = (status.data.get("staged") or {}).get("previous")
+    state = (staged_now(status, tip, included) or {}).get("state")
+    return state or previous and staged_now(status, tip, included, previous)["state"]
 
 
 #endregion
@@ -1159,11 +1186,16 @@ def push_staging(gh, cfg, listed):
     branch = cfg["branch"]
     old, tip = git("rev-parse", "--quiet", "--verify", f"origin/{branch}", ok=(0, 1)).stdout.strip(), git_out("rev-parse", "HEAD")
     git("push", "origin", f"HEAD:refs/heads/{branch}", "--force")
+
+    def take_out(n, attempt=0):
+        status = Status(gh, cfg, n).load()
+        if status.id:
+            status.save({**missed_removal(gh, status), "staged": staged_by_run(status, "unlabeled", None, tip)},
+                        attempt=attempt, again=partial(take_out, n))
+
     for n in sorted((set(staged_prs(old) if old else {}) | unlisted(gh, cfg, listed)) - set(listed)):
         with guarded(n):
-            status = Status(gh, cfg, n).load()
-            if status.id:
-                status.save({**missed_removal(gh, status), "staged": {"state": "unlabeled", "sha": None, "tip": tip, "at": iso(now())}})
+            take_out(n)
     return tip
 
 
@@ -1188,17 +1220,24 @@ def load_unlisted(gh, cfg, listed):
     return statuses
 
 
-def refresh_unlisted(gh, statuses, on_branch):
+def refresh_unlisted(gh, cfg, statuses, labeled, on_branch):
     """Corrects the pull requests that lost their label, given `load_unlisted`
-    and what `read_staging` returned after it"""
+    and what `read_staging` returned after it for the `labeled` ones"""
+    def refresh_again(n, attempt=0):
+        status = Status(gh, cfg, n).load()
+        refresh(status, read_staging(cfg, labeled), attempt)
+
+    def refresh(status, on_branch, attempt=0):
+        updates = missed_removal(gh, status)
+        staged = staged_now(status, *on_branch) if on_branch else None
+        if staged and staged != status.data.get("staged"):
+            updates["staged"] = staged
+        if updates:
+            status.save(updates, attempt=attempt, again=partial(refresh_again, status.pr))
+
     for status in statuses:
         with guarded(status.pr):
-            updates = missed_removal(gh, status)
-            staged = staged_now(status, *on_branch) if on_branch else None
-            if staged and staged != status.data.get("staged"):
-                updates["staged"] = staged
-            if updates:
-                status.save(updates)
+            refresh(status, on_branch)
 
 
 def check(gh, cfg, mode="check", push=False, event=("", {})):
@@ -1222,7 +1261,7 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
             push_staging(gh, cfg, [])
         else:
             others = load_unlisted(gh, cfg, [])
-            refresh_unlisted(gh, others, read_staging(cfg, {}))
+            refresh_unlisted(gh, cfg, others, {}, read_staging(cfg, {}))
         return
 
     # The heads are taken from the fetch, the listed heads may be outdated
@@ -1311,12 +1350,13 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
         git("reset", "--quiet", "--hard", head)
     pushed = mode == "stage" and push
     if pushed:
-        tip, t = push_staging(gh, cfg, checks), iso(now())
+        tip = push_staging(gh, cfg, checks)
     else:
         # After the status comments were read, so that the branch is not older
         others = load_unlisted(gh, cfg, checks)
-        on_branch = read_staging(cfg, {p["number"]: p["head"] for p in prs})
-        refresh_unlisted(gh, others, on_branch)
+        heads = {p["number"]: p["head"] for p in prs}
+        on_branch = read_staging(cfg, heads)
+        refresh_unlisted(gh, cfg, others, heads, on_branch)
 
     conflicts, snippets, unapproved, unmergeable = [], [], [], []
     for p in prs:
@@ -1327,7 +1367,7 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
             # Without the status comment that could not be read, a new one
             # would lose the approval and the history
             if n in statuses:
-                staged = ({"state": c["state"], "sha": c["sha"] if c["state"] == "clean" else None, "tip": tip, "at": t} if pushed
+                staged = (staged_by_run(statuses[n], c["state"], c["sha"] if c["state"] == "clean" else None, tip) if pushed
                           else staged_now(statuses[n], *on_branch) if on_branch else None)
                 url = report_check(gh, cfg, statuses[n], c, p["author"], staged)
 
@@ -1422,7 +1462,7 @@ def deploy(gh, cfg, result, staging, deployed_sha, previous, manual_by):
                 if data.get("labeled"):
                     # From the stage run that made this deployment, the pull
                     # request may have changed since
-                    state = (staged_now(status, staging, included) or {}).get("state")
+                    state = deployed_state(status, staging, included)
                     reason = LEFT_OUT_REASONS.get(state, "it was not on the staging branch")
                     updates["left_out"] = {"reason": reason, "at": t, "run": RUN_ID}
                     if state == "conflict":

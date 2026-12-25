@@ -266,10 +266,12 @@ class CommentingGitHub:
         self.prs, self.stored, self.unreachable, self.readers, self.count = {}, {}, set(), set(), 0
         self.runs, self.in_progress = {}, {}
 
-    def last_scheduled_run(self, workflow, seen):
-        """Runs that `in_progress` maps to the run before count when their result was seen"""
+    def last_scheduled_run(self, workflow, reported):
+        """Runs that `in_progress` maps to the time of the run before and their
+        own id count when they reported a result"""
         last = self.runs.get(workflow)
-        return self.in_progress.get(workflow, last) if last and last > seen else last
+        before, run = self.in_progress.get(workflow, (last, None))
+        return last if run in reported else before
 
     def _answer(self, what):
         if what in self.unreachable:
@@ -1015,14 +1017,15 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual(self.ask("gh: Bad Gateway (HTTP 502)", '{"permission": "write"}'), (True, 2))
 
     def test_last_scheduled_run(self):
-        def last(*answers, seen=""):
+        def last(*answers, reported=()):
             with quiet():
-                return self.ask(*answers, request=lambda gh: gh.last_scheduled_run("stage.yaml", seen))[0]
+                return self.ask(*answers, request=lambda gh: gh.last_scheduled_run("stage.yaml", reported))[0]
         def runs(*found):
             return json.dumps({"workflow_runs": [{"id": n, "status": status, "created_at": f"2026-{n:02}-02T17:10:14Z"} for n, status in found]})
         self.assertEqual(last(runs((12, "completed"), (11, "completed"))), "2026-12-02T17:10:14Z")
         self.assertEqual(last(runs((12, "in_progress"), (11, "completed"))), "2026-11-02T17:10:14Z")
-        self.assertEqual(last(runs((12, "in_progress"), (11, "completed")), seen="2026-12-02T17:20:00Z"), "2026-12-02T17:10:14Z")
+        self.assertEqual(last(runs((12, "in_progress"), (11, "completed")), reported={12}), "2026-12-02T17:10:14Z")
+        self.assertEqual(last(runs((12, "in_progress"), (11, "completed")), reported={13}), "2026-11-02T17:10:14Z", "another run reported")
         with mock.patch.object(staging, "RUN_ID", 12):
             self.assertEqual(last(runs((12, "in_progress"), (11, "completed"))), "2026-12-02T17:10:14Z")
         self.assertIsNone(last('{"workflow_runs": []}'))
@@ -1583,7 +1586,7 @@ class StagedUntilDeployedTest(ScheduleTest):
 
     def test_events_before_the_stage_run_is_completed(self):
         heads = self.labeled(1, 2)
-        self.gh.in_progress[CONFIG["stage_workflow"]] = self.gh.runs[CONFIG["stage_workflow"]]
+        self.gh.in_progress[CONFIG["stage_workflow"]] = self.gh.runs[CONFIG["stage_workflow"]], staging.RUN_ID
         self.scheduled_stage()
         self.push(1, "1.txt", "more")
         self.gh.readers.clear()
@@ -1592,10 +1595,30 @@ class StagedUntilDeployedTest(ScheduleTest):
         self.assertIn(f"🕒 Staged with [`{heads[0][:7]}`]", self.queue(1)[0])
         self.assertIn(f"still includes [`{heads[1][:7]}`]", self.queue(2)[0])
 
+    def test_stage_run_by_hand_while_the_scheduled_one_waits(self):
+        self.labeled(1)
+        self.gh.in_progress[CONFIG["stage_workflow"]] = self.gh.runs[CONFIG["stage_workflow"]], 500
+        self.started("stage", "2026-12-02T17:10:00Z")
+        self.at("2026-12-02T17:20:00Z")
+        self.stage_labeled()
+        head = self.push(1, "1.txt", "more")
+        self.gh.readers.clear()
+        self.handle(self.event(1, "synchronize", "author1"))
+        # The scheduled run still stages the push before the deployment
+        self.assertEqual(self.queue(1), [f"🕒 Next deployment, due Tue 1 Dec 23:00 UTC, includes [`{head[:7]}`]"])
+
+    def test_failed_deploy_run_before_it_is_completed(self):
+        self.labeled(1)
+        tip = self.scheduled_stage()
+        self.gh.in_progress[CONFIG["deploy_workflow"]] = self.gh.runs[CONFIG["deploy_workflow"]], staging.RUN_ID
+        self.scheduled_deploy(tip, result="tests")
+        self.check()
+        self.assertIn("due Fri 1 Jan 23:00 UTC", self.queue(1)[0])
+
     def test_event_before_the_deploy_run_is_completed(self):
         self.labeled(1)
         tip = self.scheduled_stage()
-        self.gh.in_progress[CONFIG["deploy_workflow"]] = self.gh.runs[CONFIG["deploy_workflow"]]
+        self.gh.in_progress[CONFIG["deploy_workflow"]] = self.gh.runs[CONFIG["deploy_workflow"]], staging.RUN_ID
         self.scheduled_deploy(tip)
         self.handle(self.drop_label(1))
         self.assertEqual(self.queue(1), ["🕒 Removed from staging by maintainer, no longer included in the next deployment, due Fri 1 Jan 23:00 UTC"])
@@ -1655,6 +1678,21 @@ class ReportOfStagedTest(ScheduleTest):
         self.scheduled_deploy(tip)
         self.assertEqual(self.data(2)["left_out"]["reason"], "merge conflict")
         self.assertEqual(self.data(3)["left_out"]["reason"], "it was not on the staging branch")
+
+    def test_staged_again_before_the_report(self):
+        for n in (1, 2):
+            self.open(n, "a.txt")
+            self.handle(self.add_label(n))
+        tip = self.scheduled_stage()
+        # Without the first one, the second one has no conflict
+        self.handle(self.drop_label(1))
+        self.wait()
+        self.stage_labeled()
+        self.assertEqual(self.data(2)["staged"]["state"], "clean")
+        self.scheduled_deploy(tip)
+        self.assertEqual(self.data(2)["left_out"]["reason"], "merge conflict")
+        self.assertEqual(self.data(2)["notified"], f"left-out:{tip}")
+        self.assertEqual(self.data(2)["staged"]["state"], "clean")
 
     def test_reverted_after_the_stage_run(self):
         self.labeled(1)
@@ -1743,6 +1781,39 @@ class ReportOfStagedTest(ScheduleTest):
         staged = self.data(1)["staged"]
         status.save(outdated)
         self.assertEqual(self.data(1)["staged"], staged)
+
+
+class DeployedDuringTheCorrectionTest(ScheduleTest):
+    """A deployment that is reported while another job records a missed merge"""
+
+    def correct(self, job):
+        first, = self.labeled(1)
+        tip = self.scheduled_stage()
+        self.scheduled_deploy(tip)
+        second = self.push(1, "1.txt", "more")
+        self.gh.readers.clear()
+        self.handle(self.event(1, "synchronize", "author1"))
+        staged = self.scheduled_stage("2027-01-02T10:00:00Z")
+        self.handle(self.drop_label(1))
+        ask, calls = self.gh.pull_request, []
+        def deploy_meanwhile(pr):
+            if not calls:
+                calls.append(True)
+                self.scheduled_deploy(staged, "2027-01-02T11:00:00Z", previous=tip)
+                self.gh.prs[1].update(open=False, merged_at="2027-01-02T11:30:00Z")
+            return ask(pr)
+        self.gh.pull_request = deploy_meanwhile
+        job()
+        self.assertTrue(calls)
+        self.assertEqual([(p["sha"], p["to"]) for p in self.data(1)["history"]],
+                         [(first, "2027-01-02T11:01:00Z"), (second, "2027-01-02T11:30:00Z")])
+        self.assertFalse(self.data(1)["deployed"])
+
+    def test_check(self):
+        self.correct(self.check)
+
+    def test_stage_run(self):
+        self.correct(self.stage_labeled)
 
 
 class CorrectedReportTest(ScheduleTest):
