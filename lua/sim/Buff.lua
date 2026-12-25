@@ -81,7 +81,7 @@ local function regenAuraCalculate(unit, buffName, affectState, buffsForAffect)
     local ceil = bpCeilings[techCat] or regenAuraDefaultCeilings[techCat]
 
     local mult = affectState.Mult
-    if mult then
+    if mult and mult ~= 1 then
         local maxHealth = unit.Blueprint.Defense.MaxHealth
         for i = 1, affectState.Count do
             local multHp = mult * maxHealth
