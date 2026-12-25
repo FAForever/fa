@@ -3545,18 +3545,25 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             end
         end
 
-        if bp.HideBones then
-            for _, v in bp.HideBones do
-                if self:IsValidBone(v) then
-                    self:HideBone(v, true)
-                end
-            end
-        end
-
         AddUnitEnhancement(self, enh, bp.Slot or '')
         if bp.RemoveEnhancements then
             for _, v in bp.RemoveEnhancements do
                 RemoveUnitEnhancement(self, v)
+            end
+        end
+
+        if bp.HideBones then
+            -- Upgrades of different slots can show the same bone, a removal has to leave it to those that remain
+            local remaining = bp.RemoveEnhancements and SimUnitEnhancements[self.EntityId] or {}
+            for _, v in bp.HideBones do
+                local shown = false
+                for _, name in remaining do
+                    shown = shown or table.find(self.Blueprint.Enhancements[name].ShowBones, v)
+                end
+
+                if not shown and self:IsValidBone(v) then
+                    self:HideBone(v, true)
+                end
             end
         end
 

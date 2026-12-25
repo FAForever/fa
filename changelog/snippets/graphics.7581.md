@@ -1,0 +1,1 @@
+- Fix the removal of an upgrade of the UEF and Seraphim SACUs hiding the part of an upgrade in another slot (#7581).
