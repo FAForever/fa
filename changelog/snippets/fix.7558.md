@@ -1,0 +1,1 @@
+- Fix the number of tactical missiles always being orange, and the glow of automatic surfacing missing after the first time (#7558).
