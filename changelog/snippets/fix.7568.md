@@ -1,0 +1,1 @@
+- Fix units that use the mesh of another unit staying on the map after their death (#7568).
