@@ -677,12 +677,55 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:PlayUnitSound('StopReclaim')
         end
 
+        if self:IsUnitState('SiloBuildingAmmo') and not self.PausedSiloThreadHandle then
+            self.PausedSiloThreadHandle = self:ForkThread(self.PausedSiloThread)
+        end
+
         -- for AI events
         self.Brain:OnUnitPaused(self)
     end,
 
+    --- Units that assist a paused silo can complete its missile, but only the silo itself can load it. This stops them
+    --- from paying for nothing once the missile is complete, until the silo continues
+    ---@param self Unit
+    PausedSiloThread = function(self)
+        local stopped = {}
+        self.PausedSiloAssisters = stopped
+        -- the build can also be stopped while the silo is paused
+        while self:IsUnitState('SiloBuildingAmmo') do
+            if self:GetWorkProgress() >= 1 then
+                for id, repairer in self.Repairers do
+                    if not repairer.Dead and repairer.ActiveConsumption and repairer:GetFocusUnit() == self then
+                        repairer:SetActiveConsumptionInactive()
+                        stopped[id] = repairer
+                    end
+                end
+            end
+            WaitTicks(5)
+        end
+
+        self:ResumePausedSiloAssisters()
+    end,
+
+    --- Lets the units that `PausedSiloThread` stopped pay again
+    ---@param self Unit
+    ResumePausedSiloAssisters = function(self)
+        for _, repairer in self.PausedSiloAssisters or {} do
+            if not repairer.Dead and not repairer:IsPaused() and repairer:GetFocusUnit() == self then
+                repairer:SetActiveConsumptionActive()
+            end
+        end
+        self.PausedSiloAssisters = nil
+        self.PausedSiloThreadHandle = nil
+    end,
+
     ---@param self Unit
     OnUnpaused = function(self)
+        if self.PausedSiloThreadHandle then
+            KillThread(self.PausedSiloThreadHandle)
+            self:ResumePausedSiloAssisters()
+        end
+
         if self:IsUnitState('Building') or self:IsUnitState('Upgrading') or self:IsUnitState('Repairing') then
             self:SetActiveConsumptionActive()
             self:PlayUnitAmbientSound('ConstructLoop')
