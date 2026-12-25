@@ -16,9 +16,9 @@ ChatInterface (Window)
 │   Left/Top/Right/Bottom = DefaultRect (S, drag/resize moves these)
 │   client = inside skin-border insets
 │
-├── DragTL/TR/BL/BR        (F bitmap)   AtLeftTopIn(self, -26, -8) etc.
-├── _pinCheckbox / _configBtn / _closeBtn  (F bitmap)  Window-chrome row
-├── ResetPositionBtn       (F bitmap)   AnchorToLeft(_configBtn, 4)
+├── DragTL/TR/BL/BR        (S bitmap)   AtLeftTopIn(self, -26, -8) etc.
+├── _pinCheckbox / _configBtn / _closeBtn  (S bitmap)  Window-chrome row
+├── ResetPositionBtn       (S bitmap)   AnchorToLeft(_configBtn, 4)
 │
 └── client (Window's inner group)
     │
@@ -49,11 +49,11 @@ ChatInterface (Window)
         │   Top    = Bottom − Height                 (D)
         │   :Over(client)                            ← visually layered over client area
         │
-        ├── ChatBubble       (F ≈ 24×24 bitmap)
+        ├── ChatBubble       (S ≈ 24×24 bitmap)
         │      AtLeftIn(self, 6(S))
         │      AtVerticalCenterIn(self)
         │
-        ├── RecipientLabel   (S font, ≈ font_h)
+        ├── RecipientLabel   (S font)
         │      AnchorToRight(ChatBubble, 6(S))
         │      AtVerticalCenterIn(self)
         │
@@ -63,7 +63,7 @@ ChatInterface (Window)
         │      AtVerticalCenterIn(self)
         │      Height = GetFontHeight()(S)
         │
-        ├── CamCheckbox      (F ≈ 24×24 bitmap)
+        ├── CamCheckbox      (S ≈ 24×24 bitmap)
         │      AtRightIn(self, 12(S))
         │      AtVerticalCenterIn(self, −2)          ← 2-pixel upward nudge
         │
@@ -117,7 +117,7 @@ self
 │                   Over(self, 10)
 │
 ├── CamIcon         RightOf(Name, 4(S))
-│   (F ≈ 20×16)     AtVerticalCenterIn(TeamColor)
+│   (S ≈ 20×16)     AtVerticalCenterIn(TeamColor)
 │                   Width=20(S), Height=16(S)
 │                   ← shown when entry.Camera **or** entry.Location is set
 │

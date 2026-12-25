@@ -61,7 +61,7 @@ local Defense = bp.Defense   -- instead of repeating bp.Defense.X
 
 ## Allocations
 
-- Reuse vectors and tables in hot paths. Allocating a `Vector` per call is about 6x slower than filling a cached one, and puts pressure on the garbage collector ([memory.lua](../lua/benchmarks/memory.lua)). `unit:GetPositionXYZ()` returns the components without allocating a vector, although it was barely faster than `GetPosition()` in that benchmark.
+- Reuse vectors and tables in hot paths. Allocating a `Vector` per call is about 6x slower than filling a cached one, and puts pressure on the garbage collector ([memory.lua](../lua/benchmarks/memory.lua)). `unit:GetPositionXYZ()` returns the components without allocating a vector, although it was barely faster than `GetPosition()` in that benchmark. `GetPosition()` without a bone doesn't allocate either, since it returns the same table on every call.
 - Pre-allocate tables whose size you know with `{&h &a}`. Examples: [lua/lazyvar.lua](../lua/lazyvar.lua) (`{&1 &8}`), [lua/system/categories.lua](../lua/system/categories.lua) (`{&4 &0}`). Files using this syntax must be added to the skip list in `tests/run-syntax-test.sh`.
 - Avoid creating closures per call when one can be defined once and reused ([function-closures.lua](../lua/benchmarks/function-closures.lua)).
 

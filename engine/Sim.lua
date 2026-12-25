@@ -627,12 +627,6 @@ end
 function GetCurrentCommandSource()
 end
 
---- Returns the position of the local player's cursor in the world. It differs between
---- clients, so use it for debugging only, or the game desyncs.
----@return Vector
-function GetMouseWorldPos()
-end
-
 --- returns the entities inside the given rectangle
 ---@param rectangle Rectangle
 function GetEntitiesInRect(rectangle)
@@ -655,6 +649,14 @@ end
 ---@return number sizeX
 ---@return number sizeZ
 function GetMapSize()
+end
+
+--- Returns the position of the local player's cursor in the world. It differs between
+--- clients, so use it for debugging only, or the game desyncs.
+---
+--- Introduced by https://github.com/FAForever/FA-Binary-Patches/blob/master/section/SimGetMouseWorldPos.cpp
+---@return Vector
+function GetMouseWorldPos()
 end
 
 ---@overload fun(x0: number, z0: number, x1: number, z1: number): ReclaimObject[] | nil

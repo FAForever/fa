@@ -38,7 +38,7 @@ Display strings use `<LOC key>fallback`. The keys live in [loc/US/strings_db.lua
 - Defaults when unset: `AI.GuardScanRadius`, `Physics.TransportSpeedReduction`, `Interface.HelpText`, and the weapon fields `TargetCheckInterval`, `TrackingRadius` and `AlwaysRecheckTarget` ([blueprints-weapons.lua](../lua/system/blueprints-weapons.lua)). Setting them in the blueprint overrides the default, except on death weapons, countermeasures, and `ManualFire` weapons. Those weapon fields get fixed values there, apart from the `TargetCheckInterval` of countermeasures.
 - `Footprint` of most air units (not experimentals or transports), set by unit type and capped by tech level.
 
-To generate new unit blueprints at load, add them in `PostModBlueprints` in [Blueprints.lua](../lua/system/Blueprints.lua) right after `HandleUnitWithBuildPresets`, so the steps after it process them too. `HandleUnitWithBuildPresets` is an example.
+To generate new unit blueprints at load, add them in `PostModBlueprints` in [Blueprints.lua](../lua/system/Blueprints.lua) right after `HandleUnitWithBuildPresets`, so the steps after it process them too. Copy an existing blueprint, or set `BlueprintId`, `Categories`, and `CategoriesHash` yourself, since the hash is already built at that point. `HandleUnitWithBuildPresets` is an example.
 
 ### Categories
 
