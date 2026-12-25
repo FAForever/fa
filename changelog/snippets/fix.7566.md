@@ -1,0 +1,1 @@
+- Fix the filters for the units of mods having no label in the cheat menu to create units (#7566).
