@@ -25,7 +25,7 @@ Put a change on the lowest class that covers every unit it should affect. Change
 - **Units**: [Unit.lua](../lua/sim/Unit.lua) → [units/](../lua/sim/units/) base classes ([MobileUnit](../lua/sim/units/MobileUnit.lua) → [WalkingLandUnit](../lua/sim/units/WalkingLandUnit.lua) → [CommandUnit](../lua/sim/units/CommandUnit.lua) → [ACUUnit](../lua/sim/units/ACUUnit.lua); [StructureUnit](../lua/sim/units/StructureUnit.lua) → [FactoryUnit](../lua/sim/units/FactoryUnit.lua); …) → faction classes in `units/<faction>/` (e.g. [TLandUnit](../lua/sim/units/uef/TLandUnit.lua)) → `<ID>_script.lua`.
 - **Weapons**: [weapon.lua](../lua/sim/weapon.lua) → [weapons/](../lua/sim/weapons/) (`DefaultProjectileWeapon`, `DefaultBeamWeapon`, `BareBonesWeapon`, …) → `weapons/<faction>/` → the `Weapons` table of a unit script, keyed by the blueprint weapon `Label`.
 - **Projectiles**: [Projectile.lua](../lua/sim/Projectile.lua) → [projectiles/](../lua/sim/projectiles/) (`EmitterProjectile`, `SinglePolyTrailProjectile`, `NukeProjectile`, …) → `../<faction>projectiles.lua` → `<Name>_script.lua`.
-- Mixins go in `components/` subfolders ([units/components/](../lua/sim/units/components/), [projectiles/components/](../lua/sim/projectiles/components/)) and are passed as extra bases: `ClassUnit(Unit, TreadComponent)`.
+- Mixins go in `components/` subfolders ([units/components/](../lua/sim/units/components/), [projectiles/components/](../lua/sim/projectiles/components/)) and are passed as extra bases: `ClassUnit(Unit, TreadComponent)`. When a mixin and another base both define a method, such as `OnLayerChange`, the class must define it too and call both.
 - Import a base class from its own file in new code. Keep the faction library exports when moving a class, since unit scripts import from them.
 
 ## Lifecycle
@@ -34,7 +34,7 @@ Put a change on the lowest class that covers every unit it should affect. Change
 - **Construction**: `OnStartBeingBuilt` → `OnBeingBuiltProgress` → `OnStopBeingBuilt` (or `OnFailedToBeBuilt`). `OnStopBeingBuilt` starts idle effects, intel and preset enhancements.
 - **Death**: `DoTakeDamage` calls `Kill` at zero health → `OnKilled` (death weapon, veterancy, brain callback) forks `DeathThread` → `DestroyUnit` creates the wreck and calls `Destroy` → `OnDestroy` destroys `self.Trash` and enters `DeadState`. `Destroy` without `Kill` skips `OnKilled`.
 - **Weapons** share the unit's `Trash`, so weapon threads end with the unit. **Projectiles** own a separate `Trash`. Impacts go through `OnImpact` → `DoDamage`.
-- Table literals in a class body are shared by every instance. Create per-instance tables in `OnCreate` (or `OnPreCreate`).
+- **Transfer** between armies replaces each unit with a new one ([TransferUnitsOwnership](../lua/SimUtils.lua)). Carry state over in `OnBeforeTransfer` and `OnAfterTransfer`, or with `AddTransferCallback`.
 
 ### Cached fields
 
@@ -79,7 +79,7 @@ A `ForkThread` from steps 1 to 4 runs in the same tick, because new threads go t
 
 These aren't interchangeable: Lua running later in the tick of a direct `Destroy()` sees `BeenDestroyed()` true while `.Dead` and `IsDestroyed` are still false. From the next tick on, all three are true.
 
-Engine methods keep working until step 8, then error with "Game object has been destroyed". `BeenDestroyed()` itself is safe on a deleted entity, but not on `nil`. Use:
+Engine methods keep working until step 8. After it, most error with "Game object has been destroyed", but `GetPosition` returns a zero vector. `BeenDestroyed()` itself is safe on a deleted entity, but not on `nil`. Use:
 
 - `BeenDestroyed()` to skip work on an entity that is going away, including one destroyed earlier this tick. Effects, threads or orders started on it are lost at the end of the tick.
 - `.Dead` to skip a unit that was killed. It is also true after `OnDestroy`, so it doesn't prove a kill: a cancelled or reclaimed unit has it too.
@@ -87,7 +87,7 @@ Engine methods keep working until step 8, then error with "Game object has been 
 
 ## States
 
-`State { ... }` and `ChangeState(self, self.SomeState)` are defined in [../system/class.lua](../lua/system/class.lua). `ChangeState` calls `OnExitState`, swaps the instance's metatable to the state, calls `OnEnterState`, then forks the state's `Main` and kills the previous `Main` thread. Methods and fields defined in a state override the class's while it is active, e.g. each rack salvo state in [weapons/DefaultProjectileWeapon.lua](../lua/sim/weapons/DefaultProjectileWeapon.lua) sets its own `StateName`. Other examples: `IdleState`, `WorkingState` and `DeadState` in [Unit.lua](../lua/sim/Unit.lua), and the shield states in [../shield.lua](../lua/shield.lua).
+`State { ... }` and `ChangeState(self, self.SomeState)` are defined in [../system/class.lua](../lua/system/class.lua). `ChangeState` calls `OnExitState`, swaps the instance's metatable to the state, calls `OnEnterState`, then forks the state's `Main` and kills the previous `Main` thread. Code after `ChangeState` still runs, even in that killed thread, until the thread waits, so return right after the call. Methods and fields defined in a state override the class's while it is active, e.g. each rack salvo state in [weapons/DefaultProjectileWeapon.lua](../lua/sim/weapons/DefaultProjectileWeapon.lua) sets its own `StateName`. Other examples: `IdleState`, `WorkingState` and `DeadState` in [Unit.lua](../lua/sim/Unit.lua), and the shield states in [../shield.lua](../lua/shield.lua).
 
 ## Damage and buffs
 

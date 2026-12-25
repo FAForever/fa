@@ -32,15 +32,13 @@ A replay stores the same configuration in the replay file, and `LaunchReplaySess
 
 ## Module scope vs. Lua state globals
 
-`doscript(file, env)` runs `file` with `env` as its environment. Without `env`, it uses the caller's environment (`getfenv()`). Where a top-level non-local assignment ends up depends on which environment that is:
+`doscript(file, env)` runs `file` with `env` as its environment. Without `env`, the file runs in `_G`, also when a module calls it. Where a top-level non-local assignment ends up depends on which environment that is:
 
 - **Module scope (the default).** `import` runs the file with `doscript(name, module)`, passing a fresh module table as the environment (see `LoadModule` in [lua/system/import.lua](../lua/system/import.lua)). A top-level `Foo = ...` becomes a field of that module table. Other files reach it only through `import(...).Foo`. Reads of undefined names fall through to the state's globals (`__module_metatable` has `__index = _G`).
 - **Lua state globals.** A value is visible to every file in that Lua state when:
-  - it is assigned to `_G` explicitly (`_G.Foo = ...`, or `rawset(_G, ...)`), from any file, or
-  - it is assigned in a file the engine runs to initialize a state ([lua/globalInit.lua](../lua/globalInit.lua), [lua/simInit.lua](../lua/simInit.lua), [lua/SessionInit.lua](../lua/SessionInit.lua), [lua/RuleInit.lua](../lua/RuleInit.lua), …). Those run in the global environment, and so do the files they load with a bare `doscript` (`/lua/system/import.lua`, `utils.lua`, `class.lua`, `trashbag.lua`, …). This is where `import`, `ClassUnit`, `TrashBag` and friends come from.
-- **A bare `doscript` inside a module** runs the file in *that module's* environment, not `_G`. Its globals become fields of the calling module:
-  - [lua/sim/Recall.lua](../lua/sim/Recall.lua) runs `doscript "/lua/shared/recallparams.lua"`. The recall parameters become part of the `Recall.lua` module, not sim globals.
-  - [lua/aibrains/easy-ai.lua](../lua/aibrains/easy-ai.lua) `doscript`s the base, builder-group and builder templates under `lua/aibrains/templates/` into its own module.
+  - it is assigned to `_G` explicitly (`_G.Foo = ...`, or `rawset(_G, ...)`), from any file,
+  - it is assigned in a file the engine runs to initialize a state ([lua/globalInit.lua](../lua/globalInit.lua), [lua/simInit.lua](../lua/simInit.lua), [lua/SessionInit.lua](../lua/SessionInit.lua), [lua/RuleInit.lua](../lua/RuleInit.lua), …), which is where `import`, `ClassUnit`, `TrashBag`, and friends come from, or
+  - it is assigned in a file loaded with a bare `doscript`, even when a module calls it. The module reads the name through `__index = _G`, but so can every other file: [lua/sim/Recall.lua](../lua/sim/Recall.lua) runs `doscript "/lua/shared/recallparams.lua"`, and [lua/aibrains/easy-ai.lua](../lua/aibrains/easy-ai.lua) `doscript`s the templates under `lua/aibrains/templates/`.
 
 Files written to be loaded with a bare `doscript` carry a `---@declare-global` annotation on line 1 (the init files, the system files they load, `RecallParams.lua`, the AI templates). Keep that annotation on such files, and don't add it to files loaded with `import`.
 

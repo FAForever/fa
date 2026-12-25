@@ -601,7 +601,8 @@ function WaitFor(manipulator)
 end
 
 --- Runs another script file. The environment table, if given,
---- will be used for the script's global variables.
+--- will be used for the script's global variables. Without it, the script
+--- runs in `_G`, also when a module calls this.
 ---@param script FileName
 ---@param env? table
 function doscript(script, env)
