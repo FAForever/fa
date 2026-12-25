@@ -215,7 +215,10 @@ local function CreateOption(parent, optionItemData)
 
     bg._label = UIUtil.CreateText(bg, optionItemData.title, 16, UIUtil.bodyFont)
     LayoutHelpers.AtLeftTopIn(bg._label, bg, 9, 6)
-    bg._label._tipText = optionItemData.key
+    -- headers have no tooltip
+    if optionItemData.type ~= 'header' then
+        bg._label._tipText = optionItemData.key
+    end
 
     bg._label.HandleEvent = function(self, event)
         if bg._label._tipText then

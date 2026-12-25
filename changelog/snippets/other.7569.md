@@ -1,0 +1,1 @@
+- Fix warnings about missing tooltips of the headers in the options (#7569).
