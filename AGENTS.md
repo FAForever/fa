@@ -1,4 +1,4 @@
-# Forged Alliance Forever — Game Code
+# Forged Alliance Forever: Game Code
 
 This repository is the Lua game code (plus blueprints, effects, textures, localization) for [FAF](https://www.faforever.com/), the community continuation of *Supreme Commander: Forged Alliance*. The C++ engine is closed-source. There is no build step: the game loads these files from archives or straight from disk.
 

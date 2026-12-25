@@ -1,12 +1,12 @@
-# Chat layout — component tree and scaling
+# Chat layout: component tree and scaling
 
 Anchors-and-dependencies map of the chat UI tree, used to reason about UI-scale behaviour. Read alongside [chat.md](chat.md) for the chat MVC contract and [`ui.md`](ui.md) §§ 4 (Layout, UI scaling) and 5 (Skinning) for the project-wide rules.
 
 Notation throughout:
 
-- **(S)** — scales with the UI factor (`pixelScaleFactor`). Includes values passed through `Layouter`, `LayoutHelpers.ScaleNumber(N)`, and font metrics like `GetFontHeight()`.
-- **(F)** — fixed actual pixels. Bitmap-intrinsic dimensions on `Bitmap` / `Button` / `Checkbox` controls don't auto-scale; they render at their texture size regardless of UI factor.
-- **(D)** — derived from other LazyVars (e.g. `Bottom = Top + Height`).
+- **(S)**: scales with the UI factor (`pixelScaleFactor`). Includes values passed through `Layouter`, `LayoutHelpers.ScaleNumber(N)`, and font metrics like `GetFontHeight()`.
+- **(F)**: fixed actual pixels. Bitmap-intrinsic dimensions on `Bitmap` / `Button` / `Checkbox` controls don't auto-scale; they render at their texture size regardless of UI factor.
+- **(D)**: derived from other LazyVars (e.g. `Bottom = Top + Height`).
 
 ---
 
@@ -98,7 +98,7 @@ self
               independent fade. Row geometry mirrors ChatLineInterface.
 ```
 
-The reactive `Left/Right/Top/Bottom = ChatLinesInterface.X` bind is one-way and read-only — drag/resize the chat window with the feed visible (e.g. during a transition) and the feed tracks for free; no observer glue, no model write. Visibility is owned entirely by the feed: it's shown only when the window is hidden **and** at least one row exists.
+The reactive `Left/Right/Top/Bottom = ChatLinesInterface.X` bind is one-way and read-only: drag/resize the chat window with the feed visible (e.g. during a transition) and the feed tracks for free; no observer glue, no model write. Visibility is owned entirely by the feed: it's shown only when the window is hidden **and** at least one row exists.
 
 ---
 
@@ -203,7 +203,7 @@ Both children fill the badge; depth ordering puts the faction icon over the team
 |--------------------|--------------------------|--------------------------------------------------|
 | `ChatBubble`       | (F) ≈ 24 × 24            | Bitmap intrinsic, no auto-scale.                 |
 | `CamCheckbox`      | (F) ≈ 24 × 24            | Bitmap intrinsic, no auto-scale.                 |
-| `CamIcon`          | (S) 20 × 16              | `Layouter:Width`/`:Height` literal — auto-scaled. |
+| `CamIcon`          | (S) 20 × 16              | `Layouter:Width`/`:Height` literal, auto-scaled. |
 | `TeamColor`        | (S) N × N                | `Width = Height = Name.Height + 2`.              |
 | `FactionIcon`      | (S) fills TeamColor      |                                                  |
 | `ChatFactionBadge` | (S) default 14 × 14      | Auto-scaled; both children Fill the badge.       |
@@ -227,7 +227,7 @@ Both children fill the badge; depth ordering puts the faction icon over the team
 
 `AtVerticalCenterIn(self)` keeps both bitmap buttons visually centred at every scale. The small overhang at 100% sits on top of the line-area background and is not visually disruptive in practice. `CamCheckbox` adds an extra `-2` topOffset to compensate for asymmetric padding inside its texture.
 
-The fixed `Edit.Height = 19(S)` is intentional: the row appears to grow around the bitmap as scale increases, while the affordance art stays at its source resolution. This is the desired behaviour — bitmaps lose detail when stretched, but text gains it. Earlier iterations tried to derive `Edit.Height` from the font size; that worked but made the bitmaps drift visibly across the centre line at low scales because the row shrank below the texture height. Fixing the row height in scaled units kept the bitmap-vs-text relationship constant.
+The fixed `Edit.Height = 19(S)` is intentional: the row appears to grow around the bitmap as scale increases, while the affordance art stays at its source resolution. This is the desired behaviour: bitmaps lose detail when stretched, but text gains it. Earlier iterations tried to derive `Edit.Height` from the font size; that worked but made the bitmaps drift visibly across the centre line at low scales because the row shrank below the texture height. Fixing the row height in scaled units kept the bitmap-vs-text relationship constant.
 
 ---
 
