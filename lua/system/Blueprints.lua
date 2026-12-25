@@ -948,7 +948,18 @@ function PreModBlueprints(all_bps)
             bp.ModWeapon = nil
         end
 
+        -- More than half of the units have no `Weapon`. A mod that merges into a unit of another mod, which isn't
+        -- loaded, leaves a unit without `Categories`. The other tables stay missing: reading them gives nil, but
+        -- `if bp.Economy then` would take an empty one for a real one
+        bp.Categories = bp.Categories or {}
+        bp.CategoriesHash = bp.CategoriesHash or {}
+        bp.Weapon = bp.Weapon or {}
+
         BlueprintLoaderUpdateProgress()
+    end
+
+    for _, bp in all_bps.Projectile do
+        bp.Categories = bp.Categories or {}
     end
 end
 
@@ -994,6 +1005,8 @@ function AddCategoryToBp(bp, cat)
     end
     if not TableFind(cats, cat) then
         TableInsert(cats, cat)
+        -- Only units have the hash from the start
+        bp.CategoriesHash = bp.CategoriesHash or table.hash(cats)
         bp.CategoriesHash[cat] = true
     end
 end
