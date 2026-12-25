@@ -75,6 +75,7 @@ end
 local luaKeywords = {
     ['and'] = true,
     ['break'] = true,
+    ['continue'] = true, -- FAF Lua extension
     ['do'] = true,
     ['else'] = true,
     ['elseif'] = true,
