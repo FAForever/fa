@@ -148,6 +148,22 @@ Grid = ClassSimple {
         }
     end,
 
+    --- Returns whether a part of the cell is in the playable area, which can change during the game
+    ---@param self AIGrid
+    ---@param bx number     # in grid space
+    ---@param bz number     # in grid space
+    ---@return boolean
+    IsInPlayableArea = function(self, bx, bz)
+        local area = ScenarioInfo.PlayableArea
+        if not area then
+            return true
+        end
+
+        local cellSize = self.CellSize
+        return bx * cellSize > area[1] and (bx - 1) * cellSize < area[3] and
+            bz * cellSize > area[2] and (bz - 1) * cellSize < area[4]
+    end,
+
     -------------------------
     -- Debug functionality --
 
