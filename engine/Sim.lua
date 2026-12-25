@@ -618,11 +618,19 @@ end
 --- Returns the currently active command source in the sim state. This is the index of the client
 --- that issued the command, which is from a list including players (human armies) and observers.
 --- The list is in the order of the lobby slots, with observers at the end.
+--- The engine does not clear the source between commands, so outside a command this returns
+--- the source last set.
 ---
 --- Use `GetCurrentCommandSourceArmy` from `SimUtils.lua` to reliably get the army index of the 
 --- current command source.
 ---@return integer
 function GetCurrentCommandSource()
+end
+
+--- Returns the position of the local player's cursor in the world. It differs between
+--- clients, so use it for debugging only, or the game desyncs.
+---@return Vector
+function GetMouseWorldPos()
 end
 
 --- returns the entities inside the given rectangle

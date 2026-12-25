@@ -10,7 +10,7 @@ In general the following conventions apply:
 - The description of an optional parameter states its default value
 - All functions should at least be annotated with `@param` for parameters, `@return` for return values, `@see` for similar alternatives (if applicable) and `@deprecated` if a better alternative exists
 - All annotations with `@param` and `@return` require their type to be defined
-- The annotation order is the description and then: `@deprecation`, `@see`, `@param` and at last `@return` if they are applicable
+- The annotation order is the description and then: `@deprecated`, `@see`, `@param` and at last `@return` if they are applicable
 
 And a few specifics:
 
@@ -115,16 +115,16 @@ Rationale in the hover, joined with an em-dash:
 ```lua
 -- before
 --- Returns the army index that authored the current command — the engine
---- clears the source between command dispatches so a nil is normal during
---- idle ticks. Returns nil if there is no source.
+--- has no army for observers, so a nil is normal when one of them issued it.
+--- Returns nil if there is no army.
 ---@return integer?
 function GetCurrentCommandSourceArmy()
 
 -- after
---- Returns the army that issued the current command, or `nil` outside a command
+--- Returns the army that issued the current command, or `nil` when an observer issued it
 ---@return integer?
 function GetCurrentCommandSourceArmy()
-    -- the engine clears the source between commands, so `nil` is normal during idle ticks
+    -- observers have no army, so `nil` is normal here
 ```
 
 ## Examples

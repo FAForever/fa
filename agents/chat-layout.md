@@ -5,7 +5,6 @@ Anchors-and-dependencies map of the chat UI tree, used to reason about UI-scale 
 Notation throughout:
 
 - **(S)**: scales with the UI factor (`pixelScaleFactor`). Includes values passed through `Layouter`, `LayoutHelpers.ScaleNumber(N)`, and font metrics like `GetFontHeight()`.
-- **(F)**: fixed actual pixels. Bitmap-intrinsic dimensions on `Bitmap` / `Button` / `Checkbox` controls don't auto-scale; they render at their texture size regardless of UI factor.
 - **(D)**: derived from other LazyVars (e.g. `Bottom = Top + Height`).
 
 ---
@@ -201,33 +200,23 @@ Both children fill the badge; depth ordering puts the faction icon over the team
 
 | Control            | Width × Height           | Notes                                            |
 |--------------------|--------------------------|--------------------------------------------------|
-| `ChatBubble`       | (F) ≈ 24 × 24            | Bitmap intrinsic, no auto-scale.                 |
-| `CamCheckbox`      | (F) ≈ 24 × 24            | Bitmap intrinsic, no auto-scale.                 |
+| `ChatBubble`       | (S) ≈ 24 × 24            | Bitmap intrinsic, scaled.                        |
+| `CamCheckbox`      | (S) ≈ 24 × 24            | Bitmap intrinsic, scaled.                        |
 | `CamIcon`          | (S) 20 × 16              | `Layouter:Width`/`:Height` literal, auto-scaled. |
 | `TeamColor`        | (S) N × N                | `Width = Height = Name.Height + 2`.              |
 | `FactionIcon`      | (S) fills TeamColor      |                                                  |
 | `ChatFactionBadge` | (S) default 14 × 14      | Auto-scaled; both children Fill the badge.       |
-| `ResetPositionBtn` | (F) bitmap intrinsic     |                                                  |
-| Drag handles       | (F) bitmap intrinsic     |                                                  |
+| `ResetPositionBtn` | (S) bitmap intrinsic     |                                                  |
+| Drag handles       | (S) bitmap intrinsic     |                                                  |
 | Text controls      | (S) font-derived         | `Name`, `RecipientLabel`, `EditBox`, message `Text`. |
-| Borders            | (F) bitmap intrinsic     | `LTBG`/`RTBG`/etc. on every popup.               |
+| Borders            | (S) bitmap intrinsic     | `LTBG`/`RTBG`/etc. on every popup.               |
 | Hint `Background`  | (S) Fill of self         | self is sized in scaled units, so this is too.   |
 
 ---
 
 ## Edit row at scale
 
-`font_h ≈ 17 / 25 / 33` (S)   ·   `bitmap_h ≈ 24` (F)   ·   `Edit.Height = 19` (S, fixed in parent)
-
-| UI scale | `Edit.Height(S)` (raw px) | `bitmap_h(F)` | Bitmap vs row    |
-|----------|---------------------------|---------------|------------------|
-| 100%     | 19                        | 24            | 2.5 px overhang  |
-| 150%     | 28.5                      | 24            | 2.25 px headroom |
-| 200%     | 38                        | 24            | 7 px headroom    |
-
-`AtVerticalCenterIn(self)` keeps both bitmap buttons visually centred at every scale. The small overhang at 100% sits on top of the line-area background and is not visually disruptive in practice. `CamCheckbox` adds an extra `-2` topOffset to compensate for asymmetric padding inside its texture.
-
-The fixed `Edit.Height = 19(S)` is intentional: the row appears to grow around the bitmap as scale increases, while the affordance art stays at its source resolution. This is the desired behaviour: bitmaps lose detail when stretched, but text gains it. Earlier iterations tried to derive `Edit.Height` from the font size; that worked but made the bitmaps drift visibly across the centre line at low scales because the row shrank below the texture height. Fixing the row height in scaled units kept the bitmap-vs-text relationship constant.
+`Edit.Height = 19` (S) is a little shorter than the bitmap buttons (≈ 24 × 24, S), so they overhang the row by the same proportion at every UI scale. `AtVerticalCenterIn(self)` keeps them centred, and `CamCheckbox` adds a `-2` topOffset to compensate for asymmetric padding inside its texture.
 
 ---
 

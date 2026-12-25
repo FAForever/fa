@@ -202,18 +202,18 @@ Layouter(self.Body)
 
 Conventions:
 
-- **Always call `:End()`**: the builder is reusable and `End` releases it back to the pool.
+- **Always call `:End()`**: `ReusedLayoutFor` shares one layouter, and allocates a new one while `End` has not released it.
 - **Anchor against parents and siblings, not absolute pixels.** Width/height of children should derive from the parent's rect or a sibling's edge.
 - **Use `LayoutHelpers.AnchorTo*` for sibling adjacency**, `:AtLeftIn`/`:AtRightIn`/etc. for pinning into a parent. Padding goes as the trailing argument.
-- **Don't store layouter references on `self`.** They are pooled and reused by other controls after `End`.
+- **Don't store layouter references on `self`.** Another control reuses the shared layouter after `End`.
 
 Full operator catalog lives in [`/lua/maui/layouthelpers.lua`](../lua/maui/layouthelpers.lua); search for `function ` to see the available `AnchorToX` / `AtXIn` / `Fill` / `Over` / `From*In` / `Percent*` calls.
 
 ### UI scaling
 
-The engine scales the entire UI by the user's `ui_scale` setting. The fluent `Layouter` runs every numeric padding through `LayoutHelpers.ScaleNumber` automatically, so the values in the examples above are in *unscaled* pixels; the output adapts to any scale.
+[LayoutHelpers](../lua/maui/layouthelpers.lua) applies the user's `ui_scale` setting, not the engine. The fluent `Layouter` and functions such as `LayoutHelpers.SetWidth` scale the numbers you pass, so the values in the examples above are in *unscaled* pixels. `Width()` and a `Bitmap`'s default size are already scaled.
 
-When you pass numbers to anything **other** than the layouter (manual `:Set(...)`, fixed-size bitmaps, custom layout maths, font sizes through `SetFont`), wrap them in `LayoutHelpers.ScaleNumber` so they scale alongside the rest of the UI:
+A raw `:Set(...)`, including `control.Width:Set(...)`, and custom layout maths are not scaled: wrap those numbers in `LayoutHelpers.ScaleNumber`. Don't wrap `SetFont` sizes, since `SetFont` scales them itself.
 
 ```lua
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -237,7 +237,7 @@ Texture paths come from one of two helpers in [`/lua/ui/uiutil.lua`](../lua/ui/u
 | Helper | Returns | Use for |
 |--------|---------|---------|
 | `UIUtil.SkinnableFile(path)` | a callable that resolves against the current skin **on every read** | anything that should follow the user's skin choice: chrome, icons, decorations |
-| `UIUtil.UIFile(path)` | a string, frozen at module-load time | assets that aren't skin-themed (debug overlays, fixed brand graphics) |
+| `UIUtil.UIFile(path)` | a string for the skin current at the call | assets that aren't skin-themed (debug overlays, fixed brand graphics) |
 
 `SkinnableFile` shines because MAUI bitmap setters accept LazyVar/callable inputs: bind a skinnable path through the layouter and the texture hot-swaps when the skin changes:
 
@@ -251,7 +251,7 @@ local WindowTextures = {
 
 Real example: `WindowTextures` in [ChatInterface.lua](../lua/ui/game/chat/ChatInterface.lua).
 
-**Do not** use string paths or `UIFile` for skinnable assets. They freeze at module-load time, so the texture is whatever the skin was when the file was first imported, even if the user changes skin afterwards. Switching to `SkinnableFile` is usually a one-line fix.
+**Do not** use string paths or `UIFile` for skinnable assets. They don't follow a later skin change, and a `UIFile` call at module scope keeps the skin that was current when the file was first imported. Switching to `SkinnableFile` is usually a one-line fix.
 
 ---
 
