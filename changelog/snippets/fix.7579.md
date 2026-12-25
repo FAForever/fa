@@ -1,0 +1,1 @@
+- Fix AI transport runs stopping, with no unit boarding, when some units don't fit on the transports, a regression since 3839 (#7579).
