@@ -1,0 +1,1 @@
+- Fix hatched Megalith eggs obstructing the selection of the unit they produced. The egg is now removed the moment it hatches, with only a visual shell remaining for the hatch animation (#7573).
