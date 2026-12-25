@@ -265,8 +265,6 @@ BuffEffects = {
     ---@param unit Unit
     ---@param buffName BuffName
     Regen = function(buffDefinition, buffValues, unit, buffName)
-        -- Adjusted to use a special case of adding mults and calculating the final value
-        -- in BuffCalculate to fix bugs where adds and mults would clash or cancel
         local bpRegen = unit:GetBlueprint().Defense.RegenRate or 0
         local val = BuffCalculate(unit, buffName, 'Regen', bpRegen)
 
