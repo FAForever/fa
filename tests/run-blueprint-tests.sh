@@ -37,7 +37,7 @@ if [ ! -d "$directoryWithUnitBlueprints" ]; then
 fi
 
 # Create the directory that will store the generated files
-mkdir "./tests/generated"
+mkdir -p "./tests/generated"
 
 # -----------------------------------------------------------------------------
 # Create the file that will store a reference to all unit blueprints
@@ -76,8 +76,9 @@ tests_complete=0
 run_test() {
     file="$1"
 
-    output="$(lua "$file" 2>&1 |
-        sed "s:/dev/fd/[0-9]\+:$file:g")"
+    # An interpreter that can't run is a failure too, sed would hide it
+    output="$(set -o pipefail; "${LUA:-lua}" "$file" 2>&1 |
+        sed "s:/dev/fd/[0-9]\+:$file:g")" || had_error=1
 
     if [[ $output != "" ]]; then
         echo "$output" >/dev/fd/2
@@ -95,5 +96,3 @@ if [[ $had_error != 0 ]]; then
 else
     echo "Tests OK."
 fi
-
-echo "${lua--help}"

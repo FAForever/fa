@@ -1,0 +1,1 @@
+- Add static checks of the Lua code, blueprints, and texts, and tests that load the modules of the game, to the tests on GitHub (#7528).

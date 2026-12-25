@@ -1,0 +1,190 @@
+# Findings of the checks in this folder that don't fail them, one per line:
+#
+#     rule | file | subject  # why
+#
+# `*` stands for any text in the file and in the subject.
+#
+# Add a line only when the code is right and the check is wrong, and say why. Most of the lines below are mistakes that
+# were there before the check: fix one, and remove its line. The check points out lines that aren't needed any more.
+
+# Code that supports a mod
+unknown-category | lua/AI/sorianutilities.lua | NOMADS  # the faction of the Nomads mod
+
+# The AI
+undefined-global | lua/AI/AIBehaviors.lua | CarrierStagingThread
+undefined-global | lua/AI/AIBehaviors.lua | numLand
+not-before-comparison | lua/AI/GridDeposits.lua | not deposit.Type ==
+missing-file | lua/AI/OpAI/BaseManagerEngineerBuilders.lua | /lua/templatenames.lua  # nothing imports this file
+missing-file | lua/AI/SkirmishStrategyList.lua | /lua/ai/strategy-test.lua  # nothing imports this file
+not-before-comparison | lua/AI/Transportutilities.lua | not unit.PlatoonHandle ~=
+undefined-method | lua/AI/Transportutilities.lua | KillMoveThread
+undefined-global | lua/AI/aibuildstructures.lua | locationType
+undefined-global | lua/AI/aibuildstructures.lua | per
+undefined-global | lua/AI/aiutilities.lua | transportPlatoon
+undefined-method | lua/AI/sorianutilities.lua | RemoveEngineerCallbacksSorian
+unknown-category | lua/aibrains/adaptive-ai.lua | COMMANDER  # the category is COMMAND
+unknown-category | lua/aibrains/base-ai.lua | COMMANDER  # the category is COMMAND
+undefined-global | lua/aibrains/components/AIBaseChunkManagerBrainComponent.lua | module
+duplicate-function | lua/aibrains/conditions/EngineerManagerConditions.lua | LessEngineersByTechList
+unknown-category | lua/aibrains/medium-ai.lua | COMMANDER  # the category is COMMAND
+format-values | lua/aibrains/platoons/platoon-adaptive-attack.lua | no label found  # the text lacks a %s for the label
+undefined-global | lua/aibrains/platoons/platoon-adaptive-engineer-task.lua | PlatoonModule
+undefined-global | lua/aibrains/platoons/platoon-adaptive-engineer-task.lua | RUtils
+undefined-global | lua/aibrains/platoons/platoon-adaptive-engineer-task.lua | SetupStateBuildAICallbacks
+undefined-import | lua/aibrains/platoons/platoon-adaptive-engineer-task.lua | EngineerGenerateSafePathTo
+format-values | lua/aibrains/platoons/platoon-adaptive-guard.lua | no label found  # the text lacks a %s for the label
+undefined-global | lua/aibrains/platoons/platoon-adaptive-guard.lua | baseDefense
+undefined-global | lua/aibrains/platoons/platoon-adaptive-guard.lua | unitToGuard
+format-values | lua/aibrains/platoons/platoon-adaptive-raid.lua | no label found  # the text lacks a %s for the label
+not-before-comparison | lua/aibrains/platoons/platoon-adaptive-silo.lua | not GetTerrainHeight(...) <
+undefined-global | lua/aibrains/platoons/platoon-adaptive-silo.lua | AIAttackUtils
+undefined-global | lua/aibrains/platoons/platoon-adaptive-silo.lua | AIPlatoonAdaptiveSiloBehavior
+undefined-global | lua/aibrains/platoons/platoon-adaptive-silo.lua | GetUnitsAroundPoint
+undefined-global | lua/aibrains/platoons/platoon-adaptive-silo.lua | aiBrain
+undefined-global | lua/aibrains/platoons/platoon-adaptive-silo.lua | inRangeTmlLaunchers
+undefined-global | lua/aibrains/platoons/platoon-adaptive-silo.lua | readyTmlLauncherCount
+format-values | lua/aibrains/platoons/platoon-simple-raid.lua | no label found  # the text lacks a %s for the label
+unknown-category | lua/aibrains/rush-ai.lua | COMMANDER  # the category is COMMAND
+unknown-category | lua/aibrains/tech-ai.lua | COMMANDER  # the category is COMMAND
+unknown-category | lua/aibrains/turtle-ai.lua | COMMANDER  # the category is COMMAND
+not-before-comparison | lua/platoon.lua | not unit.PlatoonHandle.PlanName ==
+undefined-method | lua/platoon.lua | FighterHuntAI
+not-before-comparison | lua/sim/BrainConditionsMonitor.lua | not type(...) ==
+
+# The user interface
+undefined-import | lua/UserSync.lua | PlayEndGameMovie  # movies of the campaign
+undefined-import | lua/UserSync.lua | PlayNIS  # movies of the campaign
+undefined-callback | lua/keymap/misckeyactions.lua | AIPlatoonSiloTacticalBehavior
+undefined-global | lua/maui/multilinetext.lua | line
+undefined-global | lua/ui/campaign/operationbriefing.lua | opMap
+duplicate-function | lua/ui/dialogs/createunit.logic.lua | IsMotionNone  # the same function twice
+format-values | lua/ui/dialogs/mapselect.lua | No Map Available  # the number isn't shown, harmless
+undefined-global | lua/ui/game/OffScreenMarkerIndicator.lua | TexturesRed
+undefined-import | lua/ui/game/PerformanceTrackingWindow.lua | __init  # the parent class is Window.Window
+undefined-global | lua/ui/game/chat/commands/builtin/ToTick.lua | GetGameTick  # the function of the user interface is GameTick
+loop-variable-in-function | lua/ui/game/construction.lua | slotName
+undefined-global | lua/ui/game/construction.lua | ClearQueueGrid
+undefined-global | lua/ui/game/construction.lua | SetQueueGrid
+undefined-global | lua/ui/game/construction.lua | SetQueueState
+undefined-global | lua/ui/game/construction.lua | existing
+undefined-global | lua/ui/game/construction.lua | selection
+undefined-method | lua/ui/game/construction.lua | SetUpAltButtons
+undefined-import | lua/ui/game/helptext.lua | PlayNIS  # movies of the campaign
+undefined-callback | lua/ui/game/missiontext.lua | OnEndGameFMVFinished  # movies of the campaign
+undefined-global | lua/ui/game/multifunction.lua | GUI
+undefined-global | lua/ui/game/orders.lua | AbilityInformation
+undefined-global | lua/ui/game/orders.lua | self
+undefined-import | lua/ui/game/pingGroup.lua | WidgetGroup
+undefined-method | lua/ui/game/replay_timeline.lua | SetShowTransition  # only in faf-re, tested together with SetHideTransition
+loop-variable-in-function | lua/ui/game/unitview.lua | i
+not-before-comparison | lua/ui/lobby/trueskill.lua | not currentColumn ==
+undefined-global | lua/ui/menus/main.lua | menuMultiplayer  # a menu that is gone
+undefined-global | lua/ui/notify/customiser.lua | okButton
+undefined-import | lua/ui/notify/customiser.lua | categoryTextColor
+not-before-comparison | lua/user/tasks/Tasks.lua | not army ==
+
+# The simulation and shared code
+duplicate-function | lua/ScenarioFramework.lua | SetCybranAllyColor  # two different colors, the second counts
+undefined-global | lua/ScenarioFramework.lua | camInfo
+not-before-comparison | lua/SimCallbacks.lua | not type(...) ==
+format-values | lua/SimUtils.lua | FactoryRebuildUnits failed to rebuild correctly for factory
+undefined-global | lua/TriggerManager.lua | GetArmy
+undefined-global | lua/TriggerManager.lua | armyIndex
+undefined-import | lua/TriggerManager.lua | VariableCheckThread
+undefined-method | lua/TriggerManager.lua | GiveUnitOrder
+duplicate-function | lua/defaultexplosions.lua | CreateFirePlume
+not-before-comparison | lua/kirvesbeams.lua | not impactType ==
+undefined-import | lua/scenariotriggers.lua | FindUnitInArea
+undefined-import | lua/scenariotriggers.lua | GetUnitsInArea
+not-before-comparison | lua/shared/Subject.lua | not type(...) ==
+undefined-global | lua/sim/NavGenerator.lua | cache
+not-before-comparison | lua/sim/NavUtils.lua | not destinationSection.HeapIdentifier ==
+undefined-global | lua/sim/ScenarioUtilities.lua | buildData
+undefined-global | lua/sim/ScenarioUtilities.lua | childPart
+not-before-comparison | lua/sim/units/StructureUnit.lua | not bag.OwnedByEntity ==
+loop-variable-in-function | lua/sim/units/uef/TPodTowerUnit.lua | v
+undefined-global | lua/system/blueprints-ai.lua | id
+format-values | lua/system/blueprints-units.lua | Overriding the y axis of collision box of unit ( %s ), it sh
+undefined-library-function | lua/system/dkson.lua | math.huge  # nil in the game
+undefined-import | projectiles/CIFEMP01/CIFEMP01_script.lua | NullShell  # an unused projectile
+undefined-method | units/URS0203/URS0203_script.lua | SetWeaponDisableByLabel  # the function is SetWeaponEnabledByLabel
+
+# Blueprints
+missing-asset | units/XAC*/* | *_lod1_*  # civilian buildings without a texture for their simple model
+missing-asset | units/XEC*/* | *_lod1_*
+missing-asset | units/XRC*/* | *_lod1_*
+missing-asset | units/XSC*/* | *_lod1_*
+missing-asset | units/UEC1301/UEC1301_tundra_mesh.bp | *  # nothing uses this mesh
+missing-asset | units/UES0302_sink/UES0302_sink_mesh.bp | *  # nothing uses this mesh
+missing-asset | units/URA0004/URA0004_unit.bp | *  # an unfinished unit of Gas Powered Games
+missing-asset | units/UEB5101/UEB5101_unit.bp | /props/ueb5101/ueb5101_prop.bp
+missing-asset | units/XSL0101/XSL0101_unit.bp | *[...]xsl0101_aunfold.sca  # has to be /units/XSL0101/XSL0101_aunfold.sca
+missing-asset | units/XSL0202/XSL0202_unit.bp | *[...]xsl0202_aunfold.sca  # has to be /units/XSL0202/XSL0202_aunfold.sca
+missing-asset | units/XSL0304/XSL0304_unit.bp | *[...]xsl0304_aunfold.sca  # has to be /units/XSL0304/XSL0304_aunfold.sca
+missing-asset | projectiles/SIFLaanseTacticalMissile* | */siflaansetacticalmissile01_mesh.bp  # only its effects are visible, also in the original game
+missing-asset | effects/Entities/DebrisMisc* | /meshes/projectiles/debris_misc_*_mesh.bp
+missing-asset | effects/Entities/EffectThrustTransport02/* | /effects/emitters/destruction_water_splash_*
+missing-asset | effects/emitters/aeon_light_shell_04_emit.bp | /textures/particles/ramp_blue_premod_01.dds
+missing-asset | effects/emitters/contrail_delayed_mist_02_emit.bp | /textures/particles/ramp_white_18.dds
+missing-asset | effects/emitters/cybran_loyalist_charge_01_emit.bp | /textures/particles/ramp_fire_10.dds
+missing-asset | effects/emitters/firesmoke.bp | /textures/particles/cloud_smoke_black.dds
+missing-asset | effects/emitters/land_move_tread_tank_01_emit.bp | /textures/particles/tread_tank_01.dds
+missing-asset | effects/emitters/light_paused_01_emit.bp | /textures/ui/uef/game/orders/pause_btn_up.dds
+missing-asset | env/Ancient-Earth/props/trees_dark/DC01_s1_pink_dark_prop.bp | *_normalsts.dds
+missing-asset | env/Cybran/Props/CybranAdjacencyNode* | *_specteam.dds
+missing-asset | env/Lava/Props/Rocks/LV_LavaBerg* | *_normalsts.dds
+missing-asset | env/Seraphim II/Props/Rock4bup_prop.bp | *_specteam.dds
+missing-asset | meshes/explosions/oblivion_explosion01_prop.bp | /data/env/common/props/marker01.dds
+missing-asset | lua/ui/lobby/UnitsRestrictions.lua | */nomads_ico.dds  # the faction of the Nomads mod
+blueprint-category | units/* | TECH4  # probably EXPERIMENTAL, which changes what the strategic bombers attack first
+blueprint-category | units/* | ANTIGROUND  # whether carriers build bombers is a question of balance
+blueprint-category | units/URL0001/URL0001_unit.bp | URL0001UPGRADE
+blueprint-category | * | CYBRANMOBILEMISSILE  # left over from missiles that had to be built
+weapon | units/URL0001/URL0001_unit.bp | DummyWeapon  # a weapon without damage
+weapon | units/UAS0201/UAS0201_unit.bp | AntiTorpedo
+weapon | units/UAS0303/UAS0303_unit.bp | AntiAirMissiles01
+weapon | units/UES0302/UES0302_unit.bp | RightAAGun01
+weapon | units/XAS0204/XAS0204_unit.bp | AntiTorpedo01
+script | projectiles/SANAmmitCavitationTorpedo01/* | TypeClass  # hides a file of the game, nothing uses the projectile
+
+# Texts of the languages
+duplicate-text | loc/ES/strings_db.lua | OPTIONS_0275
+duplicate-text | loc/* | adaptive_civ_def_label  # the second one should be adaptive_civ_def_help
+duplicate-text | loc/FR/strings_db.lua | key_binding_0001
+duplicate-text | loc/TW/strings_db.lua | keymap_category_0004
+duplicate-text | loc/TW/strings_db.lua | keymap_category_0087
+duplicate-text | loc/TW/strings_db.lua | keymap_category_0089
+duplicate-text | loc/TW/strings_db.lua | keymap_category_091
+duplicate-text | loc/TW/strings_db.lua | keymap_category_092
+duplicate-text | loc/TW/strings_db.lua | keymap_category_093
+duplicate-text | loc/CN/strings_db.lua | lobui_0692
+duplicate-text | loc/TW/strings_db.lua | lobui_0802
+duplicate-text | loc/TW/strings_db.lua | lobui_0803
+duplicate-text | loc/TW/strings_db.lua | lobui_0805
+duplicate-text | loc/TW/strings_db.lua | lobui_0807
+duplicate-text | loc/RU/strings_db.lua | restricted_units_data_0016
+duplicate-text | loc/FR/strings_db.lua | sel_map_0006
+duplicate-text | loc/TW/strings_db.lua | spawn_filter_vis_playable
+duplicate-text | loc/TW/strings_db.lua | spawn_filter_vis_playable_tip
+duplicate-text | loc/RU/strings_db.lua | tooltipui0104
+duplicate-text | loc/RU/strings_db.lua | tooltipui0360
+duplicate-text | loc/RU/strings_db.lua | tooltipui0547
+duplicate-text | loc/RU/strings_db.lua | tooltipui0640
+placeholders | loc/FR/strings_db.lua | A02_M01_OBJ_010_113
+placeholders | loc/TZM/strings_db.lua | A02_M01_OBJ_010_113
+placeholders | loc/CZ/strings_db.lua | CONSTRUCT_0006
+placeholders | loc/PL/strings_db.lua | CONSTRUCT_0006
+placeholders | loc/FR/strings_db.lua | DIRCON_0003
+placeholders | loc/TZM/strings_db.lua | DIRCON_0003
+placeholders | loc/FR/strings_db.lua | console_alpha
+placeholders | loc/TZM/strings_db.lua | console_alpha
+placeholders | loc/CZ/strings_db.lua | diplomacy_0004
+placeholders | loc/PL/strings_db.lua | diplomacy_0004
+placeholders | loc/CZ/strings_db.lua | diplomacy_0005
+placeholders | loc/CZ/strings_db.lua | diplomacy_0006
+placeholders | loc/CZ/strings_db.lua | diplomacy_0007
+placeholders | loc/* | key_binding_0006
+placeholders | loc/* | lobui_0171
+placeholders | loc/* | lobui_0320
+placeholders | loc/* | lobui_0321
+placeholders | loc/CN/strings_db.lua | lobui_0588
