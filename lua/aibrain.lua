@@ -14,7 +14,6 @@ local KillArmy = SimUtils.KillArmy
 local KillRecalledArmy = SimUtils.KillRecalledArmy
 local DisableAI = SimUtils.DisableAI
 local UpdateUnitCap = SimUtils.UpdateUnitCap
-local SimPingOnArmyDefeat = import("/lua/simping.lua").OnArmyDefeat
 local RecallOnArmyDefeat = import("/lua/sim/recall.lua").OnArmyDefeat
 local FakeTeleportUnits = import("/lua/scenarioframework.lua").FakeTeleportUnits
 
@@ -473,7 +472,6 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
         self.Status = status
 
         UpdateUnitCap(self.Army)
-        SimPingOnArmyDefeat(self.Army)
         if status ~= "Recalled" then -- the recall logic takes care of itself
             RecallOnArmyDefeat(self.Army)
         end
