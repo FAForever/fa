@@ -1,0 +1,59 @@
+name: Scam comments
+
+# Hides a comment that tells people to run malware, such as a command that they should paste into PowerShell. What counts
+# as one, and what happens to it: .github/workflows/scripts/javascript/scam-comments.js
+#
+# `issue_comment` runs the workflow and the script of `develop`. The comment is read as text only, never by a shell.
+# Comments on a line of a pull request and the text of a review are not read: for a pull request from a fork GitHub gives
+# those a token that may not write.
+
+on:
+  issue_comment: # on pull requests too
+    types: [created, edited]
+  pull_request:
+    paths:
+      - .github/workflows/scripts/javascript/scam-comments.js
+      - .github/workflows/scam-comments.yaml
+
+permissions: {}
+
+concurrency:
+  group: scam-comments-${{ github.event.comment.id || github.ref }}
+  cancel-in-progress: true # an edit is judged at once
+
+jobs:
+  test:
+    name: Test the rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - run: node .github/workflows/scripts/javascript/scam-comments.js
+
+  hide:
+    name: Hide a scam
+    # The comments of everybody who has contributed before start nothing
+    if: >-
+      github.event_name == 'issue_comment' &&
+      contains(fromJSON('["NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the script
+      issues: write # hides the comment
+      pull-requests: write # the same, on a pull request
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const run = require('./.github/workflows/scripts/javascript/scam-comments.js')
+            await run({ github, context, core })
