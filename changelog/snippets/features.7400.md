@@ -1,4 +1,4 @@
-- (#6850) Create a new `UniqueAffectCalculation` table in Buff.lua, which allows a buff to have a unique calculation for how much it adds/multiplies an effect, while letting all other buffs that use the effect to calculate independently (unlike the old `UniqueBuffs` table).
+- (#7400) Create a new `UniqueAffectCalculation` table in Buff.lua, which allows a buff to have a unique calculation for how much it adds/multiplies an effect, while letting all other buffs that use the effect to calculate independently (unlike the old `UniqueBuffs` table).
 
   An example is the Seraphim regen aura which adds regeneration to a unit by a percent of its max HP with maximum amounts based on tech level. Previously it was hijacking the entire multiplier calculation for the regen effect and also had to calculate additive regeneration effects from other buffs. Now it is refactored to use the new system so it works without affecting the multipliers from other buffs and doesn't have to calculate the additive effects of other buffs.
 
