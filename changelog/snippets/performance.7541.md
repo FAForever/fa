@@ -1,0 +1,1 @@
+- Fix personal shields leaving an entity behind for each unit that is destroyed, and shields keeping data about every unit that ever hit them (#7541).
