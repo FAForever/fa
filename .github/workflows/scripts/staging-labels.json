@@ -4,6 +4,7 @@
         "branch": "staging/fafbeta",
         "stage_workflow": "stage-fafbeta.yaml",
         "deploy_workflow": "deploy-fafbeta.yaml",
+        "approver_teams": ["balance-associates"],
         "color": "FBCA04",
         "description": "Merged into staging/fafbeta by the monthly stage workflow; skipped if it conflicts"
     },
@@ -12,6 +13,7 @@
         "branch": "staging/fafdevelop",
         "stage_workflow": "stage-fafdevelop.yaml",
         "deploy_workflow": "deploy-fafdevelop.yaml",
+        "approver_teams": ["balance-associates"],
         "color": "0E8A16",
         "description": "Merged into staging/fafdevelop by the weekly stage workflow; skipped if it conflicts"
     }
