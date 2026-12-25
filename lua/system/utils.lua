@@ -15,6 +15,7 @@ local unpack = unpack
 local next = next
 local getmetatable = getmetatable
 local rawget = rawget
+local rawequal = rawequal
 local setmetatable = setmetatable
 
 -- local Random = Random
@@ -607,6 +608,105 @@ function table.filter(t, fn)
         end
     end
     return r
+end
+
+---@class TableDiffEntry
+---@field path any[] # Keys leading from the roots to the differing values, outermost first. Empty when the roots themselves differ
+---@field left any # Value in the first table, or `nil` when the key is absent there
+---@field right any # Value in the second table, or `nil` when the key is absent there
+
+---@class TableDiffNode
+---@field left table
+---@field right table
+---@field parent? TableDiffNode
+---@field key any # Key in the parent
+---@field depth number # Length of the path, 0 for the roots
+
+---@param node TableDiffNode
+---@param key any
+---@return any[]
+local function TableDiffPath(node, key)
+    local path = {}
+    path[node.depth + 1] = key
+    while node.parent do
+        path[node.depth] = node.key
+        node = node.parent
+    end
+    return path
+end
+
+--- Returns every value that differs between two tables, in no particular order
+---
+--- - Nested tables are compared by content and may contain cycles. Metatables are ignored
+--- - A pair of tables that can be reached by several paths is compared once, and reported under a shortest path
+--- - Array elements are compared by index, so removing one from the middle reports every element after it
+--- - Arguments that aren't tables are compared directly
+---
+--- ```lua
+--- local diff = table.diff({ a = 1, b = { c = 2 } }, { a = 1, b = { c = 3 }, d = false })
+--- -- diff = {
+--- --     { path = { "b", "c" }, left = 2, right = 3 },
+--- --     { path = { "d" }, right = false },
+--- -- }
+--- table.empty(table.diff({ 1, { 2 } }, { 1, { 2 } })) -- true
+--- ```
+---@param t1 any
+---@param t2 any
+---@return TableDiffEntry[]
+function table.diff(t1, t2)
+    if rawequal(t1, t2) then
+        return {}
+    end
+    if type(t1) ~= 'table' or type(t2) ~= 'table' then
+        return { { path = {}, left = t1, right = t2 } }
+    end
+
+    ---@type TableDiffEntry[]
+    local entries = {}
+    local entryCount = 0
+
+    -- Breadth-first, so that shared tables are reached by their shortest path
+    ---@type TableDiffNode[]
+    local queue = { { left = t1, right = t2, depth = 0 } }
+    local queueCount = 1
+    local head = 1
+
+    ---@type table<table, table<table, true>>
+    local seen = { [t1] = { [t2] = true } }
+
+    while head <= queueCount do
+        local node = queue[head]
+        local left, right = node.left, node.right
+        head = head + 1
+
+        for k, l in next, left do
+            local r = rawget(right, k)
+            if type(l) == 'table' and type(r) == 'table' then
+                local seenRight = seen[l]
+                if not seenRight then
+                    seenRight = {}
+                    seen[l] = seenRight
+                end
+                if not rawequal(l, r) and not seenRight[r] then
+                    seenRight[r] = true
+                    queueCount = queueCount + 1
+                    queue[queueCount] = { left = l, right = r, parent = node, key = k, depth = node.depth + 1 }
+                end
+            elseif not rawequal(l, r) then
+                entryCount = entryCount + 1
+                entries[entryCount] = { path = TableDiffPath(node, k), left = l, right = r }
+            end
+        end
+
+        for k, r in next, right do
+            if rawget(left, k) == nil then
+                entryCount = entryCount + 1
+                entries[entryCount] = { path = TableDiffPath(node, k), right = r }
+            end
+        end
+    end
+
+    return entries
 end
 
 --- Returns total count of values that match function `fn`
