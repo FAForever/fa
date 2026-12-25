@@ -57,7 +57,6 @@ local GetTarmac = import("/lua/tarmacs.lua").GetTarmacType
 ---@field Orientation number
 ---@field CurrentBP UnitBlueprintTarmac
 ---@field Lifetime number
----@field OwnedByEntity EntityId
 
 -- compute once and store as upvalue for performance
 -- Enemy units that are searched for when rotating structures
@@ -399,9 +398,8 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         -- hold up one tick to allow upgrades to pass the tarmac bag
         WaitTicks(1)
 
-        -- upgrades pass the tarmac bag, in which case we take ownership and do nothing
+        -- upgrades pass the tarmac bag, in which case we do nothing
         if self:HasTarmac() then
-            self.TarmacBag.OwnedByEntity = self.EntityId
             return
         end
 
@@ -470,7 +468,6 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         -- create a new bag
         self.TarmacBag = {
             Decals = TrashBag(),
-            OwnedByEntity = self.EntityId,
             Orientation = orientation,
             CurrentBP = tarmac,
             Lifetime = cutoffOthers,
@@ -554,11 +551,6 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         -- no bag to clean up
         local bag = self.TarmacBag
         if not bag then
-            return
-        end
-
-        -- not our responsibility to clean up
-        if not bag.OwnedByEntity == self.EntityId then
             return
         end
 
@@ -1014,12 +1006,10 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
             self:PlayUnitSound('UpgradeStart')
             self:DisableDefaultToggleCaps()
 
-            -- give ownership of tarmac bag
+            -- pass the tarmac bag
             local unitBuilding = self.UnitBeingBuilt
             if self.TarmacBag then
-                local tarmacBag = self.TarmacBag
-                tarmacBag.OwnedByEntity = unitBuilding.EntityId
-                unitBuilding.TarmacBag = tarmacBag
+                unitBuilding.TarmacBag = self.TarmacBag
             end
 
             local animation = self:GetUpgradeAnimation(self.UnitBeingBuilt)
@@ -1057,10 +1047,6 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         OnFailedToBuild = function(self)
             UnitOnFailedToBuild(self)
             self:EnableDefaultToggleCaps()
-
-            if self.TarmacBag then
-                self.TarmacBag.OwnedByEntity = self.EntityId
-            end
 
             if self.AnimatorUpgradeManip then
                 self.AnimatorUpgradeManip:Destroy()

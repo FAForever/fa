@@ -44,7 +44,7 @@ Subject = ClassSimple {
     ---@param callback fun(entity: T)
     ---@param identifier string
     Subscribe = function(self, callback, identifier)
-        if not type(identifier) == "string" then
+        if type(identifier) ~= "string" then
             WARN(StringFormat("Invalid subject identifier %s for observable %s", tostring(identifier), self.Name))
             return
         end
@@ -61,7 +61,7 @@ Subject = ClassSimple {
     ---@param self Observable
     ---@param identifier string
     Unsubscribe = function(self, identifier)
-        if not type(identifier) == "string" then
+        if type(identifier) ~= "string" then
             WARN(StringFormat("Invalid subject identifier %s for observable %s", tostring(identifier), self.Name))
             return
         end
