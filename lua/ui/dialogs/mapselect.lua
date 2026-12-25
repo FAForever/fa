@@ -496,7 +496,6 @@ function CreateDialog(selectBehavior, exitBehavior, over, singlePlayer, defaultS
     LayoutHelpers.LeftOf(selectButton, cancelButton, 72)
     dialogContent.selectButton = selectButton
 
-    local doNotRepeatMap
     local randomMapButton = UIUtil.CreateButtonWithDropshadow(dialogContent, '/BUTTON/medium/', "<LOC lobui_0501>Random Map")
     LayoutHelpers.AtHorizontalCenterIn(randomMapButton, dialogContent)
     LayoutHelpers.AtVerticalCenterIn(randomMapButton, selectButton)
@@ -504,31 +503,18 @@ function CreateDialog(selectBehavior, exitBehavior, over, singlePlayer, defaultS
     dialogContent.randomMapButton = randomMapButton
 
     randomMapButton.OnClick = function(self, modifiers)
+        local mapCount = mapList:GetItemCount()
+        -- the filters may leave nothing else than the selected map
+        if mapCount < 2 then
+            return
+        end
+
         local randomMapIndex
         repeat
-            randomMapIndex = math.random(0, mapList:GetItemCount() - 1)
+            randomMapIndex = math.random(0, mapCount - 1)
         until randomMapIndex ~= mapList:GetSelection()
 
         mapList:OnClick(randomMapIndex)
-    end
-    function randomAutoMap(official)
-        local nummapa
-        nummapa = math.random(1, randMapList)
-        if randMapList >= 2 and nummapa == doNotRepeatMap then
-            repeat
-                nummapa = math.random(1, randMapList)
-            until nummapa ~= doNotRepeatMap
-        end
-        doNotRepeatMap = nummapa
-        local scen = scenarios[scenarioKeymap[nummapa]]
-        if official then
-            if not CheckMapIsOfficial(scen) then
-                return randomAutoMap(true)
-            end
-        end
-        selectedScenario = scen
-        selectBehavior(selectedScenario, changedOptions, restrictedCategories)
-        ResetFilters()
     end
 
     local restrictedUnitsButton = UIUtil.CreateButtonWithDropshadow(dialogContent, '/BUTTON/medium/', "<LOC sel_map_0006>Unit Manager")
