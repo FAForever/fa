@@ -3523,7 +3523,7 @@ function GetBuildLocation(aiBrain, buildingTemplate, baseTemplate, buildUnit, en
     else
         local location = aiBrain:FindPlaceToBuild(buildUnit, whatToBuild, baseTemplate, relative, eng, nil, engPos[1], engPos[3])
         if location and relative then
-            local relativeLoc = {location[1] + engPos[1], location[3] + engPos[3], 0}
+            local relativeLoc = {location[1] + engPos[1], location[2] + engPos[3], 0}
             if relativeLoc[1] - playableArea[1] <= 8 or relativeLoc[1] >= playableArea[3] - 8 or relativeLoc[2] - playableArea[2] <= 8 or relativeLoc[2] >= playableArea[4] - 8 then
                 borderWarning = true
             end
