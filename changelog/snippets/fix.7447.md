@@ -1,0 +1,1 @@
+- Fix nuke and tactical missile launch orders getting stuck when given during the launcher's reload with a missile ready, for example with lots of build power or when distributing orders. The launcher now fires once the reload is done (#7447).
