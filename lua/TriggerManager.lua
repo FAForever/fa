@@ -285,6 +285,8 @@ Manager = {
             return self:UnitVeterancy(trigger)
         elseif trigger.Type == 'Variable Bool Check' then
             return self:VariableBoolCheck(trigger)
+        elseif trigger.Type == 'Variable Check' then
+            return self:VariableCheck(trigger)
         else
             error('TRIGGER MANAGER ERROR: Invalid Trigger type- "' .. trigger.Type .. '" in trigger named- '
                   .. trigger.Name, 2)
@@ -1315,7 +1317,7 @@ Manager = {
             elseif action.ActionType == 'Spawn Unit' then
                 self:SpawnUnit(action, conditionList)
             elseif action.ActionType == 'Give Orders' then
-                self:GiveUnitOrder(action, conditionList)
+                self:GiveOrders(action, conditionList)
             elseif action.ActionType == 'Change Platoon AI' then
                 self:ChangePlatoonAI(action, conditionList)
             elseif action.ActionType == 'Change Army Alliance' then
