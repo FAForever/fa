@@ -10,7 +10,6 @@
 
 local Prefs = import("/lua/user/prefs.lua")
 local KeyDescriptions = import("/lua/keymap/keydescriptions.lua").keyDescriptions
-local TableFind = table.find
 
 function GetActionName(action)
     local name = ''
@@ -97,7 +96,7 @@ end
 ---@param action string
 ---@return string | false
 function GetCurrentKeyBinding(action)
-    return TableFind(GetCurrentKeyMap(), action) or false
+    return table.find(GetCurrentKeyMap(), action) or false
 end
 
 function ClearUserKeyMapping(key)

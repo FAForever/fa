@@ -10,7 +10,7 @@
 ---@class TooltipInfo
 ---@field title UnlocalizedString # Title text of the tooltip.
 ---@field description UnlocalizedString # Body text of the tooltip.
----@field keyID string # Which key action to display the current keybind for in the title text of the tooltip. 
+---@field keyID? string # Which key action to display the current keybind for in the title text of the tooltip.
 
 ---@type table<string, TooltipInfo>
 Tooltips = {
