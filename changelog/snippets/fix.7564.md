@@ -1,0 +1,1 @@
+- Fix script errors when pausing UEF tech 3 air and naval factories that did not build yet, and when UEF engineering stations are destroyed right after their doors open. A Harms that is destroyed in shallow water right after it was built no longer stays there forever. Mods can also create the Harms on land and the projectile `CIFEMP01` without an error (#7564).
