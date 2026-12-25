@@ -140,7 +140,8 @@ Callbacks.AutoOvercharge = function(data, units)
 end
 
 Callbacks.PersistFerry = function(data, units)
-    local transports = EntityCategoryFilterDown(CategoriesTransportation, SecureUnits(units))
+    units = SecureUnits(units)
+    local transports = EntityCategoryFilterDown(CategoriesTransportation, units)
     if TableEmpty(transports) then return end
     local start = data.route[1]
 
@@ -315,7 +316,10 @@ end
 ---@param units Unit[]
 Callbacks.AttackMove = function(data, units)
     -- exclude structures as they can't move and there is no sim command to issue attack move rally points for factories
-    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, units)
+    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, SecureUnits(units))
+    if TableEmpty(allNonStructures) then
+        return
+    end
 
     -- Verify that the user manually clicked to issue the command, and use that position.
     -- assume all units in the selection were given the same order, so we only need to check one unit
@@ -529,7 +533,7 @@ Callbacks.SelectHighestEngineerAndAssist = function(data, selection)
         if not target or not target.Army then return end
         if not OkayToMessWithArmy(target.Army) then return end
 
-        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, selection)
+        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, SecureUnits(selection))
         IssueClearCommands(noACU)
         IssueGuard(noACU, target)
     end
