@@ -48,6 +48,9 @@ local SeenChangelog = "LobbyChangelog"
 ---@field Title string
 ---@field Description string[]
 
+--- Index of the patch that was shown last, to return to it when the dialog is opened again
+local LastPatchIndex = 0
+
 --- Toggles the debug interface that shows the various groups that are used to divide the dialog
 local debugInterface = false
 
@@ -245,7 +248,8 @@ local ChangelogDialog = ClassUI(Group) {
         -- Populate
 
         self:PopulatePatchList()
-        self:PopulateWithPatch(0)
+        self:PopulateWithPatch(LastPatchIndex)
+        self.ContentPatchesList:ShowItem(LastPatchIndex)
 
         if not debugInterface then
             self.Debug:Hide()
@@ -274,6 +278,7 @@ local ChangelogDialog = ClassUI(Group) {
                 self.FooterWebsiteButton:Disable()
             end
 
+            LastPatchIndex = index
             self.ContentPatchesList:SetSelection(index)
             self.HeaderSubtitle:SetText(patch.Title or "Unknown title")
             self.ContentNotesList:DeleteAllItems()
