@@ -13,33 +13,70 @@ local explosion = import("/lua/defaultexplosions.lua")
 local CreateAeonColossusBuildingEffects = import("/lua/effectutilities.lua").CreateAeonColossusBuildingEffects
 local Utilities = import("/lua/utilities.lua")
 
--- upvalue for performance
-local MathSqrt = math.sqrt
-local MathCos = math.cos
-local MathSin = math.sin
-
-
--- store for performance
-local ZeroDegrees = Vector(0, 0, 1)
-local SignCheck = Vector(1, 0, 0)
+local SetTargetingPriorities = moho.weapon_methods.SetTargetingPriorities
 
 ---@class UAL0401 : AWalkingLandUnit
 UAL0401 = ClassUnit(AWalkingLandUnit) {
     Weapons = {
         EyeWeapon = ClassWeapon(ADFPhasonLaser) {
+            --- Keeps the priorities, so we can compare targets with them. The dummy weapon always gets the same ones
+            ---@param priorities EntityCategory[]
+            SetTargetingPriorities = function(self, priorities)
+                -- `Weapon.SetWeaponPriorities` clears its table after the call
+                self.StoredPriorities = table.copy(priorities)
+                SetTargetingPriorities(self, priorities)
+            end,
+
             CreateProjectileAtMuzzle = function(self, muzzle)
                 local projectile = ADFPhasonLaser.CreateProjectileAtMuzzle(self, muzzle)
 
-                -- if possible, try not to fire on units that we're tractoring
                 local target = self:GetCurrentTarget()
                 if target then
                     local unit = (IsUnit(target) and target) or target:GetSource()
+                    -- if possible, try not to fire on units that we're tractoring
                     if unit and unit.Tractored then
                         self:ResetTarget()
+                    else
+                        self:TurnBodyToTarget(target)
+                    end
+                else
+                    -- no entity, so we fire at the ground: the engine ends the order once the first weapon has fired enough
+                    local dummy = self.unit:GetWeaponByLabel('DummyWeapon')
+                    if dummy then
+                        dummy:FireWeapon()
                     end
                 end
 
                 return projectile
+            end,
+
+            --- The body turns toward the target of the dummy weapon, which can pick a different one than this
+            --- weapon of the same priority. Points it at our target unless its own has a higher priority.
+            ---@param target Unit | Blip
+            TurnBodyToTarget = function(self, target)
+                local dummy = self.unit:GetWeaponByLabel('DummyWeapon')
+                local dummyTarget = dummy and dummy:GetCurrentTarget()
+                -- an attack order decides where the body turns
+                if dummyTarget and dummyTarget ~= target and not self.unit:IsUnitState('Attacking')
+                    and self:GetPriorityRank(target) <= self:GetPriorityRank(dummyTarget)
+                then
+                    -- unlike `SetTargetEntity`, this also accepts blips
+                    self:TransferTarget(dummy)
+                end
+            end,
+
+            ---@param target Unit | Blip
+            ---@return number # lower is a higher priority
+            GetPriorityRank = function(self, target)
+                local unit = (IsUnit(target) and target) or target:GetSource()
+                if unit then
+                    for rank, category in self.StoredPriorities do
+                        if EntityCategoryContains(category, unit) then
+                            return rank
+                        end
+                    end
+                end
+                return table.getn(self.StoredPriorities) + 1
             end,
         },
         RightArmTractor = ClassWeapon(ADFTractorClaw) {
@@ -54,43 +91,15 @@ UAL0401 = ClassUnit(AWalkingLandUnit) {
         },
     },
 
-    OnCreate = function(self, spec)
-        AWalkingLandUnit.OnCreate(self, spec)
-        self.Trash:Add(ForkThread(self.AdjustWeaponsThread, self))
-    end,
+    OnGotTarget = function(self, weapon)
+        AWalkingLandUnit.OnGotTarget(self, weapon)
 
-    AdjustWeaponsThread = function(self)
-        while not self.Dead do
-            -- only perform this logic if the unit is on the move
-            if self:IsUnitState("Moving") then
-
-                -- compute the direction of the heading
-                local sx, sy, sz = self:GetPositionXYZ()
-                local heading = self:GetHeading()
-                local hx, hz = MathSin(heading), MathCos(heading)
-
-                for k = 1, self.WeaponCount do
-                    -- retrieve weapon and its target
-                    local weapon = self:GetWeapon(k)
-                    local target = weapon:GetCurrentTarget()
-
-                    if target then
-                        -- compute direction and normalize
-                        local tx, ty, tz = target:GetPositionXYZ()
-                        local dx, dz = tx - sx, tz - sz
-                        local invLength = 1.0 / MathSqrt(dx * dx + dz * dz)
-                        dx, dz = invLength * dx, invLength * dz
-
-                        -- compute dot product between weapon target and our heading, if it is lower than 0 it means the target is behind us
-                        local dot = dx * hx + dz * hz
-                        if dot < 0 then
-                            weapon:ResetTarget()
-                        end
-                    end
-                end
+        -- the laser may not fire for a while if the body is turning away, so don't wait for its first shot
+        if weapon.TurnBodyToTarget then
+            local target = weapon:GetCurrentTarget()
+            if target then
+                weapon:TurnBodyToTarget(target)
             end
-
-            WaitTicks(3)
         end
     end,
 

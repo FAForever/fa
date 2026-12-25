@@ -1,0 +1,1 @@
+- Bitmaps, texts, and status bars no longer set a texture, text, font, colour, or value they already have, which made the engine and the layout redo their work for every such call across the UI (#7445).

@@ -1,6 +1,5 @@
 -- upvalue for performance
 local TableFind = table.find
-local TableGetn = table.getn
 
 local MathMax = math.max
 local MathFloor = math.floor
@@ -51,52 +50,10 @@ local TechToVetMultipliers = {
     COMMAND = 2,
 }
 
----@param weapon WeaponBlueprint
-local function CalculatedDamage(weapon)
-    local ProjectileCount = MathMax(1, TableGetn(weapon.RackBones[1].MuzzleBones or { 'nehh' }),
-        weapon.MuzzleSalvoSize or 1)
-    if weapon.RackFireTogether then
-        ProjectileCount = ProjectileCount * MathMax(1, TableGetn(weapon.RackBones or { 'nehh' }))
-    end
-    return ((weapon.Damage or 0) + (weapon.NukeInnerRingDamage or 0)) * ProjectileCount * (weapon.DoTPulses or 1)
-end
-
---- Determines the expected Damage Per Second (dps) of the weapon
----@param weapon WeaponBlueprint
----@return number
-local function DetermineWeaponDPS(weapon)
-    --- With thanks to Sean 'Balthazar' Wheeldon
-
-    -- Base values
-    local ProjectileCount
-    if weapon.MuzzleSalvoDelay == 0 then
-        ProjectileCount = MathMax(1, TableGetn(weapon.RackBones[1].MuzzleBones or { 'nehh' }))
-    else
-        ProjectileCount = (weapon.MuzzleSalvoSize or 1)
-    end
-    if weapon.RackFireTogether then
-        ProjectileCount = ProjectileCount * MathMax(1, TableGetn(weapon.RackBones or { 'nehh' }))
-    end
-    -- Game logic rounds the timings to the nearest tick --  MathMax(0.1, 1 / (weapon.RateOfFire or 1)) for unrounded values
-    local DamageInterval = MathFloor((MathMax(0.1, 1 / (weapon.RateOfFire or 1)) * 10) + 0.5) / 10 +
-        ProjectileCount *
-        (MathMax(weapon.MuzzleSalvoDelay or 0, weapon.MuzzleChargeDelay or 0) * (weapon.MuzzleSalvoSize or 1))
-    local Damage = ((weapon.Damage or 0) + (weapon.NukeInnerRingDamage or 0)) * ProjectileCount * (weapon.DoTPulses or 1
-        )
-
-    -- Beam calculations.
-    if weapon.BeamLifetime and weapon.BeamLifetime == 0 then
-        -- Unending beam. Interval is based on collision delay only.
-        DamageInterval = 0.1 + (weapon.BeamCollisionDelay or 0)
-    elseif weapon.BeamLifetime and weapon.BeamLifetime > 0 then
-        -- Uncontinuous beam. Interval from start to next start.
-        DamageInterval = DamageInterval + weapon.BeamLifetime
-        -- Damage is calculated as a single glob, beam weapons are typically underappreciated
-        Damage = Damage * (weapon.BeamLifetime / (0.1 + (weapon.BeamCollisionDelay or 0)))
-    end
-
-    return (Damage / DamageInterval) or 0
-end
+-- the blueprint loading state has no `import`, so load the shared module into a table instead
+local BlueprintUtils = setmetatable({}, { __index = _G })
+doscript("/lua/shared/BlueprintUtils.lua", BlueprintUtils)
+local GetWeaponDPS = BlueprintUtils.GetWeaponDPS
 
 --- Determines the expected weapon category
 ---@param weapon WeaponBlueprint
@@ -130,7 +87,8 @@ end
 
 --- Post process a unit
 ---@param unit UnitBlueprint
-local function PostProcessUnit(unit)
+---@param projectiles table<string, ProjectileBlueprint> # to count projectile fragments
+local function PostProcessUnit(unit, projectiles)
     if table.find(unit.Categories, "SUBCOMMANDER") then
         table.insert(unit.Categories, "SACU_BEHAVIOR")
     end
@@ -484,7 +442,7 @@ local function PostProcessUnit(unit)
         }
 
         for k, weapon in pairs(weapons) do
-            local dps = DetermineWeaponDPS(weapon)
+            local dps = GetWeaponDPS(weapon, projectiles, unit)
             local category = DetermineWeaponCategory(weapon)
             if category then
                 damagePerRangeCategory[category] = damagePerRangeCategory[category] + dps
@@ -570,6 +528,7 @@ local function PostProcessUnit(unit)
     -- Experimentals and structures have a TransportSpeedReduction of 1 due to transports gaining 1 speed
     -- and some survival maps loading experimentals or structures into transports.
     -- Naval units also gain a TransportSpeedReduction of 1 to ensure mod compatibility.
+    -- UnitDatabaseData: {"transportSpeedReduction": {"LAND+TECH1": 0.15, "LAND+TECH2": 0.3, "SUBCOMMANDER": 1, "LAND+TECH3": 0.6, "LAND+EXPERIMENTAL": 1, "COMMAND": 1, "NAVAL": 1, "STRUCTURE": 1}, "transportSpeedReductionCap": 0.7}
     if unit.Physics and not unit.Physics.TransportSpeedReduction then
         if isLand and isTech1 then
             unit.Physics.TransportSpeedReduction = 0.15
@@ -670,10 +629,52 @@ local function PostProcessUnit(unit)
 
     if isAir then
         local airBp = unit.Air
-        if airBp and airBp.EnableVisionWhileFalling == nil
-            and unit.CategoriesHash["SCOUT"]
-        then
-            airBp.EnableVisionWhileFalling = true
+        if airBp then
+            if airBp.EnableVisionWhileFalling == nil
+                and unit.CategoriesHash["SCOUT"]
+            then
+                airBp.EnableVisionWhileFalling = true
+            end
+
+            local min, maxRise = airBp.RandomElevationMin, airBp.RandomElevationMaxRise
+            if (not min) ~= (not maxRise) then
+                WARN(string.format("Unit ( %s ) defines only one of Air.RandomElevationMin and Air.RandomElevationMaxRise, its elevation is not randomized"
+                    , tostring(unit.BlueprintId)))
+            elseif not min then
+                local elevation = unit.Physics.Elevation
+                if elevation then
+                    local mult = airBp.RandomElevationDeltaMaxRelative
+                    local diff = airBp.RandomElevationDeltaMaxAbsolute
+                    if not (mult or diff) then
+                        if isTransport and not unit.CategoriesHash['GROUNDATTACK'] then
+                            diff = 0
+                        else
+                            mult = 0.05
+                            diff = 2.5
+                        end
+                    end
+
+                    local delta
+                    if mult then
+                        delta = math.abs(elevation) * mult
+                    end
+                    if diff and (not delta or diff < delta) then
+                        delta = diff
+                    end
+
+                    if delta > 0 then
+                        airBp.RandomElevationMin = elevation - delta
+                        airBp.RandomElevationMaxRise = delta * 2
+                    else
+                        ---@diagnostic disable: assign-type-mismatch
+                        airBp.RandomElevationMin = false
+                        airBp.RandomElevationMaxRise = false
+                        ---@diagnostic enable: assign-type-mismatch
+                    end
+                    airBp.RandomElevationDeltaMaxRelative = nil
+                    airBp.RandomElevationDeltaMaxAbsolute = nil
+                end
+            end
         end
     end
 end
@@ -895,9 +896,11 @@ end
 --- Post-processes all units
 ---@param allBlueprints BlueprintsTable
 ---@param units UnitBlueprint[]
-function PostProcessUnits(allBlueprints, units)
+---@param projectiles? table<string, ProjectileBlueprint> # to count projectile fragments, defaults to `allBlueprints.Projectile`
+function PostProcessUnits(allBlueprints, units, projectiles)
+    projectiles = projectiles or allBlueprints.Projectile
     for _, unit in pairs(units) do
-        PostProcessUnit(unit)
+        PostProcessUnit(unit, projectiles)
     end
 
     for _, unit in pairs(units) do

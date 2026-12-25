@@ -1085,13 +1085,15 @@ function QuickDialog(parent, dialogText, button1Text, button1Callback, button2Te
         if callback then
             button.OnClick = function(self)
                 callback()
-                if destroyOnCallback then
+                if destroyOnCallback and not IsDestroyed(popup) then
                     popup:Close()
                 end
             end
         else
             button.OnClick = function(self)
-                popup:Close()
+                if not IsDestroyed(popup) then
+                    popup:Close()
+                end
             end
         end
         LayoutHelpers.AtBottomIn(button, dialog, 10)
