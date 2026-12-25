@@ -228,6 +228,7 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field BuildRateOverride? number
 ---@field Captors? table<string, Unit>
 ---@field CaptureEffectsBag? TrashBag
+---@field TransportBeamUpAnimation? true   # Set while a transport picks up the unit
 ---@field DamageEffectsBag? { [1]: TrashBag, [2]: TrashBag, [3]: TrashBag } # `[1]`: 50-75% hp, `[2]`: 25-50% hp, `[3]`: 0-25% hp
 ---@field ReclaimEffectsBag? TrashBag
 ---@field MovementEffectsBag? TrashBag
@@ -4964,6 +4965,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         TrashAdd(self.TransportBeamEffectsBag, CreateEmitterAtBone(transport, bone, self.Army, EffectTemplate.TTransportGlow01))
 
         self:TransportAnimation()
+        self.TransportBeamUpAnimation = true
 
         -- for AI events
         self.Brain:OnUnitStartTransportBeamUp(self, transport, bone)
@@ -4980,8 +4982,23 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self.WeaponInstances[i]:ResetTarget()
         end
 
+        if self.TransportBeamUpAnimation then
+            self.TransportBeamUpAnimation = nil
+            self:ForkThread(self.TransportBeamUpAbortedThread)
+        end
+
         -- for AI events
         self.Brain:OnUnitStoptransportBeamUp(self)
+    end,
+
+    --- Returns the unit to its usual pose when its pickup is aborted. The engine calls `OnStopTransportBeamUp`
+    --- in both cases, and attaches the unit right afterwards when the pickup succeeds
+    ---@param self Unit
+    TransportBeamUpAbortedThread = function(self)
+        WaitTicks(1)
+        if not (self.Dead or self:IsUnitState('Attached')) then
+            self:TransportAnimation(-1)
+        end
     end,
 
     ---@param self Unit
@@ -5080,8 +5097,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         local bp = self.Blueprint.Display
         local animbp
         rate = rate or 1
+        local isDrop = rate < 0
 
-        if rate < 0 and bp.TransportDropAnimation then
+        if isDrop and bp.TransportDropAnimation then
             animbp = bp.TransportDropAnimation
             rate = bp.TransportDropAnimationSpeed or -rate
         else
@@ -5093,13 +5111,25 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         if animbp then
             local animBlock = self:ChooseAnimBlock(animbp)
             if animBlock.Animation then
-                if not self.TransAnimation then
-                    self.TransAnimation = CreateAnimator(self)
-                    self.Trash:Add(self.TransAnimation)
+                local animator = self.TransAnimation
+                if not animator then
+                    animator = CreateAnimator(self)
+                    self.TransAnimation = animator
+                    self.Trash:Add(animator)
                 end
-                self.TransAnimation:PlayAnim(animBlock.Animation)
-                self.TransAnimation:SetRate(rate)
-                WaitFor(self.TransAnimation)
+                animator:PlayAnim(animBlock.Animation)
+                animator:SetRate(rate)
+                WaitFor(animator)
+
+                -- the animator keeps the unit in the last frame, which for some units is not the pose that they stand in.
+                -- A unit that is picked up again in the meantime has to stay folded. Another thread of this function can
+                -- use the same animator, for example when the unit is dropped twice in a short time
+                if isDrop and self.TransAnimation == animator and
+                    not (self.TransportBeamUpAnimation or self:IsUnitState('Attached'))
+                then
+                    animator:Destroy()
+                    self.TransAnimation = nil
+                end
             end
         end
     end,
