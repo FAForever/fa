@@ -1,0 +1,1 @@
+- Fix marker texts, build templates, automatic ejections, hidden names, and team kill reports being mixed up between players in games with AIs or observers (#7527).

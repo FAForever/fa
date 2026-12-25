@@ -13,6 +13,7 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local GameMain = import("/lua/ui/game/gamemain.lua")
 
 local SessionClients = import("/lua/ui/override/sessionclients.lua")
+local GetArmiesOfClients = import("/lua/ui/game/clientutils.lua").GetArmiesOfClients
 
 local GUI = {
     slots = {},
@@ -27,6 +28,7 @@ function PingUpdate()
     while true do
         local clients = GetSessionClients()
         local armiesInfo = GetArmiesTable().armiesTable
+        local armiesOfClients = GetArmiesOfClients()
 
         for i, clientInfo in clients do
             local index = i
@@ -53,7 +55,7 @@ function PingUpdate()
                         slot.quiet:Hide()
                     end
 
-                    if armiesInfo[index].outOfGame then
+                    if armiesInfo[armiesOfClients[index]].outOfGame then
                         slot.conn:SetColor('ff00ff00')
                         slot.conn:SetText(LOC("<LOC connectivity_0002>Connected"))
                         slot.state:Show()
