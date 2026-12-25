@@ -1,0 +1,1 @@
+- Fix Aeon SACUs keeping the range and splash of the Reacton Refractor after they removed it (#7545).
