@@ -904,7 +904,7 @@ function FindSlotForID(id)
 end
 
 function FindRehostSlotForID(id)
-    for index, player in ipairs(rehostPlayerOptions) do
+    for index, player in rehostPlayerOptions do
         if player.OwnerID == id and player.Human then
             return player.StartSpot
         end
@@ -2268,6 +2268,11 @@ local function TryLaunch(skipNoObserversCheck)
         end
 
         SetFrontEndData('NextOpBriefing', nil)
+
+        -- A rehost starts with the lobby as it was, hence store it before the names of the AIs and the random factions
+        -- and start spots are replaced
+        Presets.SaveLastGamePreset()
+
         -- assign random factions just as game is launched
         AssignRandomFactions()
         -- fix faction indexes
@@ -2389,8 +2394,6 @@ local function TryLaunch(skipNoObserversCheck)
         gameInfo.GameMods = Mods.GetGameMods(gameInfo.GameMods)
 
         SetWindowedLobby(false)
-
-        Presets.SaveLastGamePreset()
 
         -- launch the game
         lobbyComm:LaunchGame(gameInfo)
@@ -5901,7 +5904,7 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
 
         if argv.isRehost then
             local settings = Presets.GetLastGameSettings()
-            if not settings then
+            if settings then
                 ApplyGameSettings(settings)
             end
 
@@ -5910,9 +5913,25 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
                 HostUtils.MovePlayerToEmptySlot(1, rehostSlot)
             end
 
-            for index, playerInfo in ipairs(rehostPlayerOptions) do
+            for index, playerInfo in rehostPlayerOptions do
                 if not playerInfo.Human then
-                    HostUtils.AddAI(playerInfo.PlayerName, playerInfo.AIPersonality, playerInfo.StartSpot)
+                    local slot = playerInfo.StartSpot
+                    local playerData = GetAIPlayerData(playerInfo.PlayerName, playerInfo.AIPersonality, slot)
+                    playerData.Team = playerInfo.Team
+                    playerData.Faction = playerInfo.Faction
+                    SetPlayerColor(playerData, playerInfo.PlayerColor)
+                    HostUtils.TryAddPlayer(hostID, slot, playerData)
+                end
+            end
+
+            -- presets of earlier versions don't have these
+            for slot, closed in settings.ClosedSlots or {} do
+                if closed and slot <= numOpenSlots then
+                    if settings.SpawnMex[slot] then
+                        HostUtils.SetSlotClosedSpawnMex(slot)
+                    else
+                        HostUtils.SetSlotClosed(slot, true)
+                    end
                 end
             end
         end
