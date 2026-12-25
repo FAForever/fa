@@ -1,0 +1,1 @@
+- Fix AI engineers stopping with an error when they leave for an expansion while units guard them (#7539).
