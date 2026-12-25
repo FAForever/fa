@@ -2,4 +2,4 @@
 
   An example is the Seraphim regen aura which adds regeneration to a unit by a percent of its max HP with maximum amounts based on tech level. Previously it was hijacking the entire multiplier calculation for the regen effect and also had to calculate additive regeneration effects from other buffs. Now it is refactored to use the new system so it works without affecting the multipliers from other buffs and doesn't have to calculate the additive effects of other buffs.
 
-  Note for mod developers: A `Regen` buff with a `Mult` below 1 still adds that share of the unit's max HP, up to the maximum for its tech level, regardless of the buff's name. A `Mult` above 1, which used to throw an error, now multiplies the unit's regen.
+  Note for mod developers: A `Regen` buff with a `Mult` below 1 still adds that share of the unit's max HP, up to the maximum for its tech level, regardless of the buff's name. A `Mult` above 1, which used to throw an error, now multiplies the unit's regen, except in the two Seraphim ACU regen auras, where `Mult` is always a share of max HP.
