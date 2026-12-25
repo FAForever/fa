@@ -294,8 +294,8 @@ function CAiBrain:GetCurrentUnits(category)
 end
 
 --- Returns the last tick's per-tick income of the resource, including what `GiveResource` added and overflow received from allies
----@see CAiBrain.GiveResource
----@see CAiBrain.SetResourceSharing
+---@see moho.aibrain_methods.GiveResource
+---@see moho.aibrain_methods.SetResourceSharing
 ---@param resource 'ENERGY'|'MASS'
 ---@return number
 function CAiBrain:GetEconomyIncome(resource)
@@ -311,7 +311,7 @@ end
 --- Returns the amount of the resource in storage. It is 0 on the first ticks of a game, until storage fills on ticks 2 and 3
 ---
 --- Max storage is `GetArmyStat('Economy_MaxStorage_Mass', 0).Value` (`_Energy` for energy)
----@see CAiBrain.GetArmyStat
+---@see moho.aibrain_methods.GetArmyStat
 ---@param resource 'ENERGY'|'MASS'
 ---@return number
 function CAiBrain:GetEconomyStored(resource)
@@ -498,9 +498,9 @@ end
 --- Adds the amount to this tick's income of the resource, not to storage, so `GetEconomyStored` and `GetEconomyIncome` show it on the next tick. Several gives in one tick can't read storage to see what was already given
 ---
 --- Storage is capped after income is added and usage subtracted, so a negative trend leaves room for more than max minus stored. Anything above max storage is lost, or shared with allies
----@see CAiBrain.GetEconomyStored
----@see CAiBrain.GetEconomyIncome
----@see CAiBrain.SetResourceSharing
+---@see moho.aibrain_methods.GetEconomyStored
+---@see moho.aibrain_methods.GetEconomyIncome
+---@see moho.aibrain_methods.SetResourceSharing
 ---@param type ResourceType
 ---@param amount number
 function CAiBrain:GiveResource(type, amount)
@@ -622,7 +622,7 @@ end
 --- Each economy tick adds income and subtracts usage, then caps storage at max storage. What is above the cap is split equally among allies with free storage. When an ally has no room for its full share, the rest is split equally among the allies after it in army order
 ---
 --- An army's overflow adds up in its `Economy_Shared_Mass` / `Economy_Shared_Energy` stats, and allies see what they receive in their income. Armies tick in army order, so overflow from a later army reaches an earlier one on the next tick
----@see CAiBrain.GetEconomyIncome
+---@see moho.aibrain_methods.GetEconomyIncome
 ---@param bool boolean
 function CAiBrain:SetResourceSharing(bool)
 end
