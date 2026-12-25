@@ -1,0 +1,1 @@
+- Fix a claw of the Galactic Colossus that stopped working when its target got into a transport (#7512).
