@@ -254,7 +254,7 @@ end
 ---@param aiBrain AIBrain
 ---@param cdr CommandUnit
 function CDRReturnHome(aiBrain, cdr)
-    -- This is a reference... so it will autoupdate
+    -- the engine only updates this table when somebody asks for the position again
     local cdrPos = cdr:GetPosition()
     local distSqAway = 1600
     local loc = cdr.CDRHome
@@ -272,6 +272,7 @@ function CDRReturnHome(aiBrain, cdr)
             IssueToUnitMove(cdr, loc)
             cdr.GoingHome = true
             WaitSeconds(7)
+            cdrPos = cdr:GetPosition()
         until cdr.Dead or VDist2Sq(cdrPos[1], cdrPos[3], loc[1], loc[3]) <= distSqAway
 
         cdr.Combat = false

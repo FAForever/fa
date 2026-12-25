@@ -1,0 +1,1 @@
+- Fix commanders of AIs that stay idle for the rest of the game after they went home from a fight (#7537).
