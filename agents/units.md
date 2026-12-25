@@ -38,9 +38,11 @@ Display strings use `<LOC key>fallback`. The keys live in [loc/US/strings_db.lua
 - Defaults when unset: `AI.GuardScanRadius`, `Physics.TransportSpeedReduction`, `Interface.HelpText`, and the weapon fields `TargetCheckInterval`, `TrackingRadius` and `AlwaysRecheckTarget` ([blueprints-weapons.lua](../lua/system/blueprints-weapons.lua)). Setting them in the blueprint overrides the default, except on death weapons, countermeasures, and `ManualFire` weapons. Those weapon fields get fixed values there, apart from the `TargetCheckInterval` of countermeasures.
 - `Footprint` of most air units (not experimentals or transports), set by unit type and capped by tech level.
 
+To generate new unit blueprints at load, add them in `PostModBlueprints` in [Blueprints.lua](../lua/system/Blueprints.lua) right after `HandleUnitWithBuildPresets`, so the steps after it process them too. Copy an existing blueprint, or set `BlueprintId`, `Categories`, and `CategoriesHash` yourself, since the hash is already built at that point. `HandleUnitWithBuildPresets` is an example.
+
 ### Categories
 
-`Categories` is an array of uppercase strings. Sim code tests them through `categories.X` expressions and `EntityCategoryContains`, and blueprint code through `bp.CategoriesHash.X`. Build options come from `BUILTBYTIER1FACTORY`-style categories matched against the builder's `Economy.BuildableCategory`.
+`Categories` is an array of uppercase strings. Code tests a single category through `bp.CategoriesHash.X`, and a category expression through `EntityCategoryContains`. Build options come from `BUILTBYTIER1FACTORY`-style categories matched against the builder's `Economy.BuildableCategory`.
 
 ### Formatting
 
@@ -62,6 +64,7 @@ TypeClass = URL0107
 ```
 
 - Inherit from the faction class libraries: `terranunits.lua`, `aeonunits.lua`, `cybranunits.lua`, `seraphimunits.lua` (or [defaultunits.lua](../lua/defaultunits.lua)), with weapons from the matching `*weapons.lua`.
+- The engine creates the unit from the blueprint's `ScriptModule` and `ScriptClass` when they are set, and from `TypeClass` in the script otherwise ([EntityBlueprint.lua](../engine/Core/Blueprints/EntityBlueprint.lua)).
 - Keys of `Weapons` are blueprint weapon `Label`s. A blueprint weapon without a matching entry uses the base `Weapon` class (`GetWeaponClass` in [Unit.lua](../lua/sim/Unit.lua)).
 - [UAB1103_script.lua](../units/UAB1103/UAB1103_script.lua) shows the current style: cached fields and upvalued engine functions ([performance.md](performance.md)).
 

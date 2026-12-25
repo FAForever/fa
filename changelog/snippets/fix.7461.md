@@ -1,0 +1,1 @@
+- Fix an error when a window is closed, for example by Escape, while its border or one of its sliders is held (#7461).

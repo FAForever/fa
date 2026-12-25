@@ -56,12 +56,9 @@
 ---@field LifeBarRender boolean
 --- size of lifebar in OGrids
 ---@field LifeBarSize number
---- Module defining the entity's class. When empty, the engine uses `Source` up to its last `_` plus `_script.lua`,
---- e.g. `/units/uel0001/uel0001_script.lua`. It falls back to the entity type's default class when the module
---- doesn't exist or doesn't define the class. Unit blueprints in `__blueprints` have `""` when it's unset, not nil
+--- Module that defines the entity's class. When unset, the engine imports the `_script.lua` file next to the blueprint. In `__blueprints`, an unset value is an empty string, not `nil`. When the module doesn't exist or doesn't define the class, the engine uses the entity type's default class
 ---@field ScriptModule FileName
---- Name of the entity's class, read as a raw field of `ScriptModule`. When empty, the engine uses `TypeClass`.
---- Unit blueprints in `__blueprints` have `""` when it's unset, not nil
+--- Name of the field in [ScriptModule](lua://EntityBlueprint.ScriptModule) that holds the entity's class. When unset, the engine reads `TypeClass`. In `__blueprints`, an unset value is an empty string, not `nil`
 ---@field ScriptClass string
 --- x offset from center of the entity's selection box
 ---@field SelectionCenterOffsetX number

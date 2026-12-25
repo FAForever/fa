@@ -1,4 +1,4 @@
-# Forged Alliance Forever — Game Code
+# Forged Alliance Forever: Game Code
 
 This repository is the Lua game code (plus blueprints, effects, textures, localization) for [FAF](https://www.faforever.com/), the community continuation of *Supreme Commander: Forged Alliance*. The C++ engine is closed-source. There is no build step: the game loads these files from archives or straight from disk.
 
@@ -30,10 +30,12 @@ GPG-modified **LuaPlus 5.0**, not 5.1+. [Details](docs/development-start-here/lu
 - `#` starts a comment, so there is no `#t`. Use `table.getn` / `table.getsize`. Varargs use `arg` (`arg.n`).
 - `!=` works as `~=`. Avoid it and `#` comments in new code. `continue` works in loops.
 - `{&h &a}` pre-allocates hash and array slots ([performance.md](agents/performance.md#allocations)).
-- **Indexing `nil` returns `nil`.** `t.a.b` is `nil` when `t.a` is missing, and the repo relies on this. Don't add `and` guards or treat such chains as bugs. Calling `nil` and `t[nil] = v` still error.
+- **Indexing `nil` returns `nil`.** `t.a.b` is `nil` when `t.a` is missing, and the repo relies on this. Don't add `and` guards or treat such chains as bugs. Calling `nil` and `t[nil] = v` still error, and so do `for k, v in nil` and `table.getn(nil)`. `table.getsize(nil)` is `0` and `table.empty(nil)` is `true`.
 - `io` and `os` exist only in the init context. No `require` or C modules.
 - The init files (`init_*.lua`) can use only the globals in [init_data.md](init_data.md). There is no `ConExecute`, and `import` returns `false`.
 - NaN fails every comparison, so a guard like `if x < 0` lets it through. Use `if not (x >= 0)` when a value can be NaN, such as one computed from player input.
+- `<` and `>` between different types don't error: `nil < 1` is `true`. Check for `nil` explicitly.
+- Closures made in a loop share the loop variable, and after a `for ... in` loop it reads `nil`. Copy it to a `local` inside the loop.
 - A thread can't yield inside `pcall` or a metamethod. `WaitSeconds` and the other waits there fail with "attempt to yield across metamethod/C-call boundary". Wait outside the `pcall`.
 
 ### Runtime changes to Lua behavior
@@ -55,6 +57,8 @@ GPG-modified **LuaPlus 5.0**, not 5.1+. [Details](docs/development-start-here/lu
 
 The init, blueprint loading, main menu UI, session UI and sim states are isolated: code in one can't see the others' globals. Engine functions are declared per context in `engine/` (`Core.lua` shared, `Sim.lua`, `User.lua`). Entry points and init files: [system.md](agents/system.md#lua-contexts).
 
+Some functions have another name in each state, such as `GetGameTick()` in the sim and `GameTick()` in the UI. Before calling an engine function, even in a debug `LOG`, check that `Core.lua` or the stub file of the state you're writing for declares it.
+
 ### Determinism and desyncs
 
 **The sim runs in lockstep on every client.** Anything in sim code that differs between clients desyncs the game.
@@ -68,7 +72,7 @@ Debugging one: [system.md](agents/system.md#debugging-a-desync).
 
 ## Classes
 
-Use the typed constructors from [lua/system/class.lua](lua/system/class.lua) (`ClassUnit`, `ClassWeapon`, `ClassProjectile`, `ClassShield`, `ClassUI`, `ClassSimple`, …), not plain `Class`. Call base methods explicitly (`Base.Method(self, ...)`); there is no `super`. Put per-instance threads, emitters and entities in `self.Trash`. Unit scripts set `TypeClass`.
+Use the typed constructors from [lua/system/class.lua](lua/system/class.lua) (`ClassUnit`, `ClassWeapon`, `ClassProjectile`, `ClassShield`, `ClassUI`, `ClassSimple`, …), not plain `Class`. Call base methods explicitly (`Base.Method(self, ...)`); there is no `super`. Put per-instance threads, emitters and entities in `self.Trash`. Unit scripts set `TypeClass`. Table literals in a class body are shared by every instance, so create per-instance tables in `__init` or `OnCreate` (`OnPreCreate` for units).
 
 ## Blueprints
 
@@ -83,6 +87,7 @@ Large games run thousands of units, and UI code often runs every frame. Upvalue 
 - Annotate everything new ([annotation.md](annotation.md)): typed `@param`/`@return`, `---@field` for every class field, and a `---` description unless it would only repeat the name.
 - Comments only say what the code doesn't show: engine behavior, non-obvious reasons, easy mistakes, hooks. Don't repeat names or code, list callers, or describe the change. Keep them short and declarative, with no period at the end and no em-dashes. Before finishing, reread your comments and cut them ([details](annotation.md#comment-style)).
 - In comments, docs, and commit messages, use the serial (Oxford) comma in lists of three or more: `units, weapons, and projectiles`, not `units, weapons and projectiles`.
+- To check a unit for one category, read `unit.Blueprint.CategoriesHash.EXTERNALFACTORYUNIT`, not `EntityCategoryContains(categories.EXTERNALFACTORYUNIT, unit)`. Use `EntityCategoryContains` for category expressions such as `categories.AIR * categories.TECH3`.
 - 4-space indentation. Match the surrounding code, and don't reformat code you aren't changing.
 - In docs, link the file and name the function or field. Line-number links go stale with any edit.
 

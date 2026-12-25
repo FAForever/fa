@@ -24,6 +24,8 @@ Functions in `Core.lua`, `Sim.lua` and `User.lua` are sorted alphabetically. Kee
 
 A function exists only in the state(s) its stub file names. Calling it elsewhere raises an error ([Runtime changes to Lua behavior](../AGENTS.md#runtime-changes-to-lua-behavior)).
 
+When a function has a counterpart with another name in another state, such as `GetGameTick` and `GameTick`, its description says which state it is for and has an `@see` to the counterpart.
+
 ## Class stubs
 
 Each class file declares a local table with the moho class annotation, adds methods to it, and returns it:

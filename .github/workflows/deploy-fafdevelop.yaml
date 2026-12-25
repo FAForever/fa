@@ -151,11 +151,13 @@ jobs:
           echo "deployed=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # Updates the status comments of the pull requests that were staged, also
-  # when the tests or the deployment failed
+  # when the tests or the deployment failed. Once the deployment is pushed, the
+  # report also runs when another deployment cancels this workflow: the report
+  # of that one only knows what this one deployed, not what was live before
   report:
     name: Report to labeled pull requests
     needs: [refs, test, changelog-lua, deploy]
-    if: ${{ !cancelled() && needs.refs.result == 'success' }}
+    if: ${{ always() && needs.refs.result == 'success' && (!cancelled() || needs.deploy.outputs.deployed) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -179,7 +181,7 @@ jobs:
 
       - name: Report deployment
         env:
-          RESULT: ${{ needs.test.result == 'failure' && 'tests' || (needs.deploy.result == 'success' && 'success' || 'failed') }}
+          RESULT: ${{ needs.test.result == 'failure' && 'tests' || (needs.deploy.outputs.deployed && 'success' || 'failed') }}
           STAGING: ${{ needs.refs.outputs.staging }}
           DEPLOYED: ${{ needs.deploy.outputs.deployed }}
           PREVIOUS: ${{ needs.refs.outputs.previous }}
