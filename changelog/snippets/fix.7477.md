@@ -1,0 +1,1 @@
+- Show why a matchmaker game could not start, with a way to leave, instead of waiting on the connection screen (#7477).

@@ -1,0 +1,1 @@
+- Fix units that the AI's transport code drops off by force keeping their weapons disabled for the rest of the game (#7459).

@@ -1223,7 +1223,7 @@ function SendPlatoonWithTransports(aiBrain, platoon, destination, attempts, bSki
 				v:SetReclaimable(true)
 				v:SetCapturable(true)
 				v:ShowBone(0, true)
-				v:MarkWeaponsOnTransport(v, false)
+				v:MarkWeaponsOnTransport(false)
 			end
 		end
 
@@ -1410,7 +1410,7 @@ function UseTransports( aiBrain, transports, location, UnitPlatoon, IsEngineer )
 					v:SetReclaimable(true)
 					v:SetCapturable(true)
 					v:ShowBone(0, true)
-					v:MarkWeaponsOnTransport(v, false)
+					v:MarkWeaponsOnTransport(false)
 				end
 			end
 		end
