@@ -1150,11 +1150,20 @@ function GetPositionsInRadius(layer, position, distance, thresholdSize, cache)
     cache = cache or { }
 
     -- transform sections into positions
+    local seen = { }
     for k = 1, count do
         local sectionCenter = sections[k].Center
 
         -- see if the section exists in the layer/grid that we're interested in
-        if FindSection(grid, sectionCenter) then
+        local leaf = FindLeaf(grid, sectionCenter)
+        if FindSection(grid, sectionCenter) and not seen[leaf] then
+            seen[leaf] = true
+
+            -- an unpathable center passes too when it is next to a pathable leaf, use that leaf instead
+            if grid:FindLeafXZ(sectionCenter[1], sectionCenter[3]) ~= leaf then
+                sectionCenter = { leaf.px, GetSurfaceHeight(leaf.px, leaf.pz), leaf.pz }
+            end
+
             cache[head] = sectionCenter
             head = head + 1
         end
