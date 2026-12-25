@@ -284,17 +284,13 @@ URL0001 = ClassUnit(ACUUnit, CCommandUnit) {
     ---@param self URL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
     end,
 
     ---@param self URL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     ---@param self URL0001
