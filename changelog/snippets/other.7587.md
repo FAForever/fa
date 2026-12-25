@@ -1,1 +1,0 @@
-- Correct and extend the guides for coding agents (#7587).
