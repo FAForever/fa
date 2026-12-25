@@ -350,7 +350,7 @@ end
 
 function EndGame()
     -- quitting from the menu ends the game here, before `SafeQuit` or `ExitGame` runs
-    if not SessionIsGameOver() and not SessionIsReplay() then
+    if not SessionIsGameOver() then
         import("/lua/ui/game/gameresult.lua").LogSessionEnd("quit")
     end
     if import("/lua/ui/campaign/campaignmanager.lua").campaignMode then

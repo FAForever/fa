@@ -15,8 +15,9 @@ local quickDialog = false
 -- Terminate the game in a vaguely graceful fashion. This may or may not reduce the amount of times
 -- sudden quits lead to players having to wait for a timeout.
 function SafeQuit()
-    -- a game that is over already logged why it ended
-    if SessionIsActive() and not SessionIsGameOver() and not SessionIsReplay() then
+    -- a game that is over already logged why it ended. Replays log it too: nothing else in the log
+    -- shows when a replay ends
+    if SessionIsActive() and not SessionIsGameOver() then
         import("/lua/ui/game/gameresult.lua").LogSessionEnd("quit")
     end
     if SessionIsActive() and not SessionIsReplay() then
