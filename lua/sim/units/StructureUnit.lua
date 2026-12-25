@@ -682,7 +682,10 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
     ---@param self StructureUnit unused
     ---@param unitBeingBuilt Unit
     StartUpgradeEffects = function(self, unitBeingBuilt)
-        unitBeingBuilt:HideBone(0, true)
+        -- with `AI_Instabuild` the upgrade is finished before the thread that calls this starts
+        if unitBeingBuilt:GetFractionComplete() < 1 then
+            unitBeingBuilt:HideBone(0, true)
+        end
     end,
 
     ---@param self StructureUnit unused
