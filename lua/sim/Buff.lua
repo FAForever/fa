@@ -139,6 +139,11 @@ function BuffCalculate(unit, buffName, affectType, initialVal, initialBool)
         end
 
         local uniqueCalculation = UniqueAffectCalculation[originBuffName][affectType]
+        -- Mods have regen fields under their own buff names that rely on a mult below 1 being a share of the unit's max health
+        if not uniqueCalculation and affectType == 'Regen' and affectState.Mult and affectState.Mult < 1 then
+            uniqueCalculation = regenAuraCalculate
+        end
+
         if uniqueCalculation then
             local add, mult = uniqueCalculation(unit, originBuffName, affectState, buffsForAffect)
             adds = adds + add
