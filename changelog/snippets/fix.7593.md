@@ -1,0 +1,1 @@
+- Ensure OperationComplete is sent after GameEnded for coop (#7593).
