@@ -1,0 +1,1 @@
+- Fix units failing to sink when they are still attached to a naval factory (#7472).

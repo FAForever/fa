@@ -52,6 +52,15 @@ Sinker = ClassProjectile(Projectile) {
             return
         end
 
+        -- A unit killed during construction can still be attached to its naval factory.
+        -- It must leave that bone before it can attach to the sinker.
+        if targetEntity.IsUnit and targetEntity:IsUnitState('Attached') then
+            local parent = targetEntity:GetParent()
+            if parent and parent.UnitId and EntityCategoryContains(categories.NAVAL * categories.FACTORY, parent) then
+                targetEntity:DetachFrom(true)
+            end
+        end
+
         Warp(self, pos, targetEntity:GetOrientation())
         targetEntity:AttachBoneTo(targetBone, self, 'anchor')
 
