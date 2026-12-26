@@ -214,7 +214,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
 
         self.EditBox = Edit(self)
         -- `SetupEditStd` reads the control's bounds before `__post_init` runs; seed placeholder values
-        -- so it doesn't trip the default circular Left/Right/Width chain (see /lua/ui/CLAUDE.md § 1).
+        -- so it doesn't trip the default circular Left/Right/Width chain (see /agents/ui.md § 1).
         Layouter(self.EditBox):Left(0):Top(0):Width(200):Height(EditHeight):End()
         UIUtil.SetupEditStd(self.EditBox,
             UIUtil.fontColor, nil, UIUtil.highlightColor,
@@ -343,7 +343,7 @@ local CustomLobbyChatPanel = ClassUI(Bitmap) {
     end,
 
     --- Builds the scrollable grid (its cell width needs the panel's concrete width) + scrollbar + the
-    --- "new messages" pill, and does the first render. Three-phase init (/lua/ui/CLAUDE.md § 1).
+    --- "new messages" pill, and does the first render. Three-phase init (/agents/ui.md § 1).
     ---@param self UICustomLobbyChatPanel
     Initialize = function(self)
         self.Ready = true

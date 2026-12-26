@@ -330,9 +330,13 @@ Window = ClassUI(Group) {
             end
             drag.OnRelease = function(dragself)
                 self._sizeLock = false
-                self._resizeGroup:SetAlpha(0, true)
                 GetCursor():Reset()
                 drag:Destroy()
+                -- The window can be destroyed while its border is held, e.g. when Escape closes the spawn menu
+                if IsDestroyed(self) then
+                    return
+                end
+                self._resizeGroup:SetAlpha(0, true)
                 self:SaveWindowLocation()
                 self:OnResizeSet()
             end

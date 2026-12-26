@@ -210,7 +210,7 @@ local CustomLobbyOptionsPanel = ClassUI(Bitmap) {
     end,
 
     --- Builds the grid's scrollbar + does the first render. Called by the tabs container after it
-    --- has sized the panel (the grid needs a concrete height — three-phase init, /lua/ui/CLAUDE.md § 1).
+    --- has sized the panel (the grid needs a concrete height — three-phase init, /agents/ui.md § 1).
     ---@param self UICustomLobbyOptionsPanel
     Initialize = function(self)
         self.Ready = true

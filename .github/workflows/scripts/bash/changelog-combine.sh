@@ -123,4 +123,10 @@ process_snippets "ai" "$templateAI" "$output"
 process_snippets "performance" "$templatePerformance" "$output"
 process_snippets "other" "$templateOther" "$output"
 
+# The links to the engine releases. The file is created by `changelog_engine.py` and has its own header.
+if [ -e "engine.md" ]; then
+    echo "Adding the links to the engine releases"
+    cat "engine.md" >> "$output"
+fi
+
 #endregion

@@ -41,7 +41,7 @@
 -- owner decides what the count + action mean.
 --
 -- The parent sizes this control and calls `Initialize()` after mounting (so the first panel reads a
--- concrete height — three-phase init, /lua/ui/CLAUDE.md § 1).
+-- concrete height — three-phase init, /agents/ui.md § 1).
 
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -98,7 +98,7 @@ local ActionSize = 18
 ---@field Bg Bitmap
 ---@field Label Text
 ---@field Badge? UICustomLobbyTabBadge # present only when the tab defines a Badge LazyVar
----@field BadgeObserver? LazyVar # strong ref to the badge observer (kept alive; see /lua/ui/CLAUDE.md § 3)
+---@field BadgeObserver? LazyVar # strong ref to the badge observer (kept alive; see /agents/ui.md § 3)
 ---@field Action? Control # present only when the tab defines an Action
 ---@field ActionObserver? LazyVar # strong ref to the action-visibility observer (kept alive)
 
@@ -308,7 +308,7 @@ local CustomLobbyTabs = ClassUI(Group) {
             -- the badge Derive fires synchronously on creation (before TabButtons[index] is set),
             -- so operate on the captured `badge`, not a lookup by index. Stored on the button (a
             -- strong ref) so the observer isn't garbage-collected — Trash:Add alone is weak, see
-            -- /lua/ui/CLAUDE.md § 3.
+            -- /agents/ui.md § 3.
             button.BadgeObserver = self.Trash:Add(LazyVarDerive(badgeLazy, function(badgeTextLazy)
                 self:SetBadge(badge, badgeTextLazy() or "")
             end))
@@ -325,7 +325,7 @@ local CustomLobbyTabs = ClassUI(Group) {
                 -- fires synchronously on creation (before TabButtons[index] is set) — operate on
                 -- the captured `action`, not a lookup by index. Stored on the button (a strong ref)
                 -- so the observer isn't garbage-collected — Trash:Add alone is weak, see
-                -- /lua/ui/CLAUDE.md § 3.
+                -- /agents/ui.md § 3.
                 button.ActionObserver = self.Trash:Add(LazyVarDerive(actionDef.Visible, function(visibleLazy)
                     self:SetActionVisible(action, visibleLazy() and true or false)
                 end))
@@ -371,7 +371,7 @@ local CustomLobbyTabs = ClassUI(Group) {
     ---
     --- Drives *only* the text, never `Hide()`/`Show()`: the badge is often empty at construction
     --- (the model populates after) and a control hidden before it is laid out doesn't reliably come
-    --- back on `Show()` — the hide-before-layout gotcha (see SetActionVisible / /lua/ui/CLAUDE.md).
+    --- back on `Show()` — the hide-before-layout gotcha (see SetActionVisible / /agents/ui.md).
     --- Private.
     ---@param self UICustomLobbyTabs
     ---@param badge UICustomLobbyTabBadge
@@ -386,7 +386,7 @@ local CustomLobbyTabs = ClassUI(Group) {
     --- Deliberately drives *only* the width, never `Hide()`/`Show()`: this derive fires once at
     --- construction (in a real lobby `IsHost` is still false then, before `__post_init` lays the
     --- button out) and again when `IsHost` flips true. A `Button` hidden before it is laid out does
-    --- not reliably come back on `Show()` (the Hide/Show-before-layout gotcha — see /lua/ui/CLAUDE.md),
+    --- not reliably come back on `Show()` (the Hide/Show-before-layout gotcha — see /agents/ui.md),
     --- so the gear stayed invisible for the host. A 0-width button renders nothing and can't be
     --- clicked, so width alone is a complete collapse. Private.
     ---@param self UICustomLobbyTabs

@@ -4,7 +4,7 @@ The automated lobby (used for matchmaking / automatch games) follows the same
 reactive MVC structure as the in-game chat: a reactive **model**, a dumb
 **view** that observes it, and a **controller** that is the only writer.
 
-> **Read first:** [`/lua/ui/CLAUDE.md`](/lua/ui/CLAUDE.md) for project-wide UI
+> **Read first:** [`/agents/ui.md`](/agents/ui.md) for project-wide UI
 > patterns (`__init` vs `__post_init`, LazyVars and `Derive`, `TrashBag`) and
 > [`/lua/ui/game/chat/CLAUDE.md`](/lua/ui/game/chat/CLAUDE.md) for the chat
 > refactor this mirrors. This doc only covers what is autolobby-specific.
@@ -122,7 +122,7 @@ discipline, so call sites can't accidentally mutate in place: `SetPlayer`,
 - **Write through the model helpers, never mutate a held table in place.** The
   synced tables (`PlayerOptions`, `ConnectionMatrix`, `LaunchStatutes`,
   `GameOptions`) are LazyVar values — mutating in place never marks dependents
-  dirty (see [`/lua/ui/CLAUDE.md § 2`](/lua/ui/CLAUDE.md)). The write helpers
+  dirty (see [`/agents/ui.md § 2`](/agents/ui.md)). The write helpers
   encapsulate the `table.copy` → mutate → `:Set` dance; use them.
 - **A `Derive` handler must read its own LazyVar.** `Derive` only forms the
   dependency edge when the handler calls `lv()`. A handler that reads the model

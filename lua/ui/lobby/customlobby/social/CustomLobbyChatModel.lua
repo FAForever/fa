@@ -156,7 +156,7 @@ end
 --#region Write helpers
 --
 -- Entries is a LazyVar value, so a write builds a NEW array and `:Set`s it (mutating in place never
--- marks dependents dirty — see /lua/ui/CLAUDE.md § 2).
+-- marks dependents dirty — see /agents/ui.md § 2).
 
 --- A fresh, per-session-unique id for an outgoing line. The peer-id prefix keeps it unique across peers
 --- so the host's echo reconciles only the sender's own optimistic entry.

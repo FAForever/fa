@@ -88,7 +88,7 @@ end
 --#region Write helpers
 --
 -- Entries is a LazyVar value, so a write builds a NEW array and `:Set`s it (mutating in place never
--- marks dependents dirty — see /lua/ui/CLAUDE.md § 2).
+-- marks dependents dirty — see /agents/ui.md § 2).
 
 --- Appends one entry (copy-then-Set), trimming the oldest beyond the cap.
 ---@param kind UICustomLobbyLogKind

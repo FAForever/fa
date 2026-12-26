@@ -22,7 +22,7 @@
 
 -- A scrollable, pooled map list for the map-select dialog: each row shows the map name and a
 -- its players and size in columns of their own. Replaces the flat `ItemList` so rows can carry richer content (see
--- /lua/ui/CLAUDE.md § 6.1).
+-- /agents/ui.md § 6.1).
 --
 -- NOTE: rows used to carry a mini map-preview thumbnail. A `MapPreview` gives its texture back (see CLAUDE.md), but
 -- a map's own picture can take 22 MB while it shows, so a page of them is too much. Rows are text-only.
@@ -132,7 +132,7 @@ local CustomLobbyMapList = ClassUI(Group) {
 
     --- Builds the row pool sized to the (now concrete) height and attaches the scrollbar.
     --- Called by the owner after the list is laid out + mounted — the pool count is read from
-    --- `Height()`, which isn't settled during __post_init (three-phase init, /lua/ui/CLAUDE.md § 1).
+    --- `Height()`, which isn't settled during __post_init (three-phase init, /agents/ui.md § 1).
     ---@param self UICustomLobbyMapList
     Initialize = function(self)
         if self.PoolCount > 0 then

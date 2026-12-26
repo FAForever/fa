@@ -278,7 +278,7 @@ local CustomLobbyOptionSelect = ClassUI(Group) {
     end,
 
     --- Fills the columns. Runs once the dialog is mounted, as the lists need their height (three-phase init,
-    --- /lua/ui/CLAUDE.md § 1).
+    --- /agents/ui.md § 1).
     ---@param self UICustomLobbyOptionSelect
     Initialize = function(self)
         local view = self.View

@@ -7,7 +7,7 @@ the organically-grown [`/lua/ui/lobby/lobby.lua`](../lobby.lua).
 > Deferred / parked work goes to [TODO.md](TODO.md); nothing is parked right now.
 
 > **Read first**, in order:
-> - [`/lua/ui/CLAUDE.md`](/lua/ui/CLAUDE.md) — UI patterns (LazyVar/`Derive`, `__init`/`__post_init`, `TrashBag`).
+> - [`/agents/ui.md`](/agents/ui.md) — UI patterns (LazyVar/`Derive`, `__init`/`__post_init`, `TrashBag`).
 > - [`/lua/ui/lobby/autolobby/CLAUDE.md`](../autolobby/CLAUDE.md) — the proven Model / Instance / Controller / components split this mirrors.
 > - [`/lua/ui/lobby/TARGET_ARCHITECTURE.md`](../TARGET_ARCHITECTURE.md) — the design for this rebuild.
 > - [`/lua/ui/lobby/FEATURES.md`](../FEATURES.md) / [`USER_STORIES.md`](../USER_STORIES.md) — the parity target.
@@ -222,7 +222,7 @@ context needs. If they start drifting in ways that matter, that's the signal to 
 ## Layout / init gotchas (learned building the map-select dialog)
 
 These are the recurring footguns when writing a custom control here — all variations of
-"layout isn't a value you can read yet." Read `/lua/ui/CLAUDE.md` § 1–2 first; this is the
+"layout isn't a value you can read yet." Read `/agents/ui.md` § 1–2 first; this is the
 lobby-specific checklist.
 
 | Symptom | Cause | Fix |

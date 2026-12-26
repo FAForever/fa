@@ -138,7 +138,7 @@ local CustomLobbyModList = ClassUI(Group) {
 
     --- Builds the row pool sized to the (now concrete) height and attaches the scrollbar.
     --- Called by the owner after the list is laid out + mounted (three-phase init,
-    --- /lua/ui/CLAUDE.md § 1) — the pool count reads `Height()`, unsettled during __post_init.
+    --- /agents/ui.md § 1) — the pool count reads `Height()`, unsettled during __post_init.
     ---@param self UICustomLobbyModList
     Initialize = function(self)
         if self.PoolCount > 0 then

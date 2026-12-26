@@ -31,7 +31,7 @@
 --   * LocalModel                 — per-peer, never synced (identity, CPU benchmarks).
 --
 -- Players live as an array of per-slot LazyVars so a change to one slot only re-fires
--- that slot's row. Write helpers keep the copy-then-`Set` discipline (see /lua/ui/CLAUDE.md
+-- that slot's row. Write helpers keep the copy-then-`Set` discipline (see /agents/ui.md
 -- § 2 — never mutate a held table in place).
 
 local Create = import("/lua/lazyvar.lua").Create
@@ -157,7 +157,7 @@ end
 --#region Write helpers
 --
 -- The synced tables are LazyVar values, so a write must build a NEW table/value and
--- `:Set` it — mutating in place never marks dependents dirty (see /lua/ui/CLAUDE.md
+-- `:Set` it — mutating in place never marks dependents dirty (see /agents/ui.md
 -- § 2). These helpers keep that discipline in one place.
 
 --- Places (or replaces) a player at a slot.

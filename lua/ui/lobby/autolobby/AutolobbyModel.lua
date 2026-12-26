@@ -26,7 +26,7 @@
 -- references and no networking; it can be constructed with neither present.
 --
 -- See `/lua/ui/game/chat/ChatModel.lua` for the pattern this mirrors, and
--- `/lua/ui/CLAUDE.md` for the reactivity rules (notably: never mutate a held
+-- `/agents/ui.md` for the reactivity rules (notably: never mutate a held
 -- table in place — build a new table and `:Set` it).
 
 local Create = import("/lua/lazyvar.lua").Create
@@ -250,7 +250,7 @@ end
 --
 -- The synced tables are LazyVar values, so a write must build a NEW table and
 -- `:Set` it — mutating the held table in place never marks dependents dirty
--- (see /lua/ui/CLAUDE.md § 2). These helpers encapsulate that copy-then-Set
+-- (see /agents/ui.md § 2). These helpers encapsulate that copy-then-Set
 -- discipline so call sites in the controller can't get it wrong.
 
 --- Places (or replaces) a player at a start spot.

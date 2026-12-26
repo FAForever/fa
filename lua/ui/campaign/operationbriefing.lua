@@ -549,7 +549,7 @@ function CreateUI(parent, scenarioPath)
     else
         LayoutHelpers.AtLeftTopIn(playpauseBtn, control.bottom, 345, 56)
     end
-    Tooltip.AddButtonTooltip(playpauseBtn, 'options_Pause')
+    Tooltip.AddButtonTooltip(playpauseBtn, 'campaignbriefing_pause')
 
     local restartMovBtn = UIUtil.CreateButtonStd(briefingGroup, '/dialogs/movie-control/nav-back', nil, nil, nil, nil, 'UI_Economy_Rollover', 'UI_Opt_Mini_Button_Click')
     LayoutHelpers.LeftOf(restartMovBtn, playpauseBtn)
@@ -723,8 +723,8 @@ function CreateUI(parent, scenarioPath)
 
     playpauseBtn.OnClick = function(self)
         if fmv_playing then
-            Tooltip.SetTooltipText(self, LOC('<LOC tooltipui0098>'))
-            Tooltip.AddButtonTooltip(self, 'options_Play')
+            Tooltip.AddButtonTooltip(self, 'campaignbriefing_play')
+            Tooltip.CreateMouseoverDisplay(self, 'campaignbriefing_play', nil, true)
             self:SetTexture(UIUtil.UIFile('/dialogs/movie-control/nav-play_btn_up.dds'))
             self:SetNewTextures(UIUtil.UIFile('/dialogs/movie-control/nav-play_btn_up.dds'),
                 UIUtil.UIFile('/dialogs/movie-control/nav-play_btn_down.dds'),
@@ -735,8 +735,8 @@ function CreateUI(parent, scenarioPath)
             PauseVoice('VO', true)
             statusBar:SetNeedsFrameUpdate(false)
         else
-            Tooltip.SetTooltipText(self, LOC('<LOC tooltipui0066>'))
-            Tooltip.AddButtonTooltip(self, 'options_Pause')
+            Tooltip.AddButtonTooltip(self, 'campaignbriefing_pause')
+            Tooltip.CreateMouseoverDisplay(self, 'campaignbriefing_pause', nil, true)
             self:SetTexture(UIUtil.UIFile('/dialogs/movie-control/nav-pause_btn_up.dds'))
             self:SetNewTextures(UIUtil.UIFile('/dialogs/movie-control/nav-pause_btn_up.dds'),
                 UIUtil.UIFile('/dialogs/movie-control/nav-pause_btn_down.dds'),

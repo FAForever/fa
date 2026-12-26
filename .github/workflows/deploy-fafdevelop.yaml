@@ -41,13 +41,16 @@ jobs:
     outputs:
       staging: ${{ steps.refs.outputs.staging }}
       previous: ${{ steps.refs.outputs.previous }}
+      previous_unknown: ${{ steps.refs.outputs.previous_unknown }}
     steps:
       - name: Resolve references
         id: refs
         run: |
           remote="https://github.com/${{ github.repository }}"
           staging=$(git ls-remote "$remote" refs/heads/staging/fafdevelop | cut -f1)
-          previous=$(git ls-remote "$remote" refs/heads/deploy/fafdevelop | cut -f1)
+          # A failed lookup doesn't stop the deployment, but isn't the same as no previous deployment
+          previous=$(set -o pipefail; git ls-remote "$remote" refs/heads/deploy/fafdevelop | cut -f1) \
+            || echo "previous_unknown=true" >> "$GITHUB_OUTPUT"
           test -n "$staging"
           echo "staging=$staging" >> "$GITHUB_OUTPUT"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
@@ -148,11 +151,13 @@ jobs:
           echo "deployed=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # Updates the status comments of the pull requests that were staged, also
-  # when the tests or the deployment failed
+  # when the tests or the deployment failed. Once the deployment is pushed, the
+  # report also runs when another deployment cancels this workflow: the report
+  # of that one only knows what this one deployed, not what was live before
   report:
     name: Report to labeled pull requests
     needs: [refs, test, changelog-lua, deploy]
-    if: ${{ !cancelled() && needs.refs.result == 'success' }}
+    if: ${{ always() && needs.refs.result == 'success' && (!cancelled() || needs.deploy.outputs.deployed) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -176,7 +181,7 @@ jobs:
 
       - name: Report deployment
         env:
-          RESULT: ${{ needs.test.result == 'failure' && 'tests' || (needs.deploy.result == 'success' && 'success' || 'failed') }}
+          RESULT: ${{ needs.test.result == 'failure' && 'tests' || (needs.deploy.outputs.deployed && 'success' || 'failed') }}
           STAGING: ${{ needs.refs.outputs.staging }}
           DEPLOYED: ${{ needs.deploy.outputs.deployed }}
           PREVIOUS: ${{ needs.refs.outputs.previous }}
@@ -185,3 +190,40 @@ jobs:
           # The staging commit may no longer be on any branch
           git fetch --quiet origin "$STAGING"
           python3 .github/workflows/scripts/python/staging.py deploy staging/fafdevelop --result "$RESULT" --staging "$STAGING" --deployed "$DEPLOYED" --previous "$PREVIOUS" --manual-by "$MANUAL_BY"
+
+  # Posts the balance pull requests that this deployment added, updated, or dropped to the Discord
+  # balance news channel, see `balance-news.yaml`
+  news:
+    name: Post balance news
+    environment:
+      name: balance-news
+      deployment: false
+    needs: [refs, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Post deployment news
+        env:
+          STAGING: ${{ needs.refs.outputs.staging }}
+          # Fails this job instead of reporting everything as new
+          PREVIOUS: ${{ needs.refs.outputs.previous_unknown && 'unknown' || needs.refs.outputs.previous }}
+        run: |
+          # The staging and previously deployed commits may no longer be on any branch
+          git fetch --quiet origin "$STAGING"
+          if [ -n "$PREVIOUS" ]; then git fetch --quiet origin "$PREVIOUS" || true; fi
+          python3 .github/workflows/scripts/python/balance_news.py deployment staging/fafdevelop --staging "$STAGING" --previous "$PREVIOUS"

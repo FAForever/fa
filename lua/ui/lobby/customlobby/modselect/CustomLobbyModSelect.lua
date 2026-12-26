@@ -607,7 +607,7 @@ local CustomLobbyModSelect = ClassUI(Group) {
     end,
 
     --- Builds the list pool + populates + wires the selection. Called by the opener after the
-    --- dialog is mounted + centred by Popup (three-phase init, /lua/ui/CLAUDE.md § 1).
+    --- dialog is mounted + centred by Popup (three-phase init, /agents/ui.md § 1).
     ---@param self UICustomLobbyModSelect
     Initialize = function(self)
         self.Ready = true

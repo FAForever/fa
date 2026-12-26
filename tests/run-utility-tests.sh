@@ -30,6 +30,7 @@ run_test "./tests/utility/customlobbyunitstats.spec.lua"
 run_test "./tests/utility/moddependencies.spec.lua"
 run_test "./tests/utility/stats.spec.lua"
 run_test "./tests/utility/string.spec.lua"
+run_test "./tests/utility/table.spec.lua"
 
 if [[ $had_error != 0 ]]; then
   echo "Tests returned errors."
