@@ -2238,7 +2238,10 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                 local this = self
                 self:StartSinking(
                     function()
-                        this:DestroyUnit(overkillRatio)
+                        -- The unit can be destroyed while the sinker is waiting to finish.
+                        if not this:BeenDestroyed() then
+                            this:DestroyUnit(overkillRatio)
+                        end
                     end
                 )
 
