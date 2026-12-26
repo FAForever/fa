@@ -1424,6 +1424,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
         StateName = 'DeadState',
 
+        -- A target removed in the same tick can notify us after OnDestroy.
+        -- Do not leave DeadState to pack an already destroyed weapon.
+        ---@param self DefaultProjectileWeapon_DeadState
+        OnLostTarget = function(self)
+        end,
+
         ---@param self DefaultProjectileWeapon_DeadState
         OnEnterState = function(self)
         end,

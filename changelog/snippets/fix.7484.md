@@ -1,0 +1,1 @@
+- Fix a simulation error when an unpacked artillery unit and its target are removed in the same tick (#7484).
