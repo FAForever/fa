@@ -61,6 +61,7 @@ jobs:
           path: scripts
           sparse-checkout: |
             .github/workflows/scripts/bash
+            .github/workflows/scripts/python
 
       - name: Checkout snippets
         uses: actions/checkout@v6
@@ -72,6 +73,7 @@ jobs:
           ref: ${{ inputs.ref || inputs.branch || github.head_ref || github.ref_name }}
           sparse-checkout: |
             changelog/snippets
+            docs/_posts
 
       - name: Update environment path
         run: |
@@ -83,6 +85,21 @@ jobs:
         working-directory: fa/changelog/snippets # script assumes it is in this directory
         run: |
           changelog-verify.sh
+
+      # The engine is released from FAForever/scfa-re, its notes are not part of the snippets.
+      - name: Add the notes of the engine
+        if: github.event_name != 'pull_request'
+        working-directory: fa/changelog/snippets # script assumes it is in this directory
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFERENCE: ${{ inputs.branch || github.ref_name }}
+        run: |
+          case "${REFERENCE##*/}" in
+            faf|fafbeta|fafdevelop)
+              python3 "${{ github.workspace }}/scripts/.github/workflows/scripts/python/changelog_engine.py" "${REFERENCE##*/}" ;;
+            *)
+              echo "$REFERENCE is not a deployment, no engine notes are added" ;;
+          esac
 
       - name: Create the changelog file
         working-directory: fa/changelog/snippets # script assumes it is in this directory

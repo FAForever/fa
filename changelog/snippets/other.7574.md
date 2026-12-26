@@ -1,0 +1,1 @@
+- Add the notes of the engine from FAForever/scfa-re to the changelogs of FAF, FAF Beta and FAF Develop, with links to the full list of changes of each engine version (#7574).

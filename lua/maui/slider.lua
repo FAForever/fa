@@ -53,6 +53,11 @@ Slider = ClassUI(Group) {
             if event.Type == 'ButtonPress' then
                 local dragger = Dragger()
                 dragger.OnMove = function(control, x, y)
+                    -- The slider can be destroyed while its thumb is held, e.g. when Escape closes the
+                    -- spawn menu or the console hotkey closes the console
+                    if IsDestroyed(self) then
+                        return
+                    end
                     local value = self:CalculateValueFromMouse(x, y)
                     value = self:_Constrain(value)
                     local curVal = self:GetValue()
@@ -64,6 +69,10 @@ Slider = ClassUI(Group) {
                 end
 
                 dragger.OnRelease = function(control, x, y)
+                    dragger:Destroy()
+                    if IsDestroyed(self) then
+                        return
+                    end
                     local value = self:CalculateValueFromMouse(x, y)
                     if (x < self._thumb.Left() or x > self._thumb.Right()) or (y < self._thumb.Top() or y > self._thumb.Bottom()) then                    
                         self._thumb:SetTexture(self.mThumbUp)
@@ -73,7 +82,6 @@ Slider = ClassUI(Group) {
                     self:SetValue(value)
                     self:OnValueSet(self:_Constrain(value))
                     self:OnEndChange()
-                    dragger:Destroy()
                 end
                 control:SetTexture(self.mThumbDown)
                 self:OnBeginChange()
