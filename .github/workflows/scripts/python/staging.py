@@ -16,7 +16,8 @@ access are approved by ticking the checkbox in the status comment.
 The status comment of each pull request shows three things:
 
 - the deployment: what is live, or why the last deployment failed
-- the queue: when the next deployment is and which commit it will include
+- the queue: when the next deployment is due and which commit it includes, which
+  is the staged one from the stage run until the deployment
 - the actionable items: approvals and merge conflicts, with a checkmark when
   there is nothing to do
 
@@ -74,7 +75,9 @@ CRON_RE = re.compile(r"""^\s*-\s*cron:\s*["']?([^"'\n#]+)""", re.M)
 BOT = os.environ.get("STAGING_BOT", "github-actions[bot]")
 REPO = os.environ.get("GITHUB_REPOSITORY", "FAForever/fa")
 REPO_URL = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{REPO}"
-RUN_URL = f"{REPO_URL}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '0')}"
+# Increases with each run and stays the same when a run is started again
+RUN_ID = int(os.environ.get("GITHUB_RUN_ID", "0"))
+RUN_URL = f"{REPO_URL}/actions/runs/{RUN_ID}"
 LIVE = os.environ.get("GITHUB_ACTIONS") == "true"
 
 MAX_CONFLICT_LINES = 30
@@ -103,6 +106,7 @@ LEFT_OUT_REASONS = {
     "snippet": "invalid changelog snippet",
     "error": "GitHub did not answer while it was checked",
     "unmergeable": "git can not merge it",
+    "taken out": "it was taken out of the staging branch by hand",
 }
 
 #region Time
@@ -142,6 +146,29 @@ def next_cron(expr, after):
                 return t
         day += timedelta(days=1)
     raise ValueError(f"No time matches {expr}")
+
+
+def run_id(result):
+    """The run that wrote a result into the metadata, some have it as a link"""
+    run = (result or {}).get("run")
+    return None if run is None else int(str(run).rsplit("/", 1)[-1])
+
+
+def due(gh, cfg, kind, data):
+    """When the next scheduled run of the `stage` or `deploy` workflow is due.
+    GitHub starts scheduled runs up to many hours late, each workflow on its
+    own, so a time that has passed is still due until its run has finished, or
+    until the metadata of the status comment has its result"""
+    cron = cfg[f"{kind}_cron"]
+    results = {"stage": ["staged"], "deploy": ["deployed", "left_out", "failed"]}
+    runs = {k: gh.last_scheduled_run(cfg[f"{k}_workflow"], {run_id(data.get(field)) for field in fields})
+            for k, fields in results.items()}
+    # With only one of the two, their order would be wrong
+    t = next_cron(cron, parse_time(runs[kind]) if all(runs.values()) else now())
+    # A run that never started is given up once the next one is due
+    while next_cron(cron, t) <= now():
+        t = next_cron(cron, t)
+    return t
 
 
 def static_time(t):
@@ -232,19 +259,22 @@ def share_commits(a, b, base):
     return any(not is_ancestor(shared, base) for shared in bases)
 
 
-def pull_heads():
-    """{commit: pull requests} of the latest commit of every pull request, also
-    of closed ones"""
+def git_request(*args):
+    """The output of a git command that asks the remote, which can fail"""
     for delay in (*RETRY_DELAYS, None):
         try:
-            refs = git_out("ls-remote", "origin", "refs/pull/*/head")
-            break
+            return git_out(*args)
         except RuntimeError:
             if delay is None:
                 raise
             time.sleep(delay)
+
+
+def pull_heads():
+    """{commit: pull requests} of the latest commit of every pull request, also
+    of closed ones"""
     heads = {}
-    for line in refs.splitlines():
+    for line in git_request("ls-remote", "origin", "refs/pull/*/head").splitlines():
         sha, ref = line.split("\t")
         heads.setdefault(sha, []).append(int(ref.split("/")[2]))
     return heads
@@ -255,6 +285,7 @@ class GitHub:
 
     def __init__(self):
         self._access = {}
+        self._scheduled = {}
 
     def _run(self, args, body=None):
         for delay in (*RETRY_DELAYS, None):
@@ -284,6 +315,11 @@ class GitHub:
         pages = self._run(["api", "--paginate", "--slurp", f"repos/{REPO}/issues/{pr}/comments"])
         return [comment for page in pages for comment in page]
 
+    def recent_comments(self, since):
+        """The comments on all pull requests and issues that changed since a time"""
+        pages = self._run(["api", "--paginate", "--slurp", f"repos/{REPO}/issues/comments?since={since}&per_page=100"])
+        return [{**comment, "pr": int(comment["issue_url"].rsplit("/", 1)[1])} for page in pages for comment in page]
+
     def get_comment(self, comment_id):
         """The comment, or None when it was deleted. Other errors are raised so
         that a temporary failure does not create a second status comment"""
@@ -297,7 +333,25 @@ class GitHub:
     def pull_request(self, pr):
         """The current state of a pull request, which an event can be behind on"""
         p = self.api(f"repos/{REPO}/pulls/{pr}")
-        return {"open": p["state"] == "open", "base": p["base"]["ref"], "labels": [label["name"] for label in p["labels"]]}
+        return {"open": p["state"] == "open", "base": p["base"]["ref"], "labels": [label["name"] for label in p["labels"]],
+                "merged_at": p.get("merged_at")}
+
+    def last_scheduled_run(self, workflow, reported):
+        """When the last run that the schedule of a workflow started was
+        created. Runs in progress only count when they are this run or one of
+        those that `reported` a result: a run started by hand can finish while
+        a scheduled one waits. None when there is none or when GitHub does not
+        answer"""
+        if workflow not in self._scheduled:
+            runs = []
+            try:
+                runs = self.api(f"repos/{REPO}/actions/workflows/{workflow}/runs?event=schedule&per_page=10")["workflow_runs"]
+            except RuntimeError as error:
+                print(f"::warning title=The last run of {workflow} is unknown::Status comments show the next time of its schedule")
+                print(error)
+            self._scheduled[workflow] = runs
+        return next((r["created_at"] for r in self._scheduled[workflow]
+                     if r["status"] == "completed" or r["id"] == RUN_ID or r["id"] in reported), None)
 
     def create_comment(self, pr, body):
         return self.api(f"repos/{REPO}/issues/{pr}/comments", "POST", {"body": body})
@@ -342,7 +396,7 @@ class GitHub:
 
 
 # Metadata that records an event as {"at": time of the event, ...}
-EVENT_FIELDS = ("approved", "labeled_by", "pushed")
+EVENT_FIELDS = ("approved", "labeled_by", "pushed", "staged")
 
 
 def encode(data):
@@ -473,12 +527,13 @@ class Status:
 unconfirmed = []
 
 
-def confirm_writes(rounds=3):
+def confirm_writes(rounds=3, only=None):
     """Writes the updates of this run again where a parallel run overwrote them.
 
     Two runs that read a status comment before either writes it would otherwise
-    keep only the fields of the one that writes last. Called by the record and
-    deploy commands, whose fields are not recomputed by the next check."""
+    keep only the fields of the one that writes last. Called by the commands
+    that write fields which the next check does not compute again, `only` names
+    them when there are others."""
     for _ in range(rounds):
         if not unconfirmed:
             return
@@ -492,7 +547,7 @@ def confirm_writes(rounds=3):
                 status.load()
                 if token not in (status.data.get("revisions") or []):
                     print(f"A parallel run overwrote the status of #{status.pr}, writing it again")
-                    again() if again else status.save(updates)
+                    again() if again else status.save({k: v for k, v in updates.items() if not only or k in only})
     unconfirmed.clear()
 
 
@@ -523,8 +578,13 @@ def end_of_testing(data):
 
 def render(status):
     data, name, pr = status.data, status.cfg["name"], status.pr
-    deployed = data.get("deployed")
-    if not data.get("labeled") and not deployed:
+    deployed, staged = data.get("deployed"), data.get("staged") or {}
+    deploy_due, stage_due = due(status.gh, status.cfg, "deploy", data), due(status.gh, status.cfg, "stage", data)
+    # Without a stage run before it, the next deployment has what is staged.
+    # Otherwise the stage run merges all labeled pull requests again
+    is_staged = deploy_due < stage_due
+    goes_live = is_staged and staged.get("sha")
+    if data.get("final") == "merged" or not (data.get("labeled") or deployed or goes_live):
         return render_history(status)
 
     lines = []
@@ -542,19 +602,30 @@ def render(status):
     else:
         lines.append(f"🌐 Not yet deployed to {name}")
 
-    next_deploy = relative_time(next_cron(status.cfg["deploy_cron"], now()))
     check = data.get("check") or {}
     state = check.get("state")
+    # Worded so that it is still right when the time passes before the run starts
+    next_deploy = f"next deployment, due {relative_time(deploy_due)}"
     if not data.get("labeled"):
         why = end_of_testing(data)
-        lines.append(f"🕒 {why[0].upper()}{why[1:]}, no longer deployed after {next_deploy}")
-    elif state in LEFT_OUT_REASONS:
-        lines.append(f"❌ Not in the deployment {next_deploy}: {LEFT_OUT_REASONS[state]}")
-    elif state == "clean":
-        delta = f" ({check['delta']})" if check.get("delta") else ""
-        lines.append(f"🕒 Deploys {next_deploy} with {pr_commit(pr, check['sha'])}{delta}")
+        why = why[0].upper() + why[1:]
+        if goes_live:
+            lines.append(f"🕒 {why} after it was staged, the {next_deploy}, still includes {pr_commit(pr, staged['sha'])}")
+        else:
+            lines.append(f"🕒 {why}, no longer included in the {next_deploy}")
+    elif is_staged:
+        if staged.get("sha"):
+            lines.append(f"🕒 Staged with {pr_commit(pr, staged['sha'])} for the {next_deploy}")
+        else:
+            missing = "it is not on the staging branch" if staged and not staged["state"] else "it was not staged in time"
+            reason = LEFT_OUT_REASONS.get(staged.get("state"), missing)
+            lines.append(f"❌ Not in the {next_deploy}: {reason}")
+        # The commit is only shown when it is included
+        if state and (state != staged.get("state") or state == "clean" and check["sha"] != staged["sha"]):
+            following = next_cron(status.cfg["deploy_cron"], max(now(), deploy_due))
+            lines.append(render_queue(pr, check, f"deployment after it, due {relative_time(following)}"))
     else:
-        lines.append(f"🕒 Deploys {next_deploy}")
+        lines.append(render_queue(pr, check, next_deploy))
 
     text = "\\\n".join(lines)
     if not data.get("labeled"):
@@ -562,17 +633,17 @@ def render(status):
     if data.get("checking"):
         return f"{text}\n\n⏳ Checking for merge conflicts…"
 
-    items = []
+    items, before_stage = [], f"before the next staging run, due {relative_time(stage_due)}"
     if check.get("approve"):
         items.append(f"- [ ] Approve {pr_commit(pr, check['approve'])} for staging ({check['approve_note']})")
     conflict = check.get("conflict")
     if conflict:
         cause = "`develop`" if conflict["cause"] == "develop" else ", ".join(pr_link(p) for p in conflict["cause"])
-        items.append(f"- Resolve the merge conflict with {cause} before the next deployment, otherwise this pull request is left out of it")
+        items.append(f"- Resolve the merge conflict with {cause} {before_stage}, otherwise this pull request is left out")
     if check.get("snippets"):
         report = "; ".join(f"`{line}`" for line in check["snippets"][:3])
-        items.append(f"- Fix the [changelog snippet]({SNIPPET_GUIDE}) before the next deployment, otherwise this pull "
-                     f"request is left out of it. The changelog check reports: {report}")
+        items.append(f"- Fix the [changelog snippet]({SNIPPET_GUIDE}) {before_stage}, otherwise this pull "
+                     f"request is left out. The changelog check reports: {report}")
     for other in check.get("conflicted_by", []):
         items.append(f"- {pr_link(other)} conflicts with this pull request and is left out until it is resolved there")
 
@@ -583,11 +654,22 @@ def render(status):
         return f"{text}\n\n{'⏳ The next check tries again' if state == 'error' else '✅ No action needed'}"
     text += "\n\n⚠️ Action needed:\n\n" + "\n".join(items)
     if conflict:
-        text += "\n\n" + render_conflict(status.cfg, conflict)
+        text += "\n\n" + render_conflict(conflict)
     return text
 
 
-def render_conflict(cfg, conflict):
+def render_queue(pr, check, deployment):
+    """What a deployment includes according to the latest check"""
+    state = check.get("state")
+    if state in LEFT_OUT_REASONS:
+        return f"❌ Not in the {deployment}: {LEFT_OUT_REASONS[state]}"
+    if state != "clean":
+        return f"🕒 Waits for the {deployment}"
+    delta = f" ({check['delta']})" if check.get("delta") else ""
+    return f"🕒 {deployment[0].upper()}{deployment[1:]}, includes {pr_commit(pr, check['sha'])}{delta}"
+
+
+def render_conflict(conflict):
     if conflict["cause"] == "develop":
         commands = "git fetch origin develop\ngit merge origin/develop"
         advice = "Merge `develop` into this pull request and resolve the conflicts."
@@ -596,8 +678,7 @@ def render_conflict(cfg, conflict):
         advice = ("Merge the other pull request into this one and resolve the conflicts, or remove the label from one of them. "
                   "Pull requests that share commits are staged with a merge commit so that the resolution applies.")
     return (f"Red is what is staged before this pull request, green is this pull request:\n\n{conflict['lines']}\n\n"
-            f"<details><summary>How to resolve</summary>\n\n{advice} Changes are picked up until the next stage run "
-            f"{relative_time(next_cron(cfg['stage_cron'], now()))}.\n\n```sh\n{commands}\n# resolve the conflicts, commit and push\n```\n\n</details>")
+            f"<details><summary>How to resolve</summary>\n\n{advice}\n\n```sh\n{commands}\n# resolve the conflicts, commit and push\n```\n\n</details>")
 
 
 def render_history(status):
@@ -616,12 +697,55 @@ def render_history(status):
 
 
 def close_period(data, until):
-    """Moves the current deployment into the history"""
+    """Moves the current deployment into the history, unless it started later or
+    is already there: a parallel run can write a deployment again that another
+    run has just closed"""
     deployed = data.get("deployed")
     history = list(data.get("history", []))
-    if deployed:
+    closed = [(period["sha"], period["from"]) for period in history]
+    if deployed and deployed["since"] <= until and (deployed["sha"], deployed["since"]) not in closed:
         history.append({"sha": deployed["sha"], "from": deployed["since"], "to": until})
     return {"deployed": None, "history": history}
+
+
+def missed_removal(gh, status):
+    """The updates for a pull request that is not listed with the label while
+    its status comment does not show that, or shows it as deployed: the job that
+    records it failed, or it was merged after it lost its label"""
+    data = status.data
+    if not data.get("labeled") and not data.get("deployed"):
+        # A merged one that is still on the staging branch is already recorded
+        if data.get("final") == "merged" or not (data.get("staged") or {}).get("sha"):
+            return {}
+    current = gh.pull_request(status.pr)
+    if stageable(status.cfg, current):
+        return {}
+    if current["merged_at"]:
+        # Tested as part of develop from then on
+        return {"labeled": False, "checking": False, "final": "merged", **close_period(data, current["merged_at"])}
+    if not data.get("labeled"):
+        return {}
+    return {"labeled": False, "checking": False, **({} if current["open"] else {"final": "closed"})}
+
+
+def unlisted(gh, cfg, listed):
+    """The pull requests that are not listed with the label while their status
+    comment shows them as labeled, staged, or deployed. The staging branch does
+    not name all of them: they can be left out or taken out by hand"""
+    marker, found = status_marker(cfg), set()
+    try:
+        # Each stage and deploy run repeats this, so the last months are enough
+        comments = gh.recent_comments(iso(now() - timedelta(days=70)))
+    except RuntimeError as error:
+        print(f"Could not look for outdated status comments: {error}")
+        return found
+    for comment in comments:
+        if comment["pr"] not in listed and comment["user"]["login"] == BOT and comment["body"].startswith(marker):
+            match = DATA_RE.search(comment["body"])
+            data = json.loads(match[1]) if match else {}
+            if data.get("labeled") or data.get("deployed") or (data.get("staged") or {}).get("sha"):
+                found.add(comment["pr"])
+    return found
 
 
 #endregion
@@ -792,6 +916,75 @@ def contained_commit(sha, head):
     return next((commit for commit, _ in commits if commit in own), None)
 
 
+def included_prs(sha, labeled):
+    """`staged_prs` with the branches that were pushed by hand, given the latest
+    commits of the labeled pull requests as {pull request: commit}"""
+    included = staged_prs(sha, pull_heads())
+    for n, head in sorted(labeled.items()):
+        if n not in included and commit_available(head):
+            commit = contained_commit(sha, head)
+            # A commit that several pull requests share is attributed to the
+            # first one, the later ones are usually based on it
+            if commit and commit not in included.values():
+                included[n] = commit
+    return included
+
+
+def fetch_staging(cfg):
+    """The commit of the staging branch, None when the branch does not exist"""
+    # The pattern makes a branch that does not exist no error
+    branch = cfg["branch"]
+    git_request("fetch", "--quiet", "--prune", "origin", f"+refs/heads/{branch}*:refs/remotes/origin/{branch}*")
+    return git("rev-parse", "--quiet", "--verify", f"origin/{branch}", ok=(0, 1)).stdout.strip() or None
+
+
+def previous_result(staged, tip):
+    """Keeps the result of the last stage run when the branch gets another
+    commit, because a deployment that is in progress can have it. As the field
+    of the new record, which is empty when no result is known"""
+    if staged and staged["tip"] != tip and staged["state"]:
+        return {"previous": {k: staged[k] for k in ("tip", "at", "state")}}
+    previous = (staged or {}).get("previous")
+    return {"previous": previous} if previous else {}
+
+
+def staged_by_run(status, state, sha, tip):
+    """What a stage run records about a pull request"""
+    return {"state": state, "sha": sha, "tip": tip, "at": iso(now()), "run": RUN_ID, **previous_result(status.data.get("staged"), tip)}
+
+
+def staged_now(status, tip, included, known=None):
+    """What the staging branch has of a pull request, given its commit and the
+    `included_prs`. The branch tells which commit, also after changes by hand.
+    Why there is none is only known from the stage run that made the branch.
+
+    Keeps the time of that run, so that this does not replace what a later stage
+    run writes in the meantime. `known` is the result of a stage run, by default
+    the last one"""
+    known, sha = known or status.data.get("staged"), included.get(status.pr)
+    if known and known["tip"] != tip:
+        made = tip and commit_available(known["tip"]) and is_ancestor(known["tip"], tip)
+        # A stage run that left out everything pushed a commit of develop, which
+        # branches of later develop commits have too
+        if made and is_ancestor(known["tip"], "origin/develop"):
+            made = git_out("merge-base", tip, "origin/develop") == known["tip"]
+        if not made:
+            known = {"tip": tip, "at": known["at"], "state": None, **previous_result(known, tip)}
+    if sha:
+        return {"tip": tip, "at": "", **(known or {}), "state": "clean", "sha": sha}
+    if not known:
+        return None
+    return {**known, "state": "taken out" if known["state"] == "clean" else known["state"], "sha": None}
+
+
+def deployed_state(status, tip, included):
+    """The state of a pull request in the stage run that made a deployment. The
+    branch may have been staged again since the deployment started"""
+    previous = (status.data.get("staged") or {}).get("previous")
+    state = (staged_now(status, tip, included) or {}).get("state")
+    return state or previous and staged_now(status, tip, included, previous)["state"]
+
+
 #endregion
 
 #region Commands
@@ -958,8 +1151,9 @@ def mentions(status, c, author):
     return ("|".join(keys), [user for group in users for user in group], "; ".join(reasons)), updates
 
 
-def report_check(gh, cfg, status, c, author):
-    """Writes the result of a check to a status comment and returns its URL"""
+def report_check(gh, cfg, status, c, author, staged):
+    """Writes the result of a check and what is staged to a status comment and
+    returns its URL"""
     if c["state"] == "error":
         # Keeps what is known, so that the next check does not report it as new
         c = {**(status.data.get("check") or {}), **c}
@@ -980,11 +1174,74 @@ def report_check(gh, cfg, status, c, author):
     # the current state, because record jobs can finish in any order
     notify, updates = mentions(status, c, author)
     updates.update(check=c, checking=False)
+    if staged:
+        updates["staged"] = staged
     if "labeled" not in status.data:
         updates["labeled"] = True
     elif status.data["labeled"] is False and not status.data.get("final") and stageable(cfg, gh.pull_request(status.pr)):
         updates.update(labeled=True, removed=None)
     return status.save(updates, notify)
+
+
+def push_staging(gh, cfg, listed):
+    """Pushes HEAD to the staging branch and updates the pull requests that were
+    staged before or are shown as such, and are no longer labeled. Returns the
+    pushed commit"""
+    branch = cfg["branch"]
+    old, tip = git("rev-parse", "--quiet", "--verify", f"origin/{branch}", ok=(0, 1)).stdout.strip(), git_out("rev-parse", "HEAD")
+    git("push", "origin", f"HEAD:refs/heads/{branch}", "--force")
+
+    def take_out(n, attempt=0):
+        status = Status(gh, cfg, n).load()
+        if status.id:
+            status.save({**missed_removal(gh, status), "staged": staged_by_run(status, "unlabeled", None, tip)},
+                        attempt=attempt, again=partial(take_out, n))
+
+    for n in sorted((set(staged_prs(old) if old else {}) | unlisted(gh, cfg, listed)) - set(listed)):
+        with guarded(n):
+            take_out(n)
+    return tip
+
+
+def read_staging(cfg, labeled):
+    """The commit of the staging branch and its `included_prs`, None when git
+    does not answer. The job then fails, but the checks are still reported"""
+    try:
+        tip = fetch_staging(cfg)
+        return tip, included_prs(tip, labeled) if tip else {}
+    except RuntimeError as error:
+        failures.append(f"{cfg['branch']}: {error}")
+        print("::error title=The staging branch could not be read::Status comments may show outdated staged commits")
+        print(error)
+        return None
+
+
+def load_unlisted(gh, cfg, listed):
+    statuses = []
+    for n in sorted(unlisted(gh, cfg, listed)):
+        with guarded(n):
+            statuses.append(Status(gh, cfg, n).load())
+    return statuses
+
+
+def refresh_unlisted(gh, cfg, statuses, labeled, on_branch):
+    """Corrects the pull requests that lost their label, given `load_unlisted`
+    and what `read_staging` returned after it for the `labeled` ones"""
+    def refresh_again(n, attempt=0):
+        status = Status(gh, cfg, n).load()
+        refresh(status, read_staging(cfg, labeled), attempt)
+
+    def refresh(status, on_branch, attempt=0):
+        updates = missed_removal(gh, status)
+        staged = staged_now(status, *on_branch) if on_branch else None
+        if staged and staged != status.data.get("staged"):
+            updates["staged"] = staged
+        if updates:
+            status.save(updates, attempt=attempt, again=partial(refresh_again, status.pr))
+
+    for status in statuses:
+        with guarded(status.pr):
+            refresh(status, on_branch)
 
 
 def check(gh, cfg, mode="check", push=False, event=("", {})):
@@ -993,7 +1250,7 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
     if not relevant(cfg, name, payload):
         print(f"The event does not concern {cfg['label']}")
         return
-    branch, label = cfg["branch"], cfg["label"]
+    label = cfg["label"]
     summary = open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8")
     summary.write(f"### Pull requests labeled `{label}`\n")
 
@@ -1005,7 +1262,10 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
         print("No pull requests found")
         # The staging branch still follows develop
         if mode == "stage" and push:
-            git("push", "origin", f"HEAD:{branch}", "--force")
+            push_staging(gh, cfg, [])
+        else:
+            others = load_unlisted(gh, cfg, [])
+            refresh_unlisted(gh, cfg, others, {}, read_staging(cfg, {}))
         return
 
     # The heads are taken from the fetch, the listed heads may be outdated
@@ -1092,8 +1352,15 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
 
     if mode == "stage":
         git("reset", "--quiet", "--hard", head)
-        if push:
-            git("push", "origin", f"HEAD:{branch}", "--force")
+    pushed = mode == "stage" and push
+    if pushed:
+        tip = push_staging(gh, cfg, checks)
+    else:
+        # After the status comments were read, so that the branch is not older
+        others = load_unlisted(gh, cfg, checks)
+        heads = {p["number"]: p["head"] for p in prs}
+        on_branch = read_staging(cfg, heads)
+        refresh_unlisted(gh, cfg, others, heads, on_branch)
 
     conflicts, snippets, unapproved, unmergeable = [], [], [], []
     for p in prs:
@@ -1104,7 +1371,9 @@ def check(gh, cfg, mode="check", push=False, event=("", {})):
             # Without the status comment that could not be read, a new one
             # would lose the approval and the history
             if n in statuses:
-                url = report_check(gh, cfg, statuses[n], c, p["author"])
+                staged = (staged_by_run(statuses[n], c["state"], c["sha"] if c["state"] == "clean" else None, tip) if pushed
+                          else staged_now(statuses[n], *on_branch) if on_branch else None)
+                url = report_check(gh, cfg, statuses[n], c, p["author"], staged)
 
         line = f"[#{n}]({REPO_URL}/pull/{n}): {p['title']}"
         if c.get("state") == "clean":
@@ -1145,58 +1414,81 @@ def deploy(gh, cfg, result, staging, deployed_sha, previous, manual_by):
     if result == "success" and deployed_sha and commit_available(deployed_sha):
         # The same when the report is run again
         t = iso(parse_time(git_out("show", "--no-patch", "--format=%cI", deployed_sha)))
-    staging = staging or git_out("rev-parse", f"origin/{branch}")
-    heads = pull_heads()
-    included = staged_prs(staging, heads)
-    before = staged_prs(previous, heads) if previous and commit_available(previous) else {}
+    deploy_branch = branch.replace("staging/", "deploy/", 1)
+    live = git_request("ls-remote", "origin", f"refs/heads/{deploy_branch}").split("\t")[0]
+    outdated = result == "success" and live not in ("", deployed_sha)
+    if outdated:
+        print(f"{deploy_branch} has a later deployment than the one of this report")
+    staging = staging or fetch_staging(cfg)
     labeled = {p["number"]: p for p in gh.list_prs(label)}
-    for n, p in sorted(labeled.items()):
-        if n not in included and commit_available(p["head"]):
-            commit = contained_commit(staging, p["head"])
-            # A commit that several pull requests share is attributed to the
-            # first one, the later ones are usually based on it
-            if commit and commit not in included.values():
-                included[n] = commit
+    listed = {n: p["head"] for n, p in labeled.items()}
+    included = included_prs(staging, listed)
+    before = staged_prs(previous, pull_heads()) if previous and commit_available(previous) else {}
 
-    def report(n, attempt=0):
-        status = Status(gh, cfg, n, labeled.get(n, {}).get("author")).load()
+    def load(n):
+        return Status(gh, cfg, n, labeled.get(n, {}).get("author")).load()
+
+    def read_branch():
+        # After the status comments were read, so that the branch is not older.
+        # It may have been staged again since this deployment started
+        tip = fetch_staging(cfg)
+        return tip, included if tip == staging else included_prs(tip, listed) if tip else {}
+
+    def report_again(n, attempt=0):
+        status = load(n)
+        report(n, status, *read_branch(), attempt)
+
+    def report(n, status, tip, on_branch, attempt=0):
         if not status.id and n not in labeled:
             return
-        data, notify = status.data, None
+        fixes = missed_removal(gh, status) if n not in labeled else {}
+        staged = staged_now(status, tip, on_branch)
+        if staged != status.data.get("staged"):
+            fixes["staged"] = staged
+        data, notify, updates = {**status.data, **fixes}, None, {}
         deployed = data.get("deployed")
-        if result == "success":
-            # Reports can finish in any order and can be run again
-            reported = [(data.get(field) or {}).get("at", "") for field in ("deployed", "left_out")]
-            if max(reported + [period["to"] for period in data.get("history", [])]) > t:
-                return
+        # Reports can finish in any order and can be run again. This one may also
+        # have been overtaken since it looked at the deploy branch
+        reported = [(data.get(field) or {}).get("at", "") for field in ("deployed", "left_out")]
+        later = max(reported + [period["to"] for period in data.get("history", [])]) > t
+        # The merge ended the testing
+        if data.get("final") == "merged" or outdated or result == "success" and later:
+            pass
+        elif result == "success":
             if n in included:
-                # The merge ended the testing
-                if data.get("final") == "merged":
-                    return
                 sha = included[n]
                 updates = close_period(data, t) if deployed and deployed["sha"] != sha else {}
                 since = deployed["since"] if deployed and deployed["sha"] == sha else t
-                updates.update(deployed={"sha": sha, "deploy_sha": deployed_sha, "at": t, "by": manual_by or None, "since": since},
+                updates.update(deployed={"sha": sha, "deploy_sha": deployed_sha, "at": t, "by": manual_by or None, "since": since, "run": RUN_ID},
                                failed=None, left_out=None)
             else:
                 updates = {**close_period(data, t), "failed": None}
                 if data.get("labeled"):
-                    state = (data.get("check") or {}).get("state")
-                    updates["left_out"] = {"reason": LEFT_OUT_REASONS.get(state, "it was not on the staging branch"), "at": t}
+                    # From the stage run that made this deployment, the pull
+                    # request may have changed since
+                    state = deployed_state(status, staging, included)
+                    reason = LEFT_OUT_REASONS.get(state, "it was not on the staging branch")
+                    updates["left_out"] = {"reason": reason, "at": t, "run": RUN_ID}
                     if state == "conflict":
                         approver = (data.get("approved") or {}).get("by")
                         notify = (f"left-out:{staging}", [status.author, approver],
                                   "this pull request was left out of the deployment because of a merge conflict")
-        elif n in included:
+        # Not when this report was started again after a later deployment
+        elif n in included and all((data.get(field) or {}).get("run", 0) <= RUN_ID for field in ("deployed", "left_out")):
             reason = "tests failed" if result == "tests" else "the deploy run failed"
             updates = {"failed": {"reason": reason, "at": t, "run": RUN_URL}}
-        else:
-            return
-        status.save(updates, notify, attempt=attempt, again=partial(report, n))
+        updates = {**fixes, **updates}
+        if updates:
+            status.save(updates, notify, attempt=attempt, again=partial(report_again, n))
 
-    for n in sorted(set(included) | set(before) | set(labeled)):
+    statuses = {}
+    for n in sorted(set(included) | set(before) | set(labeled) | unlisted(gh, cfg, labeled)):
         with guarded(n):
-            report(n)
+            statuses[n] = load(n)
+    tip, on_branch = read_branch()
+    for n, status in statuses.items():
+        with guarded(n):
+            report(n, status, tip, on_branch)
 
     # Before the check, which computes its own fields again each time
     confirm_writes()
@@ -1263,6 +1555,8 @@ def main(argv=None):
 
     if args.command == "stage":
         check(gh, cfg, "stage", args.push)
+        # The next check computes the other fields again
+        confirm_writes(only=("staged",))
     elif args.command == "check":
         check(gh, cfg, event=load_event())
     elif args.command == "record":

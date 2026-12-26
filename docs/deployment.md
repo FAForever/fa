@@ -114,6 +114,10 @@ The labels are defined in [staging-labels.json](https://github.com/FAForever/fa/
 - FAF Beta Balance: staged on the 1st of every month at 22:00 and deployed at 23:00
 - FAF Develop: staged every Thursday at 20:00 and deployed at 21:00
 
+GitHub starts scheduled workflows late, often by many hours, and each workflow on its own. The status comments show when a run is due. A time that has passed stays due until its run finishes, which the comments read from the run history of the workflow.
+
+What is staged is what gets deployed. After the staging workflow ran, a pull request can no longer be added to, changed in, or removed from the deployment that follows, unless you run the staging workflow again or [change the staging branch by hand](#staging). Until then, the status comment shows what the staging branch has and, when it differs, what the deployment after it includes. A change by hand shows after the next check.
+
 Pull requests are squash merged. Pull requests that share commits with another labeled pull request are merged with a merge commit instead, see the conflicts below. The deployment workflow runs the tests on the staging branch, including the labeled pull requests, before it deploys.
 
 **Approval**: adding the label approves the commit that the pull request is at in that moment, when the member who adds it has write access. Later commits are only included when the author of the pull request has write access to this repository. For other authors, the status comment shows a checkbox to approve the latest commit, which only works for members with write access. This prevents unreviewed changes from reaching players. If the approved commit no longer exists, for example because the branch was force pushed, the pull request is left out until the latest commit is approved.
@@ -121,7 +125,7 @@ Pull requests are squash merged. Pull requests that share commits with another l
 **Status comments**: the [check workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/check-staging-labels.yaml) keeps a status comment on each labeled pull request up to date. It runs when a label is added or removed, when a labeled pull request receives commits or changes its base branch, when the approval checkbox is ticked, and when `develop` changes. The staging and deployment workflows update it too. The comment shows:
 
 - the deployment: ✅ what is live and since when, 🌐 not deployed yet, or ❌ why the last deployment failed or left the pull request out
-- the queue: 🕒 when the next scheduled deployment is and which commit it includes, or ❌ why it is not included
+- the queue: 🕒 when the next scheduled deployment is due and which commit it includes, or ❌ why it is not included
 - the actionable items: ✅ when there is nothing to do, ⚠️ with approvals, merge conflicts and invalid changelog snippets otherwise. A merge conflict shows the conflicting lines and how to resolve it
 
 The comment is reposted with a mention to notify:
@@ -132,13 +136,13 @@ The comment is reposted with a mention to notify:
 - the author and whoever approved last, when a change to `develop` or another pull request causes a merge conflict, or when the pull request is left out of a deployment because of a merge conflict
 - the author and whoever approved last, when someone else removes the label or changes the base branch away from `develop`
 
-When the label is removed or the pull request is merged, the comment shows which commits were deployed, when, and for how long in total. A pull request that is deployed when its label is removed stays deployed until the next deployment. Merging a pull request into `develop` removes its label. Adding the label again continues the history. Only pull requests that target `develop` are staged: one that is retargeted to another branch counts as removed until it targets `develop` again.
+When the label is removed or the pull request is merged, the comment shows which commits were deployed, when, and for how long in total. A pull request that is deployed when its label is removed stays deployed until the next deployment. One that is already staged is still deployed once, except that a merged pull request counts as part of `develop` from then on. Merging a pull request into `develop` removes its label. Adding the label again continues the history. Only pull requests that target `develop` are staged: one that is retargeted to another branch counts as removed until it targets `develop` again.
 
-**Failed runs**: when GitHub does not answer a request about one pull request, the others are still updated and the run ends as failed. When a staging run can not read whether the commits of a pull request are approved, it leaves that pull request out. When only the status comment can not be written, the pull request is still staged. Run the failed job again: events are recorded with the time that they happened, so running an old job again never undoes a later approval or removal. Run a failed `Report to labeled pull requests` job again before the next deployment.
+**Failed runs**: when GitHub does not answer a request about one pull request, the others are still updated and the run ends as failed. When a staging run can not read whether the commits of a pull request are approved, it leaves that pull request out. When only the status comment can not be written, the pull request is still staged. Run the failed job again: events are recorded with the time that they happened, so running an old job again never undoes a later approval or removal. Run a failed `Report to labeled pull requests` job again before the next deployment; a report that a later deployment replaced does not record its deployment. Later runs also correct the comments of pull requests whose removal was not recorded.
 
 The comments are written with the `GITHUB_TOKEN` and show as `github-actions[bot]`. The times of the next stage run and deployment are read from the schedules of the workflows that [staging-labels.json](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/staging-labels.json) names, and the game type name from the label.
 
-**Conflicts**: pull requests that do not merge cleanly are left out and reported in the status comment, the run summary and as a warning on the workflow run. Changes are picked up until the staging workflow runs, the status comment shows when that is.
+**Conflicts**: pull requests that do not merge cleanly are left out and reported in the status comment, the run summary and as a warning on the workflow run. Changes are picked up until the staging workflow runs, the status comment shows when that is due.
 
 - A conflict with `develop`: merge `develop` into the pull request and resolve the conflicts.
 - A conflict with another labeled pull request: the pull request with the higher number is left out. Merge the other pull request into yours and resolve the conflicts, or remove the label from one of them. Pull requests that share commits are merged with a merge commit so that your resolution applies.
