@@ -165,6 +165,27 @@ function GetLastRoster()
     return Prefs.GetFromCurrentProfile(LastRosterKey) or {}
 end
 
+--- The prefs key holding the closed seats of the last launched game.
+local LastClosedSeatsKey = "customlobby_last_closed_seats"
+
+--- The closed seats of the last launched game.
+---@class UICustomLobbyClosedSeats
+---@field ScenarioFile FileName | false       # the map they belong to
+---@field Seats { Slot: number, SpawnMex: boolean }[]   # SpawnMex = closed, with extra mass on an adaptive map
+
+--- Saves the last launched game's closed seats (overwrites the previous ones).
+---@param closed UICustomLobbyClosedSeats
+function SaveLastClosedSeats(closed)
+    Prefs.SetToCurrentProfile(LastClosedSeatsKey, closed)
+    SavePreferences()
+end
+
+--- The last launched game's closed seats, or nil when none were saved.
+---@return UICustomLobbyClosedSeats | nil
+function GetLastClosedSeats()
+    return Prefs.GetFromCurrentProfile(LastClosedSeatsKey)
+end
+
 --- The prefs key holding each map's own option values from its last launch (Story 186), keyed by
 --- the map without its version, so a newer version of the same map gets them too.
 local MapOptionsKey = "customlobby_map_options"

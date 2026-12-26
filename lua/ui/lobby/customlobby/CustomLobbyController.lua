@@ -44,6 +44,7 @@ local CustomLobbyCpuTest = import("/lua/ui/lobby/customlobby/customlobbycputest.
 local CustomLobbySession = import("/lua/ui/lobby/customlobby/customlobbysession.lua")
 local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 local CustomLobbyPresets = import("/lua/ui/lobby/customlobby/customlobbypresets.lua")
+local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobbychatmodel.lua")
 
 --- The live lobby object, set by the first engine callback. UI-triggered intents
@@ -238,7 +239,7 @@ end
 ---@return boolean
 local function IsOpenSlot(slot)
     local session = CustomLobbySessionModel.GetSingleton()
-    if type(slot) ~= 'number' or slot < 1 or slot > session.SlotCount() then
+    if not CustomLobbyRules.IsWholeNumber(slot) or slot < 1 or slot > session.SlotCount() then
         return false
     end
     return not CustomLobbyLaunchModel.GetSingleton().Players[slot]() and not session.ClosedSlots()[slot]
@@ -360,6 +361,13 @@ local function SwapSlots(instance, slotA, slotB)
     end
 end
 
+--- Whether `color` is one of the game's player colours.
+---@param color any
+---@return boolean
+local function IsPlayerColor(color)
+    return CustomLobbyRules.IsColor(color, table.getn(import("/lua/gamecolors.lua").GameColors.PlayerColors))
+end
+
 --- Whether `color` (a PlayerColor index) is already used by a seated player other than `exceptSlot`.
 --- Colours are scarce — two players can't share one — so a colour change is rejected if taken.
 ---@param color number
@@ -408,7 +416,6 @@ end
 ---@param spot number | nil
 ---@return number[] | nil
 local function AllowedFactionsForSpot(spot)
-    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
     local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
     return CustomLobbyRules.AllowedFactions(scenario and scenario.Info, spot)
 end
@@ -437,17 +444,17 @@ local function ApplyFactions(instance, slot, factions)
 end
 
 --- Host-side: applies a colour to the player in `slot` (both PlayerColor + ArmyColor) and re-broadcasts.
---- Rejected (logged) if the colour is already taken by another seated player, or the slot is empty.
+--- Rejected (logged) if the colour doesn't exist or another seated player has it, or the slot is empty.
 ---@param instance UICustomLobbyInstance
 ---@param slot number | nil
 ---@param color number
 local function ApplyColor(instance, slot, color)
     local launch = CustomLobbyLaunchModel.GetSingleton()
-    if not (slot and launch.Players[slot]() and type(color) == 'number') then
+    if not (slot and launch.Players[slot]()) then
         return
     end
-    if IsColorTaken(color, slot) then
-        WARN("CustomLobby: colour " .. tostring(color) .. " is already taken; ignoring")
+    if not IsPlayerColor(color) or IsColorTaken(color, slot) then
+        WARN("CustomLobby: colour " .. tostring(color) .. " is already taken or doesn't exist; ignoring")
         -- re-broadcast the authoritative players so a client that applied this colour optimistically
         -- reverts to its real one — the rejection otherwise sends nothing back to reconcile it
         BroadcastPlayers(instance)
@@ -465,7 +472,12 @@ end
 ---@param team number
 local function ApplyTeam(instance, slot, team)
     local launch = CustomLobbyLaunchModel.GetSingleton()
-    if not (slot and launch.Players[slot]() and type(team) == 'number') then
+    if not (slot and launch.Players[slot]()) then
+        return
+    end
+    if not CustomLobbyRules.IsTeam(team) then
+        WARN("CustomLobby: team " .. tostring(team) .. " doesn't exist; ignoring")
+        BroadcastPlayers(instance)      -- reverts what the client applied optimistically
         return
     end
     CustomLobbyLaunchModel.SetPlayerField(launch, slot, 'Team', team)
@@ -792,7 +804,6 @@ end
 ---@return { PL: number, MEAN: number, DEV: number }
 local function AIRatingFields(key, gameOptions)
     local CustomLobbyAITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
-    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
     if not gameOptions then
         local OptionUtil = import("/lua/ui/optionutil.lua")
         gameOptions = OptionUtil.SeedDefaults(OptionUtil.GetLobbyOptions(), CustomLobbyLaunchModel.GetSingleton().GameOptions())
@@ -1155,7 +1166,7 @@ end
 
 --- What `LaunchWith` captured for the rehost, waiting for the engine to confirm the launch; false
 --- when nothing is pending.
----@type { Setup: UICustomLobbySetupSnapshot, Roster: UICustomLobbyRosterSeat[], ScenarioFile: FileName | false, MapOptions: table | false } | false
+---@type { Setup: UICustomLobbySetupSnapshot, Roster: UICustomLobbyRosterSeat[], ClosedSeats: UICustomLobbyClosedSeats, ScenarioFile: FileName | false, MapOptions: table | false } | false
 PendingLaunchSave = false
 
 --- Writes the pending rehost capture now that the game has launched (Stories 148, 186, 187).
@@ -1169,6 +1180,7 @@ function SaveLaunchedGame()
     local ok, err = pcall(function()
         CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, pending.Setup)
         CustomLobbyPresets.SaveLastRoster(pending.Roster)
+        CustomLobbyPresets.SaveLastClosedSeats(pending.ClosedSeats)
         if pending.MapOptions then
             CustomLobbyPresets.SaveMapOptions(pending.ScenarioFile, pending.MapOptions)
         end
@@ -1225,6 +1237,22 @@ function ProcessAddPlayer(instance, data)
         TurnAwayPeer(instance, data.SenderID, name, mismatch,
             name .. " could not join: " .. mismatch .. ". If a new game version was just released, rehost.")
         return
+    end
+
+    -- a description that can't be used would raise errors in everyone's rows, and in the launched game
+    local malformed = CustomLobbyRules.MalformedField(player)
+    if malformed then
+        TurnAwayPeer(instance, data.SenderID, name, "your player info is invalid (" .. malformed .. ")",
+            name .. " could not join: their player info is invalid (" .. malformed .. ").")
+        return
+    end
+    player.Human = true
+    player.Team = CustomLobbyRules.IsTeam(player.Team) and player.Team or 1
+    player.Factions = CustomLobbyLaunchModel.NormalizeFactions(player.Factions)
+    player.Faction = CustomLobbyLaunchModel.RepresentativeFaction(player.Factions)
+    if not IsPlayerColor(player.PlayerColor) then
+        player.PlayerColor = nil        -- the seat's own, or the first free one
+        player.ArmyColor = nil
     end
 
     -- an active sim mod the peer hasn't installed desyncs the match too (Stories 109, 140); the
@@ -1497,6 +1525,7 @@ local function LaunchWith(instance, gameConfiguration)
     PendingLaunchSave = {
         Setup = BuildSetupSnapshot(),
         Roster = BuildRosterSnapshot(),
+        ClosedSeats = BuildClosedSeatsSnapshot(),
         ScenarioFile = CustomLobbyLaunchModel.GetSingleton().ScenarioFile(),
         MapOptions = CustomLobbyLocalModel.GetSingleton().IsHost() and CurrentMapOptions() or false,
     }
@@ -2666,7 +2695,6 @@ end
 local function ApplyPenguinBalance(playerOptions)
     local CustomLobbySlotsDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyslotsderivedmodel.lua")
     local CustomLobbyBalancer = import("/lua/ui/lobby/customlobby/customlobbybalancer.lua")
-    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 
     local teams = CustomLobbySlotsDerivedModel.GetTeams()
     if not (teams and teams.Mode and teams.Resolved and CustomLobbyRules.IsPositionalMode(teams.Mode)) then
@@ -2712,7 +2740,6 @@ end
 ---@param gameOptions table
 ---@return table<number, UICustomLobbyPlayer>
 local function ApplyTeamsAndSpawns(playerOptions, gameOptions)
-    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
     local CustomLobbySpawns = import("/lua/ui/lobby/customlobby/customlobbyspawns.lua")
     local CustomLobbyScenarioDerivedModel = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua")
     local launch = CustomLobbyLaunchModel.GetSingleton()
@@ -2847,7 +2874,6 @@ end
 local function BuildGameConfiguration(instance)
     local OptionUtil = import("/lua/ui/optionutil.lua")
     local CustomLobbyMapCatalog = import("/lua/ui/lobby/customlobby/mapselect/customlobbymapcatalog.lua")
-    local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
     local Factions = import("/lua/factions.lua").Factions
     local factionCount = table.getn(Factions)
     local launch = CustomLobbyLaunchModel.GetSingleton()
@@ -3380,6 +3406,44 @@ function BuildRosterSnapshot()
     return roster
 end
 
+--- Reads which seats are closed into a serializable table (what a rehost closes again). Pure read.
+---@return UICustomLobbyClosedSeats
+function BuildClosedSeatsSnapshot()
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local session = CustomLobbySessionModel.GetSingleton()
+    local spawnMex = launch.SpawnMex()
+    local seats = {}
+    for slot, closed in session.ClosedSlots() do
+        if closed and slot <= session.SlotCount() then
+            table.insert(seats, { Slot = slot, SpawnMex = spawnMex[slot] and true or false })
+        end
+    end
+    return { ScenarioFile = launch.ScenarioFile(), Seats = seats }
+end
+
+--- Host-side: closes the seats that were closed in the last game, unless somebody sits there now. Does
+--- nothing on another map (the last one may not be installed any more), where the numbers mean other spots.
+---@param instance UICustomLobbyInstance
+---@param last UICustomLobbyClosedSeats | nil
+local function RestoreClosedSeats(instance, last)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    if not last or last.ScenarioFile ~= launch.ScenarioFile() then
+        return
+    end
+    local session = CustomLobbySessionModel.GetSingleton()
+    local closed, spawnMex = {}, {}
+    for _, seat in last.Seats do
+        if seat.Slot <= session.SlotCount() and not launch.Players[seat.Slot]() then
+            closed[seat.Slot] = true
+            spawnMex[seat.Slot] = seat.SpawnMex or nil
+        end
+    end
+    session.ClosedSlots:Set(closed)
+    launch.SpawnMex:Set(spawnMex)
+    BroadcastSessionState(instance)
+    BroadcastLaunchInfo(instance)
+end
+
 --- The seats of the game being rehosted, by human owner id; empty outside a rehost. Host-side,
 --- set by `RequestRehost`, read when a returning player joins (`RehostSeatFor`).
 ---@type table<UILobbyPeerId, number>
@@ -3414,8 +3478,8 @@ function RehostSeatFor(instance, ownerId)
 end
 
 --- The host restores the last launched game: its map, options, mods and restrictions (the reserved
---- `lastGame` preset), its AIs in their seats with their faction / team / colour, and the host's own
---- seat; players who return are put back in their seats as they join (Stories 25, 148, 172). Backs
+--- `lastGame` preset), its AIs in their seats with their faction / team / colour, its closed seats, and
+--- the host's own seat; players who return are put back in their seats as they join (Stories 25, 148, 172). Backs
 --- the action bar's Rehost button and the `/rehost` command-line argument the FAF client passes.
 function RequestRehost()
     local instance = LobbyInstance
@@ -3442,18 +3506,36 @@ function RequestRehost()
     local launch = CustomLobbyLaunchModel.GetSingleton()
     local localId = localModel.LocalPeerId()
     local AITypes = import("/lua/ui/lobby/customlobby/customlobbyaitypes.lua")
+
+    -- a seat closed since then may be somebody's old one; those of the last game are closed at the end
+    local lastClosedSeats = CustomLobbyPresets.GetLastClosedSeats()
+    if lastClosedSeats and lastClosedSeats.ScenarioFile == launch.ScenarioFile() then
+        CustomLobbySessionModel.GetSingleton().ClosedSlots:Set({})
+    end
+
+    -- who has a seat now: moving one player back can put another among the observers for a moment
+    local roster = CustomLobbyPresets.GetLastRoster()
+    local seated = {}
     RehostSeats = {}
-    for _, seat in CustomLobbyPresets.GetLastRoster() do
+    for _, seat in roster do
         if seat.Human then
             RehostSeats[seat.OwnerID] = seat.Slot
-            -- the host, and anyone already here (an in-lobby rehost), moves back now
-            if FindSlotForOwner(seat.OwnerID) and FindSlotForOwner(seat.OwnerID) ~= seat.Slot then
-                local slot = RehostSeatFor(instance, seat.OwnerID)
-                if slot then
-                    TakeSlot(instance, seat.OwnerID, slot)
-                end
+            seated[seat.OwnerID] = FindSlotForOwner(seat.OwnerID) and true or nil
+        end
+    end
+
+    -- the people first: the host starts in the first seat, which may have been an AI's
+    for _, seat in roster do
+        -- the host, and anyone already here (an in-lobby rehost), moves back now
+        if seat.Human and seated[seat.OwnerID] and FindSlotForOwner(seat.OwnerID) ~= seat.Slot then
+            local slot = RehostSeatFor(instance, seat.OwnerID)
+            if slot then
+                TakeSlot(instance, seat.OwnerID, slot)
             end
-        else
+        end
+    end
+    for _, seat in roster do
+        if not seat.Human then
             local aiType = AITypes.FindAIType(seat.AIPersonality)
             if aiType and IsOpenSlot(seat.Slot) then
                 local ai = BuildAIPlayer(aiType, seat.Slot)
@@ -3471,6 +3553,7 @@ function RequestRehost()
         end
     end
     BroadcastPlayers(instance)
+    RestoreClosedSeats(instance, lastClosedSeats)
     LOG("CustomLobby: rehosted the last game (host " .. tostring(localId) .. ")")
     BroadcastSystemNotice(instance, "Host restored the last game: map, options, mods and seats.")
 end
@@ -3484,6 +3567,7 @@ function CopyLobby()
     local ok, err = pcall(function()
         CustomLobbyPresets.SavePreset(CustomLobbyPresets.LastGamePresetName, BuildSetupSnapshot())
         CustomLobbyPresets.SaveLastRoster(BuildRosterSnapshot())
+        CustomLobbyPresets.SaveLastClosedSeats(BuildClosedSeatsSnapshot())
     end)
     if not ok then
         WARN("CustomLobby: failed to copy the lobby — " .. tostring(err))

@@ -32,6 +32,68 @@
 local Factions = import("/lua/factions.lua").Factions
 
 -------------------------------------------------------------------------------
+--#region What a peer may send
+--
+-- A peer describes itself when it joins, and asks for a colour and a team. Nothing of that can be trusted:
+-- a value that doesn't exist would reach everyone's rows, and the game.
+
+--- The backend numbers of the teams: 1 = no team, 2..9 = teams 1..8.
+local LastTeam = 9
+
+---@param value any
+---@return boolean
+local function IsNumber(value)
+    return type(value) == 'number' and value == value      -- the second check drops a NaN
+end
+
+---@param value any
+---@return boolean
+function IsWholeNumber(value)
+    return IsNumber(value) and math.floor(value) == value
+end
+
+---@param team any
+---@return boolean
+function IsTeam(team)
+    return IsWholeNumber(team) and team >= 1 and team <= LastTeam
+end
+
+---@param color any
+---@param colorCount number    # how many player colours the game has
+---@return boolean
+function IsColor(color, colorCount)
+    return IsWholeNumber(color) and color >= 1 and color <= colorCount
+end
+
+--- The fields a joining player always sends, and the ones it may leave out, by type.
+local RequiredFields = { PlayerName = 'string', MEAN = 'number', DEV = 'number', NG = 'number', PL = 'number' }
+local OptionalFields = {
+    Factions = 'table', PlayerClan = 'string', Country = 'string', DIV = 'string', SUBDIV = 'string',
+    Avatar = 'string', Party = 'number',
+}
+
+--- The first field of a joining player's description that can't be used, or nil when all are fine. A team, colour
+--- or faction that doesn't exist is no reason to turn a player away: the host replaces it.
+---@param player table
+---@return string | nil
+function MalformedField(player)
+    for field, kind in RequiredFields do
+        if type(player[field]) ~= kind or player[field] ~= player[field] then
+            return field
+        end
+    end
+    for field, kind in OptionalFields do
+        local value = player[field]
+        if value ~= nil and (type(value) ~= kind or value ~= value) then
+            return field
+        end
+    end
+    return nil
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
 --#region Auto-team sides
 
 -- The AutoTeams modes that resolve to exactly two sides; everything else (none / manual) has no

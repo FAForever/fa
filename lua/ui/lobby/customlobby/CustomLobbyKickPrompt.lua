@@ -21,38 +21,42 @@
 --******************************************************************************************************
 
 -- The host's kick prompt (Stories L36 and L161): before a player or observer is removed, the host
--- confirms it and may add a message the kicked player sees. The last message is remembered (the
--- legacy lobby's `lastKickMessage` pref) and offered again next time. Cancelling kicks nobody.
+-- confirms it and may add a message the kicked player sees. The last message is offered again as long as
+-- the lobby lasts, but not in the next one, whose players it has nothing to do with. Cancelling kicks nobody.
 
-local Prefs = import("/lua/user/prefs.lua")
 local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
 
---- The pref holding the last kick message (the legacy lobby's key, so it carries over).
-local LastMessageKey = 'lastKickMessage'
+--- The last kick message of this lobby.
+local LastMessage = ""
 
 --- The open prompt, or false; it hangs off frame 0, so the lobby closes it with the rest (`Close`).
 ---@type Popup | false
 local Instance = false
+
+--- Closes the prompt if open, kicking nobody.
+local function ClosePrompt()
+    if Instance and not IsDestroyed(Instance) then
+        Instance:Close()
+    end
+    Instance = false
+end
 
 --- Asks the host to confirm removing `name`, with an optional message, then runs `kick(message)`.
 --- Enter or OK confirms; Cancel, Esc or a click outside kicks nobody.
 ---@param name string
 ---@param kick fun(message: string)
 function Open(name, kick)
-    Close()
-    local last = Prefs.GetFromCurrentProfile(LastMessageKey) or ""
-    Instance = CustomLobbyQuestion.Prompt("Remove " .. tostring(name) .. "? Message (optional):", last,
+    ClosePrompt()
+    Instance = CustomLobbyQuestion.Prompt("Remove " .. tostring(name) .. "? Message (optional):", LastMessage,
         function(message)
             Instance = false
-            Prefs.SetToCurrentProfile(LastMessageKey, message)
+            LastMessage = message
             kick(message)
         end)
 end
 
---- Closes the prompt if open, kicking nobody.
+--- The lobby ends: closes the prompt if open, and forgets the last message.
 function Close()
-    if Instance and not IsDestroyed(Instance) then
-        Instance:Close()
-    end
-    Instance = false
+    ClosePrompt()
+    LastMessage = ""
 end

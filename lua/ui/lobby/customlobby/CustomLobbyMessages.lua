@@ -74,7 +74,7 @@ CustomLobbyMessages = {
 
         ---@param data UICustomLobbyAddPlayerMessage
         Validate = function(lobby, data)
-            if data.PlayerOptions == nil then
+            if type(data.PlayerOptions) ~= 'table' then
                 return false, "AddPlayer is missing its PlayerOptions"
             end
             return true

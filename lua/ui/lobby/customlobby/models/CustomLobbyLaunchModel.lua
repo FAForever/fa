@@ -230,7 +230,8 @@ function NormalizeFactions(factions)
     local seen, out = {}, {}
     if factions then
         for _, index in factions do
-            if type(index) == 'number' and index >= 1 and index <= RealFactionCount and not seen[index] then
+            if type(index) == 'number' and math.floor(index) == index and index >= 1 and index <= RealFactionCount
+                and not seen[index] then
                 seen[index] = true
                 table.insert(out, index)
             end
