@@ -938,15 +938,19 @@ def fetch_staging(cfg):
     return git("rev-parse", "--quiet", "--verify", f"origin/{branch}", ok=(0, 1)).stdout.strip() or None
 
 
+def previous_result(staged, tip):
+    """Keeps the result of the last stage run when the branch gets another
+    commit, because a deployment that is in progress can have it. As the field
+    of the new record, which is empty when no result is known"""
+    if staged and staged["tip"] != tip and staged["state"]:
+        return {"previous": {k: staged[k] for k in ("tip", "at", "state")}}
+    previous = (staged or {}).get("previous")
+    return {"previous": previous} if previous else {}
+
+
 def staged_by_run(status, state, sha, tip):
-    """What a stage run records about a pull request. Keeps the result of the
-    run before it, which a deployment that is in progress can have"""
-    before = status.data.get("staged") or {}
-    if before and before["tip"] != tip:
-        previous = {k: before[k] for k in ("tip", "at", "state")}
-    else:
-        previous = before.get("previous")
-    return {"state": state, "sha": sha, "tip": tip, "at": iso(now()), "run": RUN_ID, **({"previous": previous} if previous else {})}
+    """What a stage run records about a pull request"""
+    return {"state": state, "sha": sha, "tip": tip, "at": iso(now()), "run": RUN_ID, **previous_result(status.data.get("staged"), tip)}
 
 
 def staged_now(status, tip, included, known=None):
@@ -965,7 +969,7 @@ def staged_now(status, tip, included, known=None):
         if made and is_ancestor(known["tip"], "origin/develop"):
             made = git_out("merge-base", tip, "origin/develop") == known["tip"]
         if not made:
-            known = {"tip": tip, "at": known["at"], "state": None}
+            known = {"tip": tip, "at": known["at"], "state": None, **previous_result(known, tip)}
     if sha:
         return {"tip": tip, "at": "", **(known or {}), "state": "clean", "sha": sha}
     if not known:

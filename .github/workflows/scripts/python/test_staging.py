@@ -1694,6 +1694,35 @@ class ReportOfStagedTest(ScheduleTest):
         self.assertEqual(self.data(2)["notified"], f"left-out:{tip}")
         self.assertEqual(self.data(2)["staged"]["state"], "clean")
 
+    def conflict_then_pushed_by_hand(self, meanwhile=lambda: None):
+        """The report of a deployment whose branch was replaced after it started"""
+        for n in (1, 2):
+            self.open(n, "a.txt")
+            self.handle(self.add_label(n))
+        tip = self.scheduled_stage()
+        meanwhile()
+        run("switch", "--quiet", "--detach", "develop", cwd=self.repo)
+        self.push_by_hand(self.commit("other.txt", "by hand"))
+        self.check()
+        self.assertIsNone(self.data(2)["staged"]["state"])
+        self.scheduled_deploy(tip)
+        self.assertEqual(self.data(2)["left_out"]["reason"], "merge conflict")
+        self.assertEqual(self.data(2)["notified"], f"left-out:{tip}")
+        return tip
+
+    def test_pushed_by_hand_before_the_report(self):
+        tip = self.conflict_then_pushed_by_hand()
+        # The next stage run has no result of the commit pushed by hand to keep
+        self.stage_labeled()
+        self.assertEqual(self.data(2)["staged"]["previous"]["tip"], tip)
+
+    def test_pushed_by_hand_twice_before_the_report(self):
+        def push_another():
+            run("switch", "--quiet", "--detach", "develop", cwd=self.repo)
+            self.push_by_hand(self.commit("first.txt", "by hand"))
+            self.check()
+        self.conflict_then_pushed_by_hand(push_another)
+
     def test_reverted_after_the_stage_run(self):
         self.labeled(1)
         self.scheduled_deploy(self.revert(self.scheduled_stage()))
