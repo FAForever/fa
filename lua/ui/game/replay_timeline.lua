@@ -11,9 +11,8 @@
 -- The faf-re engine does the seeking (ReplaySeek) behind this session, so the view, this UI, and this file all stay. A
 -- status strip shows above the bar meanwhile. Ctrl-T hides the bar or shows it again.
 --
--- The moments come from replay_events.lua. The glass frame, buttons, chips, groove, and knob are drawn by the engine's
--- own interface files (/scfa/) when it has them, and as plain rectangles otherwise. The engine can override
--- replay_timeline.lua, replay_scrubber.lua, and replay_events.lua with its own copies while it changes them
+-- The moments come from replay_events.lua, and the look, dark glass with the faction skin's light, from
+-- replay_timeline_look.lua. The engine has its own view with a glass look, which it can show in place of this one
 -- (Draiget/scfa-re#712)
 
 ---@class UIReplayPlayer
@@ -23,72 +22,39 @@
 ---@field team number           # index of the team, allies share one
 ---@field faction? number       # 0-based
 
----@class UIReplayTimelineButton : Group
----@field mIcon? UIReplayTimelineGlyph
----@field mLabel? Text
----@field mArrow? UIReplayTimelineGlyph
----@field mCount? Text          # of a filter chip
----@field mKind? string         # of a filter chip, the kind of moment it filters
----@field mOn boolean
----@field mOver boolean
----@field OnClick? fun(self: UIReplayTimelineButton)
-
----@class UIReplayTimelineGlyph : Bitmap
----@field mName string
----@field mColor string
-
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
 local FlatPanel = import('/lua/ui/controls/flat_panel.lua')
-local FlatProgress = import('/lua/ui/controls/flat_progress.lua').FlatProgress
-local FlatTextButton = import('/lua/ui/controls/flat_text_button.lua').FlatTextButton
 local Scrubber = import('/lua/ui/game/replay_scrubber.lua').Scrubber
 local Events = import('/lua/ui/game/replay_events.lua')
-
---- A module of the faf-re engine's own interface files, or nil when this engine doesn't have it
----@param path FileName
----@return table?
-local function EngineModule(path)
-    if not DiskGetFileInfo(path) then
-        return nil
-    end
-    local ok, module = pcall(import, path)
-    return ok and module or nil
-end
-
--- the engine's glass frames; any error there leaves the plain look
-local EngineFrame = EngineModule('/scfa/modules/lua/ui/remaster/frame.lua')
-local Frame = {
-    Has = function(name, skin)
-        local ok, has = pcall(function() return EngineFrame and EngineFrame.Has(name, skin) end)
-        return ok and has or false
-    end,
-    Attach = function(control, name, skin, depth)
-        local ok, frame = pcall(function() return EngineFrame and EngineFrame.Attach(control, name, skin, depth) end)
-        return ok and frame or nil
-    end,
-}
-local Remaster = EngineModule('/scfa/modules/lua/ui/remaster/remaster.lua')
+local Look = import('/lua/ui/game/replay_timeline_look.lua')
 
 local Scale = LayoutHelpers.ScaleNumber
+local Palette = Look.Palette
+local Alpha = Look.Alpha
+local Rect = Look.Rect
+local Picture = Look.Picture
+local Sign = Look.Sign
+local Tint = Look.Tint
+local Text = Look.Text
 
 -- the bar's sizes, times and colours, in one table: Lua 5.0 allows a function 32 upvalues
 local K = {}
 K.BarWidth = 986
-K.SlimHeight = 38
-K.BarBottom = 8
+K.SlimHeight = 42
+K.BarBottom = 6
 K.BarDepth = 9500
-K.GrooveLeft = 142     -- from the bar's left: clear of the time with the knob at the start
+K.GrooveLeft = 152     -- from the bar's left: clear of the time with the knob at the start
 K.GrooveRight = 162    -- from the bar's right
-K.Lane = 22
+K.Lane = 24
 K.TeamGap = 6         -- between one team's lanes and the next's
 K.ViewTop = 37         -- the filters' row, above the first lane
-K.ViewBottom = 13      -- below the last lane, the time labels
+K.ViewBottom = 15      -- below the last lane, the time labels
 K.Graph = 78
-K.Marker = 19
-K.MarkerJoin = 20      -- markers of one lane closer than this (units) share one tile
+K.Marker = 22
+K.MarkerJoin = 23      -- markers of one lane closer than this (units) share one tile
 K.RestSeconds = 0.7
 K.RestStill = 8
 K.LeaveSeconds = 0.45
@@ -96,13 +62,6 @@ K.GrowSeconds = 0.18
 K.EarlyTicks = 50      -- a click on a moment goes this much before it
 K.FadeSeconds = 0.12
 K.KeyframeRefreshSeconds = 1
-K.BoldFont = 'Arial Bold' -- labels, names and times
-if Remaster then
-    local ok, font = pcall(Remaster.BoldFont)
-    if ok and font then
-        K.BoldFont = font
-    end
-end
 K.ToggleKey = 'Ctrl-T'
 K.ShowPref = 'scfa_replay_bar_seconds' -- how long the bar shows when a replay starts (Options; -1: never hides)
 K.ShowSeconds = 5      -- that option's default; seconds of the replay's game time, not of the clock
@@ -112,77 +71,25 @@ K.FadeInSeconds = 0.15
 K.PinPref = 'scfa_replay_bar_pinned'
 K.AheadPref = 'scfa_replay_show_ahead' -- the eye: the replay's length and the moments still to come, hidden at first
 
--- The light of each faction
-K.Palettes = {
-    uef = { core = 'f2fdff', glow = '8ed3de', dim = '6a98a2', tint = '0a161b', text = 'cfe6ea', soft = '8fb4bc', arrow = 'c9f6ff' },
-    cybran = { core = 'ffb9ac', glow = 'ff2a1c', dim = 'a8382e', tint = '180909', text = 'f0d6d2', soft = 'c08c86', arrow = 'ffb238' },
-    aeon = { core = 'f0ffd0', glow = '86e62a', dim = '6f9c46', tint = '0b170b', text = 'dcecd2', soft = '9bb98a', arrow = 'c4ff4a' },
-    seraphim = { core = 'fff8da', glow = 'eebf3a', dim = 'a88f4a', tint = '17130b', text = 'efe6cc', soft = 'bcae83', arrow = 'ffcb45' },
-}
-K.Teams = { 'ff5cc0ff', 'ffffa24a', 'ffb07cff', 'ff7cffb0' }
-K.Bad = 'ffff4a3c'
+K.Bad = 'ffff5a4c'
 
--- The design's pictures (kit.js, replay.js), on a 48 unit grid
-K.Icons = {
-    prev = '<path d="M40 9V39L20 24Z" fill="currentColor"/><path d="M11 9L5 16V32L11 39L17 32V16Z" fill="currentColor"/>',
-    next = '<path d="M8 9V39L28 24Z" fill="currentColor"/><path d="M37 9L43 16V32L37 39L31 32V16Z" fill="currentColor"/>',
-    play = '<path d="M14 8V40L39 24Z" fill="currentColor"/>',
-    pause = '<rect x="13" y="11" width="8" height="26" fill="currentColor"/><rect x="27" y="11" width="8" height="26" fill="currentColor"/>',
-    pin = '<path d="M16 5H32L29 19L36 27H12L19 19Z" fill="currentColor"/><path d="M24 27V44" fill="none" stroke="currentColor" stroke-width="4"/>',
-    eye = '<path d="M3 24C12 10 36 10 45 24C36 38 12 38 3 24Z" fill="none" stroke="currentColor" stroke-width="3.4"/><circle cx="24" cy="24" r="6.5" fill="currentColor"/>',
-    eyeOff = '<path d="M3 24C12 10 36 10 45 24C36 38 12 38 3 24Z" fill="none" stroke="currentColor" stroke-width="3.4"/><circle cx="24" cy="24" r="6.5" fill="currentColor"/><path d="M8 41L40 7" fill="none" stroke="currentColor" stroke-width="4"/>',
-    up = '<path d="M9 32L24 17L39 32" fill="none" stroke="currentColor" stroke-width="5.5"/>',
-    down = '<path d="M9 16L24 31L39 16" fill="none" stroke="currentColor" stroke-width="5.5"/>',
-    acu = '<path d="M18 4H30L35 8L37 17L43 23V33H36.5L35 26L32.5 21.5L31.5 27L35.5 37L36.5 44H27.5L26.5 33L24 26.5L21.5 33L20.5 44H11.5L12.5 37L16.5 27L15.5 21.5L13 26L11.5 33H5V23L11 17L13 8Z" fill="currentColor"/>',
-    exp = '<path d="M24 3L33 9V20L44 26V38L24 45L4 38V26L15 20V9Z" fill="none" stroke="currentColor" stroke-width="3.6"/><circle cx="24" cy="27" r="7" fill="currentColor"/>',
-    cross = '<path d="M6 6L42 42M42 6L6 42" fill="none" stroke="currentColor" stroke-width="7"/>',
-    graph = '<path d="M5 40H44M7 33L18 20L27 27L42 9" fill="none" stroke="currentColor" stroke-width="4"/>',
-    diamond = '<path d="M24 3L45 24L24 45L3 24Z" fill="currentColor" stroke="#05090b" stroke-width="4"/>',
-    shapes = '<path d="M6 40L16 12H32L42 40Z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M18 30H30" stroke="currentColor" stroke-width="4"/>',
-    tech = '<circle cx="24" cy="25" r="17" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M20 8L24 2.5L28 8Z" fill="currentColor"/><rect x="14" y="17" width="4" height="16" fill="currentColor"/><rect x="22" y="17" width="4" height="16" fill="currentColor"/><rect x="30" y="17" width="4" height="16" fill="currentColor"/>',
-    tech2 = '<circle cx="24" cy="25" r="17" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M20 8L24 2.5L28 8Z" fill="currentColor"/><rect x="18" y="17" width="4" height="16" fill="currentColor"/><rect x="26" y="17" width="4" height="16" fill="currentColor"/>',
-    nuke = '<path d="M24 3L29.5 12V30L37 37V44H30L27 40H21L18 44H11V37L18.5 30V12Z" fill="currentColor"/><path d="M18.5 17H29.5M18.5 21H29.5" stroke="#0a0d0f" stroke-width="2"/>',
-    star = '<path d="M24 4L30 18L45 19L33.5 28.5L37.5 43L24 35L10.5 43L14.5 28.5L3 19L18 18Z" fill="currentColor"/>',
-    starMark = '<path d="M24 3L30 17.5L45.5 18.5L33.5 28.5L37.5 44L24 35.5L10.5 44L14.5 28.5L2.5 18.5L18 17.5Z" fill="currentColor" stroke="#05090b" stroke-width="3"/>',
-    triangle = '<path d="M24 5L45 43H3Z" fill="currentColor" stroke="#05090b" stroke-width="3.5"/>',
-    dot = '<circle cx="24" cy="24" r="19" fill="currentColor"/>',
-}
 K.Kinds = {
-    { key = 'x', title = "<LOC replay_timeline_experimentals>Experimentals", glyph = 'exp' },
-    { key = 'c', title = "<LOC replay_timeline_commanders>Commanders lost", glyph = 'acu' },
-    { key = 'g', title = "<LOC replay_timeline_game_enders>Game enders", glyph = 'star' },
+    { key = 'x', title = "<LOC replay_timeline_experimentals>Experimentals", glyph = 'experimental' },
+    { key = 'c', title = "<LOC replay_timeline_commanders>Commanders lost", glyph = 'skull' },
+    { key = 'g', title = "<LOC replay_timeline_game_enders>Game enders", glyph = 'ender' },
     { key = 'n', title = "<LOC replay_timeline_nukes>Nukes", glyph = 'nuke' },
-    { key = 't', title = "<LOC replay_timeline_tech_levels>Tech levels", glyph = 'tech' },
+    { key = 't', title = "<LOC replay_timeline_tech_levels>Tech levels", glyph = 'tech3' },
 }
 K.Rank = { c = 5, g = 4, n = 3, x = 2, k = 1, t = 0 }
-K.Gold = 'ffd76a'     -- game enders
-K.Nuke = 'ffd23e'     -- nuclear launches
-K.WaveHeight = 13     -- the wave's reach above and below the groove at its highest (units)
-K.WaveColumn = 4      -- the wave's columns (units)
+K.Gold = 'ffffd76a'   -- game enders
+K.Amber = 'ffffc02e'  -- nukes
+K.WaveHeight = 15     -- the wave's reach above and below the groove at its highest (units)
+K.WaveColumn = 2      -- the wave's columns (units)
 
 local bar = false
 local status = false
 local watcher = false
 local hidden = false
-
---- Returns the name of the current skin
----@return string
-local function Skin()
-    return UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
-end
-
---- Returns the light of the current skin's faction
----@return table<string, string>
-local function Palette()
-    return K.Palettes[Skin()] or K.Palettes.uef
-end
-
----@param color string six hex digits
----@param alpha number 0 to 255
----@return Color
-local function Alpha(color, alpha)
-    return string.format('%02x', alpha) .. color
-end
 
 --- Formats a number of ticks as `mm:ss`, or `h:mm:ss` from an hour
 ---@param ticks? number defaults to `0`
@@ -195,211 +102,6 @@ local function FormatTicks(ticks)
         return string.format("%d:%02d:%02d", hours, minutes, math.mod(seconds, 60))
     end
     return string.format("%02d:%02d", minutes, math.mod(seconds, 60))
-end
-
---- Returns the texture of a picture in `K.Icons`, or nil when the engine can't draw it
----@param name string
----@param px number
----@param color string six hex digits
----@return FileName?
-local function IconPath(name, px, color)
-    local icon = rawget(_G, 'ScfaUi_Icon')
-    return icon and K.Icons[name] and icon(K.Icons[name], px, 'ff' .. color, 1, 48) or nil
-end
-
---- Creates a rectangle that takes no events
----@param parent Control
----@param color Color
----@param depth? number above the parent, defaults to `1`
----@return Bitmap
-local function Rect(parent, color, depth)
-    local r = Bitmap(parent)
-    r:SetSolidColor(color)
-    r:DisableHitTest()
-    r.Depth:Set(function() return parent.Depth() + (depth or 1) end)
-    return r
-end
-
---- Creates a square picture from `K.Icons`
----@param parent Control
----@param name string
----@param size number in interface units
----@param color string six hex digits
----@param depth? number above the parent, defaults to `3`
----@return UIReplayTimelineGlyph
-local function Glyph(parent, name, size, color, depth)
-    local px = Scale(size)
-    local b = Bitmap(parent)
-    b:DisableHitTest()
-    b.Width:Set(px)
-    b.Height:Set(px)
-    b.Depth:Set(function() return parent.Depth() + (depth or 3) end)
-    b.SetIcon = function(self, iconName, iconColor)
-        if self.mName == iconName and self.mColor == iconColor then
-            return
-        end
-        self.mName = iconName
-        self.mColor = iconColor
-        local path = IconPath(iconName, px, iconColor)
-        if path then
-            self:SetTexture(path)
-        else
-            self:SetSolidColor('00000000')
-        end
-        self.Width:Set(px)
-        self.Height:Set(px)
-    end
-    b:SetIcon(name, color)
-    return b
-end
-
---- K.BoldFont for labels, names and times, as the design's bold face
----@param parent Control
----@param text UnlocalizedString
----@param size number
----@param color string six hex digits
----@param depth? number above the parent, defaults to `4`
----@param bold? boolean uses `K.BoldFont`, defaults to `false`
----@return Text
-local function Text(parent, text, size, color, depth, bold)
-    local t = UIUtil.CreateText(parent, text, size, bold and K.BoldFont or UIUtil.bodyFont)
-    t:SetColor('ff' .. color)
-    t:DisableHitTest()
-    t.Depth:Set(function() return parent.Depth() + (depth or 4) end)
-    return t
-end
-
---- The light tube: a bright core in a soft glow, along one edge of `box`
----@param parent Control
----@param box Control
----@param side 'top' | 'bottom' | 'left' | 'right'
----@param pal table<string, string>
----@param depth? number above the parent, defaults to `1`
----@return { glow: Bitmap, core: Bitmap }
-local function Tube(parent, box, side, pal, depth)
-    local glow = Rect(parent, Alpha(pal.glow, 0x50), depth)
-    local core = Rect(parent, Alpha(pal.core, 0xe0), (depth or 1) + 1)
-    local function Place(line, thick)
-        if side == 'top' or side == 'bottom' then
-            line.Left:Set(box.Left)
-            line.Right:Set(box.Right)
-            line.Height:Set(function() return Scale(thick) end)
-            line.Width:Set(function() return line.Right() - line.Left() end)
-            local edge = side == 'top' and box.Top or box.Bottom
-            line.Top:Set(function() return math.floor(edge() - line.Height() / 2) end)
-        else
-            line.Top:Set(box.Top)
-            line.Bottom:Set(box.Bottom)
-            line.Width:Set(function() return Scale(thick) end)
-            line.Height:Set(function() return line.Bottom() - line.Top() end)
-            local edge = side == 'left' and box.Left or box.Right
-            line.Left:Set(function() return math.floor(edge() - line.Width() / 2) end)
-        end
-    end
-    Place(glow, 4)
-    Place(core, 1.5)
-    return { glow = glow, core = core }
-end
-
---- A small framed button with an icon or a label. `OnClick` is called on a left click. A chip (a filter) has its
---- picture before its label and a count after it
----@param parent Control
----@param width number in interface units
----@param icon? string
----@param label? UnlocalizedString
----@param tip? UnlocalizedString
----@param chip? boolean defaults to `false`
----@return UIReplayTimelineButton
-local function Button(parent, width, icon, label, tip, chip)
-    local pal = Palette()
-    local b = Group(parent)
-    b.Width:Set(function() return Scale(width) end)
-    b.Height:Set(function() return Scale(chip and 21 or 22) end)
-    b.Depth:Set(function() return parent.Depth() + 6 end)
-    local style = chip and 'chip_' or 'btn_'
-    local frame = Frame.Attach(b, style .. 'off', Skin(), 1)
-    local face = Rect(b, frame and '00000000' or Alpha('04080a', 0x99), 1)
-    LayoutHelpers.FillParent(face, b)
-    local rims = {}
-    for _, side in frame and {} or { 'top', 'bottom', 'left', 'right' } do
-        local r = Rect(b, Alpha(pal.dim, 0x99), 2)
-        if side == 'top' or side == 'bottom' then
-            r.Left:Set(b.Left)
-            r.Right:Set(b.Right)
-            r.Width:Set(function() return r.Right() - r.Left() end)
-            r.Height:Set(1)
-            if side == 'top' then r.Top:Set(b.Top) else r.Top:Set(function() return b.Bottom() - 1 end) end
-        else
-            r.Top:Set(b.Top)
-            r.Bottom:Set(b.Bottom)
-            r.Height:Set(function() return r.Bottom() - r.Top() end)
-            r.Width:Set(1)
-            if side == 'left' then r.Left:Set(b.Left) else r.Left:Set(function() return b.Right() - 1 end) end
-        end
-        table.insert(rims, r)
-    end
-    if chip then
-        b.mIcon = Glyph(b, icon, 14, 'ffffff')
-        LayoutHelpers.AtLeftIn(b.mIcon, b, 6)
-        LayoutHelpers.AtVerticalCenterIn(b.mIcon, b)
-        b.mLabel = Text(b, label, 10, pal.text, nil, true)
-        LayoutHelpers.AtLeftIn(b.mLabel, b, 24)
-        LayoutHelpers.AtVerticalCenterIn(b.mLabel, b)
-    elseif icon then
-        b.mIcon = Glyph(b, icon, 14, pal.arrow)
-        LayoutHelpers.AtCenterIn(b.mIcon, b)
-    end
-    if label and not chip then
-        b.mLabel = Text(b, label, 10, pal.text, nil, true)
-        LayoutHelpers.AtLeftIn(b.mLabel, b, 6)
-        LayoutHelpers.AtVerticalCenterIn(b.mLabel, b)
-        b.mArrow = Glyph(b, 'up', 10, pal.arrow)
-        LayoutHelpers.AtRightIn(b.mArrow, b, 5)
-        LayoutHelpers.AtVerticalCenterIn(b.mArrow, b)
-    end
-    b.mOn = false
-    b.mOver = false
-    b.Restyle = function(self)
-        local p = Palette()
-        if frame then
-            frame:Set(style .. (self.mOn and 'on' or chip and 'off' or self.mOver and 'over' or 'off'))
-        else
-            face:SetSolidColor(self.mOn and Alpha(p.glow, 0x4c) or Alpha('04080a', 0x99))
-        end
-        if chip and self.mIcon then
-            self.mIcon:SetIcon(self.mIcon.mName, self.mOn and 'ffffff' or p.soft)
-        end
-        for _, r in rims do
-            r:SetSolidColor(self.mOver and 'ffffffff' or self.mOn and Alpha(p.core, 0xe6) or Alpha(p.dim, 0x99))
-        end
-        if self.mLabel then
-            self.mLabel:SetColor(self.mOn and 'ffffffff' or 'ff' .. p.text)
-        end
-    end
-    b.SetOn = function(self, on)
-        self.mOn = on
-        self:Restyle()
-    end
-    b.HandleEvent = function(self, event)
-        if event.Type == 'MouseEnter' then
-            self.mOver = true
-            self:Restyle()
-        elseif event.Type == 'MouseExit' then
-            self.mOver = false
-            self:Restyle()
-        -- a quick second click comes as a double click: it is a click too (pause and play, the eye, the pin)
-        elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
-            if self.OnClick then
-                self:OnClick()
-            end
-            return true
-        end
-        return false
-    end
-    if tip then
-        import('/lua/ui/game/tooltip.lua').AddControlTooltip(b, { text = LOC(tip), body = '' })
-    end
-    return b
 end
 
 --- Moves the replay to a tick, either way, keeping the view
@@ -450,92 +152,64 @@ function TogglePinned()
     end
 end
 
---- The "Going to" panel above the bar while the replay moves: the bar's glass card with the faction's light, or the
---- flat panel without the design's pieces
+--- The "Going to" panel above the bar while the replay moves
 ---@param parent Control
 ---@param anchor Control
 ---@return FlatPanel
 local function CreateStatus(parent, anchor)
-    local glass = Frame.Has('card', Skin())
     local pal = Palette()
-    local panel = FlatPanel.FlatPanel(parent, "ReplaySeekStatus", glass)
-    LayoutHelpers.SetDimensions(panel, 340, 46)
+    local panel = FlatPanel.FlatPanel(parent, "ReplaySeekStatus", true)
+    LayoutHelpers.SetDimensions(panel, 360, 58)
     LayoutHelpers.AtHorizontalCenterIn(panel, parent)
     panel.Bottom:Set(function() return anchor.Top() - Scale(8) end)
     panel.Depth:Set(K.BarDepth + 20)
-    if glass then
-        Frame.Attach(panel, 'card', Skin(), 0)
-    end
+    Look.Panel(panel)
 
-    local title = UIUtil.CreateText(panel, "", 13, UIUtil.bodyFont)
-    title:SetColor(glass and 'ffffffff' or UIUtil.fontColor())
-    LayoutHelpers.AtLeftTopIn(title, panel, 12, 8)
-    title.Depth:Set(function() return panel.Depth() + 3 end)
+    local title = Text(panel, "", 14, pal.text)
+    LayoutHelpers.AtLeftTopIn(title, panel, 12, 11)
 
-    local cancel
-    if glass then
-        cancel = Button(panel, 58, nil, nil, nil)
-        local label = Text(cancel, LOC("<LOC _Cancel>Cancel"), 10, pal.text)
-        LayoutHelpers.AtCenterIn(label, cancel)
-        cancel.mLabel = label
-        cancel.Top:Set(function() return panel.Top() + Scale(5) end)
-    else
-        cancel = FlatTextButton(panel, LOC("<LOC _Cancel>Cancel"), 12)
-        cancel.Top:Set(function() return panel.Top() + Scale(5) end)
-    end
-    LayoutHelpers.AtRightIn(cancel, panel, 6)
-    cancel.Depth:Set(function() return panel.Depth() + 3 end)
+    local cancel = Look.TextButton(panel, "<LOC _Cancel>Cancel")
+    LayoutHelpers.AtRightTopIn(cancel, panel, 8, 7)
     cancel.OnClick = function()
         ReplayCancelSeek()
     end
 
-    local detail = UIUtil.CreateText(panel, "", 12, UIUtil.bodyFont)
-    detail:SetColor(glass and 'ff' .. pal.core or UIUtil.highlightColor())
-    detail.Right:Set(function() return cancel.Left() - Scale(6) end)
-    detail.Top:Set(function() return panel.Top() + Scale(9) end)
-    detail.Depth:Set(function() return panel.Depth() + 3 end)
+    local detail = Text(panel, "", 12, pal.core)
+    detail.Right:Set(function() return cancel.Left() - Scale(10) end)
+    detail.Top:Set(function() return panel.Top() + Scale(13) end)
 
-    local progressLine
-    if glass then
-        -- a dim track with a lit fill; with no measure a lit block travels along it
-        local track = Rect(panel, Alpha(pal.dim, 0x66), 3)
-        LayoutHelpers.AtLeftIn(track, panel, 12)
-        LayoutHelpers.AtRightIn(track, panel, 12)
-        track.Width:Set(function() return track.Right() - track.Left() end)
-        LayoutHelpers.SetHeight(track, 2)
-        LayoutHelpers.AtBottomIn(track, panel, 10)
-        local glow = Rect(panel, Alpha(pal.glow, 0x50), 4)
-        local fill = Rect(panel, Alpha(pal.core, 0xf0), 5)
-        glow.Top:Set(function() return track.Top() - Scale(1) end)
-        glow.Height:Set(function() return track.Height() + Scale(2) end)
-        fill.Top:Set(track.Top)
-        fill.Height:Set(track.Height)
-        local swept = 0
-        local function Place(from, width)
-            fill.Left:Set(math.floor(track.Left() + from))
-            fill.Width:Set(math.max(0, math.floor(width)))
-            glow.Left:Set(function() return fill.Left() end)
-            glow.Width:Set(function() return fill.Width() end)
-        end
-        progressLine = {
-            SetProgress = function(self, q)
-                Place(0, track.Width() * math.min(1, math.max(0, q or 0)))
-            end,
-            Sweep = function(self, delta)
-                swept = math.mod(swept + (delta or 0) / 1.5, 1)
-                local block = track.Width() / 5
-                Place((track.Width() - block) * swept, block)
-            end,
-        }
-        progressLine:SetProgress(0)
-    else
-        progressLine = FlatProgress(panel)
-        LayoutHelpers.AtLeftIn(progressLine, panel, 12)
-        LayoutHelpers.AtRightIn(progressLine, panel, 12)
-        LayoutHelpers.SetHeight(progressLine, 3)
-        LayoutHelpers.AtBottomIn(progressLine, panel, 9)
-        progressLine.Depth:Set(function() return panel.Depth() + 3 end)
+    -- a channel with a lit fill; with no measure a lit block travels along it
+    local track = Group(panel)
+    LayoutHelpers.AtLeftIn(track, panel, 8)
+    LayoutHelpers.AtRightIn(track, panel, 8)
+    track.Width:Set(function() return track.Right() - track.Left() end)
+    LayoutHelpers.SetHeight(track, 10)
+    LayoutHelpers.AtBottomIn(track, panel, 7)
+    track.Depth:Set(function() return panel.Depth() + 3 end)
+    track:DisableHitTest()
+    Look.Groove(track)
+    local fill = Picture(track, 'level', 'ff' .. pal.glow, 2)
+    LayoutHelpers.AtTopIn(fill, track, 3)
+    LayoutHelpers.SetHeight(fill, 4)
+    local swept = 0
+    ---@param from number share of the channel, from 0 to 1
+    ---@param length number share of the channel
+    local function Place(from, length)
+        local inset = Scale(3)
+        local room = track.Width() - 2 * inset
+        fill.Left:Set(math.floor(track.Left() + inset + from * room))
+        fill.Width:Set(math.max(0, math.floor(length * room)))
     end
+    local progressLine = {
+        SetProgress = function(self, share)
+            Place(0, math.min(1, math.max(0, share or 0)))
+        end,
+        Sweep = function(self, delta)
+            swept = math.mod(swept + (delta or 0) / 1.5, 1)
+            Place(0.8 * swept, 0.2)
+        end,
+    }
+    progressLine:SetProgress(0)
 
     panel.Update = function(self, progress, delta)
         local back = progress.targetTick < progress.currentTick
@@ -553,6 +227,10 @@ local function CreateStatus(parent, anchor)
         end
     end
 
+    -- each part from its own alpha, where the flat panel's gives all of them the same
+    panel.SetAlpha = function(self, opacity)
+        Look.Fade(self, opacity)
+    end
     panel:SetShown(false)
     return panel
 end
@@ -633,6 +311,19 @@ local function ArmyColor(color)
     return color
 end
 
+--- Returns an army's colour for thin lines on the dark panel: a dark one, such as purple, is lightened until it shows
+---@param color? string
+---@return string six hex digits
+local function LineColor(color)
+    color = ArmyColor(color)
+    local r = tonumber(string.sub(color, 3, 4), 16) or 255
+    local g = tonumber(string.sub(color, 5, 6), 16) or 255
+    local b = tonumber(string.sub(color, 7, 8), 16) or 255
+    local light = 0.3 * r + 0.59 * g + 0.11 * b
+    local mix = light < 95 and (95 - light) / (255 - light) or 0
+    return string.format('%02x%02x%02x', r + (255 - r) * mix, g + (255 - g) * mix, b + (255 - b) * mix)
+end
+
 --- Builds the bar. `keepMoments` when it is built again in the same replay (a new skin), so what was seen stays
 ---@param keepMoments? boolean defaults to `false`
 ---@return Group
@@ -649,6 +340,11 @@ function Create(keepMoments)
     local laneOf = {}
     for i, p in players do
         laneOf[p.army] = i
+    end
+    -- a team has the colour of its first player, as the game knows no colour of a team
+    local teamColors = {}
+    for _, p in players do
+        teamColors[p.team] = teamColors[p.team] or 'ff' .. LineColor(p.color)
     end
     local totalTicks = GetReplayTotalTicks()
 
@@ -676,18 +372,12 @@ function Create(keepMoments)
         bar.Height:Set(function() return Scale(K.SlimHeight + ExtraHeight() * state.open) end)
     end
 
-    -- the frame: smoked glass with the light along its edge, from the engine's pieces when it has them
-    local frame = Frame.Attach(bar, 'tl', Skin(), 0)
-    bar.mFrame = frame
-    local glass = Rect(bar, frame and '00000000' or Alpha(pal.tint, 0xcc), 0)
-    LayoutHelpers.FillParent(glass, bar)
-    local tubes = {}
-    for _, side in frame and {} or { 'top', 'bottom', 'left', 'right' } do
-        table.insert(tubes, Tube(bar, bar, side, pal, 1))
-    end
+    Look.Panel(bar)
+    local area = Rect(bar, '00000000', 0)
+    LayoutHelpers.FillParent(area, bar)
     -- what the mouse is over, for resting and leaving
-    glass:EnableHitTest()
-    glass.HandleEvent = function(self, event)
+    area:EnableHitTest()
+    area.HandleEvent = function(self, event)
         return false
     end
 
@@ -701,18 +391,18 @@ function Create(keepMoments)
     row.Top:Set(function() return row.Bottom() - row.Height() end)
     row.Depth:Set(function() return bar.Depth() + 2 end)
 
-    local prev = Button(row, 22, 'prev', nil, "<LOC replay_timeline_previous_tip>Previous key moment")
-    local play = Button(row, 27, 'pause', nil, "<LOC replay_timeline_play_tip>Play or pause")
-    local nextB = Button(row, 22, 'next', nil, "<LOC replay_timeline_next_tip>Next key moment")
-    LayoutHelpers.AtLeftIn(prev, row, 11)
+    local prev = Look.SignButton(row, 'prev', 24, "<LOC replay_timeline_previous_tip>Previous key moment")
+    local play = Look.SignButton(row, 'play', 30, "<LOC replay_timeline_play_tip>Play or pause")
+    local nextB = Look.SignButton(row, 'next', 24, "<LOC replay_timeline_next_tip>Next key moment")
+    LayoutHelpers.AtLeftIn(prev, row, 8)
     LayoutHelpers.AtVerticalCenterIn(prev, row)
     play.Left:Set(function() return prev.Right() + Scale(2) end)
     LayoutHelpers.AtVerticalCenterIn(play, row)
     nextB.Left:Set(function() return play.Right() + Scale(2) end)
     LayoutHelpers.AtVerticalCenterIn(nextB, row)
 
-    local current = Text(row, "00:00", 15, 'ffffff', nil, true)
-    current.Left:Set(function() return nextB.Right() + Scale(6) end)
+    local current = Text(row, "00:00", 16, pal.core)
+    current.Left:Set(function() return nextB.Right() + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(current, row)
 
     -- the replay's length only with the eye open: it tells how long the match lasts
@@ -722,23 +412,20 @@ function Create(keepMoments)
     local function TotalText()
         return (state.ahead and totalTicks > 0) and FormatTicks(totalTicks) or "--:--"
     end
-    local total = Text(row, TotalText(), 12, pal.soft)
+    local total = Text(row, TotalText(), 13, pal.soft)
     LayoutHelpers.AtVerticalCenterIn(total, row)
 
-    -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
-    -- before it
-    local open = Button(row, 51, nil, "<LOC replay_timeline_events>Events",
-        "<LOC replay_timeline_events_tip>Keep the events view open, or close it")
-    open.Width:Set(function() return open.mLabel.Width() + Scale(25) end)
+    -- Events is as wide as its label and its arrow, at the bar's right end; the eye sits just before it
+    local open = Look.TextButton(row, "<LOC replay_timeline_events>Events",
+        "<LOC replay_timeline_events_tip>Keep the events view open, or close it", 'up')
     open.Left:Set(function() return row.Right() - Scale(8) - open.Width() end)
     LayoutHelpers.AtVerticalCenterIn(open, row)
 
-    local eye = Button(row, 24, 'eye', nil,
+    local eye = Look.SignButton(row, 'eye', 30,
         "<LOC replay_timeline_ahead_tip>Show or hide what is still to come: the replay's length and the moments ahead")
-    eye.Left:Set(function() return open.Left() - Scale(3) - eye.Width() end)
+    eye.Left:Set(function() return open.Left() - Scale(2) - eye.Width() end)
     LayoutHelpers.AtVerticalCenterIn(eye, row)
     eye:SetOn(state.ahead)
-    eye.mIcon:SetIcon(state.ahead and 'eye' or 'eyeOff', Palette().arrow)
 
     -- the pin: the bar stays shown; without it the bar hides after the first seconds (saved with the profile)
     state.keep = Prefs.GetFromCurrentProfile(K.PinPref) == true
@@ -748,9 +435,9 @@ function Create(keepMoments)
     state.played = 0
     state.playedTick = GameTick()
     state.away = false
-    local pin = Button(row, 24, 'pin', nil,
+    local pin = Look.SignButton(row, 'pin', 24,
         "<LOC replay_timeline_pin_tip>Keep the bar shown. Otherwise it hides after the first seconds, until the mouse comes to the bottom")
-    pin.Left:Set(function() return eye.Left() - Scale(3) - pin.Width() end)
+    pin.Left:Set(function() return eye.Left() - Scale(2) - pin.Width() end)
     LayoutHelpers.AtVerticalCenterIn(pin, row)
     pin:SetOn(state.keep)
     pin.OnClick = function(self)
@@ -785,33 +472,29 @@ function Create(keepMoments)
     scrubber.SeekKind = function(self, tick)
         return ReplaySeekKind(tick)
     end
-    -- the groove in the design's colours: dark, with the light up to the playhead; its metal channel and the knob
-    -- from the design's pieces when there
-    scrubber.mGroove:SetSolidColor('ff020405')
-    scrubber.mPlayed:SetSolidColor('ff' .. pal.core)
-    scrubber.mPlayhead:SetSolidColor('ff' .. pal.core)
+    -- the groove and the knob are the look's
+    scrubber.mGroove:SetSolidColor('00000000')
+    Look.SetPicture(scrubber.mPlayed, 'level')
+    Tint(scrubber.mPlayed, 'ff' .. pal.glow)
+    scrubber.mPlayhead:SetSolidColor('00000000')
     local channel = Group(row)
-    channel.Left:Set(function() return scrubber.Left() - Scale(5) end)
-    channel.Right:Set(function() return scrubber.Right() + Scale(5) end)
+    channel.Left:Set(function() return scrubber.Left() - Scale(3) end)
+    channel.Right:Set(function() return scrubber.Right() + Scale(3) end)
     channel.Width:Set(function() return channel.Right() - channel.Left() end)
-    channel.Height:Set(function() return Scale(6.4) end)
+    channel.Height:Set(function() return Scale(10) end)
     channel.Top:Set(function() return math.floor(scrubber.Top() + (scrubber.Height() - channel.Height()) / 2) end)
     channel.Depth:Set(function() return scrubber.Depth() end)
     channel:DisableHitTest()
-    if Frame.Attach(channel, 'groove', Skin(), 0) then
-        scrubber.mGroove:SetSolidColor('00000000')
-    end
+    Look.Groove(channel)
     local knob = Group(row)
-    knob.Width:Set(function() return Scale(9.6) end)
-    knob.Height:Set(function() return Scale(19.2) end)
+    knob.Width:Set(function() return Scale(5) end)
+    knob.Height:Set(function() return Scale(18) end)
     knob.Left:Set(function() return scrubber.mPlayhead.Left() + scrubber.mPlayhead.Width() / 2 - knob.Width() / 2 end)
     knob.Top:Set(function() return math.floor(scrubber.Top() + (scrubber.Height() - knob.Height()) / 2) end)
     knob.Depth:Set(function() return scrubber.Depth() + 7 end)
     knob:DisableHitTest()
     state.knob = knob -- hidden with the eye closed (the frame's update reads it here)
-    if Frame.Attach(knob, 'knob', Skin(), 0) then
-        scrubber.mPlayhead:SetSolidColor('00000000')
-    end
+    Look.Knob(knob)
 
     -- the events view, above the slim row
     local view = Group(bar)
@@ -855,16 +538,12 @@ function Create(keepMoments)
     -- filters: one chip per kind of moment, with how many there are, and the army value graph
     local chips = {}
     for index, kind in K.Kinds do
-        local chip = ViewPart(Button(view, 0, kind.glyph, kind.title, "<LOC replay_timeline_filter_tip>Show or hide these", true))
-        chip.Width:Set(function() return chip.mLabel.Width() + Scale(52) end)
+        local chip = ViewPart(Look.Chip(view, kind.glyph, kind.title, "<LOC replay_timeline_filter_tip>Show or hide these", true))
         if index == 1 then
-            LayoutHelpers.AtLeftTopIn(chip, view, 11, 9)
+            LayoutHelpers.AtLeftTopIn(chip, view, 8, 7)
         else
-            LayoutHelpers.RightOf(chip, chips[index - 1], 6)
+            LayoutHelpers.RightOf(chip, chips[index - 1], 4)
         end
-        chip.mCount = Text(chip, "0", 10, pal.core, 7, true)
-        LayoutHelpers.AtRightIn(chip.mCount, chip, 7)
-        LayoutHelpers.AtVerticalCenterIn(chip.mCount, chip)
         chip:SetOn(true)
         chip.mKind = kind.key
         chip.OnClick = function(self)
@@ -874,15 +553,21 @@ function Create(keepMoments)
         end
         table.insert(chips, chip)
     end
-    local graphChip = ViewPart(Button(view, 0, 'graph', "<LOC replay_timeline_army_value>Army value",
-        "<LOC replay_timeline_army_value_tip>Show the army value of the teams over time", true))
-    graphChip.Width:Set(function() return graphChip.mLabel.Width() + Scale(34) end)
-    LayoutHelpers.AtRightTopIn(graphChip, view, 11, 9)
+    local graphChip = ViewPart(Look.Chip(view, nil, "<LOC replay_timeline_army_value>Army value",
+        "<LOC replay_timeline_army_value_tip>Show the army value of the teams over time"))
+    LayoutHelpers.AtRightTopIn(graphChip, view, 8, 7)
     -- how far the replay has been read ahead (its furthest prepared keyframe), beside the graph's chip
-    local readAhead = ViewPart(Text(view, '', 10, pal.soft))
+    local readAhead = ViewPart(Text(view, '', 11, pal.soft))
     readAhead.Right:Set(function() return graphChip.Left() - Scale(8) end)
     readAhead.Top:Set(function() return graphChip.Top() + (graphChip.Height() - readAhead.Height()) / 2 end)
     scrubber.mReadAhead = readAhead
+    -- a narrow bar has no room for it between the chips
+    readAhead.Fit = function(self, text)
+        self:SetText(text)
+        if self.Left() < chips[table.getn(chips)].Right() + Scale(8) then
+            self:SetText('')
+        end
+    end
     graphChip.OnClick = function(self)
         state.graph = not state.graph
         self:SetOn(state.graph)
@@ -896,59 +581,35 @@ function Create(keepMoments)
         -- a copy: in Lua 5.0 the layout functions below would see the loop's variable after the loop, nil
         local i = laneIndex
         local lane = {}
-        lane.bg = ViewPart(Rect(view, math.mod(i, 2) == 0 and '38000000' or Alpha(pal.glow, 0x0c), 1))
+        -- the team's colour, which fades out to the right, every other lane a little less
+        lane.bg = ViewPart(Picture(view, 'row', Alpha(string.sub(teamColors[p.team], 3), math.mod(i, 2) == 0 and 0x1c or 0x30), 1))
         lane.bg.Left:Set(function() return view.Left() + Scale(6) end)
         lane.bg.Right:Set(function() return view.Right() - Scale(6) end)
         lane.bg.Width:Set(function() return lane.bg.Right() - lane.bg.Left() end)
         lane.bg.Height:Set(function() return Scale(K.Lane - 2) end)
         lane.bg.Top:Set(function() return LaneY(i) - Scale(K.Lane / 2 - 1) end)
-        lane.strip = ViewPart(Rect(view, K.Teams[p.team] or 'ffa0a0a0', 2))
-        lane.strip.Left:Set(lane.bg.Left)
-        lane.strip.Top:Set(lane.bg.Top)
-        lane.strip.Width:Set(function() return Scale(3) end)
-        lane.strip.Height:Set(lane.bg.Height)
-        -- the army's colour: under the game's cut-out icon when the faction has no large sign
-        lane.swatch = ViewPart(Rect(view, ArmyColor(p.color), 3))
-        lane.swatch.Left:Set(function() return lane.bg.Left() + Scale(8) end)
-        lane.swatch.Width:Set(function() return Scale(12) end)
-        lane.swatch.Height:Set(function() return Scale(12) end)
-        lane.swatch.Top:Set(function() return LaneY(i) - Scale(6) end)
-        -- the faction's shape itself in the army's colour, with no square behind it, as the design draws it
-        local glass = p.faction and EngineModule('/scfa/modules/lua/ui/remaster/glass.lua')
-        local made, shape = pcall(function() return glass and glass.Sign(p.faction + 1, ArmyColor(p.color), Scale(12)) end)
-        shape = made and shape or nil
-        if shape then
-            local mark = ViewPart(Bitmap(view))
-            mark:SetTexture(shape)
-            mark:DisableHitTest()
-            LayoutHelpers.FillParent(mark, lane.swatch)
-            mark.Depth:Set(function() return lane.swatch.Depth() + 1 end)
-            lane.swatch:SetAlpha(0)
-        elseif p.faction and UIUtil.GetFactionIcon then
-            local ok, icon = pcall(UIUtil.GetFactionIcon, p.faction)
-            if ok and icon then
-                local mark = ViewPart(Bitmap(view, UIUtil.UIFile(icon)))
-                mark:DisableHitTest()
-                LayoutHelpers.FillParent(mark, lane.swatch)
-                mark.Depth:Set(function() return lane.swatch.Depth() + 1 end)
-            end
-        end
-        lane.name = ViewPart(Text(view, p.name or LOCF("<LOC replay_timeline_player>Player %d", i), 11, 'eef4f5', nil, true))
-        lane.name.Left:Set(function() return lane.swatch.Right() + Scale(5) end)
+        -- the faction in the army's colour, or a dot
+        lane.swatch = ViewPart(Look.FactionIcon(view, p.faction, 'ff' .. LineColor(p.color), 3))
+        lane.swatch.Left:Set(function() return math.floor(lane.bg.Left() + Scale(4)) end)
+        lane.swatch.Top:Set(function() return math.floor(LaneY(i) - lane.swatch.Height() / 2) end)
+        lane.name = ViewPart(Text(view, p.name or LOCF("<LOC replay_timeline_player>Player %d", i), 13, 'ffffff'))
+        lane.name.Left:Set(function() return lane.swatch.Right() + Scale(3) end)
         lane.name.Top:Set(function() return LaneY(i) - lane.name.Height() / 2 end)
-        lane.dash = ViewPart(Rect(view, Alpha(pal.dim, 0x5a), 2))
+        -- a long name ends before the lane, where the first moment can be
+        lane.name.Right:Set(function() return scrubber.Left() - Scale(10) end)
+        lane.name:SetClipToWidth(true)
+        lane.dash = ViewPart(Rect(view, Alpha(pal.dim, 0x20), 2))
         lane.dash.Left:Set(scrubber.Left)
         lane.dash.Right:Set(scrubber.Right)
         lane.dash.Width:Set(function() return lane.dash.Right() - lane.dash.Left() end)
         lane.dash.Height:Set(1)
         lane.dash.Top:Set(function() return LaneY(i) end)
-        lane.life = ViewPart(Rect(view, ArmyColor(p.color), 3))
-        lane.life:SetAlpha(0.75)
+        lane.life = ViewPart(Picture(view, 'wire', 'ff' .. LineColor(p.color), 3))
         lane.life.Left:Set(scrubber.Left)
-        lane.life.Height:Set(function() return Scale(2) end)
+        lane.life.Height:Set(function() return Scale(8) end)
         lane.life.Width:Set(0)
-        lane.life.Top:Set(function() return LaneY(i) - Scale(1) end)
-        lane.count = ViewPart(Text(view, "0", 10, pal.soft))
+        lane.life.Top:Set(function() return LaneY(i) - Scale(4) end)
+        lane.count = ViewPart(Text(view, "0", 12, pal.soft))
         lane.count.Right:Set(function() return lane.bg.Right() - Scale(6) end)
         lane.count.Top:Set(function() return LaneY(i) - lane.count.Height() / 2 end)
         lanes[i] = lane
@@ -960,14 +621,14 @@ function Create(keepMoments)
     if totalTicks > 0 then
         for minute = 5, math.floor(totalTicks / 600), 5 do
             local tick = minute * 600
-            local line = Rect(view, Alpha(pal.dim, 0x29), 1)
+            local line = Rect(view, Alpha(pal.dim, 0x14), 1)
             line.Left:Set(function() return XOf(tick) end)
             line.Width:Set(1)
             line.Top:Set(function() return view.Top() + Scale(K.ViewTop) end)
             line.Bottom:Set(function() return view.Bottom() - Scale(K.ViewBottom) end)
             line.Height:Set(function() return line.Bottom() - line.Top() end)
             line:Hide()
-            local label = Text(view, FormatTicks(tick), 9, pal.soft)
+            local label = Text(view, FormatTicks(tick), 11, pal.soft)
             label.Left:Set(function() return XOf(tick) - label.Width() / 2 end)
             label.Bottom:Set(function() return view.Bottom() - Scale(1) end)
             label:Hide()
@@ -977,16 +638,18 @@ function Create(keepMoments)
     bar.mGrid = grid
 
     -- the playhead's line down through the lanes to the groove
-    state.playheadGlow = ViewPart(Rect(view, Alpha(pal.glow, 0x59), 8))
-    state.playheadLine = ViewPart(Rect(view, 'ff' .. pal.core, 9))
+    state.playheadGlow = ViewPart(Picture(view, 'beam', 'ff' .. pal.glow, 7))
+    state.playheadLine = ViewPart(Picture(view, 'beam', 'c0' .. pal.core, 9))
     for _, line in { state.playheadGlow, state.playheadLine } do
         local l = line
         l.Top:Set(function() return view.Top() + Scale(K.ViewTop) end)
         l.Bottom:Set(function() return row.Top() + Scale(K.SlimHeight / 2 - 9) end)
         l.Height:Set(function() return l.Bottom() - l.Top() end)
+        -- placed from the start, the frame's update moves it
+        l.Left:Set(scrubber.Left)
     end
-    state.playheadGlow.Width:Set(function() return Scale(4) end)
-    state.playheadLine.Width:Set(function() return math.max(1, Scale(1.2)) end)
+    state.playheadGlow.Width:Set(function() return Scale(30) end)
+    state.playheadLine.Width:Set(function() return Scale(12) end)
 
     -- the army value graph, under the lanes: a line for each team (mass built less mass lost, its players summed),
     -- the team's colour key on the left, and each team's value where the playhead stands
@@ -1051,7 +714,7 @@ function Create(keepMoments)
         local height = Scale(62)
         local left = scrubber.Left()
         for k, alpha in { [0] = 0x80, [1] = 0x38 } do
-            local line = GraphPart(Rect(view, Alpha(pal.dim, alpha), 2))
+            local line = GraphPart(Rect(view, Alpha(pal.dim, alpha / 2), 2))
             line.Left:Set(left)
             line.Width:Set(scrubber.Width())
             line.Top:Set(math.floor(base - k * height))
@@ -1059,17 +722,26 @@ function Create(keepMoments)
         end
         local px = XOf(playhead)
         for team, list in series do
-            local color = K.Teams[team] or 'ffa0a0a0'
+            local color = teamColors[team]
             local lastY = false
             local atPlayhead = false
-            for _, point in list do
+            for index, point in list do
                 local x = left + point.x * step
+                -- to the next point: with few samples or a wide bar there are columns without one
+                local following = list[index + 1]
                 local y = math.floor(base - point.v / top * height)
                 local flat = GraphPart(Rect(view, color, 5))
                 flat.Left:Set(x)
-                flat.Width:Set(step)
+                flat.Width:Set(following and (following.x - point.x) * step or step)
                 flat.Top:Set(y - 1)
                 flat.Height:Set(2)
+                if y < base then
+                    local area = GraphPart(Picture(view, 'area', Alpha(string.sub(color, 3), 0x38), 3))
+                    area.Left:Set(x)
+                    area.Width:Set(following and (following.x - point.x) * step or step)
+                    area.Top:Set(y)
+                    area.Height:Set(base - y)
+                end
                 if lastY and math.abs(lastY - y) > 1 then
                     local rise = GraphPart(Rect(view, color, 5))
                     rise.Left:Set(x - 1)
@@ -1089,28 +761,28 @@ function Create(keepMoments)
                 dot.Left:Set(px - dot.Width() / 2)
                 dot.Top:Set(atPlayhead.y - dot.Height() / 2)
                 local side = px > scrubber.Right() - Scale(100) and -1 or 1
-                local tag = GraphPart(Rect(view, 'e605090b', 6))
-                tag.Width:Set(Scale(37))
-                tag.Height:Set(Scale(12))
-                tag.Left:Set(side > 0 and px + Scale(7) or px - Scale(44))
-                tag.Top:Set(atPlayhead.y - Scale(6) + (team == 1 and -Scale(6) or Scale(6)))
-                local label = GraphPart(Text(view, Thousands(atPlayhead.v), 9, string.sub(color, 3), 7))
+                local tag = GraphPart(Rect(view, 'd8' .. pal.fill, 6))
+                tag.Width:Set(Scale(40))
+                tag.Height:Set(Scale(14))
+                tag.Left:Set(side > 0 and px + Scale(7) or px - Scale(47))
+                tag.Top:Set(atPlayhead.y - Scale(7) + (team == 1 and -Scale(7) or Scale(7)))
+                local label = GraphPart(Text(view, Thousands(atPlayhead.v), 11, string.sub(color, 3), 7))
                 LayoutHelpers.AtCenterIn(label, tag)
             end
         end
-        local title = GraphPart(Text(view, "<LOC replay_timeline_army_value>Army value", 10, pal.text, 5))
+        local title = GraphPart(Text(view, "<LOC replay_timeline_army_value>Army value", 11, pal.text, 5))
         title.Left:Set(view.Left() + Scale(15))
         title.Top:Set(base - height + Scale(2))
-        -- the teams after these share one colour, and their rows would not fit
-        for team = 1, math.min(teamCount, table.getn(K.Teams)) do
-            local key = GraphPart(Rect(view, K.Teams[team] or 'ffa0a0a0', 5))
+        -- a short piece of the team's line; the rows of the teams after these would not fit
+        for team = 1, math.min(teamCount, 3) do
+            local key = GraphPart(Picture(view, 'wire', teamColors[team], 5))
             key.Left:Set(view.Left() + Scale(15))
-            key.Width:Set(Scale(8))
+            key.Width:Set(Scale(18))
             key.Height:Set(Scale(8))
             key.Top:Set(base - height + Scale(18 + (team - 1) * 16))
-            local name = GraphPart(Text(view, LOCF("<LOC replay_timeline_team>Team %d", team), 10, 'ffffff', 5))
-            name.Left:Set(view.Left() + Scale(28))
-            name.Top:Set(key.Top() - Scale(2))
+            local name = GraphPart(Text(view, LOCF("<LOC replay_timeline_team>Team %d", team), 11, 'ffffff', 5))
+            name.Left:Set(view.Left() + Scale(39))
+            name.Top:Set(math.floor(key.Top() + (key.Height() - name.Height()) / 2))
         end
     end
 
@@ -1197,23 +869,17 @@ function Create(keepMoments)
         for i, m in group.moments do
             local title, detail = Describe(m)
             local y = (i - 1) * 34 + 7
-            local t1 = Text(card, title, 12, 'ffffff', 5)
+            local t1 = Text(card, title, 13, 'ffffff', 5)
             LayoutHelpers.AtLeftTopIn(t1, card, 10, y)
-            local t2 = Text(card, FormatTicks(m.t), 11, Palette().core, 5)
+            local t2 = Text(card, FormatTicks(m.t), 12, Palette().core, 5)
             LayoutHelpers.AtRightTopIn(t2, card, 10, y)
-            local t3 = Text(card, detail, 10, Palette().soft, 5)
+            local t3 = Text(card, detail, 12, Palette().soft, 5)
             LayoutHelpers.AtLeftTopIn(t3, card, 10, y + 16)
             width = math.max(width, t1.Width() + t2.Width() + Scale(30), t3.Width() + Scale(20))
         end
         card.Width:Set(width)
         card.Left:Set(math.max(bar.Left(), math.min(bar.Right() - width, math.floor(anchorX - width / 2))))
-        if not Frame.Attach(card, 'card', Skin(), 0) then
-            local back = Rect(card, Alpha('05090b', 0xf0), 0)
-            LayoutHelpers.FillParent(back, card)
-            for _, side in { 'top', 'bottom', 'left', 'right' } do
-                Tube(card, card, side, Palette(), 1)
-            end
-        end
+        Look.Box(card)
         card:DisableHitTest(true)
     end
     ---@param m UIReplayMoment
@@ -1255,15 +921,16 @@ function Create(keepMoments)
             local above = p.team == 1
             local y = grooveY + (above and -1 or 1) * Scale(10)
             local pip
-            local shape = ({ c = { 'diamond', 10, 'ff4a3c' }, g = { 'starMark', 12, K.Gold },
-                n = { 'triangle', 10, K.Nuke }, t = { 'dot', 6, Palette().soft } })[m.k]
+            local shape = ({ c = { 'skull', 17, K.Bad }, g = { 'ender', 17, K.Gold }, n = { 'nuke', 17, K.Amber } })[m.k]
             if shape then
                 pip = MarkFor(m, XOf(m.t), y, shape[2], row, 9)
-                local i = Glyph(pip, shape[1], shape[2], shape[3], 1)
-                LayoutHelpers.AtCenterIn(i, pip)
+                LayoutHelpers.AtCenterIn(Sign(pip, shape[1], shape[2], shape[3], 1), pip)
+            elseif m.k == 't' then
+                pip = MarkFor(m, XOf(m.t), y, 6, row, 9)
+                LayoutHelpers.FillParent(Picture(pip, 'dot', 'ff' .. Palette().soft, 1), pip)
             else
                 pip = MarkFor(m, XOf(m.t), y, 8, row, 9)
-                local r = Rect(pip, m.k == 'k' and 'ff05090b' or (K.Teams[p.team] or 'ffa0a0a0'), 1)
+                local r = Rect(pip, m.k == 'k' and 'ff' .. Palette().off or teamColors[p.team], 1)
                 r.Left:Set(function() return pip.Left() + Scale(2) end)
                 r.Width:Set(function() return Scale(4) end)
                 r.Top:Set(pip.Top)
@@ -1296,7 +963,7 @@ function Create(keepMoments)
                 if state.tilesSkipped then
                     state.shownVersion = -1
                 end
-            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
                 -- the jump can put this tile ahead of the playhead, where the closed eye hides it
                 state.hover = false
                 state.shownVersion = -1
@@ -1349,51 +1016,38 @@ function Create(keepMoments)
                 end
                 local p = players[index]
                 local tile = MarkFor(top, g.x, LaneY(index), K.Marker, view, 8)
-                local rim = top.k == 'c' and K.Bad or top.k == 'g' and 'ff' .. K.Gold or ArmyColor(p.color)
-                local face = Rect(tile, 'ff070c0e', 1)
-                LayoutHelpers.FillParent(face, tile)
-                for _, side in { 'top', 'bottom', 'left', 'right' } do
-                    local r = Rect(tile, rim, 2)
-                    if side == 'top' or side == 'bottom' then
-                        r.Left:Set(tile.Left)
-                        r.Width:Set(tile.Width)
-                        r.Height:Set(1)
-                        if side == 'top' then r.Top:Set(tile.Top) else r.Top:Set(function() return tile.Bottom() - 1 end) end
-                    else
-                        r.Top:Set(tile.Top)
-                        r.Height:Set(tile.Height)
-                        r.Width:Set(1)
-                        if side == 'left' then r.Left:Set(tile.Left) else r.Left:Set(function() return tile.Right() - 1 end) end
-                    end
+                local rim = top.k == 'c' and K.Bad or top.k == 'g' and K.Gold or 'ff' .. LineColor(p.color)
+                for depth, name in { 'tile-fill', 'tile-line' } do
+                    -- the texture reaches 2 units out of the tile
+                    local face = Picture(tile, name, depth == 1 and 'ff26323a' or 'ff' .. string.sub(rim, 3), depth)
+                    LayoutHelpers.FillParentFixedBorder(face, tile, -2)
                 end
                 -- the unit's own icon for experimentals and game enders, else the kind's picture
                 local icon = (top.k == 'x' or top.k == 'k' or top.k == 'g') and UnitIcon(top.u)
                 if icon then
                     local picture = Bitmap(tile, icon)
                     picture:DisableHitTest()
-                    LayoutHelpers.FillParentFixedBorder(picture, tile, 1)
+                    LayoutHelpers.FillParentFixedBorder(picture, tile, 2)
                     picture.Depth:Set(function() return tile.Depth() + 3 end)
                     if top.k == 'k' then
-                        picture:SetAlpha(0.5)
+                        picture:SetAlpha(0.6)
                     end
                 else
-                    local look = ({ c = { 'acu', 'f1f6f7' }, n = { 'nuke', K.Nuke },
-                        t = { top.lv == 3 and 'tech' or 'tech2', Palette().glow } })[top.k] or
-                        { 'exp', string.sub(ArmyColor(p.color), 3) }
-                    local mark = Glyph(tile, look[1], K.Marker - 5, look[2], 3)
-                    LayoutHelpers.AtCenterIn(mark, tile)
+                    local look = ({ c = { 'skull', K.Bad }, n = { 'nuke', K.Amber }, g = { 'ender', K.Gold },
+                        t = { top.lv == 3 and 'tech3' or 'tech2' } })[top.k] or { 'experimental' }
+                    LayoutHelpers.AtCenterIn(Sign(tile, look[1], 20, look[2] or 'ff' .. Palette().core, 3), tile)
                 end
-                if top.k == 'k' or top.k == 'c' then
-                    local x = Glyph(tile, 'cross', 9, 'ff4a3c', 4)
-                    LayoutHelpers.AtRightIn(x, tile, 0)
-                    LayoutHelpers.AtBottomIn(x, tile, 0)
+                if top.k == 'k' then
+                    local lost = Sign(tile, 'skull', 14, K.Bad, 4)
+                    LayoutHelpers.AtRightIn(lost, tile, -3)
+                    LayoutHelpers.AtBottomIn(lost, tile, -3)
                 end
                 if table.getn(g.moments) > 1 then
-                    local badge = Text(tile, tostring(table.getn(g.moments)), 9, 'ffffff', 6)
+                    local badge = Text(tile, tostring(table.getn(g.moments)), 11, 'ffffff', 6)
                     LayoutHelpers.AtRightTopIn(badge, tile, -4, -6)
                 end
                 if top.t > playhead then
-                    tile:SetAlpha(0.7, true)
+                    tile:SetAlpha(0.75, true)
                 end
                 TileEvents(tile, g)
                 table.insert(tiles, tile)
@@ -1427,8 +1081,8 @@ function Create(keepMoments)
         end
         local smooth = {}
         for c, v in sums do
-            for d = -1, 1 do
-                smooth[c + d] = (smooth[c + d] or 0) + v * (d == 0 and 0.5 or 0.25)
+            for d = -4, 4 do
+                smooth[c + d] = (smooth[c + d] or 0) + v * (5 - math.abs(d)) / 25
             end
         end
         local sorted = {}
@@ -1445,18 +1099,42 @@ function Create(keepMoments)
         local top = sorted[math.max(1, math.ceil(count * 0.9))]
         local grooveY = scrubber.Top() + scrubber.Height() / 2
         local reach = Scale(K.WaveHeight)
-        local color = Alpha(Palette().glow, 0x58)
+        local color = Alpha(Palette().glow, 0x90)
         for c, v in smooth do
             local h = math.floor(reach * math.sqrt(math.min(1, v / top)))
             local x = left + c * column
             if h >= 1 and x >= left and x < scrubber.Right() then
-                local w = Rect(row, color, 3)
+                local w = Picture(row, 'wave', color, 3)
                 w.Left:Set(x)
                 w.Width:Set(column)
                 w.Top:Set(math.floor(grooveY - h))
                 w.Height:Set(2 * h)
                 table.insert(waves, w)
             end
+        end
+    end
+    --- Returns where the previous or the next key moment's click goes to, or nil when there is none. With the eye closed
+    --- only what was watched counts: the moments still to come are known, and would give the game away
+    ---@param direction 1 | -1
+    ---@param playhead number tick
+    ---@return number?
+    local function MomentFrom(direction, playhead)
+        local best = nil
+        for _, m in Shown(state.ahead and 1e12 or state.watched) do
+            local target = m.t - K.EarlyTicks
+            if direction > 0 and target > playhead + 10 and (not best or target < best) then
+                best = target
+            elseif direction < 0 and target < playhead - 10 and (not best or target > best) then
+                best = target
+            end
+        end
+        return best
+    end
+    ---@param direction 1 | -1
+    local function NextMoment(direction)
+        local target = MomentFrom(direction, GameTick())
+        if target then
+            Seek(target)
         end
     end
     ---@param playhead number tick
@@ -1474,24 +1152,8 @@ function Create(keepMoments)
         DrawWave(playhead)
         DrawPips(shown, playhead)
         DrawTiles(shown, playhead)
-    end
-
-    -- with the eye closed only what was watched: the moments still to come are known, and would give the game away
-    ---@param direction 1 | -1
-    ---@param playhead number tick
-    local function NextMoment(direction, playhead)
-        local best = nil
-        for _, m in Shown(state.ahead and 1e12 or state.watched) do
-            local target = m.t - K.EarlyTicks
-            if direction > 0 and target > playhead + 10 and (not best or target < best) then
-                best = target
-            elseif direction < 0 and target < playhead - 10 and (not best or target > best) then
-                best = target
-            end
-        end
-        if best then
-            Seek(best)
-        end
+        prev:SetIdle(not MomentFrom(-1, playhead))
+        nextB:SetIdle(not MomentFrom(1, playhead))
     end
 
     ---@param want boolean
@@ -1499,14 +1161,13 @@ function Create(keepMoments)
     local function SetOpen(want, pinned)
         state.want = want
         state.pinned = pinned and true or false
-        open:SetOn(state.pinned)
-        open.mArrow:SetIcon(state.pinned and 'down' or 'up', Palette().arrow)
+        open.mSign:SetSign(want and 'down' or 'up')
         state.restAt = false
         HideCard()
     end
 
-    prev.OnClick = function() NextMoment(-1, GameTick()) end
-    nextB.OnClick = function() NextMoment(1, GameTick()) end
+    prev.OnClick = function() NextMoment(-1) end
+    nextB.OnClick = function() NextMoment(1) end
     play.OnClick = function()
         if SessionIsPaused() then
             SessionResume()
@@ -1517,15 +1178,16 @@ function Create(keepMoments)
     eye.OnClick = function(self)
         state.ahead = not state.ahead
         self:SetOn(state.ahead)
-        self.mIcon:SetIcon(state.ahead and 'eye' or 'eyeOff', Palette().arrow)
         total:SetText(TotalText())
         Prefs.SetToCurrentProfile(K.AheadPref, state.ahead)
         Prefs.SavePreferences()
         state.shownVersion = -1
     end
     open.OnClick = function()
-        if state.pinned then
+        if state.want then
             SetOpen(false, false)
+            -- closed by hand: resting opens it again only after the mouse has left the bar
+            state.closed = true
         else
             SetOpen(true, true)
         end
@@ -1534,6 +1196,7 @@ function Create(keepMoments)
     bar.mSetOpen = SetOpen
     bar.mState = state
     bar.mGraph = graphChip
+    bar.mOpen = open
     -- for replay_timeline_debug.lua: this state is only in upvalues
     bar.mDebug = { Tiles = function() return tiles end, chips = chips, eye = eye,
         Shown = function(tick) return table.getn(Shown(tick)) end }
@@ -1579,7 +1242,7 @@ function Create(keepMoments)
         if inside then
             state.outAt = false
             local overButton = my >= row.Top() and (mx < scrubber.Left() or mx > scrubber.Right())
-            if not state.want and not overButton and not scrubber:IsDragging() then
+            if not state.want and not state.closed and not overButton and not scrubber:IsDragging() then
                 if not state.restAt or math.abs(mx - state.restX) > Scale(K.RestStill)
                     or math.abs(my - state.restY) > Scale(K.RestStill)
                 then
@@ -1602,6 +1265,7 @@ function Create(keepMoments)
             end
         else
             state.restAt = false
+            state.closed = false
             restLine.Width:Set(0)
             if state.want and not state.pinned and not state.hover then
                 state.outAt = state.outAt or now
@@ -1671,7 +1335,8 @@ function Create(keepMoments)
             if scrubber.mConcealed == state.ahead then
                 scrubber:SetConcealed(not state.ahead)
                 if scrubber.mSweep then
-                    scrubber.mSweep:SetSolidColor('ff' .. Palette().core)
+                    Look.SetPicture(scrubber.mSweep, 'sweep')
+                    Tint(scrubber.mSweep, 'ff' .. Palette().core)
                 end
                 state.shownVersion = -1
             end
@@ -1690,7 +1355,7 @@ function Create(keepMoments)
                 for _, t in keyframes or {} do
                     furthest = math.max(furthest, t)
                 end
-                scrubber.mReadAhead:SetText((furthest > playhead and state.ahead) and LOCF("<LOC replay_timeline_reading_ahead>Reading ahead %s", FormatTicks(furthest)) or '')
+                scrubber.mReadAhead:Fit((furthest > playhead and state.ahead) and LOCF("<LOC replay_timeline_reading_ahead>Reading ahead %s", FormatTicks(furthest)) or '')
             end
             if not scrubber:IsDragging() then
                 current:SetText(FormatTicks(playhead))
@@ -1698,7 +1363,6 @@ function Create(keepMoments)
             local paused = SessionIsPaused()
             if paused ~= shownPaused then
                 shownPaused = paused
-                play.mIcon:SetIcon(paused and 'play' or 'pause', Palette().arrow)
                 play:SetOn(not paused)
             end
             -- the grid: in the open view, the lines the eye allows (the bar shown again showed them all)

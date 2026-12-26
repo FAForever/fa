@@ -8,6 +8,7 @@ local Group = import('/lua/maui/group.lua').Group
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local FlatPanel = import('/lua/ui/controls/flat_panel.lua')
+local Look = import('/lua/ui/game/replay_timeline_look.lua')
 
 local kGroove = 'ff26323a'
 local kPending = '7036505c'
@@ -98,13 +99,19 @@ Scrubber = ClassUI(Group) {
         self.mPlayhead = Line(kPlayhead, 6)
         self.mPlayhead.Width:Set(function() return LayoutHelpers.ScaleNumber(3) end)
         self.mPlayhead.Height:Set(function() return LayoutHelpers.ScaleNumber(kPlayheadHeight) end)
-        -- at the start until the first update places it: the bar's knob follows it from its first frame
-        self.mPlayhead.Left:Set(self.Left)
+        -- At the start until the first update places them. A frame drawn before that would read an edge that depends on
+        -- itself, and `Right` then stays 0: the played part reached from the screen's edge to the groove
+        for _, line in {self.mPending, self.mPlayed, self.mActual, self.mHover, self.mPlayhead} do
+            line.Left:Set(self.Left)
+        end
+        self.mPending.Width:Set(0)
+        self.mPlayed.Width:Set(0)
 
         self.mKeyframeLines = {}
         self.mKeyframeTicks = {}
 
-        self.mBubble = FlatPanel.FlatPanel(self, "ReplayScrubberBubble")
+        self.mBubble = FlatPanel.FlatPanel(self, "ReplayScrubberBubble", true)
+        Look.Box(self.mBubble)
         self.mBubble.Depth:Set(function() return self.Depth() + 20 end)
         self.mBubble:DisableHitTest(true)
         self.mBubbleText = UIUtil.CreateText(self.mBubble, "", 12, UIUtil.bodyFont)
