@@ -35,10 +35,10 @@ class FakeDiscord(bn.Discord):
     def live(self):
         return True
 
-    def post(self, content, thread_name=None, thread=None):
+    def post(self, content, thread_name=None, thread=None, previews=False):
         assert len(content) <= bn.MAX_MESSAGE, len(content)
         self.next_id += 1
-        self.posts.append({"content": content, "thread_name": thread_name, "thread": thread,
+        self.posts.append({"content": content, "thread_name": thread_name, "thread": thread, "previews": previews,
                            "id": str(self.next_id)})
         channel = str(self.next_id) if thread_name else "900"
         return channel, str(self.next_id)
@@ -418,8 +418,18 @@ class MarkdownTests(unittest.TestCase):
     def test_blocks(self):
         self.check(("#### A", "### A"), ("A\n===\nB\n---\nc", "# A\n## B\nc"), ("a\n\n---\n\nb", "a\n\nb"),
                    ("- [ ] a\n- [x] b", "- ☐ a\n- ☑ b"), ("+ a", "- a"), ("-# a", "\\-# a"),
-                   ("|a|b|\n|-|-|\n|1|2|\nend", "```\n|a|b|\n|-|-|\n|1|2|\n```\nend"),
                    ("- a\n---\nb", "- a\n\nb"))
+
+    def test_tables(self):
+        self.check(("|a|`b`|\n|-|-:|\n|**long one**|2|\n|[x](https://t.test)|\nend",
+                    "```\n| a        |   b |\n|----------|-----|\n| long one |   2 |\n| x        |     |\n```\nend"),
+                   ("a|b|c\n-|-|-\nU|" + "x" * 40 + " #1|\n`V`|y|z",
+                    "- **U** · b: " + "x" * 40 + " [#1](<https://github.com/o/r/issues/1>)\n- **V** · b: y · c: z"))
+
+    def test_lists(self):
+        self.check(("- a\n\n  **B:**\n\n  - c\n    - d\n\n      e\n\n    - f", "- a\n\n  **B:**\n\n- c\n  - d\n\n    e\n\n- f"),
+                   ("- a\n\n  - b\n\n- c", "- a\n  - b\n\n- c"), ("- a\n  b\n  - c", "- a\n  b\n  - c"),
+                   ("> - a\n>   - b", "> - a\n>   - b"), ("a\n   1. b\n   2. c", "a\n1. b\n2. c"))
 
     def test_characters_with_another_meaning(self):
         self.check(("__b__ and ||c||", r"**b** and \|\|c\|\|"))
@@ -436,7 +446,14 @@ class MarkdownTests(unittest.TestCase):
                    ('[a [b]](https://t.test/ "T")', "[a [b]](<https://t.test/>)"),
                    ("[![A](https://i.test/1)](https://t.test)", "[A](<https://t.test>)"),
                    ("[https://t.test](https://t.test)", "<https://t.test>"),
-                   ("https://t.test/__a__/#12 <https://t.test>", "https://t.test/__a__/#12 <https://t.test>"))
+                   ("https://t.test/__a__/#12 <https://t.test>", "<https://t.test/__a__/#12> <https://t.test>"))
+
+    def test_images_and_videos_are_previewed(self):
+        asset = "https://github.com/user-attachments/assets/1-2"
+        self.check((f"![A]({asset})", f"[image: A]({asset})"), (f"a\n{asset}\nb", f"a\n{asset}\nb"),
+                   ("![A](https://i.test/1.PNG?x)", "[image: A](https://i.test/1.PNG?x)"),
+                   ("(https://t.test/a), https://t.test/b.", "(<https://t.test/a>), <https://t.test/b>."),
+                   ("https://t.test/a_(b)", "<https://t.test/a_(b)>"))
 
     def test_references(self):
         self.check(("(#12), a/b#3", "([#12](<https://github.com/o/r/issues/12>)), [a/b#3](<https://github.com/a/b/issues/3>)"),
@@ -473,6 +490,7 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(post["thread_name"], self.issue["title"])
         self.assertTrue(post["content"].startswith(f"[GitHub issue #5](<{self.issue['html_url']}>) by [@author]"))
         self.assertIn("more on GitHub", post["content"])
+        self.assertTrue(post["previews"])
         self.assertEqual(self.sync(), "unchanged")
         self.issue.update(state="closed", state_reason="not_planned", closed_by=user("maintainer"))
         self.assertEqual(self.sync(), "closed")

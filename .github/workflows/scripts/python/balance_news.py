@@ -141,13 +141,14 @@ class Discord:
             with open(summary, "a", encoding="utf-8") as f:
                 f.write(f"#### {self.name}: {what}\n\n```\n{content}\n```\n\n")
 
-    def post(self, content, thread_name=None, thread=None):
-        """Returns (channel id, message id). A new forum post's channel is its thread"""
+    def post(self, content, thread_name=None, thread=None, previews=False):
+        """Returns (channel id, message id). A new forum post's channel is its thread.
+        `previews` shows the images and videos that the message links to"""
         if not self.live:
             self._print(f"new post{' in thread ' + thread if thread else ''}"
                         f"{' titled ' + repr(thread_name) if thread_name else ''}", content)
             return None, None
-        body = {"content": content, "allowed_mentions": NO_MENTIONS, "flags": SUPPRESS_EMBEDS}
+        body = {"content": content, "allowed_mentions": NO_MENTIONS, "flags": 0 if previews else SUPPRESS_EMBEDS}
         if thread_name:
             body["thread_name"] = thread_name[:MAX_THREAD_NAME]
         url = f"{self.url}?wait=true" + (f"&thread_id={thread}" if thread else "")
@@ -784,7 +785,7 @@ def sync_issue(gh, forum, number):
     if not data.get("thread"):
         if issue["state"] != "open":
             return "closed"
-        thread, _ = forum.post(idea_message(issue), thread_name=issue["title"])
+        thread, _ = forum.post(idea_message(issue), thread_name=issue["title"], previews=True)
         new = {"thread": thread, "state": "open", "comment": 0}
         state.save(new, forum_comment(new) if forum.live else "", forum.live)
         result.append("posted")
@@ -792,7 +793,7 @@ def sync_issue(gh, forum, number):
         # Also skips the comment of this workflow
         if comment["id"] <= data.get("comment", 0) or comment["user"]["type"] == "Bot":
             continue
-        forum.post(comment_message(comment), thread=data["thread"])
+        forum.post(comment_message(comment), thread=data["thread"], previews=True)
         state.save({"comment": comment["id"]}, forum_comment(data), forum.live)
         result.append(f"comment {comment['id']}")
     if issue["state"] != data.get("state"):

@@ -13,8 +13,17 @@ reference links, footnotes, and links relative to the repository.
 import re
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+BULLET_RE = re.compile(r"^( *)((?:[-*]|\d+[.)]) .*)$")
 TABLE_RULE_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$")
 RULE_RE = re.compile(r"^ {0,3}([-*_])(\s*\1){2,}\s*$")
+
+# Discord shows images and videos below the message when their link isn't in `<>`
+MEDIA_RE = re.compile(r"https://github\.com/(user-attachments|[^/]+/[^/]+)/assets/|https://user-images\.githubusercontent\.com/"
+                      r"|https?://[^?#]+\.(png|jpe?g|gif|webp|mp4|webm|mov)([?#]|$)", re.I)
+
+# The widest table that is shown as one. A code block wraps on a phone or in a
+# narrow window, which makes a wider table unreadable
+MAX_TABLE = 40
 
 # Set aside before anything else is converted
 CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
@@ -33,9 +42,10 @@ INLINE_RE = re.compile(r"""
 
 
 def link(text, url):
-    """A masked link without a preview. Discord doesn't render one whose text is
+    """A masked link, with a preview only for images and videos. Discord doesn't render one whose text is
     a URL itself"""
-    return f"<{url}>" if re.match(r"\s*<?https?://", text) else f"[{text}](<{url}>)"
+    target = url if MEDIA_RE.match(url) else f"<{url}>"
+    return target if re.match(r"\s*<?https?://", text) else f"[{text}]({target})"
 
 
 def inline(line, repo):
@@ -47,7 +57,10 @@ def inline(line, repo):
             text = re.sub(r"!\[([^\]]*)\](\([^)]*\))?", lambda i: i[1] or "image", m["text"])
             return link(text.strip() or "link", m["link"])
         if m["url"]:
-            return m[0]
+            if m[0].startswith("<"):
+                return m[0]
+            url = re.sub(r"[.,;:!?*_~'\")]+$", "", m[0]) if m[0].count("(") < m[0].count(")") else m[0].rstrip(".,;:!?*_~'\"")
+            return (url if MEDIA_RE.match(url) else f"<{url}>") + m[0][len(url):]
         if m["number"]:
             return f"[{m[0]}](<https://github.com/{m['repo'] or repo}/issues/{m['number']}>)"
         if m["user"]:
@@ -74,9 +87,46 @@ def html(text):
     return re.sub(r"</?(details|p|div|sub|sup|picture|source|video|ins|u|center)\b[^>]*>", "", text, flags=re.I)
 
 
+def table_cells(row):
+    row = re.sub(r"^\||(?<!\\)\|$", "", row.strip())
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)]
+
+
+def plain(text):
+    """Text without the markdown that a code block would show"""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    return re.sub(r"\*\*|__|~~|`", "", text)
+
+
+def table(rows, codes, repo):
+    """Discord has no tables. A narrow one becomes a code block with aligned
+    columns, a wider one a list that names the column of each value"""
+    head, rule, *body = [table_cells(row) for row in rows]
+    body = [(row + [""] * len(head))[:len(head)] for row in body]
+    shown = [[plain(codes(cell)) for cell in row] for row in (head, *body)]
+    widths = [max(3, *(len(row[i]) for row in shown)) for i in range(len(head))]
+    if sum(widths) + 3 * len(widths) + 1 <= MAX_TABLE:
+        right = [cell.endswith(":") and not cell.startswith(":") for cell in rule] + [False] * len(head)
+        lines = ["| " + " | ".join(c.rjust(w) if r else c.ljust(w) for c, w, r in zip(row, widths, right)) + " |"
+                 for row in shown]
+        lines.insert(1, "|" + "|".join("-" * (w + 2) for w in widths) + "|")
+        return ["```", *lines, "```"]
+    items = []
+    for row in body:
+        values = [f"{name}: {inline(cell, repo)}" if name else inline(cell, repo)
+                  for name, cell in zip(head[1:], row[1:]) if cell]
+        items.append("- " + " · ".join([f"**{plain(codes(row[0])) or '–'}**", *values]))
+    return items
+
+
 def convert_block(text, repo):
     """Markdown without code blocks"""
     codes, out = [], []
+    # Whether the previous text is a list, and the spaces before that list
+    in_list, base = False, 0
+
+    def restore(text):
+        return re.sub(r"\0(\d+)\0", lambda m: codes[int(m[1])], text)
 
     def set_aside(m):
         codes.append(m[0])
@@ -87,16 +137,16 @@ def convert_block(text, repo):
         line = lines[i].rstrip()
         following = lines[i + 1] if i + 1 < len(lines) else ""
         if "|" in line and TABLE_RULE_RE.match(following):
-            # Discord has no tables, a code block at least aligns the columns
-            table = []
+            rows = []
             while i < len(lines) and "|" in lines[i]:
-                table.append(lines[i].strip())
+                rows.append(lines[i])
                 i += 1
-            out += ["```", *table, "```"]
+            out += table(rows, restore, repo)
+            in_list = False
             continue
         i += 1
         # Discord has one level of quotes, and needs the space also on an empty line
-        quote = re.match(r"^ {0,3}>[> ]*", line)
+        quote = re.match(r"^ {0,3}>(?: ?>)* ?", line)
         prefix = "> " if quote else ""
         line = line[quote.end():] if quote else line
         if not quote and line.strip() and re.match(r"^ {0,3}(=+|-{2,})\s*$", following) \
@@ -109,8 +159,24 @@ def convert_block(text, repo):
         line = re.sub(r"^(\s*)-# ", r"\1\\-# ", line)
         line = re.sub(r"^(\s*)\+ ", r"\1- ", line)
         line = re.sub(r"^(\s*(?:[-*]|\d+[.)]) )\[([ xX])\] ", lambda m: m[1] + ("☐ " if m[2] == " " else "☑ "), line)
+        # Discord starts a list only at the start of a line: the spaces before the
+        # first item would be a line of their own. So a list after a paragraph is
+        # moved to the left, and a blank line before a nested item is removed, which
+        # otherwise ends the list
+        after_blank = bool(out) and not out[-1].strip("> ")
+        bullet = BULLET_RE.match(line)
+        if bullet:
+            if not in_list:
+                in_list, base = True, len(bullet[1])
+            indent = max(len(bullet[1]) - base, 0)
+            line = " " * indent + bullet[2]
+            while indent and out and not out[-1].strip("> "):
+                out.pop()
+        elif line.strip():
+            in_list = in_list and not after_blank
+            line = line[min(base, len(line) - len(line.lstrip())):]
         out.append(prefix + inline(line, repo))
-    return re.sub(r"\0(\d+)\0", lambda m: codes[int(m[1])], "\n".join(out))
+    return restore("\n".join(out))
 
 
 def to_discord(text, repo):
