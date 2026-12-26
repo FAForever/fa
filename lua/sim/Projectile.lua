@@ -786,8 +786,8 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
 
     --- Called by Lua to determine whether the projectile should be destroyed
     ---@param self Projectile
-    ---@param targetType string
-    ---@param targetEntity Unit | Prop
+    ---@param targetType ImpactType
+    ---@param targetEntity? Unit | Shield | Prop # nil if hitting terrain
     OnImpactDestroy = function(self, targetType, targetEntity)
         if self.DestroyOnImpact or
             (not targetEntity) or
@@ -1064,8 +1064,8 @@ DummyProjectile = ClassDummyProjectile(ProjectileMethods) {
     end,
 
     ---@param self DummyProjectile
-    ---@param targetType string
-    ---@param targetEntity Unit | Prop
+    ---@param targetType ImpactType
+    ---@param targetEntity? Unit | Shield | Prop # nil if hitting terrain
     OnImpact = function(self, targetType, targetEntity)
         self:Destroy()
     end,
