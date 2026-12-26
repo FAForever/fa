@@ -559,10 +559,13 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
         self.AbandonedAt = GetGameTick()
         SPEW(string.format("Army %d %s has been abandoned by all players with command control", self:GetArmyIndex(), tostring(self.Nickname)))
 
+        -- an army that was already defeated applies its share condition through `OnDefeat`
+        local wasDefeated = self:IsDefeated()
+
         if  ScenarioInfo.Options.CommonArmy == "UnionWhenDisconnected" and
 
             -- do not trigger this behavior when this army is already defeated
-            (not self:IsDefeated())
+            (not wasDefeated)
         then
             -- attempt to share control of this army with remaining allied players
             local succeeded = self:ShareControlWithAllies()
@@ -573,8 +576,9 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
 
         self:SetDefeatStatus("Defeat")
 
-        local opt = ScenarioInfo.Options
-        ForkThread(KillAbandonedArmy, self, opt.DisconnectShare, opt.DisconnectShareCommanders, opt.Victory)
+        if not wasDefeated then
+            ForkThread(KillAbandonedArmy, self)
+        end
 
         if self.Trash then
             self.Trash:Destroy()
@@ -1272,8 +1276,6 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
 local CalculateBrainScore = import("/lua/sim/score.lua").CalculateBrainScore
 local TransferUnitsOwnership = SimUtils.TransferUnitsOwnership
 local TransferUnfinishedUnitsAfterDeath = SimUtils.TransferUnfinishedUnitsAfterDeath
-local KillArmyOnDelayedRecall = SimUtils.KillArmyOnDelayedRecall
-local KillArmyOnACUDeath = SimUtils.KillArmyOnACUDeath
 local TransferUnitsToBrain = SimUtils.TransferUnitsToBrain
 local TransferUnitsToHighestBrain = SimUtils.TransferUnitsToHighestBrain
 
