@@ -1,0 +1,1118 @@
+--******************************************************************************************************
+--** Copyright (c) 2026 FAForever
+--**
+--** Permission is hereby granted, free of charge, to any person obtaining a copy
+--** of this software and associated documentation files (the "Software"), to deal
+--** in the Software without restriction, including without limitation the rights
+--** to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+--** copies of the Software, and to permit persons to whom the Software is
+--** furnished to do so, subject to the following conditions:
+--**
+--** The above copyright notice and this permission notice shall be included in all
+--** copies or substantial portions of the Software.
+--**
+--** THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+--** IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+--** FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+--** AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+--** LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+--** OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+--** SOFTWARE.
+--******************************************************************************************************
+
+-- The mod-select dialog: a searchable, type-filterable list of mods you tick on the left, with
+-- the highlighted mod's details on the right, plus named presets. The sibling of the map-select
+-- dialog (CustomLobbyMapSelect) — same areas/three-phase-init/Prefs shape — but for mods.
+--
+-- It is a transient picker, NOT a model component: it owns no synced state. It works off the
+-- CustomLobbyModCatalog (reference data, streamed in) and a *working selection set*, and on OK
+-- it just hands that set to an `onConfirm` callback. Where the selection goes is the opener's
+-- decision: `OpenStandalone`, the mod manager of the main menu, persists all of it to the preference file
+-- via `ModUtilities.SetSelectedMods`. In the lobby the mods are a column of the options dialog
+-- (CustomLobbyModColumn).
+--
+-- Sim-mod checkboxes are read-only for a non-host (`canEditGameMods`); blacklisted / missing-
+-- dependency mods can't be enabled. Selection edits run through `ModUtilities.ResolveEnable` /
+-- `ResolveDisable`, which pull in requirements and drop conflicts.
+--
+-- Like the map dialog, the list is text-only; only the detail panel shows a mod icon, one at a
+-- time (the engine never frees mod-icon textures — see mapselect/CLAUDE.md).
+
+local UIUtil = import("/lua/ui/uiutil.lua")
+local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
+local Tooltip = import("/lua/ui/game/tooltip.lua")
+local Prefs = import("/lua/user/prefs.lua")
+
+local Group = import("/lua/maui/group.lua").Group
+local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
+local TextArea = import("/lua/ui/controls/textarea.lua").TextArea
+
+local ModUtilities = import("/lua/ui/modutilities.lua")
+local CustomLobbyModCatalog = import("/lua/ui/lobby/customlobby/modselect/customlobbymodcatalog.lua")
+local CustomLobbyModList = import("/lua/ui/lobby/customlobby/modselect/customlobbymodlist.lua")
+local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
+local CustomLobbyQuestion = import("/lua/ui/lobby/customlobby/customlobbyquestion.lua")
+local CustomLobbyLinks = import("/lua/ui/lobby/customlobby/customlobbylinks.lua")
+local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
+local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
+
+local LazyVarDerive = import("/lua/lazyvar.lua").Derive
+
+local Layouter = LayoutHelpers.ReusedLayoutFor
+
+
+local DialogWidth = 760
+local DialogHeight = 620
+local Pad = 12
+local ColumnGap = 24
+local LeftWidth = 320
+local IconSize = 64
+local TitleHeight = 32
+local ActionHeight = 120  -- two stacked rows: presets on top, OK / Cancel at the bottom
+local FilterHeight = 152
+local StatsHeight = 22
+
+-- Sort orders for the mod list (Story J browse: status / type / name / author). Every order
+-- tie-breaks by name, so the list is stable. `value` is read in SortMods.
+local SortModes = {
+    { label = "Name", value = 'name' },
+    { label = "Author", value = 'author' },
+    { label = "Type", value = 'type' },
+    { label = "Selected first", value = 'status' },
+}
+
+--- Sort rank for a mod's type: game mods first, then UI, then the unavailable (blacklisted / missing
+--- dependency) — so the `type` order groups the list the way the type filters do.
+---@param mod UILobbyModInfo
+---@return number
+local function ModTypeRank(mod)
+    if mod.type == 'BLACKLISTED' or mod.type == 'NO_DEPENDENCY' then
+        return 3
+    end
+    return mod.ui_only and 2 or 1
+end
+
+--- Clamps a stored combo index into `options`' range (defaults to 1).
+---@param index any
+---@param options table[]
+---@return number
+local function ClampIndex(index, options)
+    if type(index) ~= 'number' or index < 1 or index > table.getn(options) then
+        return 1
+    end
+    return index
+end
+
+--- The `.label` column of SortModes, for the combo.
+---@return string[]
+local function SortLabels()
+    local labels = {}
+    for i, mode in SortModes do
+        labels[i] = mode.label
+    end
+    return labels
+end
+
+-- detail-panel label/value presentation (mirrors the map dialog / Map tab)
+local LabelColor = Style.Color.TextSecondary        -- the section labels (Author / Description / …)
+local ValueColor = Style.Color.TextBody
+
+local PrefsKey = "customlobby_modselect"
+
+-- the detail title is single-line Text (which doesn't clip), so cap it with an ellipsis so a long
+-- mod name doesn't run off the panel. Char-based (the engine's Text has no width-measure).
+local TitleMaxChars = 32
+
+--- Truncates `text` to `maxChars`, appending "…" when it had to cut.
+---@param text string
+---@param maxChars number
+---@return string
+local function Truncate(text, maxChars)
+    text = text or ""
+    if string.len(text) > maxChars then
+        return string.sub(text, 1, maxChars - 1) .. "…"
+    end
+    return text
+end
+
+--- Shows `scrollbar` only when the TextArea's content is taller than the box it sits in.
+---@param textArea TextArea
+---@param scrollbar Scrollbar | false
+local function UpdateTextAreaScrollbar(textArea, scrollbar)
+    if not scrollbar then
+        return
+    end
+    if textArea:GetTextHeight() > textArea.Height() then
+        scrollbar:Show()
+    else
+        scrollbar:Hide()
+    end
+end
+
+--- Joins a uid set's display names (looked up in the catalog) into "A, B, C", or "" if empty.
+---@param uidSet table<string, true> | nil
+---@return string
+local function NamesOf(uidSet)
+    if not uidSet then
+        return ""
+    end
+    local names = {}
+    for uid in uidSet do
+        local mod = CustomLobbyModCatalog.FindByUid(uid)
+        table.insert(names, mod and mod.title or uid)
+    end
+    table.sort(names)
+    return table.concat(names, ", ")
+end
+
+---@class UICustomLobbyModSelect : Group
+---@field Trash TrashBag
+---@field CanEditGameMods boolean
+---@field Selection UIModSelection
+---@field OnConfirmCb fun(selection: UIModSelection)
+---@field OnCancelCb fun()
+---@field TitleArea Group
+---@field LeftArea Group
+---@field FilterArea Group
+---@field SelectionArea Group
+---@field StatsArea Group
+---@field PreviewArea Group
+---@field ActionArea Group
+---@field Title Text
+---@field FilterTitle Text
+---@field SearchLabel Text
+---@field Search Edit
+---@field GameToggle Checkbox
+---@field UIToggle Checkbox
+---@field UnavailableToggle Checkbox
+---@field SortLabel Text
+---@field SortCombo Combo
+---@field ShowGame boolean
+---@field ShowUI boolean
+---@field ShowUnavailable boolean
+---@field SortIndex number
+---@field SortMode string
+---@field ModList UICustomLobbyModList
+---@field EmptyLabel Text
+---@field CountLabel Text
+---@field SelectedLabel Text
+---@field Spinner Text
+---@field Icon Bitmap
+---@field DetailTitle Text
+---@field DetailMeta Text
+---@field UrlButton Text
+---@field GithubButton Text
+---@field CurrentUrl string | false
+---@field CurrentGithub string | false
+---@field AuthorLabel Text
+---@field AuthorValue Text
+---@field DescriptionLabel Text
+---@field Description TextArea
+---@field DescriptionScrollbar Scrollbar | false
+---@field DepsLabel Text
+---@field DepsText TextArea
+---@field DepsScrollbar Scrollbar | false
+---@field DetailsLabel Text
+---@field DetailsText TextArea
+---@field DetailsScrollbar Scrollbar | false
+---@field Note Text
+---@field PresetLabel Text
+---@field PresetCombo Combo
+---@field SavePresetButton Button
+---@field DeletePresetButton Button
+---@field SelectButton Button
+---@field CancelButton Button
+---@field ClearButton Button
+---@field PresetNames string[]
+---@field ModsObserver LazyVar
+---@field Mods UILobbyModInfo[]
+---@field Filtered UILobbyModInfo[]
+---@field Highlighted? UILobbyModInfo
+---@field Ready boolean
+local CustomLobbyModSelect = ClassUI(Group) {
+
+    ---@param self UICustomLobbyModSelect
+    ---@param parent Control
+    ---@param options { initial: UIModSelection, canEditGameMods: boolean, onConfirm: fun(selection: UIModSelection), onCancel: fun() }
+    __init = function(self, parent, options)
+        Group.__init(self, parent, "CustomLobbyModSelect")
+
+        self.Trash = TrashBag()
+        self.OnConfirmCb = options.onConfirm
+        self.OnCancelCb = options.onCancel
+        self.CanEditGameMods = options.canEditGameMods ~= false
+        self.Selection = table.copy(options.initial or {})
+
+        self.Ready = false
+        self.Filtered = {}
+        self.Highlighted = nil
+        self.Mods = CustomLobbyModCatalog.GetMods()
+        self.PresetNames = {}
+
+        -- restore the last-used filters + search (persisted across opens)
+        local saved = Prefs.GetFromCurrentProfile(PrefsKey) or {}
+        self.ShowGame = saved.showGame ~= false
+        self.ShowUI = saved.showUI ~= false
+        self.ShowUnavailable = saved.showUnavailable == true
+        self.SortIndex = ClampIndex(saved.sortIndex, SortModes)
+        self.SortMode = SortModes[self.SortIndex].value
+
+        -- areas
+        self.TitleArea = Group(self, "TitleArea")
+        self.LeftArea = Group(self, "LeftArea")
+        self.FilterArea = Group(self.LeftArea, "FilterArea")
+        self.SelectionArea = Group(self.LeftArea, "SelectionArea")
+        self.StatsArea = Group(self.LeftArea, "StatsArea")
+        self.PreviewArea = Group(self, "PreviewArea")
+        self.ActionArea = Group(self, "ActionArea")
+
+        self.Title = UIUtil.CreateText(self.TitleArea, "<LOC _Mod_Manager>Mod Manager", Style.Size.Hero, Style.Font.Title)
+
+        --#region filters (in FilterArea)
+        self.FilterTitle = UIUtil.CreateText(self.FilterArea, "Filter", Style.Size.Label, Style.Font.Title)
+
+        self.SearchLabel = UIUtil.CreateText(self.FilterArea, "Search", Style.Size.Body, Style.Font.Body)
+        self.SearchLabel:SetColor(Style.Color.TextSecondary)
+
+        self.Search = Controls.CreateSearchBox(self.FilterArea, saved.search or "", "Filter the list by mod name or author.",
+            function() self:Populate() end)
+
+        self.GameToggle = self:CreateToggle("Game", self.ShowGame,
+            function(checked) self.ShowGame = checked; self:Populate() end,
+            "Game mods", "Show mods that change the simulation (all players need them).")
+        self.UIToggle = self:CreateToggle("UI", self.ShowUI,
+            function(checked) self.ShowUI = checked; self:Populate() end,
+            "UI mods", "Show mods that change only your interface (per-player).")
+        self.UnavailableToggle = self:CreateToggle("Deprecated", self.ShowUnavailable,
+            function(checked) self.ShowUnavailable = checked; self:Populate() end,
+            "Deprecated mods", "Show blacklisted mods and mods missing a dependency.")
+
+        self.SortLabel = UIUtil.CreateText(self.FilterArea, "Sort", Style.Size.Body, Style.Font.Body)
+        self.SortLabel:SetColor(Style.Color.TextSecondary)
+        self.SortCombo = Controls.CreateCombo(self.FilterArea, table.getn(SortModes))
+        self.SortCombo:AddItems(SortLabels(), self.SortIndex)
+        self.SortCombo.OnClick = function(combo, index, text)
+            self.SortIndex = index
+            self.SortMode = SortModes[index].value
+            self:Populate()
+        end
+        Tooltip.AddControlTooltipManual(self.SortCombo, "Sort", "Order the mod list by name, author, type, or selected-first.")
+        --#endregion
+
+        --#region selection list + stats
+        self.ModList = CustomLobbyModList.Create(self.SelectionArea)
+        self.ModList.OnSelect = function(mod, index)
+            self:OnModHighlighted(mod)
+        end
+        self.ModList.OnToggle = function(mod, checked)
+            self:ToggleMod(mod, checked)
+        end
+        self.ModList.OnConfirm = function(mod)
+            self:Confirm()
+        end
+
+        self.EmptyLabel = UIUtil.CreateText(self.SelectionArea, "No mods match", Style.Size.Label, Style.Font.Body)
+        self.EmptyLabel:SetColor(Style.Color.TextSecondary)
+        self.EmptyLabel:DisableHitTest()
+        self.EmptyLabel:Hide()
+
+        self.CountLabel = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.CountLabel:SetColor(Style.Color.TextSecondary)
+        self.SelectedLabel = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.SelectedLabel:SetColor(Style.Color.TextSecondary)
+        self.Spinner = UIUtil.CreateText(self.StatsArea, "", Style.Size.Body, Style.Font.Body)
+        self.Spinner:SetColor(Style.Color.TextSecondary)
+        --#endregion
+
+        --#region detail panel (right)
+        self.Icon = Bitmap(self.PreviewArea)
+        self.Icon:DisableHitTest()
+        self.Icon:Hide()
+
+        self.DetailTitle = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Title, Style.Font.Title)
+        self.DetailTitle:DisableHitTest()
+        self.DetailMeta = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
+        self.DetailMeta:SetColor(ValueColor)
+        self.DetailMeta:DisableHitTest()
+
+        self.CurrentUrl = false
+        self.UrlButton = self:CreateLink("Website", "Open the mod's web page in your browser.",
+            function() return self.CurrentUrl end)
+        self.CurrentGithub = false
+        self.GithubButton = self:CreateLink("Source", "Open the mod's source repository in your browser.",
+            function() return self.CurrentGithub end)
+
+        -- labelled detail sections below the header (Author / Description / Dependencies / Details),
+        -- mirroring the map dialog / Map tab — see CreateSectionLabel + LayoutDetail
+        self.AuthorLabel = self:CreateSectionLabel("Author")
+        self.AuthorValue = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Body, Style.Font.Body)
+        self.AuthorValue:SetColor(ValueColor)
+        self.AuthorValue:DisableHitTest()
+
+        self.DescriptionLabel = self:CreateSectionLabel("<LOC uvd_0003>Description")
+        self.Description = TextArea(self.PreviewArea, 200, 80)
+        self.Description:SetFont(Style.Font.Body, Style.Size.Small)
+        self.Description:SetColors(ValueColor, Style.Color.Transparent, ValueColor, Style.Color.Transparent)
+
+        self.DepsLabel = self:CreateSectionLabel("Dependencies")
+        self.DepsText = TextArea(self.PreviewArea, 200, 60)
+        self.DepsText:SetFont(Style.Font.Body, Style.Size.Small)
+        self.DepsText:SetColors(Style.Color.TextSecondary, Style.Color.Transparent, Style.Color.TextSecondary, Style.Color.Transparent)
+
+        self.DetailsLabel = self:CreateSectionLabel("Details")
+        self.DetailsText = TextArea(self.PreviewArea, 200, 52)
+        self.DetailsText:SetFont(Style.Font.Body, Style.Size.Small)
+        self.DetailsText:SetColors(Style.Color.TextSecondary, Style.Color.Transparent, Style.Color.TextSecondary, Style.Color.Transparent)
+
+        self.Note = UIUtil.CreateText(self.PreviewArea, "", Style.Size.Small, Style.Font.Body)
+        self.Note:SetColor(Style.Color.Warning)
+        self.Note:DisableHitTest()
+        --#endregion
+
+        --#region actions (presets + ok/cancel)
+        self.PresetLabel = UIUtil.CreateText(self.ActionArea, "Preset", Style.Size.Body, Style.Font.Body)
+        self.PresetLabel:SetColor(Style.Color.TextSecondary)
+
+        self.PresetCombo = Controls.CreateCombo(self.ActionArea, 8)
+        self.PresetCombo.OnClick = function(combo, index, text)
+            self:LoadPreset(text)
+        end
+        Tooltip.AddControlTooltipManual(self.PresetCombo, "<LOC lobui_0424>Presets", "Load a saved selection of mods.")
+
+        self.SavePresetButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Save>Save",
+            function(modifiers) self:PromptSavePreset() end,
+            "Save the current selection as a named preset.")
+
+        self.DeletePresetButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Delete>Delete",
+            function(modifiers) self:DeleteSelectedPreset() end,
+            "Delete the selected preset.")
+
+        self.SelectButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Ok>OK",
+            function(modifiers) self:Confirm() end)
+
+        self.CancelButton = Controls.CreateDialogButton(self.ActionArea, "<LOC _Cancel>Cancel",
+            function(modifiers) self.OnCancelCb() end)
+
+        self.ClearButton = Controls.CreateDialogButton(self.ActionArea, "Clear",
+            function() self:ClearSelection() end,
+            "Deselect every mod you can change (UI mods, plus game mods when you're the host).")
+        --#endregion
+
+        self.ModsObserver = self.Trash:Add(
+            LazyVarDerive(CustomLobbyModCatalog.GetModsVar(), function(modsLazy)
+                self:OnModsChanged(modsLazy())
+            end))
+
+        CustomLobbyModCatalog.EnsureLoaded()
+
+        -- spin a small throbber beside the count while the catalog is still streaming
+        self.Trash:Add(ForkThread(function()
+            local frames = { "|", "/", "-", "\\" }
+            local i = 1
+            while not CustomLobbyModCatalog.IsLoaded() do
+                if IsDestroyed(self) then
+                    return
+                end
+                self.Spinner:SetText(frames[i])
+                i = math.mod(i, 4) + 1
+                WaitSeconds(0.12)
+            end
+            if not IsDestroyed(self) then
+                self.Spinner:SetText("")
+            end
+        end))
+    end,
+
+    ---@param self UICustomLobbyModSelect
+    __post_init = function(self)
+        self.Width:Set(LayoutHelpers.ScaleNumber(DialogWidth))
+        self.Height:Set(LayoutHelpers.ScaleNumber(DialogHeight))
+
+        --#region areas
+        Layouter(self.TitleArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtTopIn(self, Pad):Height(TitleHeight):End()
+        Layouter(self.ActionArea):AtLeftIn(self, Pad):AtRightIn(self, Pad):AtBottomIn(self, Pad):Height(ActionHeight):End()
+        Layouter(self.LeftArea)
+            :AtLeftIn(self, Pad):Width(LeftWidth)
+            :AnchorToBottom(self.TitleArea, Pad):AnchorToTop(self.ActionArea, Pad)
+            :End()
+        Layouter(self.PreviewArea)
+            :AnchorToRight(self.LeftArea, ColumnGap):AtRightIn(self, Pad)
+            :AnchorToBottom(self.TitleArea, Pad):AnchorToTop(self.ActionArea, Pad)
+            :End()
+
+        Layouter(self.FilterArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtTopIn(self.LeftArea):Height(FilterHeight):End()
+        Layouter(self.StatsArea):AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea):AtBottomIn(self.LeftArea):Height(StatsHeight):End()
+        Layouter(self.SelectionArea)
+            :AtLeftIn(self.LeftArea):AtRightIn(self.LeftArea)
+            :AnchorToBottom(self.FilterArea, Pad):AnchorToTop(self.StatsArea, Pad)
+            :End()
+        --#endregion
+
+        Layouter(self.Title):AtHorizontalCenterIn(self.TitleArea):AtVerticalCenterIn(self.TitleArea):End()
+
+        --#region filters
+        Layouter(self.FilterTitle):AtLeftIn(self.FilterArea):AtTopIn(self.FilterArea):End()
+        Layouter(self.SearchLabel):AtLeftIn(self.FilterArea):AtVerticalCenterIn(self.Search):End()
+        Layouter(self.Search):AnchorToRight(self.SearchLabel, Controls.SearchInset + 4):AtRightIn(self.FilterArea):AnchorToBottom(self.FilterTitle, 8 + Controls.SearchMargin):Height(Controls.SearchHeight):End()
+        Layouter(self.GameToggle):AtLeftIn(self.FilterArea):AnchorToBottom(self.Search, 12):End()
+        Layouter(self.UIToggle):AnchorToRight(self.GameToggle, 16):AtVerticalCenterIn(self.GameToggle):End()
+        Layouter(self.UnavailableToggle):AnchorToRight(self.UIToggle, 16):AtVerticalCenterIn(self.UIToggle):End()
+        Layouter(self.SortLabel):AtLeftIn(self.FilterArea):AnchorToBottom(self.GameToggle, 12):End()
+        Layouter(self.SortCombo):AnchorToRight(self.SortLabel, 8):AtVerticalCenterIn(self.SortLabel):Width(130):End()
+        --#endregion
+
+        --#region selection list + stats
+        Layouter(self.ModList):AtLeftIn(self.SelectionArea):AtTopIn(self.SelectionArea):AtBottomIn(self.SelectionArea):End()
+        self.ModList.Right:Set(function() return self.SelectionArea.Right() - LayoutHelpers.ScaleNumber(32) end)
+        Layouter(self.EmptyLabel):AtHorizontalCenterIn(self.SelectionArea):AtVerticalCenterIn(self.SelectionArea):End()
+
+        Layouter(self.CountLabel):AtLeftIn(self.StatsArea):AtVerticalCenterIn(self.StatsArea):End()
+        Layouter(self.Spinner):AnchorToRight(self.CountLabel, 8):AtVerticalCenterIn(self.StatsArea):End()
+        Layouter(self.SelectedLabel):AtRightIn(self.StatsArea):AtVerticalCenterIn(self.StatsArea):End()
+        --#endregion
+
+        --#region detail panel
+        -- header: icon + title + quick-facts meta (version · type) + links
+        Layouter(self.Icon):AtLeftIn(self.PreviewArea):AtTopIn(self.PreviewArea):Width(IconSize):Height(IconSize):End()
+        Layouter(self.DetailTitle):AnchorToRight(self.Icon, 12):AtTopIn(self.PreviewArea, 2):End()
+        Layouter(self.DetailMeta):AnchorToRight(self.Icon, 12):AnchorToBottom(self.DetailTitle, 6):End()
+        Layouter(self.UrlButton):AnchorToRight(self.Icon, 12):AnchorToBottom(self.DetailMeta, 8):End()
+        Layouter(self.GithubButton):AnchorToRight(self.UrlButton, 16):AtVerticalCenterIn(self.UrlButton):End()
+
+        Layouter(self.Note):AtLeftIn(self.PreviewArea):AtBottomIn(self.PreviewArea):End()
+
+        -- Details (copyright / uid / location): a fixed block pinned above the note
+        Layouter(self.DetailsText)
+            :AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 32)
+            :AnchorToTop(self.Note, 10):Height(66)
+            :End()
+        Layouter(self.DetailsLabel):AtLeftIn(self.PreviewArea, 6):AnchorToTop(self.DetailsText, 2):End()
+        self.DetailsScrollbar = UIUtil.CreateVertScrollbarFor(self.DetailsText)
+        UIUtil.ForwardWheelToScroll(self.DetailsText, self.DetailsText)
+
+        -- Description: left/right + height fixed here (width is bound in Initialize); its top + the
+        -- Author section above it are placed by LayoutDetail so Author can collapse when absent
+        Layouter(self.Description):AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 32):Height(120):End()
+        self.DescriptionScrollbar = UIUtil.CreateVertScrollbarFor(self.Description)
+        UIUtil.ForwardWheelToScroll(self.Description, self.Description)
+
+        -- Dependencies: fills the gap between the description and the details block; scrolls
+        Layouter(self.DepsLabel):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(self.Description, 10):End()
+        Layouter(self.DepsText)
+            :AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 32)
+            :AnchorToBottom(self.DepsLabel, 4):AnchorToTop(self.DetailsLabel, 8)
+            :End()
+        self.DepsScrollbar = UIUtil.CreateVertScrollbarFor(self.DepsText)
+        UIUtil.ForwardWheelToScroll(self.DepsText, self.DepsText)
+        --#endregion
+
+        --#region actions
+        -- presets on the top row, OK / Cancel on the bottom row — the gap between them is the
+        -- vertical space the tall action area buys
+        -- top row: pin the (tall) combo + buttons to the area's top edge, and centre the short
+        -- label on the combo — centring the tall controls on a top-aligned label would clip them
+        Layouter(self.PresetCombo):AtLeftIn(self.ActionArea, 48):AtTopIn(self.ActionArea):Width(150):End()
+        Layouter(self.PresetLabel):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.PresetCombo):End()
+        Layouter(self.SavePresetButton):AnchorToRight(self.PresetCombo, 8):AtVerticalCenterIn(self.PresetCombo):End()
+        Layouter(self.DeletePresetButton):AnchorToRight(self.SavePresetButton, 4):AtVerticalCenterIn(self.PresetCombo):End()
+
+        -- bottom row: Clear on the left, Cancel / OK on the right
+        Layouter(self.SelectButton):AtRightIn(self.ActionArea):AtBottomIn(self.ActionArea):End()
+        Layouter(self.CancelButton):AnchorToLeft(self.SelectButton, 12):AtVerticalCenterIn(self.SelectButton):End()
+        Layouter(self.ClearButton):AtLeftIn(self.ActionArea):AtVerticalCenterIn(self.SelectButton):End()
+        --#endregion
+    end,
+
+    --- Builds a labelled checkbox filter wired to `onChange(checked)`, with a tooltip.
+    ---@param self UICustomLobbyModSelect
+    ---@param label string
+    ---@param initial boolean
+    ---@param onChange fun(checked: boolean)
+    ---@param tooltipTitle string
+    ---@param tooltipBody string
+    ---@return Checkbox
+    CreateToggle = function(self, label, initial, onChange, tooltipTitle, tooltipBody)
+        local checkbox = Controls.CreateCheckbox(self.FilterArea, label, true, 12)
+        checkbox:SetCheck(initial, true)
+        checkbox.OnCheck = function(control, checked)
+            onChange(checked)
+        end
+        Tooltip.AddControlTooltipManual(checkbox, tooltipTitle, tooltipBody)
+        return checkbox
+    end,
+
+    --- Builds a clickable text link whose target comes from `getUrl()` (so it can change as the
+    --- highlighted mod changes). Hidden until shown by UpdateDetail.
+    ---@param self UICustomLobbyModSelect
+    ---@param label string
+    ---@param tooltipBody string
+    ---@param getUrl fun(): string | false
+    ---@return Text
+    CreateLink = function(self, label, tooltipBody, getUrl)
+        local link = UIUtil.CreateText(self.PreviewArea, label, Style.Size.Small, Style.Font.Body)
+        link:SetColor(Style.Color.Accent)
+        link:Hide()
+        link.HandleEvent = function(control, event)
+            if event.Type == 'ButtonPress' then
+                local url = getUrl()
+                if url then
+                    CustomLobbyLinks.Open(url)
+                end
+                return true
+            elseif event.Type == 'MouseEnter' then
+                control:SetColor(Style.Color.AccentSoft)
+                return true
+            elseif event.Type == 'MouseExit' then
+                control:SetColor(Style.Color.Accent)
+                return true
+            end
+            return false
+        end
+        Tooltip.AddControlTooltipManual(link, "Open link", tooltipBody)
+        return link
+    end,
+
+    --- Builds a dim section label (Author / Description / Dependencies / Details). Private.
+    ---@param self UICustomLobbyModSelect
+    ---@param text string
+    ---@return Text
+    CreateSectionLabel = function(self, text)
+        local label = UIUtil.CreateText(self.PreviewArea, text, Style.Size.Small, Style.Font.Title)
+        label:SetColor(LabelColor)
+        label:DisableHitTest()
+        return label
+    end,
+
+    --- Places the Author section (collapsing it when the mod declares no author) and the
+    --- Description label/area below it — the rest of the stack (Dependencies, Details) is anchored
+    --- statically off the Description in __post_init.
+    ---@param self UICustomLobbyModSelect
+    ---@param hasAuthor boolean
+    LayoutDetail = function(self, hasAuthor)
+        if hasAuthor then
+            self.AuthorLabel:Show()
+            self.AuthorValue:Show()
+            Layouter(self.AuthorLabel):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(self.Icon, 14):End()
+            Layouter(self.AuthorValue):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(self.AuthorLabel, 2):End()
+            Layouter(self.DescriptionLabel):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(self.AuthorValue, 8):End()
+        else
+            self.AuthorLabel:Hide()
+            self.AuthorValue:Hide()
+            Layouter(self.DescriptionLabel):AtLeftIn(self.PreviewArea, 6):AnchorToBottom(self.Icon, 14):End()
+        end
+        Layouter(self.Description)
+            :AtLeftIn(self.PreviewArea, 6):AtRightIn(self.PreviewArea, 32)
+            :AnchorToBottom(self.DescriptionLabel, 4):Height(120)
+            :End()
+    end,
+
+    --- Builds the list pool + populates + wires the selection. Called by the opener after the
+    --- dialog is mounted + centred by Popup (three-phase init, /agents/ui.md § 1).
+    ---@param self UICustomLobbyModSelect
+    Initialize = function(self)
+        self.Ready = true
+
+        -- TextArea pins Width to its constructor value and wraps to Width(), not Left..Right.
+        -- Bind it to the laid-out span so text wraps at the real panel width — but only now (the
+        -- opener calls Initialize after Popup mounts): the bind eagerly fires Width.OnDirty →
+        -- ReflowText, which reads the parent geometry, circular until we're mounted.
+        self.Description.Width:Set(function() return self.Description.Right() - self.Description.Left() end)
+        self.DepsText.Width:Set(function() return self.DepsText.Right() - self.DepsText.Left() end)
+        self.DetailsText.Width:Set(function() return self.DetailsText.Right() - self.DetailsText.Left() end)
+
+        self.ModList:Initialize()
+        self.ModList:SetCanToggle(function(mod) return self:CanToggle(mod) end)
+        self.ModList:SetChecked(self.Selection)
+        self:RefreshPresets()
+        self:Populate()
+    end,
+
+    --- The catalog published a new (possibly larger) mod list: recount always, re-list once
+    --- we're mounted.
+    ---@param self UICustomLobbyModSelect
+    ---@param mods UILobbyModInfo[]
+    OnModsChanged = function(self, mods)
+        self.Mods = mods
+        if self.Ready then
+            self:Populate()
+        else
+            self:UpdateStats()
+        end
+    end,
+
+    --- Persists the current filters + search for next time.
+    ---@param self UICustomLobbyModSelect
+    SavePrefs = function(self)
+        Prefs.SetToCurrentProfile(PrefsKey, {
+            showGame = self.ShowGame,
+            showUI = self.ShowUI,
+            showUnavailable = self.ShowUnavailable,
+            sortIndex = self.SortIndex,
+            search = self.Search:GetText() or "",
+        })
+    end,
+
+    --- Rebuilds the list from the catalog, applying the name/author search + type filters, and
+    --- keeps the current highlight.
+    ---@param self UICustomLobbyModSelect
+    Populate = function(self)
+        local search = string.lower(self.Search:GetText() or "")
+        local targetUid = self.Highlighted and self.Highlighted.uid
+
+        self.Filtered = {}
+        local highlightRow = 0
+
+        for _, mod in self.Mods do
+            if self:PassesFilters(mod, search) then
+                table.insert(self.Filtered, mod)
+                if targetUid and mod.uid == targetUid then
+                    highlightRow = table.getn(self.Filtered)
+                end
+            end
+        end
+
+        self:SortMods(self.Filtered)
+        self.ModList:SetItems(self.Filtered)
+        self.ModList:SetChecked(self.Selection)
+
+        if table.getn(self.Filtered) > 0 then
+            self.EmptyLabel:Hide()
+            local row = highlightRow > 0 and highlightRow or 1
+            self.ModList:SetSelection(row)
+            self.ModList:ShowItem(row)
+            self:OnModHighlighted(self.Filtered[row])
+        else
+            self.EmptyLabel:Show()
+            self.Highlighted = nil
+            self:ClearDetail()
+        end
+
+        self:UpdateStats()
+    end,
+
+    --- Sorts the filtered list in place by the current sort mode; every mode tie-breaks by name so
+    --- the order is stable. "Selected first" uses the working selection, so ticking a mod re-groups it.
+    ---@param self UICustomLobbyModSelect
+    ---@param list UILobbyModInfo[]
+    SortMods = function(self, list)
+        local mode = self.SortMode
+        local selection = self.Selection
+        local function nameKey(m) return string.lower(m.title or m.uid or "") end
+        local function authorKey(m) return string.lower(m.author or "") end
+        table.sort(list, function(a, b)
+            if mode == 'author' and authorKey(a) ~= authorKey(b) then
+                return authorKey(a) < authorKey(b)
+            elseif mode == 'type' then
+                local ra, rb = ModTypeRank(a), ModTypeRank(b)
+                if ra ~= rb then
+                    return ra < rb
+                end
+            elseif mode == 'status' then
+                local sa = selection[a.uid] and 0 or 1
+                local sb = selection[b.uid] and 0 or 1
+                if sa ~= sb then
+                    return sa < sb
+                end
+            end
+            return nameKey(a) < nameKey(b)
+        end)
+    end,
+
+    --- Whether a mod passes the type filters + name/author search.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    ---@param search string                # already lowercased
+    ---@return boolean
+    PassesFilters = function(self, mod, search)
+        local unavailable = mod.type == 'BLACKLISTED' or mod.type == 'NO_DEPENDENCY'
+        if unavailable then
+            if not self.ShowUnavailable then
+                return false
+            end
+        elseif mod.ui_only then
+            if not self.ShowUI then
+                return false
+            end
+        else
+            if not self.ShowGame then
+                return false
+            end
+        end
+
+        if search ~= "" then
+            local haystack = string.lower((mod.title or "") .. " " .. (mod.author or ""))
+            if not string.find(haystack, search, 1, true) then
+                return false
+            end
+        end
+        return true
+    end,
+
+    --- A mod was highlighted (row click): show its details.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    OnModHighlighted = function(self, mod)
+        if not mod then
+            return
+        end
+        self.Highlighted = mod
+        self:UpdateDetail(mod)
+    end,
+
+    --- Toggles a mod's membership in the working selection (with dependency / conflict
+    --- resolution), repaints the list, and refreshes the stats.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    ---@param checked boolean
+    ToggleMod = function(self, mod, checked)
+        local disabled = {}
+        if checked then
+            self.Selection, disabled = ModUtilities.ResolveEnable(self.Selection, mod.uid)
+        else
+            self.Selection = ModUtilities.ResolveDisable(self.Selection, mod.uid)
+        end
+
+        self.ModList:SetChecked(self.Selection)
+        self:UpdateStats()
+
+        if table.getn(disabled) > 0 then
+            local conflictSet = {}
+            for _, uid in disabled do
+                conflictSet[uid] = true
+            end
+            self.Note:SetText("Disabled conflicting: " .. NamesOf(conflictSet))
+        elseif checked and mod.requires then
+            self.Note:SetText("Also enabled: " .. NamesOf(mod.requires))
+        else
+            self.Note:SetText("")
+        end
+    end,
+
+    --- Fills the detail panel for `mod` as labelled sections (Author / Description / Dependencies /
+    --- Details), plus the icon, title, quick-facts meta (version · type) and links.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    UpdateDetail = function(self, mod)
+        -- one re-textured icon for the whole dialog (never one per row — see the header note)
+        self.Icon:SetTexture(mod.icon)
+        self.Icon:Show()
+
+        self.DetailTitle:SetText(Truncate(mod.title or mod.name or "?", TitleMaxChars))
+
+        -- quick facts beside the icon (author moved to its own labelled section below)
+        local parts = {}
+        if mod.versionText ~= "" then
+            table.insert(parts, mod.versionText)
+        end
+        table.insert(parts, mod.ui_only and "UI mod" or "Game mod")
+        self.DetailMeta:SetText(table.concat(parts, "   ·   "))
+
+        self.CurrentUrl = CustomLobbyLinks.IsAllowed(mod.url) and mod.url or false
+        if self.CurrentUrl then self.UrlButton:Show() else self.UrlButton:Hide() end
+        self.CurrentGithub = CustomLobbyLinks.IsAllowed(mod.github) and mod.github or false
+        if self.CurrentGithub then self.GithubButton:Show() else self.GithubButton:Hide() end
+
+        local author = mod.author
+        local hasAuthor = type(author) == "string" and author ~= ""
+        if hasAuthor then
+            self.AuthorValue:SetText(author)
+        end
+
+        self.DescriptionLabel:Show()
+        self.Description:SetText(mod.description and LOC(mod.description) or "")
+
+        -- Dependencies (requires / conflicts / missing) and Details (copyright / uid / location)
+        -- are now their own labelled sections
+        local deps = self:DependencySummary(mod)
+        self.DepsLabel:Show()
+        self.DepsText:SetText(deps ~= "" and deps or "None")
+        self.DetailsLabel:Show()
+        self.DetailsText:SetText(self:ModInfoLines(mod))
+        self.Note:SetText("")
+
+        self:LayoutDetail(hasAuthor)
+        UpdateTextAreaScrollbar(self.Description, self.DescriptionScrollbar)
+        UpdateTextAreaScrollbar(self.DepsText, self.DepsScrollbar)
+        UpdateTextAreaScrollbar(self.DetailsText, self.DetailsScrollbar)
+    end,
+
+    --- The minor identity fields shown at the bottom of the detail block: copyright, uid, and the
+    --- mod's location on disk.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    ---@return string
+    ModInfoLines = function(self, mod)
+        -- always show all three labels; a missing field reads "omitted" rather than vanishing
+        local function value(v)
+            return (v and v ~= "") and v or "omitted"
+        end
+        return table.concat({
+            "Copyright: " .. value(mod.copyright),
+            "UID: " .. value(mod.uid),
+            "Location: " .. value(mod.location),
+        }, "\n")
+    end,
+
+    --- A one-or-more-line summary of a mod's requirements / conflicts / missing dependencies.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    ---@return string
+    DependencySummary = function(self, mod)
+        local lines = {}
+        if mod.blacklistReason then
+            table.insert(lines, "Blacklisted: " .. LOC(mod.blacklistReason))
+        end
+        if mod.missing then
+            local names = {}
+            for _, name in mod.missing do
+                table.insert(names, name)
+            end
+            table.sort(names)
+            table.insert(lines, "Can't be used, not installed: " .. table.concat(names, ", "))
+        end
+        if mod.requires then
+            table.insert(lines, "Requires: " .. NamesOf(mod.requires))
+        end
+        for _, uid in mod.substitutes or {} do
+            local used = CustomLobbyModCatalog.FindByUid(uid)
+            if used then
+                table.insert(lines, "Made for another version of " .. used.title .. ", uses the installed " .. used.versionText)
+            end
+        end
+        if mod.conflicts then
+            table.insert(lines, "Conflicts with: " .. NamesOf(mod.conflicts))
+        end
+        return table.concat(lines, "\n")
+    end,
+
+    --- Clears the detail panel (no highlight / empty list): blanks the values and hides the
+    --- section labels so no empty headings linger.
+    ---@param self UICustomLobbyModSelect
+    ClearDetail = function(self)
+        -- keep the stack anchored (Description's top lives in LayoutDetail) so an empty open
+        -- doesn't leave it unanchored → circular dependency at render
+        self:LayoutDetail(false)
+        self.Icon:Hide()
+        self.DetailTitle:SetText("")
+        self.DetailMeta:SetText("")
+        self.AuthorLabel:Hide()
+        self.AuthorValue:SetText("")
+        self.AuthorValue:Hide()
+        self.DescriptionLabel:Hide()
+        self.Description:SetText("")
+        self.DepsLabel:Hide()
+        self.DepsText:SetText("")
+        self.DetailsLabel:Hide()
+        self.DetailsText:SetText("")
+        self.Note:SetText("")
+        self.CurrentUrl = false
+        self.CurrentGithub = false
+        self.UrlButton:Hide()
+        self.GithubButton:Hide()
+        UpdateTextAreaScrollbar(self.Description, self.DescriptionScrollbar)
+        UpdateTextAreaScrollbar(self.DepsText, self.DepsScrollbar)
+        UpdateTextAreaScrollbar(self.DetailsText, self.DetailsScrollbar)
+    end,
+
+    --- Updates the footer: "X of Y mods" + the selected breakdown ("G game · U UI"), so the host
+    --- can see what actually syncs (game) vs. stays local (UI).
+    ---@param self UICustomLobbyModSelect
+    UpdateStats = function(self)
+        local total = table.getn(self.Mods)
+        local shown = table.getn(self.Filtered)
+        if self.Ready and shown < total then
+            self.CountLabel:SetText(LOCF("%d of %d mods", shown, total))
+        else
+            self.CountLabel:SetText(LOCF("%d mods", total))
+        end
+
+        local game = table.getsize(ModUtilities.FilterSimMods(self.Selection))
+        local ui = table.getsize(ModUtilities.FilterUIMods(self.Selection))
+        self.SelectedLabel:SetText(LOCF("%d game · %d UI", game, ui))
+    end,
+
+    ---------------------------------------------------------------------------
+    --#region Presets
+
+    --- Reloads the preset dropdown from stored presets.
+    ---@param self UICustomLobbyModSelect
+    RefreshPresets = function(self)
+        self.PresetNames = {}
+        for _, preset in ModUtilities.GetPresets() do
+            table.insert(self.PresetNames, preset.Name)
+        end
+        self.PresetCombo:ClearItems()
+        if table.getn(self.PresetNames) > 0 then
+            self.PresetCombo:AddItems(self.PresetNames)
+            self.DeletePresetButton:Enable()
+        else
+            self.PresetCombo:AddItems({ "(no presets)" })
+            self.DeletePresetButton:Disable()
+        end
+    end,
+
+    --- Loads a preset's selection into the working set (pruned to installed mods; sim mods are
+    --- dropped for a non-host who can't change them).
+    ---@param self UICustomLobbyModSelect
+    ---@param name string
+    LoadPreset = function(self, name)
+        local stored = ModUtilities.GetPreset(name)
+        if not stored then
+            return
+        end
+        local selection = ModUtilities.PruneMissing(stored)
+        if not self.CanEditGameMods then
+            selection = ModUtilities.FilterUIMods(selection)
+        end
+        self.Selection = selection
+        self.ModList:SetChecked(self.Selection)
+        self:UpdateStats()
+        self.Note:SetText("Loaded preset '" .. name .. "'")
+    end,
+
+    --- Prompts for a name and saves the current selection as a preset.
+    ---@param self UICustomLobbyModSelect
+    PromptSavePreset = function(self)
+        CustomLobbyQuestion.Prompt("Name this preset", nil, function(name)
+            if name == "" then
+                return
+            end
+            ModUtilities.SavePreset(name, self.Selection)
+            self:RefreshPresets()
+            self.Note:SetText("Saved preset '" .. name .. "'")
+        end)
+    end,
+
+    --- Deletes the preset currently shown in the dropdown.
+    ---@param self UICustomLobbyModSelect
+    DeleteSelectedPreset = function(self)
+        local index = self.PresetCombo:GetItem()
+        local name = self.PresetNames[index]
+        if not name then
+            return
+        end
+        ModUtilities.DeletePreset(name)
+        self:RefreshPresets()
+        self.Note:SetText("Deleted preset '" .. name .. "'")
+    end,
+
+    --#endregion
+
+    --- Deselects everything the user is allowed to change: all mods for the host, only UI mods for
+    --- a non-host (their sim mods are the host's choice and stay put).
+    ---@param self UICustomLobbyModSelect
+    ClearSelection = function(self)
+        if self.CanEditGameMods then
+            self.Selection = {}
+        else
+            self.Selection = ModUtilities.FilterSimMods(self.Selection)
+        end
+        self.ModList:SetChecked(self.Selection)
+        self:UpdateStats()
+        self.Note:SetText("Cleared selection")
+    end,
+
+    --- The arrow keys walk the list, Space ticks the highlighted mod, Enter confirms the selection.
+    ---@param self UICustomLobbyModSelect
+    ---@param keyCode number
+    OnDialogKey = function(self, keyCode)
+        if keyCode == UIUtil.VK_ENTER then
+            self:Confirm()
+            return
+        end
+        local mod = self.Highlighted
+        if keyCode == UIUtil.VK_SPACE then
+            if mod and self:CanToggle(mod) then
+                self:ToggleMod(mod, not self.Selection[mod.uid])
+            end
+            return
+        end
+        local step = (keyCode == UIUtil.VK_DOWN and 1) or (keyCode == UIUtil.VK_UP and -1)
+        if not step then
+            return
+        end
+        for row, candidate in self.Filtered do
+            if candidate == mod then
+                local target = self.Filtered[row + step]
+                if target then
+                    self.ModList:SetSelection(row + step)
+                    self.ModList:ShowItem(row + step)
+                    self:OnModHighlighted(target)
+                end
+                return
+            end
+        end
+    end,
+
+    --- Whether this player may tick `mod`: an available one, and a game mod only for the host.
+    ---@param self UICustomLobbyModSelect
+    ---@param mod UILobbyModInfo
+    ---@return boolean
+    CanToggle = function(self, mod)
+        if mod.type == 'BLACKLISTED' or mod.type == 'NO_DEPENDENCY' then
+            return false
+        end
+        return mod.ui_only or self.CanEditGameMods
+    end,
+
+    --- Commits the working selection via the opener's callback.
+    ---@param self UICustomLobbyModSelect
+    Confirm = function(self)
+        self.OnConfirmCb(self.Selection)
+    end,
+
+    ---@param self UICustomLobbyModSelect
+    OnDestroy = function(self)
+        self:SavePrefs()
+        self.Trash:Destroy()
+    end,
+}
+
+-------------------------------------------------------------------------------
+--#region Singleton + open / close
+
+local Handle = CustomLobbyDialog.CreateHandle()
+
+--- Builds the dialog over `parent`; confirming runs `onConfirm` and closes it.
+---@param parent Control | nil
+---@param initial UIModSelection
+---@param canEditGameMods boolean
+---@param onConfirm fun(selection: UIModSelection)
+---@param onClosed? fun()
+local function OpenWith(parent, initial, canEditGameMods, onConfirm, onClosed)
+    Handle:Open(parent, function(frame, close)
+        return CustomLobbyModSelect(frame, {
+            initial = initial,
+            canEditGameMods = canEditGameMods,
+            onConfirm = function(selection)
+                onConfirm(selection)
+                close()
+            end,
+            onCancel = close,
+        })
+    end, onClosed)
+end
+
+--- Opens the mod-select dialog **standalone** (no lobby — the main-menu mod manager). The whole
+--- selection persists to the preference file. `onClosed` (optional) runs after it closes.
+---@param parent? Control
+---@param onClosed? fun()
+function OpenStandalone(parent, onClosed)
+    OpenWith(parent, ModUtilities.GetSelectedMods(), true, ModUtilities.SetSelectedMods, onClosed)
+end
+
+--- Closes the dialog if open.
+function Close()
+    Handle:Close()
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Debugging
+
+function __moduleinfo.OnDirty()
+    Close()
+end
+
+--#endregion

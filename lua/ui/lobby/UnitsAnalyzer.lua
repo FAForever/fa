@@ -1169,8 +1169,9 @@ local mods = { Cached = {}, Active = {}, Changed = false }
 
 -- Checks if game mods have changed between consecutive calls to this function
 -- Thus returns whether or not blueprints need to be reloaded
-function DidModsChanged()
-    mods.All = import("/lua/mods.lua").GetGameMods()
+---@param activeMods? ModInfo[]     # defaults to the game mods this player has switched on
+function DidModsChanged(activeMods)
+    mods.All = activeMods or import("/lua/mods.lua").GetGameMods()
     mods.Active = {}
     mods.Changed = false
 
@@ -1213,7 +1214,7 @@ function GetBlueprints(activeMods, skipGameFiles, taskNotifier)
     local state = 'LoadBlueprints...'
     Show('STATUS', state)
 
-    if DidModsChanged() or not skipGameFiles then
+    if DidModsChanged(activeMods) or not skipGameFiles then
         blueprints.All = table.deepcopy(blueprints.Original)
         blueprints.Modified = {}
         blueprints.Skipped = {}
@@ -1244,6 +1245,9 @@ function GetBlueprints(activeMods, skipGameFiles, taskNotifier)
         bps = LoadBlueprints('*_proj.bp', dir, activeMods, skipGameFiles, true, true, taskNotifier)
         for _, bp in bps.Projectile do
             CacheProjectile(bp)
+            if taskNotifier then
+                taskNotifier:Breathe()
+            end
         end
 
         -- Loading units second so that they can use projectiles
@@ -1252,6 +1256,9 @@ function GetBlueprints(activeMods, skipGameFiles, taskNotifier)
         for _, bp in bps.Unit do
             if not string.find(bp.Source,'proj_') then
                 CacheUnit(bp)
+            end
+            if taskNotifier then
+                taskNotifier:Breathe()
             end
         end
         state = state .. ' loaded: '
@@ -1279,6 +1286,12 @@ end
 -- Gets all unit blueprints that were previously fetched
 function GetBlueprintsList()
     return blueprints
+end
+
+-- Gets all projectile blueprints that were previously fetched, by lower-case path
+---@return table<string, ProjectileBlueprint>
+function GetProjectilesList()
+    return projectiles.All
 end
 
 local fetchThread = nil

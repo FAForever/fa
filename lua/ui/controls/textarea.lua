@@ -46,7 +46,10 @@ TextArea = ClassUI(ItemList) {
 
         -- Reflow text when the width is changed.
         self.Width.OnDirty = function(var)
-            self:ReflowText()
+            -- the width may follow controls that outlive this one
+            if not IsDestroyed(self) then
+                self:ReflowText()
+            end
         end
     end,
 

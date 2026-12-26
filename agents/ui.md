@@ -184,6 +184,18 @@ end,
 
 `TrashBag` is a weak table for values, so an item already destroyed elsewhere drops out automatically. `Destroy()` should always be idempotent. See [trashbag.lua](../lua/system/trashbag.lua) for the contract.
 
+### Keep a strong reference to an observer
+
+Assign the result of `Trash:Add(Derive(...))` to a field. `TrashBag` holds its items weakly, and so does the list of dependents of a LazyVar. Without the field, the observer runs once and stops reacting after the next garbage collection, without an error.
+
+```lua
+self.IsHostObserver = self.Trash:Add(LazyVarDerive(model.IsHost, function(isHostLazy)
+    self:OnHostChanged(isHostLazy())
+end))
+```
+
+For observers made in a loop, insert them into a table that a field holds.
+
 ---
 
 ## 4. Layout: Fluent Layouter
@@ -223,6 +235,15 @@ self.SomeLine.Top:Set(scaled(20))
 ```
 
 If you find yourself reaching for `ScaleNumber` a lot, that's usually a sign you should be using `Layouter` instead.
+
+### Sizes of standard assets
+
+A `Button` takes the size of its texture. Look up the unscaled size in [texture-dimensions.csv](../textures/texture-dimensions.csv). Textures in `/BUTTON/` are not in that list, read the header of the DDS file instead. There is no `/BUTTON/small/`: a button with it is invisible.
+
+### Scrollbars
+
+- Inset the right edge of the content by 32 pixels, and attach the bar with `UIUtil.CreateVertScrollbarFor(content)`. Don't also pass a negative `offset_right`, or the bar covers the content.
+- The mouse wheel scrolls only over the bar. Call `ForwardWheelToScroll` of [uiutil.lua](../lua/ui/uiutil.lua) to scroll over the content too.
 
 ### Reusing layout files
 

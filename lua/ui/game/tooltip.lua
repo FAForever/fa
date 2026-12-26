@@ -20,6 +20,16 @@ local getCurrentKeyBinding = import("/lua/keymap/keymapper.lua").GetCurrentKeyBi
 local mouseoverDisplay = false
 local createThread = false
 
+--- Builds the tooltips instead of `CreateExtendedToolTip`, if an interface has its own.
+---@type (fun(parent: Control, text: string, desc: string, width?: number): Control?) | false
+local Builder = false
+
+--- Gives the tooltips another look, or the usual one again without an argument.
+---@param builder? fun(parent: Control, text: string, desc: string, width?: number): Control?
+function SetBuilder(builder)
+    Builder = builder or false
+end
+
 -- creates a tooltip box from ID table and with optional parameters
 ---@param ID table | string e.g. { text = 'tooltip header', body = 'tooltip description' } 
 ---@param delay? number minimum delay compared against the prefs `tooltip_delay` option
@@ -84,7 +94,8 @@ function CreateMouseoverDisplay(parent, ID, delay, extended, width, forced, padd
 
     if extended then 
         -- creating a tooltip with header text and body description
-        mouseoverDisplay = CreateExtendedToolTip(parent, text, body, width, padding, descFontSize, textFontSize)
+        mouseoverDisplay = Builder and Builder(parent, text, body, width)
+            or CreateExtendedToolTip(parent, text, body, width, padding, descFontSize, textFontSize)
     else 
         -- creating a tooltip with just header text
         mouseoverDisplay = CreateToolTip(parent, text)
