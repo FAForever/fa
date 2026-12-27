@@ -29,6 +29,7 @@ local NavDatastructures = import("/lua/sim/navdatastructures.lua")
 -- upvalue scope for performance
 local TableGetn = table.getn
 
+local MathMax = math.max
 local MathSqrt = math.sqrt
 
 -------------------------------------------------------------------------------
@@ -524,8 +525,8 @@ local function SectionsToPositions(grid, label, origin, destination, sections, c
         sectionLast = sectionNext
     end
 
-    -- add in the destination
-    local count = count - 1
+    -- add in the destination, which is the only position when the origin is in the same section
+    local count = MathMax(count - 1, 1)
     positions[count] = destination
 
     -- basic path smoothing
@@ -587,8 +588,8 @@ local function LeavesToPositions(grid, label, origin, destination, leaves, count
         leafLast = leafNext
     end
 
-    -- add in the destination
-    local count = count - 1
+    -- add in the destination, which is the only position when the origin is in the same leaf
+    local count = MathMax(count - 1, 1)
     positions[count] = destination
 
     return positions, count, distance
@@ -725,7 +726,12 @@ function DetailedPathTo(layer, origin, destination, thresholdLeafSize, multiplie
     local originLeaf = FindLeaf(grid, origin)                --[[@as NavLeaf]]
     local destinationLeaf = FindLeaf(grid, destination)      --[[@as NavLeaf]]
 
-    -- 0th iteration of search
+    -- 0th iteration of search, the origin comes last because it can be the destination too
+    destinationLeaf.HeapFrom = nil
+    destinationLeaf.HeapAcquiredCosts = 0
+    destinationLeaf.HeapTotalCosts = 0
+    destinationLeaf.HeapIdentifier = 0
+
     originLeaf.HeapFrom = nil
     originLeaf.HeapAcquiredCosts = 0
     originLeaf.HeapTotalCosts = DistanceToLeaf(originLeaf, destinationLeaf)
@@ -734,11 +740,6 @@ function DetailedPathTo(layer, origin, destination, thresholdLeafSize, multiplie
     -- start using the navigational heap
     PathToHeap:Clear()
     PathToHeap:Insert(originLeaf)
-
-    destinationLeaf.HeapFrom = nil
-    destinationLeaf.HeapAcquiredCosts = 0
-    destinationLeaf.HeapTotalCosts = 0
-    destinationLeaf.HeapIdentifier = 0
 
      -- search iterations
      while not PathToHeap:IsEmpty() do
@@ -805,7 +806,12 @@ function PathTo(layer, origin, destination)
     local originSection = FindSection(grid, origin)             --[[@as NavSection]]
     local destinationSection = FindSection(grid, destination)   --[[@as NavSection]]
 
-    -- 0th iteration of search
+    -- 0th iteration of search, the origin comes last because it can be the destination too
+    destinationSection.HeapFrom = nil
+    destinationSection.HeapAcquiredCosts = 0
+    destinationSection.HeapTotalCosts = 0
+    destinationSection.HeapIdentifier = 0
+
     originSection.HeapFrom = nil
     originSection.HeapAcquiredCosts = 0
     originSection.HeapTotalCosts = DistanceToSection(originSection, destinationSection)
@@ -814,11 +820,6 @@ function PathTo(layer, origin, destination)
     -- start using the navigational heap
     PathToHeap:Clear()
     PathToHeap:Insert(originSection)
-
-    destinationSection.HeapFrom = nil
-    destinationSection.HeapAcquiredCosts = 0
-    destinationSection.HeapTotalCosts = 0
-    destinationSection.HeapIdentifier = 0
 
     -- search iterations
     while not PathToHeap:IsEmpty() do
@@ -895,7 +896,12 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
     local originSection = FindSection(grid, origin)             --[[@as NavSection]]
     local destinationSection = FindSection(grid, destination)   --[[@as NavSection]]
 
-    -- 0th iteration of search
+    -- 0th iteration of search, the origin comes last because it can be the destination too
+    destinationSection.HeapFrom = nil
+    destinationSection.HeapAcquiredCosts = 0
+    destinationSection.HeapTotalCosts = 0
+    destinationSection.HeapIdentifier = 0
+
     originSection.HeapFrom = nil
     originSection.HeapAcquiredCosts = 0
     originSection.HeapTotalCosts = DistanceToSection(originSection, destinationSection)
@@ -904,11 +910,6 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
     -- start using the navigational heap
     PathToHeap:Clear()
     PathToHeap:Insert(originSection)
-
-    destinationSection.HeapFrom = nil
-    destinationSection.HeapAcquiredCosts = 0
-    destinationSection.HeapTotalCosts = 0
-    destinationSection.HeapIdentifier = 0
 
     local tHead = 1
     ---@type BrainPositionThreat[]
@@ -948,7 +949,7 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
     end
 
     -- check if we found a path
-    if not destinationSection.HeapFrom then
+    if not destinationSection.HeapFrom and destinationSection ~= originSection then
         return nil, 'TooMuchThreat', nil, threats, tHead - 1
     end
 
@@ -1301,6 +1302,11 @@ function DirectionsFrom(layer, origin, distance, threshold, cache)
     -- clear up remainder of the cache
     for k = head, TableGetn(cache) do
         cache[k] = nil
+    end
+
+    -- the section of the origin can be surrounded by unpathable terrain
+    if head == 1 then
+        return nil, 'NoResults'
     end
 
     return cache, head - 1
