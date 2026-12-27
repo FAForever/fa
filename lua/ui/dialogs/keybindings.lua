@@ -879,16 +879,16 @@ function CreateUI()
                         keyGroups[v.category].collapsed = true
                     end
                 elseif v.type == 'entry' and v.filters then
-                    if string.find(v.filters.text, target) then
+                    if string.find(v.filters.text, target, 1, true) then
                         match = true
                         v.filterMatch = 'text'
-                    elseif string.find(v.filters.key, target) then
+                    elseif string.find(v.filters.key, target, 1, true) then
                         match = true
                         v.filterMatch = 'key'
-                    elseif string.find(v.filters.action, target) then
+                    elseif string.find(v.filters.action, target, 1, true) then
                         match = true
                         v.filterMatch = 'action'
-                    elseif string.find(v.filters.category, target) then
+                    elseif string.find(v.filters.category, target, 1, true) then
                         match = true
                         v.filterMatch = 'category'
                     else

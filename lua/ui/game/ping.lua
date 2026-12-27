@@ -1,4 +1,5 @@
 local UIUtil = import("/lua/ui/uiutil.lua")
+local FindClients = import("/lua/ui/game/chat/ChatController.lua").FindClients
 local SendThroughSim = import("/lua/ui/game/chat/ChatController.lua").SendThroughSim
 
 ---@alias PingType 'Alert' | 'Move' | 'Attack' | 'Marker'
@@ -41,30 +42,6 @@ OriginalFocusArmy = -1
 
 --- List of marker-pings with text underneath.
 local markers = {}
-
-local clients = GetSessionClients()
-local armies = GetArmiesTable().armiesTable
-
---- Gets the armies that are allies or observers relative to the player's original focus army.
----@return number[]
-local function GetAlliedAndObserverClients()
-
-    local focusArmy = OriginalFocusArmy
-    if focusArmy == -1 then
-        return {}
-    end
-
-    local recipients = {}
-    for k, client in clients do
-        for l, source in client.authorizedCommandSources do
-            if IsAlly(focusArmy, source) then
-                recipients[source] = true
-            end
-        end
-    end
-
-    return table.keys(recipients)
-end
 
 --- Special ping with text underneath
 ---@param callback fun(markerName: string) # The callback to perform when the dialog is complete.
@@ -164,7 +141,7 @@ function DoPing(pingType)
 
                 -- replays only know the messages that went through the sim
                 SendThroughSim(msg)
-                SessionSendChatMessage(GetAlliedAndObserverClients(), msg)
+                SessionSendChatMessage(FindClients(), msg) -- allies and observers
             end)
         end
 
@@ -219,6 +196,8 @@ function DisplayPing(data)
 end
 
 --#region Backwards compatibility
+local clients = GetSessionClients()
+local armies = GetArmiesTable().armiesTable
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
 local Text = import("/lua/maui/text.lua").Text

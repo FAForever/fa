@@ -97,12 +97,12 @@ function AreaTriggerThread(callback, areas, category, onceOnly, lessThan, aiBrai
         local trigger
         if unitCount then
             local amount
-            trigger, amount = ScenarioUtils.GetUnitsInArea(recTable, category, aiBrain, requireBuilt)
-            if unitCount >= amount then
+            trigger, amount = ScenarioUtils.GetUnitsInMultiRect(category, recTable, aiBrain, requireBuilt)
+            if amount >= unitCount then
                 triggered = not triggered
             end
         else
-            trigger = ScenarioUtils.FindUnitInArea(recTable, category, aiBrain, requireBuilt)
+            trigger = ScenarioUtils.FindUnitInMultiRect(recTable, category, aiBrain, requireBuilt)
             if trigger then
                 triggered = not triggered
             end
@@ -578,6 +578,13 @@ function VariableBoolCheckThread(callback, varName, invert, name)
         while ScenarioInfo.VarTable[varName] do
             WaitSeconds(.5)
         end
+    end
+    callback(TriggerManager, name)
+end
+
+function VariableCheckThread(callback, varName, value, name)
+    while ScenarioInfo.VarTable[varName] ~= value do
+        WaitSeconds(.5)
     end
     callback(TriggerManager, name)
 end

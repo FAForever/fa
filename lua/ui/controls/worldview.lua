@@ -244,8 +244,6 @@ local orderToCursorCallback = {
 ---@overload fun(parentControl: Control, cameraName: string, depth: number, isMiniMap: boolean, trackCamera: boolean?): WorldView
 WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldViewCameraComponent) {
 
-    PingThreads = {},
-
     ---@param self WorldView
     ---@param parentControl Control
     ---@param cameraName string
@@ -254,6 +252,9 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
     ---@param trackCamera boolean?
     __post_init = function(self, parentControl, cameraName, depth, isMiniMap, trackCamera)
         WorldViewShapeComponent.__post_init(self)
+
+        --- Threads of the pings that this view shows
+        self.PingThreads = {}
 
         --- Contains cursor textures
         self.Cursor = { }
@@ -1204,16 +1205,19 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                                             local var = v
                                             if var != v then
                                                 PingGroup.NewPosition = false
+                                                self:RestoreMarkerHitTest(PingGroup)
                                                 return
                                             end
                                         end
                                         Ping.UpdateMarker(data)
                                     end)
+                                else
+                                    self:RestoreMarkerHitTest(PingGroup)
                                 end
                             end
                             marker.drag.OnCancel = function(dragself)
                                 PingGroup:SetNeedsFrameUpdate(true)
-                                PingGroup.Marker:EnableHitTest()
+                                self:RestoreMarkerHitTest(PingGroup)
                             end
                             PostDragger(self:GetRootFrame(), event.KeyCode, marker.drag)
                             return true
@@ -1312,6 +1316,7 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                 PingGroup:Hide()
                 PingGroup:DisableHitTest()
                 PingGroup.Marker:DisableHitTest()
+                self:RestoreMarkerHitTest(PingGroup)
                 self.Markers[pingData.Owner][pingData.ID] = PingGroup
             end
         end
@@ -1338,11 +1343,20 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
             elseif pingData.Action == 'move' then
                 marker.data.Location = pingData.Location
                 marker.NewPosition = false
-                marker.Marker:EnableHitTest()
+                self:RestoreMarkerHitTest(marker)
             elseif pingData.Action == 'rename' then
                 marker.Name:SetText(pingData.Name)
                 marker.data.Name = pingData.Name
             end
+        end
+    end,
+
+    --- Markers only take clicks while the command graph is shown, see also `ShowPings`
+    ---@param self WorldView
+    ---@param marker Group
+    RestoreMarkerHitTest = function(self, marker)
+        if self.PingVis then
+            marker.Marker:EnableHitTest()
         end
     end,
 
