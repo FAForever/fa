@@ -20,7 +20,7 @@ CANTorpedoMeson01 = ClassProjectile(CTorpedoShipProjectile) {
         self:SetTurnRate(120)
         self:SetMaxSpeed(18)
         self:SetVelocity(3)
-        self.Trash:Add(ForkThread(self.SpinUpThread))
+        self.Trash:Add(ForkThread(self.SpinUpThread, self))
     end,
 
     ---@param self CANTorpedoMeson01

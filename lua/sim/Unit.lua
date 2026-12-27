@@ -414,7 +414,6 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
 
         -- for syncing data to UI
         self:UpdateStat("HitpointsRegeneration", bp.Defense.RegenRate)
-        self:UpdateStat("HitpointsRegeneration", bp.Defense.RegenRate)
 
         -- add support for keeping track of reclaim statistics
         if bp.General.CommandCapsHash['RULEUCC_Reclaim'] then
@@ -3055,7 +3054,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                     end
 
                     -- Clear up wreck after rebuild bonus applied if engine won't
-                    if not unit.EngineIsDeletingWreck then
+                    if not self.EngineIsDeletingWreck then
                         p:Destroy()
                     end
 
@@ -3927,7 +3926,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                     boneTable = v
                     bone = v.FootBone
                     scale = boneTable.Scale or 1
-                    offset = bone.Offset
+                    offset = v.Offset
                     if v.Type then
                         effects = self.GetTerrainTypeEffects('FXMovement', layer, self:GetPosition(v.FootBone), v.Type)
                     end
