@@ -100,12 +100,14 @@ function OnSync()
         -- Send potential team kill events to the server
         if Sync.Teamkill then
             local armies, clients = GetArmiesTable().armiesTable, GetSessionClients()
+            local armiesOfClients = import("/lua/ui/game/clientutils.lua").GetArmiesOfClients()
             local victim, instigator = Sync.Teamkill.victim, Sync.Teamkill.instigator
             local data = {time=Sync.Teamkill.killTime, victim={}, instigator={}}
 
             for k, army in {victim=victim, instigator=instigator} do
                 data[k].name = armies[army] and armies[army].nickname or "-"
-                data[k].id = clients[army] and clients[army].uid or 0
+                local client = clients[table.find(armiesOfClients, army)]
+                data[k].id = client and client.uid or 0
             end
 
             GpgNetSend('TeamkillHappened', data.time, data.victim.id, data.victim.name,  data.instigator.id, data.instigator.name)
