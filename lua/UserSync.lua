@@ -123,6 +123,11 @@ function OnSync()
             GpgNetSend('EnforceRating')
         end
 
+        -- Informs the server that the campaign operation is complete. Keep it above `GameEnded`: both arrive in the same sync
+        if Sync.OperationComplete.success then
+            GpgNetSend('OperationComplete', Sync.OperationComplete.allPrimary, Sync.OperationComplete.allSecondary, GetGameTime())
+        end
+
         -- Informs the server that the game has ended
         if Sync.GameEnded then
             GpgNetSend('GameEnded')
@@ -416,9 +421,6 @@ function OnSync()
     end
 
     if Sync.OperationComplete then
-        if Sync.OperationComplete.success then
-            GpgNetSend('OperationComplete', Sync.OperationComplete.allPrimary, Sync.OperationComplete.allSecondary, GetGameTime())
-        end
         import("/lua/ui/campaign/campaignmanager.lua").OperationVictory(Sync.OperationComplete)
     end
 
