@@ -286,13 +286,16 @@ Callbacks.PingGroupClick = import("/lua/simpinggroup.lua").OnClickCallback
 ---@param target? Unit
 ---@return boolean
 function IsInvalidAssist(unit, target)
-    if target and target.EntityId == unit.EntityId then
-        return true
-    elseif not target or not target:GetGuardedUnit() then
-        return false
-    else
-        return IsInvalidAssist(unit, target:GetGuardedUnit())
+    local visited = {}
+    while target do
+        -- a cycle further down the chain that doesn't include the unit is invalid too, and would never end
+        if target.EntityId == unit.EntityId or visited[target.EntityId] then
+            return true
+        end
+        visited[target.EntityId] = true
+        target = target:GetGuardedUnit()
     end
+    return false
 end
 
 --- Detect and fix a simulation freeze by clearing the command queue of all factories that take part in a cycle

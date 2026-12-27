@@ -717,9 +717,12 @@ function UpdateWindow(info)
                 -- find the main factory we're using the queue of
                 local mainFactory
                 local factory = info.userUnit
+                local visited = {}
                 while true do
+                    visited[factory:GetEntityId()] = true
                     mainFactory = factory:GetGuardedEntity()
-                    if mainFactory == nil then
+                    -- units that assist each other in a circle have no main factory
+                    if mainFactory == nil or visited[mainFactory:GetEntityId()] then
                         break
                     end
                     factory = mainFactory

@@ -323,9 +323,11 @@ FactoryUnit = ClassUnit(StructureUnit) {
         -- find our rally point, or of the factory that we're assisting
         local rally = self:GetRallyPoint()
         local focus = self:GetGuardedUnit()
+        local visited = {}
         while focus and focus != self do
             local next = focus:GetGuardedUnit()
-            if next then
+            visited[focus.EntityId] = true
+            if next and not visited[next.EntityId] then
                 focus = next
             else
                 break
