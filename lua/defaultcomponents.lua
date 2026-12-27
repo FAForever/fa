@@ -83,13 +83,11 @@ IntelComponent = ClassSimple {
         if status then
             -- LOG("DisableUnitIntel: " .. tostring(disabler) .. " for " .. tostring(intel))
 
-            -- prevent recharging from occuring
-            self:OnIntelRechargeFailed()
-
             -- upvalue for performance
             local allIntel = status.AllIntel
             local allIntelDisabledByEvent = status.AllIntelDisabledByEvent
             local allIntelMaintenanceFree = status.AllIntelMaintenanceFree
+            local allIntelRecharging = status.AllIntelRecharging
 
             -- disable all intel
             if not intel then
@@ -100,6 +98,7 @@ IntelComponent = ClassSimple {
                     end
                     if not allIntelDisablers[disabler] then
                         allIntelDisabledByEvent[intel][disabler] = true
+                        allIntelRecharging[intel] = nil
                         self:DisableIntel(intel)
                         self:OnIntelDisabled(intel)
                     end
@@ -113,6 +112,7 @@ IntelComponent = ClassSimple {
                         end
                         if not allIntelDisablers[disabler] then
                             allIntelDisabledByEvent[intel][disabler] = true
+                            allIntelRecharging[intel] = nil
                             self:DisableIntel(intel)
                             self:OnIntelDisabled(intel)
                         end
@@ -129,9 +129,15 @@ IntelComponent = ClassSimple {
                 end
                 if not allIntelDisablers[disabler] then
                     allIntelDisabledByEvent[intel][disabler] = true
+                    allIntelRecharging[intel] = nil
                     self:DisableIntel(intel)
                     self:OnIntelDisabled(intel)
                 end
+            end
+
+            -- the recharge is shared, only stop it when no other intel waits for it
+            if table.empty(allIntelRecharging) then
+                self:OnIntelRechargeFailed()
             end
         end
     end,
