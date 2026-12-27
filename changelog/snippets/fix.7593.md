@@ -1,1 +1,1 @@
-- Ensure OperationComplete is sent after GameEnded for coop (#7593).
+- Report a completed co-op operation to the server before the end of the game instead of after it (#7593).
