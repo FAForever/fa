@@ -1810,7 +1810,8 @@ end
 --- Kills units, spread out for up to 12 seconds in 6 tick intervals
 ---@param units Unit[]
 function KillBaseInAreaThread(units)
-    local waitNum = math.floor(table.getn(units) / 20)
+    local count = table.getn(units)
+    local waitNum = count >= 20 and math.ceil(count / 20) or 0
     for num, unit in units do
         if not unit.Dead then
             unit:Kill()
