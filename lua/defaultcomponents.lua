@@ -442,7 +442,12 @@ TreadComponent = ClassSimple {
         end
 
         local treadMarks = treads.TreadMarks
-        local treadType = self.TerrainType.Treads
+        -- there is no terrain type for codes that `TerrainTypes.lua` doesn't define
+        local terrainType = self.TerrainType
+        local treadType = 'Default'
+        if terrainType then
+            treadType = terrainType.Treads
+        end
         if treadMarks and treadType and treadType ~= 'None' then
             self:CreateTreads(treadMarks)
         end
