@@ -14,7 +14,7 @@ Command = {
         if args.tick < 0 then
             return false, "/to-tick: tick must be non-negative."
         end
-        local current = GetGameTick()
+        local current = GameTick()
         if args.tick <= current then
             return false, string.format(
                 "/to-tick: target tick %d has already passed (now at %d).",
@@ -27,7 +27,7 @@ Command = {
 
         ForkThread(
             function()
-                while GetGameTick() < args.tick - 5 do
+                while GameTick() < args.tick - 5 do
                     WaitFrames(1)
                 end
                 ConExecute("wld_RunWithTheWind 0")
