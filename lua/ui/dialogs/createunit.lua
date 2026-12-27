@@ -183,7 +183,7 @@ function SourceListTabs()
                 local key = string.gsub(string.lower(mod.name),"%s+", "_")
                 specialFilterControls[key] = mod.location
                 table.insert(list, {
-                    title = titleFit(mod.name),
+                    display = titleFit(mod.name),
                     key = key,
                     sortFunc = function(unitID, modloc) return modloc..'/' == string.sub(__blueprints[unitID].Source, 1, (modloc):len()+1) end,
                 })
