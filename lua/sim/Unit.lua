@@ -1380,16 +1380,23 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
     end,
 
+    --- Updates the consumption of the units that repair us or help with our work
+    ---@param self Unit
+    UpdateRepairersConsumption = function(self)
+        for _, unit in self.Repairers do
+            if not unit.Dead then
+                unit:UpdateConsumptionValues()
+            end
+        end
+    end,
+
     ---@param self Unit
     UpdateShieldAssistersConsumption = function(self)
         if self.IsCategoryShield then
             local myShield = self.MyShield
             ---@diagnostic disable-next-line: need-check-nil
             if myShield.AssistCostEnergyPerBuildRate and myShield.AssistCostMassPerBuildRate then
-                for _, unit in self.Repairers do
-                    if unit.Dead then continue end
-                    unit:UpdateConsumptionValues()
-                end
+                self:UpdateRepairersConsumption()
             end
         end
     end,
@@ -3480,6 +3487,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:StopUnitAmbientSound('EnhanceLoop')
         self:CleanupEnhancementEffects()
 
+        -- units that keep repairing us pay for the repair only
+        self:UpdateRepairersConsumption()
+
         -- for AI events
         self.Brain:OnUnitWorkEnd(self, work)
     end,
@@ -3492,6 +3502,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:PlayUnitSound('EnhanceFail')
         self:StopUnitAmbientSound('EnhanceLoop')
         self:CleanupEnhancementEffects()
+
+        -- units that keep repairing us pay for the repair only
+        self:UpdateRepairersConsumption()
 
         -- for AI events
         self.Brain:OnUnitWorkFail(self, work)
@@ -4693,6 +4706,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:PlayUnitSound('EnhanceEnd')
             self:StopUnitAmbientSound('EnhanceLoop')
             self:EnableDefaultToggleCaps()
+
+            -- units that keep repairing us pay for the repair only
+            self:UpdateRepairersConsumption()
             ChangeState(self, self.IdleState)
         end,
     },
