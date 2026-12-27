@@ -135,6 +135,45 @@ local function FormatTime(seconds)
     return string.format("%02d:%02d", math.floor(seconds / 60), math.floor(math.mod(seconds, 60)))
 end
 
+--- Returns whether the unit has the enhancement, or one that is built on top of it and replaced it in its slot
+---@param bp UnitBlueprint
+---@param enhancements? EnhancementSyncData
+---@param name Enhancement
+---@return boolean
+local function HasEnhancement(bp, enhancements, name)
+    for _, installed in enhancements or { } do
+        -- the limit is for prerequisites that go in a circle
+        for _ = 1, 10 do
+            if installed == name then
+                return true
+            end
+            installed = bp.Enhancements[installed].Prerequisite
+            if not installed then
+                break
+            end
+        end
+    end
+    return false
+end
+
+--- Returns whether the unit can use a strategic or a tactical silo: whether one of the weapons that fire from it
+--- needs no enhancement, or has the one that it needs
+---@param bp UnitBlueprint
+---@param enhancements? EnhancementSyncData
+---@param strategic boolean
+---@return boolean
+local function HasUsableSilo(bp, enhancements, strategic)
+    for _, weapon in bp.Weapon do
+        if weapon.CountedProjectile and (weapon.NukeWeapon or false) == strategic then
+            local enhancement = weapon.EnabledByEnhancement
+            if not enhancement or HasEnhancement(bp, enhancements, enhancement) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local statFuncs = {
     -- combined stats showing mass trend for own units or army icon + nickname for others' units
     function(info)
@@ -222,29 +261,17 @@ local statFuncs = {
         end
     end,
     -- tactical/strategic missile count
-    function(info)
+    function(info, bp)
         if info.tacticalSiloMaxStorageCount > 0 or info.nukeSiloMaxStorageCount > 0 then
-            if info.userUnit:IsInCategory('VERIFYMISSILEUI') then
-                local curEnh = EnhancementCommon.GetEnhancements(info.userUnit:GetEntityId())
-                if curEnh then
-                    if curEnh.Back == 'TacticalMissile' or curEnh.Back == 'Missile' then
-                        return string.format('%d / %d', info.tacticalSiloStorageCount, info.tacticalSiloMaxStorageCount)
-                            , 'tactical'
-                    elseif curEnh.Back == 'TacticalNukeMissile' then
-                        return string.format('%d / %d', info.nukeSiloStorageCount, info.nukeSiloMaxStorageCount),
-                            'strategic'
-                    else
-                        return false
-                    end
-                else
-                    return false
-                end
-            end
-            if info.nukeSiloMaxStorageCount > 0 then
+            -- the engine also reports the silo of a weapon whose enhancement the unit doesn't have
+            local enhancements = EnhancementCommon.GetEnhancements(info.entityId)
+            if info.nukeSiloMaxStorageCount > 0 and HasUsableSilo(bp, enhancements, true) then
                 return string.format('%d / %d', info.nukeSiloStorageCount, info.nukeSiloMaxStorageCount), 'strategic'
-            else
+            elseif info.tacticalSiloMaxStorageCount > 0 and HasUsableSilo(bp, enhancements, false) then
                 return string.format('%d / %d', info.tacticalSiloStorageCount, info.tacticalSiloMaxStorageCount),
                     'tactical'
+            else
+                return false
             end
         elseif info.userUnit and not table.empty(GetAttachedUnitsList({ info.userUnit })) then
             return string.format('%d', table.getn(GetAttachedUnitsList({ info.userUnit }))), 'attached'
