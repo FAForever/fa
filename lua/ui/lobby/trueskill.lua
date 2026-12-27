@@ -55,25 +55,17 @@ function Matrix:getMinorMatrix(rowToRemove, columnToRemove)
     local result = Matrix.create(self.rowCount - 1, self.columnCount - 1)
 
     local actualRow = 1
-    local doNotIncrement = 0
     for currentRow=1,self.rowCount do
-        if not (currentRow == rowToRemove) then
+        if currentRow ~= rowToRemove then
             local actualCol = 1
-            table.insert(result.matrix, actualRow, {})
             for currentColumn=1, self.columnCount do
-                table.insert(result.matrix[actualRow],actualCol,0)
-                if not currentColumn == columnToRemove then
-                    doNotIncrement = 0
+                if currentColumn ~= columnToRemove then
                     result.matrix[actualRow][actualCol] = self.matrix[currentRow][currentColumn]
                     actualCol = actualCol + 1
-                else
-                    doNotIncrement = 1
                 end
             end
 
-            if doNotIncrement == 0 then
-                actualRow = actualRow + 1
-            end
+            actualRow = actualRow + 1
         end
     end
 
@@ -105,12 +97,37 @@ function  Matrix:getDeterminant()
         return a*d - b*c
     end
 
-    local value = 0
+    -- Gaussian elimination. Expanding by cofactors takes far too long for the eight teams that a lobby can have
+    local rows = {}
+    for currentRow=1,self.rowCount do
+        rows[currentRow] = table.copy(self.matrix[currentRow])
+    end
 
-    for currentColumn = 1,self.columnCount do
-        local firstRowColValue =  self.matrix[1][currentColumn]
-        local cofact = self:getCofactor(1, currentColumn)
-        value = value + firstRowColValue * cofact
+    local value = 1
+    for column=1,self.columnCount do
+        local pivot = column
+        for currentRow=column + 1,self.rowCount do
+            if math.abs(rows[currentRow][column]) > math.abs(rows[pivot][column]) then
+                pivot = currentRow
+            end
+        end
+
+        if rows[pivot][column] == 0 then
+            return 0
+        end
+
+        if pivot ~= column then
+            rows[column], rows[pivot] = rows[pivot], rows[column]
+            value = -value
+        end
+        value = value * rows[column][column]
+
+        for currentRow=column + 1,self.rowCount do
+            local factor = rows[currentRow][column] / rows[column][column]
+            for currentColumn=column,self.columnCount do
+                rows[currentRow][currentColumn] = rows[currentRow][currentColumn] - factor * rows[column][currentColumn]
+            end
+        end
     end
 
     return value
@@ -348,7 +365,7 @@ local function getAdjugate(mtx)
         local b = mtx.matrix[1][2]
         local c = mtx.matrix[2][1]
         local d = mtx.matrix[2][2]
-        local allValues = {a, b, c, d}
+        local allValues = {d, -b, -c, a}
         local rows = 2
         local cols = 2
         local matrixData = Matrix.create(rows, cols)
@@ -430,9 +447,10 @@ end
 
 function computeQuality(team)
 
-    local skillsMatrix = getPlayerCovarianceMatrix(team)
+    -- everything in units of beta (250): the determinants of the raw values exceed what a number can hold for eight teams
+    local skillsMatrix = scalarMultiply(getPlayerCovarianceMatrix(team), 1 / (250 * 250))
 
-    local meanVector = getPlayerMeansVector(team)
+    local meanVector = scalarMultiply(getPlayerMeansVector(team), 1 / 250)
 
     local meanVectorTranspose = meanVector:transpose()
 
@@ -440,9 +458,8 @@ function computeQuality(team)
 
     local  playerTeamAssignmentsMatrixTranspose = playerTeamAssignmentsMatrix:transpose()
 
-    local betaSquared = 250 * 250
     local start = matrixmult(meanVectorTranspose, playerTeamAssignmentsMatrix)
-    local aTa = matrixmult(scalarMultiply(playerTeamAssignmentsMatrixTranspose, betaSquared), playerTeamAssignmentsMatrix)
+    local aTa = matrixmult(playerTeamAssignmentsMatrixTranspose, playerTeamAssignmentsMatrix)
     local tmp = matrixmult(playerTeamAssignmentsMatrixTranspose, skillsMatrix)
     local aTSA =  matrixmult(tmp, playerTeamAssignmentsMatrix)
     local middle = matrixAdd(aTa, aTSA)
