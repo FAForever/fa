@@ -34,6 +34,16 @@ local Markers = { }
 ---@type number
 local MarkerCount = 0
 
+--- Global file state, the positions that have a marker. The surroundings of expansions can overlap
+---@type table<string, boolean>
+local Positions = { }
+
+---@param position Vector
+---@return string
+local function PositionKey(position)
+    return string.format("%d %d", position[1], position[3])
+end
+
 local Generated = false
 function IsGenerated()
     return Generated
@@ -53,6 +63,9 @@ local function GenerateForExpansion(expansion, distance, thresholdSize, threshol
         local unsortedExpansionMarkers = {}
         for k = 1, count do
             local point = points[k]
+            if Positions[PositionKey(point)] then
+                continue
+            end
 
             local label = NavUtils.GetLabel('Water', point)
             if not label then
@@ -79,7 +92,6 @@ local function GenerateForExpansion(expansion, distance, thresholdSize, threshol
 
                 -- modern properties
                 PartOf = expansion,
-                Name = string.format("Naval Area %00d", MarkerCount + 1),
                 Size = points[4],
                 Type = 'Naval Area',
             }
@@ -87,17 +99,18 @@ local function GenerateForExpansion(expansion, distance, thresholdSize, threshol
             table.insert(unsortedExpansionMarkers, marker)
         end
         table.sort(unsortedExpansionMarkers,function(a,b) return VDist3Sq(position,a.position)<VDist3Sq(position,b.position) end)
-        if maximumCount then
-            for k = 1, maximumCount do
-                MarkerCount = MarkerCount + 1
-                Markers[MarkerCount] = unsortedExpansionMarkers[k]
 
-            end
-        else
-            for k = 1, count do
-                MarkerCount = MarkerCount + 1
-                Markers[MarkerCount] = unsortedExpansionMarkers[k]
-            end
+        local markerCount = table.getn(unsortedExpansionMarkers)
+        if maximumCount and maximumCount < markerCount then
+            markerCount = maximumCount
+        end
+
+        for k = 1, markerCount do
+            local marker = unsortedExpansionMarkers[k]
+            MarkerCount = MarkerCount + 1
+            marker.Name = string.format("Naval Area %00d", MarkerCount)
+            Markers[MarkerCount] = marker
+            Positions[PositionKey(marker.position)] = true
         end
     end
 end
@@ -108,6 +121,8 @@ function Generate()
     if IsGenerated() then
         return
     end
+
+    Generated = true
 
     -- requires a navigational mesh
     import("/lua/sim/navutils.lua").Generate()
