@@ -294,6 +294,7 @@ UnitBlueprint{
             BuildCostEnergy = 1,
             BuildCostMass = 1,
             BuildTime = 0.1,
+            HideBones = { "Left_Upgrade" },
             Icon = "anrf",
             Name = "<LOC enhancements_0128>Remove Rapid Restoration Field",
             Prerequisite = "AdvancedRegenAura",
