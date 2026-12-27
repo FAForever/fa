@@ -1,0 +1,1 @@
+- Fix ACUs, SACUs, the Hoplite, and other bots standing in the wrong pose after a transport dropped them or did not pick them up (#7506).
