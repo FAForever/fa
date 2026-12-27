@@ -1,0 +1,1 @@
+- Fix damaged ACUs and SACUs being healed when they are given to another player with an enhancement that raises their health (#7577).
