@@ -1,0 +1,1 @@
+- Fix AIs at the unit cap destroying all of their tech 1 point defenses when another AI had reached its unit cap before (#7542).
