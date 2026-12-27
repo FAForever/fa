@@ -892,8 +892,18 @@ function GiveUnitsToPlayer(data, units)
     end
     ---@cast units -nil
     local toArmy = data.To
-    local owner = units[1].Army
-    if OkayToMessWithArmy(owner) and IsAlly(owner, toArmy) then
+
+    -- the client names the units, so check the owner of each of them and not only of the first
+    local ownedUnits = {}
+    for _, unit in units do
+        if OkayToMessWithArmy(unit.Army) and IsAlly(unit.Army, toArmy) then
+            table.insert(ownedUnits, unit)
+        end
+    end
+    units = ownedUnits
+
+    if not table.empty(units) then
+        local owner = units[1].Army
         if manualShare == 'no_builders' then
             local unitsBefore = table.getsize(units)
             units = EntityCategoryFilterDown(buildersCategory, units)
