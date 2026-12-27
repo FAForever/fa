@@ -73,6 +73,18 @@ local function GetShieldAssistRates(unit)
     return shield, energy, mass
 end
 
+--- Sets the production of a unit to that of its blueprint and its enhancement, with the buffs applied
+---@param unit Unit
+local function ApplyProduction(unit)
+    local bpEcon = unit.Blueprint.Economy
+    if not bpEcon then return end
+
+    local energy = (bpEcon.ProductionPerSecondEnergy or 0) + (unit.EnergyProdFromEnhancement or 0)
+    local mass = (bpEcon.ProductionPerSecondMass or 0) + (unit.MassProdFromEnhancement or 0)
+    unit:SetProductionPerSecondEnergy(energy * (unit.EnergyProdAdjMod or 1))
+    unit:SetProductionPerSecondMass(mass * (unit.MassProdAdjMod or 1))
+end
+
 --- Structures that are reused for performance reasons
 --- Maps unit.techCategory to a number so we can do math on it for naval units
 
@@ -179,6 +191,8 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field HorzMotionState? HorizontalMovementState
 ---@field Army Army
 ---@field Dead? boolean
+---@field EnergyProdFromEnhancement? number
+---@field MassProdFromEnhancement? number
 ---@field UnitId UnitId
 ---@field EntityId EntityId
 ---@field EventCallbacks table<string, function[]>
@@ -1488,11 +1502,19 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
 
     ---@param self Unit
     UpdateProductionValues = function(self)
-        local bpEcon = self.Blueprint.Economy
-        if not bpEcon then return end
+        ApplyProduction(self)
+    end,
 
-        self:SetProductionPerSecondEnergy((bpEcon.ProductionPerSecondEnergy or 0) * (self.EnergyProdAdjMod or 1))
-        self:SetProductionPerSecondMass((bpEcon.ProductionPerSecondMass or 0) * (self.MassProdAdjMod or 1))
+    --- Sets the production that an enhancement adds to that of the blueprint, on top of which buffs apply
+    ---@param self Unit
+    ---@param energy number
+    ---@param mass number
+    SetEnhancementProduction = function(self, energy, mass)
+        self.EnergyProdFromEnhancement = energy
+        self.MassProdFromEnhancement = mass
+
+        -- not `UpdateProductionValues`, as some mods replace it with a version that doesn't know the enhancement
+        ApplyProduction(self)
     end,
 
     ---@param self Unit
