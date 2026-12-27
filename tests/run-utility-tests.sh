@@ -23,6 +23,7 @@ run_test() {
 run_test "./tests/utility/color.spec.lua"
 run_test "./tests/utility/stats.spec.lua"
 run_test "./tests/utility/string.spec.lua"
+run_test "./tests/utility/table.spec.lua"
 
 if [[ $had_error != 0 ]]; then
   echo "Tests returned errors."

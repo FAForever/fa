@@ -29,6 +29,7 @@ local EffectTemplate = import("/lua/effecttemplates.lua")
 ---@class ADFTractorClaw : Weapon
 ---@field TractorTrash TrashBag
 ---@field RunningTractorThread boolean
+---@field TractoredUnit? Unit # the unit we hold, since we have no target while holding it
 ADFTractorClaw = ClassWeapon(Weapon) {
 
     VacuumFx = EffectTemplate.ACollossusTractorBeamVacuum01,
@@ -57,13 +58,7 @@ ADFTractorClaw = ClassWeapon(Weapon) {
             function(colossus, instigator)
                 if self.RunningTractorThread then
                     -- reset target state
-                    local blipOrUnit = self:GetCurrentTarget()
-                    if not IsDestroyed(blipOrUnit) then
-                        local target = self:GetUnitBehindTarget(blipOrUnit)
-                        if target then
-                            self:MakeVulnerable(target)
-                        end
-                    end
+                    self:MakeVulnerable(self.TractoredUnit)
 
                     -- detach everything from this weapon
                     self.unit:DetachAll(self.Blueprint.MuzzleSpecial)
@@ -105,6 +100,10 @@ ADFTractorClaw = ClassWeapon(Weapon) {
         -- start tractoring
         target.Tractored = true
         self.RunningTractorThread = true
+        self.TractoredUnit = target
+
+        -- return to the front as soon as the target is attached, see `TractorThread`
+        self.AimControl:SetResetPoseTime(0)
         local muzzle = self.Blueprint.MuzzleSpecial
         self.TractorThreadInstance = ForkThread(self.TractorThread, self, target, muzzle)
     end,
@@ -190,6 +189,13 @@ ADFTractorClaw = ClassWeapon(Weapon) {
             -- attach the slider to the target
             target:AttachBoneTo(-1, unit, muzzle)
 
+            -- the target now hangs from the arm: aiming at it only bends the arm outwards, where our other weapons
+            -- can't hit the target. Without a target the arm returns to the front
+            if not IsDestroyed(self) then
+                self:SetEnabled(false)
+                self:ResetTarget()
+            end
+
             -- make it stop what it was doing
             IssueToUnitClearCommands(target)
 
@@ -271,6 +277,12 @@ ADFTractorClaw = ClassWeapon(Weapon) {
 
         self.TractorThreadInstance = nil
         self.RunningTractorThread = false
+        self.TractoredUnit = nil
+
+        if not (IsDestroyed(self) or IsDestroyed(unit) or unit.Dead) then
+            self.AimControl:SetResetPoseTime(4.0)
+            self:SetEnabled(true)
+        end
     end,
 
     --- Semi-realistic fall from the tractor claw to the ground

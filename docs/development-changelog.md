@@ -36,6 +36,16 @@ The format of a snippet depends on whether it is a [balance snippet](../developm
 
 If multiple categories are fitting, use the one that appears first in this list.
 
+### Follow-up pull requests
+
+A pull request that fixes or changes an earlier pull request that is not released yet does not get its own snippet. An earlier pull request is not released yet while its snippet is still in the snippets folder. Instead, add the number of the new pull request to the snippet of the earlier one, and update its text if the change affects what players see. For example, `features.7185.md` ends with `(#7185, #7333)`. Do this before opening the pull request, with the predicted number (one above the newest issue or pull request), and check the number after opening. For a branch in this repository, the PR preparation workflow otherwise adds a snippet template and turns the pull request into a draft. If that happens, delete the template and mark the pull request ready.
+
+## Notes of the engine
+
+The game's engine is released from the [scfa-re repository](https://github.com/FAForever/scfa-re/releases), so its changes do not have snippets. Each release has a `faf-notes.json` with a short summary for players in the categories above. The [workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/docs-generate-changelog.yaml) that compiles the changelog of a deployment adds these notes to the sections, marked with the engine version, and adds a section with links to the engine releases, which list all changes.
+
+A changelog has the notes of the engine version that the deployment uses and of all versions before it, except for versions that the changelog of an earlier patch links to. The changelog of a patch uses the engine version of FAF Develop, because that executable is [copied to FAF](../deploy#preparation-of-engine-patches) when the patch is released.
+
 ## Sources and inspiration
 
 We did not come up with this approach ourselves. We took inspiration from similar solutions of projects that experienced similar problems:
