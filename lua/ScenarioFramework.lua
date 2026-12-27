@@ -1815,7 +1815,7 @@ function KillBaseInAreaThread(units)
         if not unit.Dead then
             unit:Kill()
         end
-        if waitNum > 0 and num >= waitNum and math.mod(waitNum, num) == 0 then
+        if waitNum > 0 and num >= waitNum and math.mod(num, waitNum) == 0 then
             WaitTicks(6)
         end
     end
