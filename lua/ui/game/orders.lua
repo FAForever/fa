@@ -429,6 +429,7 @@ local function DiveOrderBehavior(self, modifiers)
             self._curHelpText = self._data.helpText
             if self.autoBuildEffect then
                 self.autoBuildEffect:Destroy()
+                self.autoBuildEffect = nil
             end
             self.autoModeIcon:SetAlpha(0)
             self._isAutoMode = false
@@ -933,7 +934,7 @@ local function TacticalBtnText(button)
         return '?'
     else
         local info = currentSelection[1]:GetMissileInfo()
-        if info.nukeSiloStorageCount == 0 then
+        if info.tacticalSiloStorageCount == 0 then
             button.buttonText:SetColor('ffff7f00')
         else
             button.buttonText:SetColor('ffffffff')
