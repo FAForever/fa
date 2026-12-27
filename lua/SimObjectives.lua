@@ -844,6 +844,11 @@ function Obj:AddTarget(target)
     end
 
     if target.Timer then
+
+        if not target.ExpireResult then
+            target.ExpireResult = "complete"
+        end
+
         self:AddTimer(target.Timer, target.ExpireResult)
     end
 
@@ -1759,10 +1764,6 @@ function Protect(Type, Complete, Title, Description, Target)
     local current = table.getn(Target.Units)
     local total = current
     local required = Target.NumRequired or current
-
-    if not Target.ExpireResult then
-        Target.ExpireResult = "complete"
-    end
 
     objective.OnUnitKilled = function(unit)
         if not objective.Active then
