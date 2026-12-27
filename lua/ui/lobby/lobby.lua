@@ -367,11 +367,7 @@ function GetNumAvailStartSpots()
     if scenarioInfo then
         local armyTable = MapUtil.GetArmies(scenarioInfo)
         if armyTable then
-            if gameInfo.GameOptions['RandomMap'] == 'Off' then
-                numAvailStartSpots = table.getn(armyTable)
-            else
-                numAvailStartSpots = numberOfPlayers
-            end
+            numAvailStartSpots = table.getn(armyTable)
         end
     else
         WARN("Can't assign random start spots, no scenario selected.")
@@ -2151,7 +2147,14 @@ function UpdateAvailableSlots(numAvailStartSpots, scenario)
     gameInfo.firstUpdateAvailableSlotsDone = true
 end
 
-local function TryLaunch(skipNoObserversCheck)
+-- How long the other players have to report that they don't have the map that the option "Random Map" selected, in seconds
+local RandomMapReportTime = 2
+
+local isWaitingForMapReports = false
+
+---@param skipNoObserversCheck? boolean
+---@param isRandomMapSelected? boolean # Whether the option "Random Map" selected its map already
+local function TryLaunch(skipNoObserversCheck, isRandomMapSelected)
     if not singlePlayer then
         local notReady = GetPlayersNotReady()
         if notReady then
@@ -2169,9 +2172,11 @@ local function TryLaunch(skipNoObserversCheck)
     local numPlayers = 0
     local numHumanPlayers = 0
     local numTeams = 0
+    local highestSlot = 0
     for slot, player in gameInfo.PlayerOptions:pairs() do
         if player then
             numPlayers = numPlayers + 1
+            highestSlot = math.max(highestSlot, slot)
 
             if player.Human then
                 numHumanPlayers = numHumanPlayers + 1
@@ -2196,6 +2201,34 @@ local function TryLaunch(skipNoObserversCheck)
     if numPlayers == 0 then
         AddChatText(LOC("<LOC lobui_0233>There are no players assigned to player slots, can not continue"))
         return
+    end
+
+    local randomMap = gameInfo.GameOptions['RandomMap']
+    if (randomMap == 'Official' or randomMap == 'All') and not isRandomMapSelected then
+        if isWaitingForMapReports then
+            return
+        end
+
+        -- everyone keeps their slot
+        if not SelectRandomMap(highestSlot, randomMap == 'Official') then
+            AddChatText(LOC("<LOC lobui_0579>No Map Available"))
+            return
+        end
+
+        if not singlePlayer then
+            isWaitingForMapReports = true
+            local comm = lobbyComm
+            ForkThread(function()
+                WaitSeconds(RandomMapReportTime)
+                isWaitingForMapReports = false
+                -- the host may have left the lobby in the meantime. The chat tells who doesn't have the map, and the next
+                -- launch selects another one
+                if lobbyComm and lobbyComm == comm and not ClientsMissingMap() then
+                    TryLaunch(skipNoObserversCheck, true)
+                end
+            end)
+            return
+        end
     end
 
     if not gameInfo.GameOptions.AllowObservers then
@@ -2235,7 +2268,7 @@ local function TryLaunch(skipNoObserversCheck)
 
         if anyOtherObservers and not skipNoObserversCheck then
             UIUtil.QuickDialog(GUI, "<LOC lobui_0278>Launching will kick observers because \"allow observers\" is disabled.  Continue?",
-                                    "<LOC _Yes>", function() TryLaunch(true) end,
+                                    "<LOC _Yes>", function() TryLaunch(true, isRandomMapSelected) end,
                                     "<LOC _No>", nil, nil, nil, true,
                                     {worldCover = false, enterButton = 1, escapeButton = 2})
             return
@@ -2248,7 +2281,6 @@ local function TryLaunch(skipNoObserversCheck)
         return
     end
 
-    numberOfPlayers = numPlayers
     local function LaunchGame()
 
         if gameInfo.GameOptions.TeamSpawn == 'penguin_autobalance' then
@@ -2266,11 +2298,6 @@ local function TryLaunch(skipNoObserversCheck)
 
         -- Eliminate the WatchedValue structures.
         gameInfo = GameInfo.Flatten(gameInfo)
-
-        if gameInfo.GameOptions['RandomMap'] ~= 'Off' then
-            autoRandMap = true
-            autoMap()
-        end
 
         SetFrontEndData('NextOpBriefing', nil)
         -- assign random factions just as game is launched
@@ -2769,15 +2796,6 @@ function SetPlayerColor(playerData, newColor)
     playerData.PlayerColor = newColor
 end
 
-function autoMap()
-    local randomAutoMap
-    if gameInfo.GameOptions['RandomMap'] == 'Official' then
-        randomAutoMap = import("/lua/ui/dialogs/mapselect.lua").randomAutoMap(true)
-    else
-        randomAutoMap = import("/lua/ui/dialogs/mapselect.lua").randomAutoMap(false)
-    end
-end
-
 function ClientsMissingMap()
     local ret = nil
 
@@ -2806,6 +2824,48 @@ function ClearBadMapFlags()
     for index, observer in gameInfo.Observers:pairs() do
         observer.BadMap = false
     end
+end
+
+--- Removes the options that only the selected map has. Call this before you select another map
+---@param newScenarioFile FileName
+local function RemoveMapOptions(newScenarioFile)
+    local scenarioFile = gameInfo.GameOptions.ScenarioFile
+    if scenarioFile and string.lower(newScenarioFile) ~= string.lower(scenarioFile) then
+        local scenario = MapUtil.LoadScenario(scenarioFile)
+        if scenario.options then
+            for _, value in scenario.options do
+                gameInfo.GameOptions[value.key] = nil
+            end
+        end
+    end
+end
+
+--- Selects a random map
+---@param minimumSlots number # How many start spots the map has to have
+---@param officialOnly? boolean
+---@return boolean # False if there is no such map
+function SelectRandomMap(minimumSlots, officialOnly)
+    -- Load the set of all available maps, with a slight evil hack on the mapselect module.
+    local mapDialog = import("/lua/ui/dialogs/mapselect.lua")
+
+    local maps = {}
+    for _, scenInfo in mapDialog.LoadScenarios() do -- Result will be cached.
+        if table.getsize(scenInfo.Configurations.standard.teams[1].armies) >= minimumSlots and
+            (not officialOnly or mapDialog.CheckMapIsOfficial(scenInfo))
+        then
+            table.insert(maps, scenInfo)
+        end
+    end
+    if table.empty(maps) then
+        return false
+    end
+
+    local file = table.random(maps).file
+    RemoveMapOptions(file)
+    SetGameOption('ScenarioFile', file)
+    ClearBadMapFlags()
+    UpdateGame()
+    return true
 end
 
 function EnableSlot(slot)
@@ -3460,36 +3520,23 @@ function CreateUI(maxPlayers)
         GUI.gameoptionsButton.OnClick = function(self)
             local mapSelectDialog
 
-            autoRandMap = false
             local function selectBehavior(selectedScenario, changedOptions, restrictedCategories)
                 local options = {}
-                if autoRandMap then
-                    options['ScenarioFile'] = selectedScenario.file
-                else
-                    mapSelectDialog:Destroy()
-                    GUI.chatEdit:AcquireFocus()
+                mapSelectDialog:Destroy()
+                GUI.chatEdit:AcquireFocus()
 
-                    -- remove old 'Advanced options incase of new map
-                    if gameInfo.GameOptions.ScenarioFile and string.lower(selectedScenario.file) ~= string.lower(gameInfo.GameOptions.ScenarioFile) then
-                        local scenario = MapUtil.LoadScenario(gameInfo.GameOptions.ScenarioFile)
-                        if scenario.options then
-                            for _,value in scenario.options do
-                                gameInfo.GameOptions[value.key] = nil
-                            end
-                        end
-                    end
+                RemoveMapOptions(selectedScenario.file)
 
-                    for optionKey, data in changedOptions do
-                        options[optionKey] = data.value
-                    end
-                    options['ScenarioFile'] = selectedScenario.file
-                    options['RestrictedCategories'] = restrictedCategories
-
-                    -- every new map, clear the flags, and clients will report if a new map is bad
-                    ClearBadMapFlags()
-                    HostUtils.UpdateMods()
-                    SetGameOptions(options)
+                for optionKey, data in changedOptions do
+                    options[optionKey] = data.value
                 end
+                options['ScenarioFile'] = selectedScenario.file
+                options['RestrictedCategories'] = restrictedCategories
+
+                -- every new map, clear the flags, and clients will report if a new map is bad
+                ClearBadMapFlags()
+                HostUtils.UpdateMods()
+                SetGameOptions(options)
                 for optionKey, data in changedOptions do
                     if optionKey == 'AutoTeams' then
                         AssignAutoTeams()
@@ -3921,29 +3968,8 @@ function CreateUI(maxPlayers)
         GUI.randMap:Hide()
     else
         GUI.randMap.OnClick = function()
-            local randomMap
-            local mapSelectDialog
-
-            autoRandMap = false
-
-            -- Load the set of all available maps, with a slight evil hack on the mapselect module.
-            local mapDialog = import("/lua/ui/dialogs/mapselect.lua")
-            local allMaps = mapDialog.LoadScenarios()  -- Result will be cached.
-
             -- Only include maps which have enough slots for the players we have.
-            local filteredMaps = table.filter(allMaps,
-                function(scenInfo)
-                    local supportedPlayers = table.getsize(scenInfo.Configurations.standard.teams[1].armies)
-                    return supportedPlayers >= GetPlayerCount()
-                end
-            )
-            local mapCount = table.getn(filteredMaps)
-            local selectedMap = filteredMaps[math.floor(math.random(1, mapCount))]
-
-            -- Set the new map.
-            SetGameOption('ScenarioFile', selectedMap.file)
-            ClearBadMapFlags()
-            UpdateGame()
+            SelectRandomMap(GetPlayerCount())
         end
     end
 
