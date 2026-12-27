@@ -21,7 +21,7 @@ URB3103 = ClassUnit(CStructureUnit) {
         self.Animator = CreateAnimator(self)
         self.Animator:PlayAnim(self.Blueprint.Display.AnimationOpen, false)
         self.Trash:Add(self.Animator)
-        self.SpinThread = ForkThread(self.SpinnerThread, self)
+        self.SpinThread = self.Trash:Add(ForkThread(self.SpinnerThread, self))
     end,
 
     SpinnerThread = function(self)
