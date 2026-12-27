@@ -361,16 +361,16 @@ function SearchInUnit(id, text)
     local name = string.lower(LOC(bp.General.UnitName or ''))
 
     text = string.lower(text)
-    return string.find(id, text)
-        or string.find(desc, text)
-        or string.find(name, text)
+    return string.find(id, text, 1, true)
+        or string.find(desc, text, 1, true)
+        or string.find(name, text, 1, true)
 end
 
 function SearchInProp(id, text)
     local bp = __blueprints[id]
-    return (id or ''):find(text)
-        or ((bp.Interface.HelpText or ''):lower()):find(text)
-        or ((bp.ScriptClass or ''):lower()):find(text)
+    return (id or ''):find(text, 1, true)
+        or ((bp.Interface.HelpText or ''):lower()):find(text, 1, true)
+        or ((bp.ScriptClass or ''):lower()):find(text, 1, true)
 end
 
 function SearchInputFilter()
@@ -383,7 +383,7 @@ function SearchInputFilter()
             elseif DialogMode == 'props' then
                 return SearchInProp(input, text)
             elseif DialogMode == 'templates' then
-                if string.find(input.name, text) then return true end
+                if string.find(input.name, text, 1, true) then return true end
                 local td = input.templateData
                 for i = 3, table.getn(td) do
                     if SearchInUnit(td[i][1], text) then return true end
