@@ -844,11 +844,6 @@ function Obj:AddTarget(target)
     end
 
     if target.Timer then
-
-        if not target.ExpireResult then
-            target.ExpireResult = "complete"
-        end
-
         self:AddTimer(target.Timer, target.ExpireResult)
     end
 
@@ -1759,6 +1754,11 @@ end
 ---@param Target ObjectiveTarget    # Objective data, see the description
 ---@return Objective
 function Protect(Type, Complete, Title, Description, Target)
+
+    if not Target.ExpireResult then
+        Target.ExpireResult = "complete"
+    end
+
     local image = GetActionIcon("Protect")
     local objective = AddObjective(Type, Complete, Title, Description, image, Target)
     local current = table.getn(Target.Units)
