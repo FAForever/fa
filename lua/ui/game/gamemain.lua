@@ -876,6 +876,11 @@ function GetGameParent()
 end
 
 function HideGameUI(state)
+    -- a cinematic may start while the player has hidden the interface, without a state it toggles
+    if state == 'on' and gameUIHidden then
+        return
+    end
+
     if gameParent then
         if gameUIHidden or state == 'off' then
             gameUIHidden = false
