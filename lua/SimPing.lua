@@ -112,15 +112,6 @@ function GetPingID(owner)
     return false
 end
 
-function OnArmyDefeat(armyID)
-    armyID = armyID - 1
-    if PingMarkers[armyID] then
-        for i, v in PingMarkers[armyID] do
-            UpdateMarker({Action = 'delete', ID = i, Owner = v.Spec.Owner})
-        end
-    end
-end
-
 function OnArmyChange()
     Sync.MaxPingMarkers = MaxPingMarkers
     --Flush all of the current markers on the UI side
@@ -135,6 +126,12 @@ end
 
 function OnAllianceChange()
     OnArmyChange()
+end
+
+--- Does nothing any more, as the markers of a defeated army stay. Some mods still call it
+---@deprecated
+---@param armyID Army
+function OnArmyDefeat(armyID)
 end
 
 function UpdateMarker(data)
