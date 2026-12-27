@@ -475,10 +475,10 @@ Window = ClassUI(Group) {
                 self.Right:Set(math.min(location.right, parent.Right()))
                 self.Bottom:Set(math.min(location.bottom, parent.Bottom()))
                 if self.Bottom() - self.Top() ~= oldHeight then
-                    self.Top:Set(math.max(math.min(location.bottom, parent.Bottom()) - oldHeight), parent.Top())
+                    self.Top:Set(math.max(math.min(location.bottom, parent.Bottom()) - oldHeight, parent.Top()))
                 end
                 if self.Right() - self.Left() ~= oldWidth then
-                    self.Left:Set(math.max(math.min(location.right, parent.Right()) - oldWidth), parent.Left())
+                    self.Left:Set(math.max(math.min(location.right, parent.Right()) - oldWidth, parent.Left()))
                 end
             -- new version in preference file that does support UI scaling
             else

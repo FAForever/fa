@@ -8,7 +8,7 @@ local lockZoomEnable = false
 function lockZoom()
     if lockZoomEnable then
         local options = Prefs.GetFromCurrentProfile('options')
-        value = options.wheel_sensitivity
+        local value = options.wheel_sensitivity
         ConExecute("cam_ZoomAmount " .. tostring(value / 100))
 
         lockZoomEnable = false
