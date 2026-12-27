@@ -210,8 +210,9 @@ UAL0301 = ClassUnit(CommandUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementStabilitySuppressantRemove = function(self, bp)
         local wep = self:GetWeaponByLabel('RightReactonCannon')
-        wep:AddDamageMod(-self.Blueprint.Enhancements['RightReactonCannon'].NewDamageMod)
-        wep:AddDamageRadiusMod(bp.NewDamageRadiusMod or 0)
+        local enhancement = self.Blueprint.Enhancements['StabilitySuppressant']
+        wep:AddDamageMod(-(enhancement.NewDamageMod or 0))
+        wep:AddDamageRadiusMod(-(enhancement.NewDamageRadiusMod or 0))
         wep:ChangeMaxRadius(bp.NewMaxRadius or 30)
     end,
 
