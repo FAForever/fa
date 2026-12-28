@@ -196,6 +196,16 @@ config = {
 
 Add `/nomovie` to skip the intro movies. When a time limit ends the session, the game stays on the ended session until you leave it, unless `exitOnEnd` is set. A replay of the session runs `script` again, so keep it at the same path, such as in a mod folder.
 
+The log records how any session goes, autorun or not:
+
+| Log line | When |
+|---|---|
+| `Army result: <name> <result>` | an army wins, loses, or draws |
+| `Session end: maxGameTime` or `maxRealTime` | an autorun time limit ends the session, followed by `gameOver` |
+| `Session end: quit` | someone quits before the game is over |
+| `Session end: gameOver` | the game is over, including after `quit` or when a replay runs out |
+| `Session end: menu` | the game is left for the main menu |
+
 ## Multiple instances
 
 You can start several processes at once when the debug facilities are enabled. You can do this by adding the following line to your preference file:

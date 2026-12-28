@@ -183,6 +183,8 @@ function NoteGameSpeedChanged(clientIndex, newSpeed)
 end
 
 function NoteGameOver()
+    -- for tooling that reads the log
+    LOG("Session end: gameOver")
     SetFocusArmy(-1)
     if not import("/lua/ui/dialogs/score.lua").scoreScreenActive then
         GetCursor():Show()
