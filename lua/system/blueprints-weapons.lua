@@ -72,11 +72,9 @@ local function ProcessWeapon(unit, weapon, projectile)
             weapon.TargetCheckInterval = 3
         end
 
-        -- projectiles that lose their target take the new target of the weapon, so it needs to find one quickly.
-        -- Those with `TrackTargetGround` fly to a position and never retarget
+        -- allow weapons that retarget to have a relative fast target check interval
         if projectile then
-            local physics = projectile.Physics
-            if physics.TrackTarget and not physics.TrackTargetGround and weapon.TargetCheckInterval > 0.8 then
+            if projectile.Physics.TrackTarget and weapon.TargetCheckInterval > 0.8 then
                 weapon.TargetCheckInterval = 0.8
             end
         end
@@ -144,9 +142,7 @@ end
 
 ---@param allBlueprints BlueprintsTable
 ---@param units UnitBlueprint[]
----@param projectiles? table<string, ProjectileBlueprint> # by lower-case path. Defaults to the projectiles of `allBlueprints`
-function ProcessWeapons(allBlueprints, units, projectiles)
-    projectiles = projectiles or allBlueprints.Projectile
+function ProcessWeapons(allBlueprints, units)
     local StringLower = string.lower
 
     local unitsToSkip = {
@@ -160,7 +156,9 @@ function ProcessWeapons(allBlueprints, units, projectiles)
                 local seenDummyWeapon
                 for i, weapon in unit.Weapon do
                     if not weapon.DummyWeapon then
-                        ProcessWeapon(unit, weapon, projectiles[StringLower(weapon.ProjectileId or '')])
+                        -- passing the projectile would lower the TargetCheckInterval of weapons with
+                        -- tracking projectiles, which is a balance change
+                        ProcessWeapon(unit, weapon)
 
                         -- Warn about a bug where non-dummy weapons are assigned a dummy weapon's blueprint by
                         -- the engine because it expects all non-dummy weapons to be at the start of the table.
