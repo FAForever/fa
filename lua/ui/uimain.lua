@@ -185,6 +185,13 @@ end
 function NoteGameOver()
     -- for tooling that reads the log
     LOG("Session end: gameOver")
+    -- exit here rather than at an army result: the match can go on after one. The autorun module is
+    -- only loaded when the game was started with `/autorun`
+    if HasCommandLineArg('/autorun') and import("/lua/AutorunSession.lua").ExitOnEnd() then
+        LOG("Autorun session over, exiting")
+        ExitApplication()
+        return
+    end
     SetFocusArmy(-1)
     if not import("/lua/ui/dialogs/score.lua").scoreScreenActive then
         GetCursor():Show()

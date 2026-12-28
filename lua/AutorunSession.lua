@@ -123,11 +123,6 @@ local function EndSessionWithReason(reason, start)
         end
     end
     SessionEndGame()
-    if ExitOnEnd() then
-        WaitSeconds(0.1)
-        LOG("Autorun session over, exiting")
-        ExitApplication()
-    end
 end
 
 --- Waits for the session to actually start, then applies an optional game speed and ends the

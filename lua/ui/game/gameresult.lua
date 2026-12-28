@@ -47,13 +47,6 @@ function DoGameResult(armyIndex, result)
         return
     end
 
-    -- the autorun module is only loaded when the game was started with `/autorun`
-    if HasCommandLineArg('/autorun') and import("/lua/AutorunSession.lua").ExitOnEnd() then
-        LOG("Autorun session over, exiting")
-        ExitApplication()
-        return
-    end
-
     local victory = result == 'victory'
     if victory then
         PlaySound(Sound({ Bank = 'Interface', Cue = 'UI_END_Game_Victory' }))
