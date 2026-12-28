@@ -93,6 +93,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
             self.ThreatToEvade = nil
             self.RetreatCount = 0
             self:ReleaseUnitToGuard()
+            self.ExitGuard = nil
             local brain = self:GetBrain()
 
             self:Stop()
@@ -438,19 +439,19 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                     guardTime = guardTime + 5
                     WaitTicks(50)
                     
+                    if self.ExitGuard then
+                        local plat = brain:MakePlatoon('', '')
+                        local units = self:GetPlatoonUnits()
+                        brain:AssignUnitsToPlatoon(plat, units, 'attack', 'None')
+                        import("/lua/aibrains/platoons/platoon-adaptive-returntobase.lua").AssignToUnitsMachine({ LocationType = self.LocationType}, plat, units)
+                        return
+                    end
                     if self.PlatoonData.EngineerGuardTimeLimit and guardTime >= self.PlatoonData.EngineerGuardTimeLimit
                     or (not unitToGuard.Dead and unitToGuard.Layer == 'Seabed' and self.MovementLayer == 'Land') then
                         local units, unitCount = self:GetPlatoonUnits()
                         IssueClearCommands(units)
                         WaitTicks(10)
                         self:ChangeState(self.Searching)
-                        return
-                    end
-                    if self.ExitGuard then
-                        local plat = brain:MakePlatoon('', '')
-                        local units = self:GetPlatoonUnits()
-                        brain:AssignUnitsToPlatoon(plat, units, 'attack', 'None')
-                        import("/lua/aibrains/platoons/platoon-adaptive-returntobase.lua").AssignToUnitsMachine({ LocationType = self.LocationType}, plat, units)
                         return
                     end
                 end
