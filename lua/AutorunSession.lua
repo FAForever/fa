@@ -115,7 +115,7 @@ AutorunOnSessionEndListeners = {}
 local function EndSessionWithReason(reason, start)
     local gameTime = GetGameTimeSeconds()
     local realTime = GetSystemTimeSeconds() - start
-    LOG("Session end: ", reason)
+    LOG("Session end: " .. reason)
     for _, listener in AutorunOnSessionEndListeners do
         local ok, err = pcall(listener, reason, gameTime, realTime)
         if not ok then
