@@ -46,20 +46,26 @@ function UnitDoTThread(instigator, target, pulses, pulseInterval, damage, damage
     local accum = 0
     -- a thread forked after the Lua threads of a tick, such as from an impact, first runs on the next tick, so it has
     -- already waited a tick
-    if forkTick and forkTick ~= GetGameTick() then
-        accum = -1
-    end
+    -- mod copies of the beam code pass `DamageFriendly` where `UnitDoTThread` now takes the tick
+    local late = type(forkTick) == 'number' and forkTick ~= GetGameTick()
 
     for i = 1, pulses do
         accum = accum + pulseInterval
         if accum > 1 then
             -- final accumulator value may be #.999 which needs to be rounded
+            local wait = accum
             if i == pulses then
-                WaitTicks(MATH_IRound(accum))
+                wait = MATH_IRound(accum)
             else
-                WaitTicks(accum)
                 accum = MathMod(accum, 1)
             end
+            -- `WaitTicks(n)` waits n - 1 ticks but at least 1, so a late first wait under 3 is skipped entirely
+            if not late then
+                WaitTicks(wait)
+            elseif wait >= 3 then
+                WaitTicks(wait - 1)
+            end
+            late = false
         end
 
         if target and not EntityBeenDestroyed(target) then
@@ -94,20 +100,25 @@ function AreaDoTThread(instigator, position, pulses, pulseInterval, radius, dama
     local accum = 0
     -- a thread forked after the Lua threads of a tick, such as from an impact, first runs on the next tick, so it has
     -- already waited a tick
-    if forkTick and forkTick ~= GetGameTick() then
-        accum = -1
-    end
+    local late = type(forkTick) == 'number' and forkTick ~= GetGameTick()
 
     for i = 1, pulses do
         accum = accum + pulseInterval
         if accum > 1 then
             -- final accumulator value may be #.999 which needs to be rounded
+            local wait = accum
             if i == pulses then
-                WaitTicks(MATH_IRound(accum))
+                wait = MATH_IRound(accum)
             else
-                WaitTicks(accum)
                 accum = MathMod(accum, 1)
             end
+            -- `WaitTicks(n)` waits n - 1 ticks but at least 1, so a late first wait under 3 is skipped entirely
+            if not late then
+                WaitTicks(wait)
+            elseif wait >= 3 then
+                WaitTicks(wait - 1)
+            end
+            late = false
         end
         DamageArea(instigator, position, radius, damage, damageType, damageFriendly, damageSelf)
     end
