@@ -179,7 +179,7 @@ function StartConfiguredSession(mapName)
     end
     _ALERT("Loading game configuration from:", configLocation)
     ---@type AutorunConfig
-    local config = import(configLocation).config
+    local config = rawget(import(configLocation), "config")
     if not config then
         error("Config not found, please check the mounted "..configLocation.." file")
     end
