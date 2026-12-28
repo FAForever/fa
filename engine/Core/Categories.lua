@@ -431,8 +431,8 @@ categories = {
     --- Not for `EXPERIMENTAL` units, and `COMMAND` units need `CANTRANSPORTCOMMANDER`
     TRANSPORTFOCUS = categoryValue,
     UEF = categoryValue,
-    --- Not read by the engine or by Lua.
-    --- Engine (UI) selection: remove `SELECTABLE` or use `Unit:SetUnSelectable` to make a unit unselectable.
+    --- Lua-side (`lua/shared/commands/distribute-assisters.lua`): the unit is not used as an assister when distributing assist orders.
+    --- The engine does not read it. Remove `SELECTABLE` or use `Unit:SetUnSelectable` to make a unit unselectable.
     ---@see categories.SELECTABLE
     UNSELECTABLE = categoryValue,
     --- Lua-side (`lua/ui/dialogs/createunit.logic.lua`): hides the unit from the create unit (cheat spawn) dialog
@@ -446,7 +446,7 @@ categories = {
     --- A unit in this category attached to a transport doesn't count as cargo. No FAF unit has it
     UPGRADE = categoryValue,
     USEBUILDPRESETS = categoryValue,
-    --- Lua-side (`lua/ui/game/unitview.lua`): shows the missile count only when the unit has a missile enhancement
+    --- Not read by the engine or by Lua. Units with a missile launcher enhancement have it
     VERIFYMISSILEUI = categoryValue,
     --- Engine: other armies can see the unit through vision, radar, or sonar. Units without it never show to other armies
     VISIBLETORECON = categoryValue,
