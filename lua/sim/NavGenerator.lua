@@ -1773,8 +1773,6 @@ local function ComputeTreeInformation(mapHasWater)
     ---@param tree NavTree
     local function ComputeNeighbors(tree)
 
-        local thresholdAreaProportion = 0.05
-
         for label, sections in tree.Sections do
             for s = 1, TableGetn(sections) do
 
@@ -1786,9 +1784,8 @@ local function ComputeTreeInformation(mapHasWater)
                     for n = 1, TableGetn(leaf) do
                         local neighbor = NavLeaves[leaf[n]]
                         local neighborTree = neighbor.Root --[[@as NavTree]]
-                        local neighborSection = NavSections[neighbor.Section] --[[@as NavSection]]
-                        if (neighbor.Label > 0) and (neighborTree ~= tree) and (neighborSection.Area > thresholdAreaProportion) then
-                            section.Neighbors[neighborSection.Identifier] = true
+                        if (neighbor.Label > 0) and (neighborTree ~= tree) then
+                            section.Neighbors[neighbor.Section] = true
                         end
                     end
                 end

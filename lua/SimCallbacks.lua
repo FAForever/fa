@@ -113,7 +113,7 @@ end
 ---@param data table<string, boolean>
 Callbacks.SetStatByCallback = function(data, units)
     for stat, value in data do
-        if not type(value) == 'boolean' then
+        if type(value) ~= 'boolean' then
             WARN('SetStatByCallback: received non boolean value ' ..
                 tostring(value) .. ' for stat ' .. tostring(stat) .. '!')
             continue

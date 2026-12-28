@@ -85,7 +85,7 @@ function AssignTransportToPool( unit, aiBrain )
 	end
 
     -- if the unit is not already in the transport Pool --
-	if not unit.Dead and (not unit.PlatoonHandle != aiBrain.TransportPool) then
+	if not unit.Dead and unit.PlatoonHandle ~= aiBrain.TransportPool then
         if TransportDialog then
             LOG("*AI DEBUG TRANSPORT "..tostring(unit.PlatoonHandle.BuilderName).." Transport "..unit.EntityId.." starts assigning to Transport Pool" )
         end
