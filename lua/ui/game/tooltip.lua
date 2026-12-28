@@ -476,8 +476,8 @@ end
 
 -- Add tooltips from every AI mod to TooltipInfo table
 function AddModAILobbyTooltips()
-    -- get all sim mods installed in /mods/
-    local simMods = import("/lua/mods.lua").AllMods()
+    -- searching `/mods` is slow with many installed mods, and only the active ones matter in a session
+    local simMods = rawget(_G, '__active_mods') or import("/lua/mods.lua").AllMods()
     local TooltipData
     -- loop over all installed mods
     for Index, ModData in simMods do

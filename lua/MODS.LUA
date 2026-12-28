@@ -457,6 +457,21 @@ local SetUtils = import("/lua/system/setutils.lua")
 ---@type table<string, ModInfo>?
 local _mod_cache = nil
 
+--- The `mod_info.lua` of each mod in `_mod_cache`
+---@type table<string, FileName>
+local _mod_files = {}
+
+--- Stores the `mod_info.lua` files of the selected mods in the preferences
+---@see LoadSelectedMods
+---@param selectedMods uidSet
+local function StoreSelectedModFiles(selectedMods)
+    local files = {}
+    for uid in selectedMods do
+        files[uid] = _mod_files[uid]
+    end
+    SetPreference('active_mod_files', files)
+end
+
 
 --- Sets the list of active mods requested by the user from the mod manager.
 --- `nil` means do nothing (happens when `cancel` is selected from mod manager)
@@ -476,6 +491,7 @@ function SetSelectedMods(selectedMods)
         end
 
         SetPreference('active_mods', selectedMods)
+        StoreSelectedModFiles(selectedMods)
         UpdateUIMods()
     end
 end
@@ -574,16 +590,41 @@ end
 function AllMods()
     if not _mod_cache then
         local cache = {}
+        _mod_files = {}
         for _, file in DiskFindFiles('/mods', '*mod_info.lua') do
             local mod = LoadModInfo(file)
             -- why can't a mod be named `Hotstats`?
             if mod and mod.enabled ~= false and mod.name ~= "Hotstats" then
                 cache[mod.uid] = mod
+                _mod_files[mod.uid] = file
             end
         end
         _mod_cache = cache
+
+        -- the preferences exist only in the UI states, and only the main menu state has no `__active_mods`
+        if rawget(_G, 'SetPreference') and not rawget(_G, '__active_mods') then
+            StoreSelectedModFiles(GetPreference('active_mods') or {})
+        end
     end
     return _mod_cache
+end
+
+--- Loads only the selected mods, from the files stored in the preferences. Searching `/mods` is slow
+--- with many installed mods, and each session has a new Lua state without `_mod_cache`
+---@see StoreSelectedModFiles
+---@return table<string, ModInfo> | nil #keys are UID's; `nil` if a stored file is missing or outdated
+local function LoadSelectedMods()
+    local files = GetPreference('active_mod_files') or {}
+    local mods = {}
+    for uid in GetPreference('active_mods') or {} do
+        local file = files[uid]
+        local mod = file and exists(file) and LoadModInfo(file)
+        if not mod or mod.uid ~= uid or mod.enabled == false then
+            return nil
+        end
+        mods[uid] = mod
+    end
+    return mods
 end
 
 --- Returns a map of all mods found on disk with the `selectable` flag set
@@ -616,7 +657,7 @@ local function ModTopSort(mods_to_sort)
     end
 
     for _, uid in uids do
-        local mod = _mod_cache[uid]
+        local mod = mods_to_sort[uid]
         local before_mods = mod.before
         local after_mods = mod.after
 
@@ -674,11 +715,15 @@ end
 ---@param selected? uidSet set of mod UID's to filter from; defaults to `GetSelectedMods()`
 ---@return ModInfo[]
 local function GetActiveModsFiltered(filter, selected)
+    local all_mods
     if not selected then
-        selected = GetSelectedMods()
+        if not _mod_cache then
+            all_mods = LoadSelectedMods()
+        end
+        selected = all_mods or GetSelectedMods()
     end
 
-    local all_mods = AllMods()
+    all_mods = all_mods or AllMods()
     local filtered = {}
 
     for uid, mod in all_mods do
