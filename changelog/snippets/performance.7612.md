@@ -1,0 +1,1 @@
+- Games start faster, above all for players with many downloaded maps and mods. The game searched the folder of every installed map and mod for almost every file that it loads. With about 1,850 of them, loading the game's scripts and unit data now takes about 60 % less time, which is 5 seconds on the PC used for testing. Players with few maps and mods gain little (#7612).

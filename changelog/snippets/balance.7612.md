@@ -1,4 +1,4 @@
-- Weapons with homing missiles and torpedoes now look for a target at least every 0.8 seconds (#7612). This limit was added in 2023 (#5480), but it never worked. These weapons start shooting sooner when an enemy comes into range, and switch targets sooner. For example, a T2 Mobile Missile Launcher now finds a new target in 0.65 seconds on average, instead of 0.9 to 1.4 seconds. Damage, range, and rate of fire stay the same.
+- Weapons with homing missiles and torpedoes now look for a target at least every 0.8 seconds. A limit for this was added in 2023 (#5480), but it never worked. These weapons start shooting sooner when an enemy comes into range, and switch targets sooner. For example, a T2 Mobile Missile Launcher now finds a new target in 0.65 seconds on average, instead of 0.9 to 1.4 seconds. Damage, range, and rate of fire stay the same (#7612).
 
   Time between target checks, for each weapon that changes:
   - Land:
