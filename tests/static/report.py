@@ -29,51 +29,116 @@ def annotate(severity: str, file: str, line: int, title: str, message: str) -> N
     print(f"::{severity} file={attribute(file)},line={line},title={attribute(title)}::{data(message)}")
 
 
+class Exception_(NamedTuple):
+    rule: str
+    file: str
+    subject: str
+    count: int | None  # how many findings it stands for, None: any number
+    pattern: re.Pattern | None  # when the file or the subject has a `*`
+
+    def __str__(self) -> str:
+        return f"{self.rule} | {self.file} | {self.subject}" + (f" x{self.count}" if (self.count or 1) > 1 else "")
+
+    def matches(self, finding: Finding) -> bool:
+        if finding.rule != self.rule:
+            return False
+        if self.pattern:
+            return bool(self.pattern.fullmatch(f"{finding.file} | {finding.subject}"))
+        return (finding.file, finding.subject) == (self.file, self.subject)
+
+
 class Exceptions:
     """The findings that don't fail a check, from a file with the lines `rule | file | subject  # why`.
 
-    The file and the subject can have a `*` for any text.
+    A line stands for one finding, and with `x3` after the subject for three. The file and the subject can have a `*`
+    for any text, such a line stands for any number of findings.
     """
 
     def __init__(self, path: str = EXCEPTIONS):
-        self.lines = {}  # by number: rule, pattern, text
-        self.used = set()
+        self.path = path
+        self.lines = {}  # by number
+        self.changes = {}  # what the lines should be, by number. None: not needed any more
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
-                text = re.split(r"\s+#\s", line)[0]
-                parts = [part.strip() for part in text.split(" | ")]
+                parts = [part.strip() for part in re.split(r"\s+#\s", line)[0].split(" | ")]
                 if len(parts) != 3:
                     raise ValueError(f"{path}:{number}: expected 'rule | file | subject  # why', got: {line}")
-                pattern = re.compile(" \\| ".join(re.escape(part).replace(r"\*", ".*") for part in parts[1:]), re.DOTALL)
-                self.lines[number] = (parts[0], pattern, text)
+                rule, file, subject = parts
+                times = re.search(r"\s+x(\d+)$", subject)
+                if times:
+                    subject = subject[: times.start()]
+                pattern = None
+                if "*" in file + subject:
+                    text = " \\| ".join(re.escape(part).replace(r"\*", ".*") for part in (file, subject))
+                    pattern = re.compile(text, re.DOTALL)
+                count = None if pattern else int(times[1]) if times else 1
+                self.lines[number] = Exception_(rule, file, subject, count, pattern)
 
-    def __contains__(self, finding: Finding) -> bool:
-        numbers = {
-            number
-            for number, (rule, pattern, _) in self.lines.items()
-            if rule == finding.rule and pattern.fullmatch(f"{finding.file} | {finding.subject}")
-        }
-        self.used |= numbers
-        return bool(numbers)
+    def unknown(self, findings: list[Finding], rules, exists) -> list[Finding]:
+        """The findings that no line stands for. When there are more of a kind than its line says, all of them, because
+        nobody can tell which one is new. `exists` tells whether the repository has a file."""
+        found = {number: [] for number in self.lines}
+        unknown = []
+        for finding in findings:
+            numbers = [number for number, line in self.lines.items() if line.matches(finding)]
+            for number in numbers:
+                found[number].append(finding)
+            if not numbers:
+                unknown.append(finding)
 
-    def unused(self, rules) -> dict[int, str]:
-        """The lines of these rules that no finding needed so far, by number."""
-        return {n: text for n, (rule, _, text) in self.lines.items() if rule in rules and n not in self.used}
+        for number, line in self.lines.items():
+            if line.rule not in rules:
+                continue
+            count = len(found[number])
+            if line.count and count > line.count:
+                known = f"{line.count} known, {count} found: one of these lines is new."
+                unknown += [f._replace(message=f"{f.message} {known}") for f in found[number]]
+            elif line.count and 0 < count < line.count:
+                self.changes[number] = line._replace(count=count)
+            elif not count:
+                self.changes[number] = None if exists(line.file) else self.moved(line, unknown)
+        return unknown
+
+    def moved(self, line: Exception_, unknown: list[Finding]) -> Exception_ | None:
+        """The line for the file that has the findings of a file that is gone. They are no longer unknown then."""
+        same = [f for f in unknown if line.count and (f.rule, f.subject) == (line.rule, line.subject)]
+        file = same and same[0].file
+        same = [finding for finding in same if finding.file == file]
+        if not same or len(same) > line.count:
+            return None
+        for finding in same:
+            unknown.remove(finding)
+        return line._replace(file=file, count=len(same))
+
+    def update(self) -> None:
+        """Writes the changes to the file."""
+        with open(self.path, encoding="utf-8", newline="") as handle:
+            lines = handle.readlines()
+        for number, changed in self.changes.items():
+            text = lines[number - 1]
+            rest = re.search(r"\s+#\s.*|\s*$", text, re.DOTALL)[0]  # why, and the end of the line
+            lines[number - 1] = f"{changed}{rest}" if changed else ""
+        with open(self.path, "w", encoding="utf-8", newline="") as handle:
+            handle.writelines(lines)
 
 
-def report(findings: list[Finding], rules: dict[str, str], exceptions: Exceptions, summary: str) -> int:
+def report(
+    findings: list[Finding], rules: dict[str, str], exceptions: Exceptions, summary: str, exists, update: bool = False
+) -> int:
     """Print the findings that aren't excepted. Returns the exit code: 1 when there are any.
 
-    `rules` are the rules that ran, with the explanation of each.
+    `rules` are the rules that ran, with the explanation of each. `exists` tells whether the repository has a file.
+    `update` writes to the list of exceptions what this only prints otherwise.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # the texts of other languages aren't in the code page of Windows
     # The same mistake can be found twice at one line
     findings = sorted(set(findings), key=lambda finding: (finding.file, finding.line, finding.rule, finding.subject))
-    open_findings = [finding for finding in findings if finding not in exceptions]
+    open_findings = exceptions.unknown(findings, rules, exists)
+    open_findings.sort(key=lambda finding: (finding.file, finding.line, finding.rule, finding.subject))
     on_github = os.environ.get("GITHUB_ACTIONS") == "true"
 
     for finding in open_findings:
@@ -87,16 +152,28 @@ def report(findings: list[Finding], rules: dict[str, str], exceptions: Exception
         for rule, count in counts.most_common():
             print(f"{rule}: {count}. {rules[rule]}")
         print("\nOnly if the code is right and the check is wrong, add a line to tests/static/exceptions.txt and say why:")
-        for line in dict.fromkeys(f"  {f.rule} | {f.file} | {f.subject}  # why" for f in open_findings):
-            print(line)
+        for (rule, file, subject), count in collections.Counter((f.rule, f.file, f.subject) for f in open_findings).items():
+            print(f"  {Exception_(rule, file, subject, count, None)}  # why")
         print()
 
-    for number, text in exceptions.unused(rules).items():
-        # A fix and the removal of its exception may arrive in different pull requests, so this doesn't fail
-        message = f"The exception '{text}' isn't needed any more, please remove it."
+    for number, changed in exceptions.changes.items():
+        # A fix and the change of its exception may arrive in different pull requests, so this doesn't fail
+        old = exceptions.lines[number]
+        if changed is None:
+            message = f"The exception '{old}' isn't needed any more, please remove it."
+        elif changed.file != old.file:
+            message = f"The file of the exception '{old}' moved, please change it to '{changed}'."
+        else:
+            message = f"Only {changed.count} of the exception '{old}' left, please change it to '{changed}'."
         print(f"tests/static/exceptions.txt:{number}: {message}")
         if on_github:
-            annotate("notice", "tests/static/exceptions.txt", number, "Exception not needed", message)
+            annotate("notice", "tests/static/exceptions.txt", number, "Exception to change", message)
+    if exceptions.changes:
+        if update:
+            exceptions.update()
+            print("Changed tests/static/exceptions.txt.")
+        else:
+            print("This changes the file for you: python tests/static/check.py --update")
 
     count = len(open_findings)
     result = f"{count} {'mistake' if count == 1 else 'mistakes'} found" if count else "OK"

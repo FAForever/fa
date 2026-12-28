@@ -113,6 +113,8 @@ def main() -> int:
         print("The interpreter `lua` is not in the PATH, and the variable LUA doesn't name it.")
         print("docs/development/tests.md explains where to get it.")
         return 2
+    # A Lua that is installed on the computer can have set where its packages are, and what it runs first
+    environment = {name: value for name, value in os.environ.items() if name not in ("LUA_PATH", "LUA_CPATH", "LUA_INIT")}
     failed = []
     with tempfile.TemporaryDirectory() as folder:
         folder = folder.replace("\\", "/")
@@ -123,7 +125,9 @@ def main() -> int:
         def run(name):
             command = [lua, "tests/game/engine.lua", index, f"tests/game/{name}.spec.lua"]
             try:
-                result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+                result = subprocess.run(
+                    command, cwd=ROOT, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120
+                )
             except subprocess.TimeoutExpired as error:
                 return False, (error.stdout or b"").decode("utf-8", "replace") + "\nstopped after 120 seconds"
             output = result.stdout.decode("utf-8", "replace").rstrip()

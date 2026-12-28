@@ -35,7 +35,8 @@ def main() -> int:
         ("Tests of the static checks", [python, "-m", "unittest", "discover", "-s", "tests/static"]),
     ]
     left_out = []
-    environment = dict(os.environ)
+    # A Lua that is installed on the computer can have set where its packages are, and what it runs first
+    environment = {name: value for name, value in os.environ.items() if name not in ("LUA_PATH", "LUA_CPATH", "LUA_INIT")}
     lua, bash = shutil.which(os.environ.get("LUA") or "lua"), find_bash()
     if lua:
         environment["LUA"] = os.path.abspath(lua)

@@ -45,7 +45,17 @@ Some messages need more than a fix of the line:
   python tests/static/check.py --game "C:/Program Files (x86)/Steam/steamapps/common/Supreme Commander Forged Alliance"
   ```
 
-If the code is right and the check is wrong, add a line to `tests/static/exceptions.txt`. The check prints the line that you need. The file also has the mistakes that were there before the check. When you fix one of those, remove its line.
+If the code is right and the check is wrong, add a line to `tests/static/exceptions.txt`. The check prints the line that you need. The file also has the mistakes that were there before the check. A line stands for one finding, or for as many as the number after it says, such as `x3`. So the same mistake once more in the same file is reported, together with the ones that are known.
+
+When you fix one of those mistakes, or move its file, this changes the list for you:
+
+```bash
+python tests/static/check.py --update
+```
+
+## When loading a module fails
+
+`python tests/game/run.py` runs the code of a file that isn't in a function, as the game does when it loads the file. It can fail for correct code that calculates with something the stand-in for the engine doesn't have: a value of a blueprint, such as `__blueprints.ual0106.Weapon[1].MaxRadius * 2`, or the result of a function of the engine, such as `GetGameSpeed() + 1`. Move the calculation into the function that needs it, or teach `tests/game/engine.lua` the value.
 
 ## Adding tests
 

@@ -3,6 +3,7 @@
     python tests/static/check.py                     checks everything
     python tests/static/check.py blueprints          only runs one of: lua, blueprints, localization
     python tests/static/check.py --root <folder>     checks another checkout of the repository
+    python tests/static/check.py --update            also changes the lines of exceptions.txt that aren't right any more
     python tests/static/check.py --game <folder>     updates game-files.txt from an installation of the game
 
 It needs Python 3.10 or later and git, and nothing else. A rule belongs here when what it reports is practically always
@@ -28,6 +29,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("checks", nargs="*", metavar="check", help="lua, blueprints, or localization, default: all")
     parser.add_argument("--root", default=os.path.join(os.path.dirname(__file__), "..", ".."))
+    parser.add_argument("--update", action="store_true", help="update exceptions.txt")
     parser.add_argument("--game", help="folder of Supreme Commander Forged Alliance")
     arguments = parser.parse_args()
     for name in arguments.checks:
@@ -60,7 +62,7 @@ def main() -> int:
         # What such a file defines is unknown, so the other checks would report the files that use it
         findings, rules = broken, {"syntax": rules["syntax"]}
         summary += ", only for syntax errors because of these"
-    return report(findings, rules, Exceptions(), summary)
+    return report(findings, rules, Exceptions(), summary, repository.find, arguments.update)
 
 
 if __name__ == "__main__":

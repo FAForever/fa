@@ -70,6 +70,9 @@ echo "Lua table written to $generateListOfUnitBlueprints"
 # -----------------------------------------------------------------------------
 # Run the tests
 
+# a Lua that is installed on the computer can have set where its packages are, and what it runs first
+unset LUA_PATH LUA_CPATH LUA_INIT
+
 had_error=0
 tests_complete=0
 
@@ -81,7 +84,7 @@ run_test() {
         sed "s:/dev/fd/[0-9]\+:$file:g")" || had_error=1
 
     if [[ $output != "" ]]; then
-        echo "$output" >/dev/fd/2
+        echo "$output" >&2
         if [[ "$output" == *"FAIL"* || "$output" == *"lua:"* ]]; then
             had_error=1
         fi

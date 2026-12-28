@@ -3,6 +3,9 @@
 # Simple lua code syntax checker using https://github.com/FAForever/lua-lang
 # Assumes that FAF lua is installed as `lua`
 
+# a Lua that is installed on the computer can have set where its packages are, and what it runs first
+unset LUA_PATH LUA_CPATH LUA_INIT
+
 had_error=0
 
 run_test() {
@@ -13,7 +16,7 @@ run_test() {
     sed "s:/dev/fd/[0-9]\+:$file:g")" || had_error=1
 
   if [[ $output != "" ]]; then
-    echo "$output" >/dev/fd/2
+    echo "$output" >&2
     if [[ "$output" == *"FAIL"* || "$output" == *"lua:"* ]]; then
       had_error=1
     fi

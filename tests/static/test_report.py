@@ -14,22 +14,62 @@ from report import Exceptions, Finding
 
 
 class ExceptionList(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, "exceptions.txt")
+
     def read(self, text: str) -> Exceptions:
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "exceptions.txt")
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(text)
-            return Exceptions(path)
+        with open(self.path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        return Exceptions(self.path)
+
+    def unknown(self, exceptions: Exceptions, *findings, files=("lua/x.lua",)) -> list[tuple[str, int, str]]:
+        """The findings `(file, line, subject)` of the rule `a` that the list doesn't have, with what is added to them."""
+        findings = [Finding("a", file, line, subject, "") for file, line, subject in findings]
+        return [(f.file, f.line, f.message) for f in exceptions.unknown(findings, {"a"}, lambda file: file in files)]
+
+    def updated(self, exceptions: Exceptions) -> str:
+        exceptions.update()
+        with open(self.path, encoding="utf-8", newline="") as handle:
+            return handle.read()
 
     def test_matches(self):
-        exceptions = self.read("# comment\n\na | lua/x.lua | name  # why\na | units/X*/* | *[1].dds\nb | c | d\n")
-        self.assertIn(Finding("a", "lua/x.lua", 5, "name", ""), exceptions)
-        self.assertIn(Finding("a", "units/XA/XA.bp", 5, "/z[1].dds", ""), exceptions)
-        for other in (("b", "lua/x.lua", "name"), ("a", "lua/x.lua", "name2"), ("a", "lua/xylua", "name"),
-                      ("a", "units/XA/XA.bp", "/z1.dds")):  # fmt: skip
-            self.assertNotIn(Finding(other[0], other[1], 5, other[2], ""), exceptions)
-        self.assertEqual(exceptions.unused({"a", "b"}), {5: "b | c | d"})
-        self.assertEqual(exceptions.unused({"a"}), {})
+        exceptions = self.read("# comment\n\na | lua/x.lua | name  # why\na | units/X*/* | *[1].dds\n")
+        known = [("lua/x.lua", 5, "name"), ("units/XA/XA.bp", 5, "/z[1].dds"), ("units/XA/XA.bp", 6, "/z[1].dds")]
+        self.assertEqual(self.unknown(exceptions, *known), [])
+        for other in (("lua/x.lua", 5, "name2"), ("lua/xylua", 5, "name"), ("units/XA/XA.bp", 5, "/z1.dds")):
+            self.assertEqual(self.unknown(exceptions, other), [(other[0], 5, "")])
+        self.assertEqual(len(exceptions.unknown([Finding("b", "lua/x.lua", 5, "name", "")], {"b"}, bool)), 1)
+
+    def test_more_than_known(self):
+        exceptions = self.read("a | lua/x.lua | one\na | lua/x.lua | two x2  # why\n")
+        found = [("lua/x.lua", 1, "one"), ("lua/x.lua", 2, "two"), ("lua/x.lua", 3, "two")]
+        self.assertEqual(self.unknown(exceptions, *found), [])
+        self.assertEqual(
+            self.unknown(exceptions, *found, ("lua/x.lua", 4, "two")),
+            [("lua/x.lua", line, " 2 known, 3 found: one of these lines is new.") for line in (2, 3, 4)],
+        )
+        self.assertEqual(
+            self.unknown(exceptions, *found, ("lua/x.lua", 5, "one")),
+            [("lua/x.lua", line, " 1 known, 2 found: one of these lines is new.") for line in (1, 5)],
+        )
+
+    def test_less_than_known(self):
+        exceptions = self.read("a | lua/x.lua | gone  # why\r\n# comment\r\na | lua/x.lua | three x3  # why\r\nb | c | d\r\n")
+        self.assertEqual(self.unknown(exceptions, ("lua/x.lua", 1, "three")), [])
+        self.assertEqual({n: str(line) for n, line in exceptions.changes.items()}, {1: "None", 3: "a | lua/x.lua | three"})
+        self.assertEqual(self.updated(exceptions), "# comment\r\na | lua/x.lua | three  # why\r\nb | c | d\r\n")
+
+    def test_moved_file(self):
+        text = "a | lua/old.lua | name x2  # why\na | lua/old.lua | other\n"
+        moved = [("lua/new.lua", 1, "name"), ("lua/new.lua", 2, "name")]
+        exceptions = self.read(text)
+        self.assertEqual(self.unknown(exceptions, *moved, files=("lua/new.lua",)), [])
+        self.assertEqual(self.updated(exceptions), "a | lua/new.lua | name x2  # why\n")
+        # The file is still there, or there is one more than before
+        self.assertEqual(len(self.unknown(self.read(text), *moved, files=("lua/new.lua", "lua/old.lua"))), 2)
+        self.assertEqual(len(self.unknown(self.read(text), *moved, ("lua/new.lua", 3, "name"), files=("lua/new.lua",))), 3)
 
     def test_mistake(self):
         with self.assertRaises(ValueError):
