@@ -31,10 +31,10 @@ Vector2 = function(...)
     if arg.n ~= 2 then
         error("expected 2 args, but got " .. arg.n)
     end
-    if not type(arg[1]) == "number" then
+    if type(arg[1]) ~= "number" then
         error("number expected but got " .. type(arg[1]))
     end
-    if not type(arg[2]) == "number" then
+    if type(arg[2]) ~= "number" then
         error("number expected but got " .. type(arg[2]))
     end
 
