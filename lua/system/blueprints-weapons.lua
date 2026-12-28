@@ -72,9 +72,11 @@ local function ProcessWeapon(unit, weapon, projectile)
             weapon.TargetCheckInterval = 3
         end
 
-        -- allow weapons that retarget to have a relative fast target check interval
+        -- projectiles that lose their target take the new target of the weapon, so it needs to find one quickly.
+        -- Those with `TrackTargetGround` fly to a position and never retarget
         if projectile then
-            if projectile.Physics.TrackTarget and weapon.TargetCheckInterval > 0.8 then
+            local physics = projectile.Physics
+            if physics.TrackTarget and not physics.TrackTargetGround and weapon.TargetCheckInterval > 0.8 then
                 weapon.TargetCheckInterval = 0.8
             end
         end

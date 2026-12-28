@@ -1,10 +1,7 @@
-- Weapons with homing missiles and torpedoes now look for a target at least every 0.8 seconds. A limit for this was added in 2023 (#5480), but it never worked. These weapons start shooting sooner when an enemy comes into range, and switch targets sooner. For example, a T2 Mobile Missile Launcher now finds a new target in 0.65 seconds on average, instead of 0.9 to 1.4 seconds. Damage, range, and rate of fire stay the same (#7612).
+- Torpedoes and homing anti-air missiles take over their weapon's new target when their own target is destroyed. Their weapons now look for a target at least every 0.8 seconds, so that a new one is found in time. A limit for this was added in 2023 (#5480), but it never worked. These weapons also start shooting sooner: a Redeemer now finds a new target in 0.65 seconds on average, instead of 1.7 seconds. Damage, range, and rate of fire stay the same (#7612).
 
   Time between target checks, for each weapon that changes:
   - Land:
-    - Flapjack, Evensong, and Ythisah (T2 Mobile Missile Launchers): 2.1 -> 0.8
-    - Viper (T2 Mobile Missile Launcher): 1.6 -> 0.8
-    - Spearhead (T3 Mobile Missile Platform): 2.6 -> 0.8
     - Redeemer (T3 Mobile Missile Anti-Air): 2.1 -> 0.8
     - Wagner torpedoes: 1.0 -> 0.8
     - Brick torpedoes: 1.1 -> 0.8
@@ -16,7 +13,7 @@
     - Monkeylord torpedoes: 1.5 -> 0.8
   - Air:
     - Uosioz (Seraphim T2 Torpedo Bomber): 1.4 -> 0.8
-    - Soul Ripper missiles: 1.0 -> 0.8
+    - Soul Ripper rockets: 1.0 -> 0.8
     - Soul Ripper anti-air missiles: 1.2 -> 0.8
   - Navy:
     - Sylph, Tigershark, Sliver, and Sou-istle (T1 Attack Submarines): 1.0 -> 0.8
@@ -25,12 +22,7 @@
     - Yathsou (T3 Submarine Hunter): 2.1 -> 0.8
     - Exodus, Valiant, Salem, and Uashavoh (T2 Destroyers) torpedoes: 1.5 -> 0.8
     - Exodus depth charges: 1.1 -> 0.8
-    - Governor (UEF T2 Cruiser) cruise missiles: 3.0 -> 0.8
-    - Ithalua (Seraphim T2 Cruiser) missiles: 1.0 -> 0.8
     - Galaxy (T3 Battleship) and Neptune (T3 Battlecruiser) torpedoes: 2.0 -> 0.8
-    - Torrent (T3 Missile Ship): 3.0 -> 0.8
-    - Iavish (Seraphim T3 Aircraft Carrier) missiles: 1.0 -> 0.8
-    - Silencer, Ace, and Plan B (T3 Strategic Missile Submarines) cruise missiles: 3.0 -> 0.8
     - Plan B torpedoes: 1.0 -> 0.8
     - SP3 - 3000 (UEF T3 Sonar Platform) torpedoes: 1.5 -> 0.8
     - Atlantis torpedoes and anti-air missiles: 1.0 -> 0.8
