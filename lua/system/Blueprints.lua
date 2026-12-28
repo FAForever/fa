@@ -52,6 +52,7 @@
 local sub = string.sub
 local gsub = string.gsub
 local lower = string.lower
+local strlen = string.len
 local getinfo = debug.getinfo
 local TableInsert = table.insert
 local TableFind = table.find
@@ -76,6 +77,19 @@ local loadersPerBpId = {}
 
 local trackDependencies
 local reloadingBlueprint
+
+--- The blueprint file that `LoadBlueprints` is running
+---@type FileName | nil
+local loadingFile
+
+--- Mounted paths by the source of a Lua chunk. `DiskToLocal` compares a path with every mounted
+--- folder, and each map and mod in the vault is one
+---@type table<string, FileName>
+local mountedPaths = {}
+
+--- The pre game data while `LoadBlueprints` runs, as reading the preference file is slow
+---@type PreGameData | nil
+local loadedPreGameData
 
 --- The projectiles of the last load, for the threat values and weapon stats of units that are
 --- reloaded without their projectiles. A new table each load, so that the tables of a load are
@@ -308,7 +322,7 @@ local function FindCustomStrategicIcons(all_bps)
     -- STRATEGIC ICON REPLACEMENT --
 
     -- try and load in pre game data
-    local preGameData = LoadPreGameData()
+    local preGameData = loadedPreGameData or LoadPreGameData()
     if preGameData and preGameData.IconReplacements then
         for _, info in preGameData.IconReplacements do
             -- data that is set in the lobby
@@ -412,10 +426,24 @@ local function GetSource()
         n = n + 1
     end
     if not there then error('GetSource was not able to find a Lua source outside Blueprints.lua') end
-    if sub(there, 1, 1) == "@" then
-        there = sub(there, 2)
+
+    local path = mountedPaths[there]
+    if path then
+        return path
     end
-    return DiskToLocal(there)
+
+    -- the source is the path on disk, which ends with the mounted path for everything that is mounted at the root
+    if loadingFile and gsub(sub(there, -strlen(loadingFile)), '\\', '/') == loadingFile then
+        return loadingFile
+    end
+
+    path = there
+    if sub(path, 1, 1) == "@" then
+        path = sub(path, 2)
+    end
+    path = DiskToLocal(path)
+    mountedPaths[there] = path
+    return path
 end
 
 ---@param group string
@@ -1258,6 +1286,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
                 if taskNotifier then
                    taskNotifier:Update(task, total, k)
                 end
+                loadingFile = file
                 safecall(task .. ': ' .. file, doscript, file)
             end
         end
@@ -1269,6 +1298,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
 
     -- try and load in pre game data for current map directory
     local preGameData = LoadPreGameData()
+    loadedPreGameData = preGameData
     if preGameData and preGameData.CurrentMapDir then
         task = 'Blueprints Loading: Blueprints from current map'
         files = DiskFindFiles(preGameData.CurrentMapDir, pattern)
@@ -1279,6 +1309,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
                taskNotifier:Update(task, total, k)
             end
 
+            loadingFile = file
             safecall(task .. ': ' .. file, doscript, file)
         end
     end
@@ -1296,11 +1327,14 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
             if taskNotifier then
                taskNotifier:Update(task, total, k)
             end
+            loadingFile = file
             safecall(task .. ': ' .. file, doscript, file)
         end
     end
     stats.UnitsMod = table.getsize(original_blueprints.Unit) - stats.UnitsOrg
     stats.ProjsMod = table.getsize(original_blueprints.Projectile) - stats.ProjsOrg
+
+    loadingFile = nil
 
     if not skipExtraction then
         BlueprintLoaderUpdateProgress()
@@ -1314,6 +1348,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     ModBlueprints(original_blueprints)
     RunModBlueprintFunctions(original_blueprints)
     PostModBlueprints(original_blueprints, projectiles)
+    loadedPreGameData = nil
 
     stats.UnitsTotal = table.getsize(original_blueprints.Unit)
     stats.UnitsPreset = stats.UnitsTotal - stats.UnitsOrg - stats.UnitsMod

@@ -156,17 +156,9 @@ function ProcessWeapons(allBlueprints, units)
                 local seenDummyWeapon
                 for i, weapon in unit.Weapon do
                     if not weapon.DummyWeapon then
-
-                        local projectile
-                        local projectileId = string.lower(tostring(weapon.ProjectileId))
-                        for k, projectile in allBlueprints.Projectile do
-                            if string.lower(tostring(projectile.Source)) == projectileId then
-                                projectile = projectile
-                                break
-                            end
-                        end
-
-                        ProcessWeapon(unit, weapon, projectile)
+                        -- passing the projectile would lower the TargetCheckInterval of weapons with
+                        -- tracking projectiles, which is a balance change
+                        ProcessWeapon(unit, weapon)
 
                         -- Warn about a bug where non-dummy weapons are assigned a dummy weapon's blueprint by
                         -- the engine because it expects all non-dummy weapons to be at the start of the table.
