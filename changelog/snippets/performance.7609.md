@@ -1,0 +1,1 @@
+- The simulation no longer computes how much reclaim each part of the map has when no AI plays, which saves work in every large game with many wrecks (#7609).

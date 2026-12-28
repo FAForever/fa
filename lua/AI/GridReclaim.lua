@@ -23,6 +23,7 @@
 
 local Grid = import("/lua/ai/grid.lua").Grid
 
+local TableEmpty = table.empty
 local TableInsert = table.insert
 local TableSort = table.sort
 
@@ -195,7 +196,10 @@ GridReclaim = Class(Grid) {
                 DebugUpdateData.Updates = 0
             end
 
-            self:UpdateCells(8)
+            -- Only AI brains and the debug view read the cells. Until then the changed cells wait in the list
+            if Debug or not TableEmpty(self.Brains) then
+                self:UpdateCells(8)
+            end
 
             if Debug then
                 -- DebugUpdateData.Memory = import("/lua/system/utils.lua").ToBytes(self, { Reclaim = true }) / (1024 * 1024)
