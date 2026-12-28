@@ -460,7 +460,7 @@ function GetAngleCCW(base, direction)
     return (180 / math.pi) * rads
 end
 
---- Queues a console command for the UI to issue on the next beat.
+--- Queues a console command for the UI to issue on the next beat
 ---@param string string
 function UserConRequest(string)
     if not Sync.UserConRequests then

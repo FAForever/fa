@@ -489,7 +489,6 @@ end
 function GetIsPaused(units)
 end
 
-
 --- Sees if any units in the list are submerged
 ---@param units UserUnit[]
 ---@return SubmergeStatus
@@ -651,7 +650,6 @@ end
 ---@return EntityCategory buildableCategories
 function GetUnitCommandData(unitSet)
 end
-
 
 --- Given a `RULEUCC` type command, return the equivalent `UNITCOMMAND` command or "None" otherwise.
 ---
@@ -869,9 +867,6 @@ end
 ---@param clear boolean? defaults to false
 function IssueBlueprintCommand(command, blueprintid, count, clear)
 end
-
-
-
 
 --- Issue a command to the current selection.
 ---@param command UserUnitCommand # Will crash the game if not a valid command.
@@ -1205,7 +1200,6 @@ end
 ---@param pause boolean
 function SetPaused(units, pause)
 end
-
 
 --- Updates a value in the preference file. Updating the preference file on disk is delayed until the application exits.
 ---
