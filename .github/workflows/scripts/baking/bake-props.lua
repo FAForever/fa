@@ -146,6 +146,7 @@ BlueprintIdExclusions = { -- Excludes blueprints with any of these IDs (case ins
     "zxa0001",      -- Dummy unit
     "zxa0002",      -- Dummy unit for external/mobile factory units
     "zxa0003",      -- Dummy unit 
+    "zxa0004",      -- Hatched crab egg
     "ura0001O",     -- Cybran build drone
     "ura0002O",     -- Cybran build drone
     "ura0003O",     -- Cybran build drone
