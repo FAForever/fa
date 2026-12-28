@@ -21,9 +21,29 @@ local NavigateDistanceThresholdSquared = 25 * 25
 ---@field ThreatToEvade Vector | nil
 ---@field LocationToAttack Vector | nil
 ---@field OpportunityToAttack Vector | nil
+---@field UnitToGuard Unit | nil
 AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
     PlatoonName = 'AdaptiveGuardBehavior',
+
+    --- Lets other platoons guard the engineer again
+    ---@param self AIPlatoonAdaptiveGuardBehavior
+    ReleaseUnitToGuard = function(self)
+        local unitToGuard = self.UnitToGuard
+        if unitToGuard then
+            unitToGuard.BeingGuarded = nil
+            self.UnitToGuard = nil
+        end
+    end,
+
+    ---@param self AIPlatoonAdaptiveGuardBehavior
+    OnDestroy = function(self)
+        -- an engineer that sent its guards away does not need new ones
+        if not self.ExitGuard then
+            self:ReleaseUnitToGuard()
+        end
+        AIPlatoon.OnDestroy(self)
+    end,
 
     Start = State {
 
@@ -72,6 +92,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
             self.OpportunityToRaid = nil
             self.ThreatToEvade = nil
             self.RetreatCount = 0
+            self:ReleaseUnitToGuard()
             local brain = self:GetBrain()
 
             self:Stop()
@@ -159,7 +180,6 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                         if v and not v.Dead then
                             if v.NeedGuard and not v.BeingGuarded and NavUtils.CanPathTo(self.MovementLayer, position, v:GetPosition())then
                                 unitToGuard = v
-                                v.BeingGuarded = true
                             end
                         end
                     end
@@ -170,16 +190,17 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                             return
                         end
 
+                        self.UnitToGuard = unitToGuard
+                        unitToGuard.BeingGuarded = true
+
                         local guardPos = unitToGuard:GetPosition()
                         local dx = platPos[1] - guardPos[1]
                         local dz = platPos[3] - guardPos[3]
                         if dx * dx + dz * dz > 3600 then
-                            self.UnitToGuard = unitToGuard
                             self.LocationToGuard = unitToGuard:GetPosition()
                             self:ChangeState(self.Navigating)
                             return
                         else
-                            self.UnitToGuard = unitToGuard
                             self:ChangeState(self.GuardUnit)
                             return
                         end
