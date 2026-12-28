@@ -17,7 +17,6 @@ unknown-category | lua/AI/sorianutilities.lua | NOMADS  # the faction of the Nom
 undefined-global | lua/AI/AIBehaviors.lua | CarrierStagingThread
 missing-file | lua/AI/OpAI/BaseManagerEngineerBuilders.lua | /lua/templatenames.lua  # nothing imports this file
 missing-file | lua/AI/SkirmishStrategyList.lua | /lua/ai/strategy-test.lua  # nothing imports this file
-not-before-comparison | lua/AI/Transportutilities.lua | not unit.PlatoonHandle ~=
 undefined-method | lua/AI/Transportutilities.lua | KillMoveThread
 undefined-global | lua/AI/aibuildstructures.lua | locationType
 undefined-global | lua/AI/aibuildstructures.lua | per
@@ -50,7 +49,6 @@ unknown-category | lua/aibrains/tech-ai.lua | COMMANDER  # the category is COMMA
 unknown-category | lua/aibrains/turtle-ai.lua | COMMANDER  # the category is COMMAND
 not-before-comparison | lua/platoon.lua | not unit.PlatoonHandle.PlanName == x4
 undefined-method | lua/platoon.lua | FighterHuntAI
-not-before-comparison | lua/sim/BrainConditionsMonitor.lua | not type(...) ==
 
 # The user interface
 undefined-import | lua/UserSync.lua | PlayEndGameMovie  # movies of the campaign
@@ -79,23 +77,17 @@ loop-variable-in-function | lua/ui/game/unitview.lua | i
 undefined-global | lua/ui/menus/main.lua | menuMultiplayer  # a menu that is gone
 undefined-global | lua/ui/notify/customiser.lua | okButton
 undefined-import | lua/ui/notify/customiser.lua | categoryTextColor
-not-before-comparison | lua/user/tasks/Tasks.lua | not army ==
 
 # The simulation and shared code
 duplicate-function | lua/ScenarioFramework.lua | SetCybranAllyColor  # two different colors, the second counts
 undefined-global | lua/ScenarioFramework.lua | camInfo
-not-before-comparison | lua/SimCallbacks.lua | not type(...) ==
 format-values | lua/SimUtils.lua | FactoryRebuildUnits failed to rebuild correctly for factory
 undefined-global | lua/TriggerManager.lua | GetArmy x2
 undefined-global | lua/TriggerManager.lua | armyIndex x8
 duplicate-function | lua/defaultexplosions.lua | CreateFirePlume
-not-before-comparison | lua/kirvesbeams.lua | not impactType ==
-not-before-comparison | lua/shared/Subject.lua | not type(...) == x2
 undefined-global | lua/sim/NavGenerator.lua | cache
-not-before-comparison | lua/sim/NavUtils.lua | not destinationSection.HeapIdentifier ==
 undefined-global | lua/sim/ScenarioUtilities.lua | buildData x2
 undefined-global | lua/sim/ScenarioUtilities.lua | childPart x4
-not-before-comparison | lua/sim/units/StructureUnit.lua | not bag.OwnedByEntity ==
 undefined-import | projectiles/CIFEMP01/CIFEMP01_script.lua | NullShell  # an unused projectile
 undefined-method | units/URS0203/URS0203_script.lua | SetWeaponDisableByLabel x2  # the function is SetWeaponEnabledByLabel
 
