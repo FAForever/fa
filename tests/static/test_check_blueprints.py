@@ -136,6 +136,27 @@ class CheckBlueprints(unittest.TestCase):
                 text = FILES[UNIT].replace("DummyWeapon = true", f"RateOfFire = {rate}")
                 self.assertEqual([(f.rule, f.line, f.subject) for f in findings(FILES | {UNIT: text})], expected)
 
+    def test_script_or_class_alone(self):
+        script = PROJECTILE.replace("_proj.bp", "_script.lua")
+        both = 'ScriptClass = "Shell",\n    ScriptModule = "/lua/shells.lua",'
+        for fields, files, expected in (
+            ('ScriptModule = "/lua/shells.lua",', {"lua/shells.lua": "TypeClass = 1\n"}, []),
+            ('ScriptModule = "/lua/shells.lua",', {"lua/shells.lua": "Shell = 1\n"}, [(1, "TypeClass")]),
+            ('ScriptClass = "Shell",', {script: "Shell = 1\n"}, []),
+            ('ScriptClass = "Shell",', {script: "TypeClass = 1\n"}, [(2, "Shell")]),
+            ('ScriptClass = "Shell",', {}, [(2, "shell01")]),
+            ('ScriptClass = "Shell",', {script: "Shell = \n"}, []),  # the check of the Lua code reports it
+        ):
+            with self.subTest(fields=fields, files=files):
+                found = findings(FILES | files | {PROJECTILE: FILES[PROJECTILE].replace(both, fields)})
+                self.assertEqual([(f.rule, f.line, f.subject) for f in found], [("script", *place) for place in expected])
+
+    def test_two_units_in_a_file(self):
+        path = "units/UEB0201/UEB0201_unit.bp"
+        first = 'UnitBlueprint{ BlueprintId = "UEB0202", Categories = { "TECH1", "TECH2" } }\n'
+        found = findings(FILES | {path: first + FILES[path]})
+        self.assertEqual([(f.rule, f.line) for f in found], [("tech-level", 1)])
+
     def test_missing_files(self):
         for path in ("units/UEB0201/UEB0201_script.lua", "textures/ui/common/icons/units/UEB0201_icon.dds"):
             with self.subTest(path=path):

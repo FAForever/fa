@@ -57,8 +57,8 @@ def main() -> int:
         if result.returncode != 0:
             failed.append(name)
             print("FAILED\n" + output)
-        elif "please remove it" in output:
-            print("passed\n" + output)  # exceptions that aren't needed any more
+        elif "check.py --update" in output:
+            print("passed\n" + output)  # exceptions that have to change
         else:
             print("passed")
 

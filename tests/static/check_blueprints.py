@@ -78,8 +78,8 @@ class Blueprint:
         self.data = evaluate(call.arguments[0]) if call.arguments else None
         if not isinstance(self.data, Data):
             self.data = Data(call.line)
-        # "/units/uel0001/uel0001_unit.bp" has the id "uel0001"
-        self.id = posixpath.basename(self.path).split("_")[0].lower()
+        # "/units/uel0001/uel0001_unit.bp" has the id "uel0001", unless the blueprint sets another one
+        self.id = str(self.data.get("BlueprintId") or posixpath.basename(self.path).split("_")[0]).lower()
         self.categories = {name for name in self.data.table("Categories").values() if isinstance(name, str)}
         self.enhancements = {
             name: enhancement
@@ -379,24 +379,26 @@ def icons(blueprints):
             yield unit.path, unit.data.lines["StrategicIconName"], path, f"The strategic icon '{path}' is missing."
 
 
-@rule("script", "The game creates the class that the blueprint names, or `TypeClass` of the script next to it.")
+@rule("script", "The game creates `ScriptClass` of `ScriptModule`, or else `TypeClass` of the script next to the blueprint.")
 def scripts(blueprints):
     for blueprint in blueprints.all:
         data = blueprint.data
         module, name = data.get("ScriptModule"), data.get("ScriptClass")
-        if module or name:
-            path = blueprints.repository.find(module or "")
-            line = data.lines.get("ScriptClass", blueprint.line)
-            if not path:
-                yield blueprint.path, line, str(module), f"There is no file '{module}'."
-            elif name not in blueprints.environment.defined_in(path):
-                yield blueprint.path, line, str(name), f"'{module}' doesn't define '{name}'."
-        elif blueprint.kind in ("UnitBlueprint", "ProjectileBlueprint"):
-            script = blueprints.script(blueprint)
-            if not script:
-                yield blueprint.path, blueprint.line, blueprint.id, "There is no Lua file '..._script.lua' next to it."
-            elif script.tree and "TypeClass" not in script.assigned_globals:
-                yield script.path, 1, "TypeClass", "The script has to set the global `TypeClass`."
+        if not (module or name or blueprint.kind in ("UnitBlueprint", "ProjectileBlueprint")):
+            continue
+        line = data.lines.get("ScriptClass", blueprint.line)
+        script = blueprints.repository.source(module) if module else blueprints.script(blueprint)
+        if not script:
+            missing = f"There is no file '{module}'." if module else "There is no Lua file '..._script.lua' next to it."
+            yield blueprint.path, line, module or blueprint.id, missing
+        elif not script.tree:
+            continue  # it has a syntax error
+        elif module or name:
+            name = name or "TypeClass"
+            if name not in blueprints.environment.defined_in(script.path):
+                yield blueprint.path, line, name, f"'{script.path}' doesn't define '{name}'."
+        elif "TypeClass" not in script.assigned_globals:
+            yield script.path, 1, "TypeClass", "The script has to set the global `TypeClass`."
 
 
 # endregion

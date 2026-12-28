@@ -71,6 +71,24 @@ class ExceptionList(unittest.TestCase):
         self.assertEqual(len(self.unknown(self.read(text), *moved, files=("lua/new.lua", "lua/old.lua"))), 2)
         self.assertEqual(len(self.unknown(self.read(text), *moved, ("lua/new.lua", 3, "name"), files=("lua/new.lua",))), 3)
 
+    def test_moved_file_with_any_subject(self):
+        text = "a | units/A/A_mesh.bp | *  # why\n"
+        moved, other = ("units/B/A_mesh.bp", 1, "/x.dds"), ("units/B/B_mesh.bp", 1, "/x.dds")
+        exceptions = self.read(text)
+        self.assertEqual(self.unknown(exceptions, moved, other), [(*other[:2], "")])
+        self.assertEqual(self.updated(exceptions), "a | units/B/A_mesh.bp | *  # why\n")
+        exceptions = self.read(text)
+        self.assertEqual(self.unknown(exceptions, other), [(*other[:2], "")])
+        self.assertEqual(self.updated(exceptions), "")
+
+    def test_moved_into_a_file_with_the_same_mistake(self):
+        exceptions = self.read("a | lua/new.lua | name\na | lua/old.lua | name x2\n")
+        found = [("lua/new.lua", 1, "name"), ("lua/new.lua", 2, "name")]
+        for _ in range(2):  # the second time with the list that the first one wrote
+            self.assertEqual(len(self.unknown(exceptions, *found, files=("lua/new.lua",))), 2)
+            self.assertEqual(self.updated(exceptions), "a | lua/new.lua | name\n")
+            exceptions = Exceptions(self.path)
+
     def test_mistake(self):
         with self.assertRaises(ValueError):
             self.read("a | b\n")

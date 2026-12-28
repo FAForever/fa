@@ -2,6 +2,7 @@
 
 import collections
 import os
+import posixpath
 import re
 import sys
 from typing import NamedTuple
@@ -81,7 +82,7 @@ class Exceptions:
         """The findings that no line stands for. When there are more of a kind than its line says, all of them, because
         nobody can tell which one is new. `exists` tells whether the repository has a file."""
         found = {number: [] for number in self.lines}
-        unknown = []
+        unknown, too_many = [], []
         for finding in findings:
             numbers = [number for number, line in self.lines.items() if line.matches(finding)]
             for number in numbers:
@@ -95,23 +96,29 @@ class Exceptions:
             count = len(found[number])
             if line.count and count > line.count:
                 known = f"{line.count} known, {count} found: one of these lines is new."
-                unknown += [f._replace(message=f"{f.message} {known}") for f in found[number]]
+                too_many += [f._replace(message=f"{f.message} {known}") for f in found[number]]
             elif line.count and 0 < count < line.count:
                 self.changes[number] = line._replace(count=count)
             elif not count:
-                self.changes[number] = None if exists(line.file) else self.moved(line, unknown)
-        return unknown
+                self.changes[number] = None if "*" in line.file or exists(line.file) else self.moved(line, unknown)
+        return unknown + too_many
 
     def moved(self, line: Exception_, unknown: list[Finding]) -> Exception_ | None:
         """The line for the file that has the findings of a file that is gone. They are no longer unknown then."""
-        same = [f for f in unknown if line.count and (f.rule, f.subject) == (line.rule, line.subject)]
+        name = posixpath.basename(line.file)
+        # A subject with a `*` can fit to the findings of any file, so the name of the file has to be the same
+        same = [
+            finding
+            for finding in unknown
+            if line.matches(finding._replace(file=line.file)) and (line.count or posixpath.basename(finding.file) == name)
+        ]
         file = same and same[0].file
         same = [finding for finding in same if finding.file == file]
-        if not same or len(same) > line.count:
+        if not same or line.count and len(same) > line.count:
             return None
         for finding in same:
             unknown.remove(finding)
-        return line._replace(file=file, count=len(same))
+        return line._replace(file=file, count=line.count and len(same))
 
     def update(self) -> None:
         """Writes the changes to the file."""

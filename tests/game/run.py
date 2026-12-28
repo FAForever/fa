@@ -1,7 +1,7 @@
 """Runs Lua tests on the game's own modules, outside of the game.
 
     python tests/game/run.py                    runs every *.spec.lua in this folder
-    python tests/game/run.py json lazyvar       runs json.spec.lua and lazyvar.spec.lua
+    python tests/game/run.py prefs lazyvar      runs prefs.spec.lua and lazyvar.spec.lua
 
 It needs the interpreter of https://github.com/FAForever/lua-lang as `lua`: in the PATH, or its path in the variable LUA.
 A test runs in its own process, on the stand-in for the engine in engine.lua. The files of the game itself aren't
