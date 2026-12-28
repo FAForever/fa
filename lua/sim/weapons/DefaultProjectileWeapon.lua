@@ -809,7 +809,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
 
             local bp = self.Blueprint
-            if not bp.WeaponUnpackLockMotion or (bp.WeaponUnpackLocksMotion and not self.unit:IsUnitState('Moving')) then
+            if not bp.WeaponUnpackLocksMotion or (bp.WeaponUnpackLocksMotion and not self.unit:IsUnitState('Moving')) then
                 if bp.CountedProjectile and not self:CanFire() then
                     return
                 end

@@ -449,7 +449,7 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
 
     ---@param self AIBrain
     OnTransportFull = function(self)
-        if not self.loadingTransport or self.loadingTransport.full then return end
+        if not self.loadingTransport or self.loadingTransport.transData.full then return end
 
         local cue
         self.loadingTransport.transData.full = true

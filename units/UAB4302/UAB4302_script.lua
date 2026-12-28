@@ -5,7 +5,6 @@
 ------------------------------------------------------------------
 local AStructureUnit = import("/lua/aeonunits.lua").AStructureUnit
 local AAMSaintWeapon = import("/lua/aeonweapons.lua").AAMSaintWeapon
-local nukeFiredOnGotTarget = false
 
 ---@class UAB4302 : AStructureUnit
 UAB4302 = ClassUnit(AStructureUnit) {
@@ -16,16 +15,16 @@ UAB4302 = ClassUnit(AStructureUnit) {
                     local bp = self.Blueprint
                     if (bp.WeaponUnpackLockMotion != true or (bp.WeaponUnpackLocksMotion == true and not self.unit:IsUnitState('Moving'))) then
                         if (bp.CountedProjectile == false) or self:CanFire() then
-                             nukeFiredOnGotTarget = true
+                             self.NukeFiredOnGotTarget = true
                         end
                     end
                     AAMSaintWeapon.IdleState.OnGotTarget(self)
                 end,
                 OnFire = function(self)
-                    if not nukeFiredOnGotTarget then
+                    if not self.NukeFiredOnGotTarget then
                         AAMSaintWeapon.IdleState.OnFire(self)
                     end
-                    nukeFiredOnGotTarget = false
+                    self.NukeFiredOnGotTarget = false
                     
                     self.Trash:Add(ForkThread(function()
                         self.unit:SetBusy(true)
