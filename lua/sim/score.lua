@@ -233,6 +233,11 @@ local function ScoreThread()
                 lost = 0
             }
         end
+
+        -- `GetArmyStat` creates these stats. Without it, a trigger never fires when it is set before the first unit is counted
+        brain:GetArmyStat("Enemies_Killed", 0)
+        brain:GetArmyStat("Units_History", 0)
+        brain:GetArmyStat("Units_Killed", 0)
     end
 
     ForkThread(ScoreResourcesThread)
