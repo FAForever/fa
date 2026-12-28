@@ -1,0 +1,1 @@
+- Fix campaign missions, started without the coop mod, that wait forever for units to enter an area, and two parts of the trigger manager that failed with an error (#7534).

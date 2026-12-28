@@ -1,0 +1,1 @@
+- Fix engineers and Kennel drones not contributing to an enhancement when they assisted the unit before it started (#7576).

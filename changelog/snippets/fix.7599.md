@@ -1,0 +1,1 @@
+- Fix strategic missile defenses of the same kind suppressing each other's shot, and Seraphim flares not exploding on ground and water (#7599).

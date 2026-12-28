@@ -541,8 +541,8 @@ function MergeArmyPair(into, from, comm, humanIndex)
     SetCommandSource(from - 1, humanIndex, false)
     SetCommandSource(into - 1, humanIndex, true)
     SetArmyUnitCap(into, GetArmyUnitCap(into) + GetArmyUnitCap(from))
-    Units = ArmyBrains[from]:GetListOfUnits(categories.ALLUNITS, false, true)
-    for _, unit in Units do
+    local units = ArmyBrains[from]:GetListOfUnits(categories.ALLUNITS, false, true)
+    for _, unit in units do
         ChangeUnitArmy(unit, into, true)
     end
     local v1 = ArmyBrains[into]:GetEconomyStored("MASS") + ArmyBrains[from]:GetEconomyStored("MASS")

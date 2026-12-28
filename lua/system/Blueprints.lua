@@ -698,19 +698,26 @@ function BeamBlueprint(bp)
 end
 
 function ExtractAllMeshBlueprints()
+    -- a blueprint can refer to the mesh of another one: all of them have to exist before we derive others from them
     for _, bp in original_blueprints.Unit do
         ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Prop do
+        ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Projectile do
+        ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Unit do
         ExtractWreckageBlueprint(bp)
         ExtractBuildMeshBlueprint(bp)
     end
 
     for _, bp in original_blueprints.Prop do
-        ExtractMeshBlueprint(bp)
         ExtractWreckageBlueprint(bp)
-    end
-
-    for _, bp in original_blueprints.Projectile do
-        ExtractMeshBlueprint(bp)
     end
 end
 

@@ -1,0 +1,1 @@
+- Fix aircraft of the AI waiting at an air staging facility, Fatboy, or Cybran cruiser for good (#7510).

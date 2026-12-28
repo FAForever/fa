@@ -50,6 +50,7 @@ UnitBlueprint{
         Abilities = {
             "<LOC ability_deploys>Deploys",
             "<LOC ability_amphibious>Amphibious",
+            "<LOC ability_stealthfield>Stealth Field",
         },
         AnimationOpen = "/units/URL0401/URL0401_aopen.sca",
         Mesh = {

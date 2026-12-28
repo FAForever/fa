@@ -37,6 +37,8 @@ jobs:
     concurrency:
       group: stage-fafdevelop
     permissions:
+      # Whether the scheduled stage and deploy runs have finished
+      actions: read
       contents: read
       issues: write
       pull-requests: write

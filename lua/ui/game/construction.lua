@@ -3009,8 +3009,8 @@ function IsConstructionEnabled()
 end
 
 function ToggleInfinateMode()
-    if controls.infBtn then
-        controls.infBtn:ToggleCheck()
+    if controls.constructionTab:IsChecked() and not controls.extraBtn1:IsDisabled() then
+        controls.extraBtn1:ToggleCheck()
     end
 end
 

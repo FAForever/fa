@@ -97,7 +97,7 @@ local function DepthScanningThread()
     
     -- clear out all entities before we exit
     Exit.AddOnExitCallback(
-        'HoverScanning',
+        'DepthScanning',
         function(event)
             Trash:Destroy()
         end

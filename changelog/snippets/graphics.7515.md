@@ -1,0 +1,1 @@
+- Fix the barrel of the Suthanus snapping up and down when it packs and unpacks (#7515).

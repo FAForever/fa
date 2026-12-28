@@ -1,0 +1,1 @@
+- Fix lobby slots staying taken after a player with an invalid color or team left (#7495).

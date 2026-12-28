@@ -22,8 +22,8 @@ function FloatingEntityText(entryData)
         text:SetNeedsFrameUpdate(true)
         text.UpdatePosition = function(self)
             local coords = view:Project(self.coords)
-            self.Left:Set(function() return coords[1] - (self.Width() / 2) end)
-            self.Top:Set(function() return coords[2] - (32*self.time) end)
+            self.Left:Set(function() return view.Left() + coords[1] - (self.Width() / 2) end)
+            self.Top:Set(function() return view.Top() + coords[2] - (32*self.time) end)
         end
         text.OnFrame = function(self, delta)
             self.time = self.time + delta
@@ -51,7 +51,7 @@ end
 local timers = {}
 
 function StartCountdown(entryData)
-    cdDuration = entryData['duration'] or 5
+    local cdDuration = entryData['duration'] or 5
     local views = import("/lua/ui/game/worldview.lua").GetWorldViews()
     for _, viewControl in views do
         local view = viewControl

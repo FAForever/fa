@@ -444,7 +444,7 @@ function CreateTimedStuctureUnitExplosion(obj, deathAnimation)
     obj:ShakeCamera(30, 1, 0, 0.45 * numExplosions)
 
     -- if there is a death animation, roll with that
-    if deathAnimation then
+    if deathAnimation and deathAnimation:GetAnimationDuration() > 0 then
         while deathAnimation:GetAnimationFraction() < 1 do
             CreateDefaultHitExplosionOffset(obj, 1.0, GetRandomOffset(x, y, z, 0.8))
             obj:PlayUnitSound('DeathExplosion')
