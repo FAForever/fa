@@ -49,10 +49,12 @@ GiveTask = Class(ScriptTask) {
             end
 
             if units[1] then
+                -- `GiveUnitsToPlayer` can empty the list
+                local location = units[1]:GetPosition()
                 GiveUnitsToPlayer({ To = to }, units)
                 local data = {
                     Type = 'alert',
-                    Location = units[1]:GetPosition(),
+                    Location = location,
                     Lifetime = 10,
                     Owner = self.Army,
                     To = to,

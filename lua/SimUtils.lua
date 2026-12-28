@@ -884,7 +884,7 @@ function TransferUnfinishedUnitsAfterDeath(units, armies)
 end
 
 ---@param data {To: integer}
----@param units? Unit[]
+---@param units? Unit[] # Units that the sender may not give are removed from this table
 function GiveUnitsToPlayer(data, units)
     local manualShare = ScenarioInfo.Options.ManualUnitShare
     if manualShare == 'none' or table.empty(units) then
@@ -894,13 +894,12 @@ function GiveUnitsToPlayer(data, units)
     local toArmy = data.To
 
     -- the client names the units, so check the owner of each of them and not only of the first
-    local ownedUnits = {}
-    for _, unit in units do
-        if OkayToMessWithArmy(unit.Army) and IsAlly(unit.Army, toArmy) then
-            table.insert(ownedUnits, unit)
+    for i = table.getn(units), 1, -1 do
+        local army = units[i].Army
+        if not (OkayToMessWithArmy(army) and IsAlly(army, toArmy)) then
+            table.remove(units, i)
         end
     end
-    units = ownedUnits
 
     if not table.empty(units) then
         local owner = units[1].Army
