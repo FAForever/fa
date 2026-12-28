@@ -1,0 +1,1 @@
+- Queued overcharge orders now wait until the unit can overcharge, instead of ending without a shot. The main gun fires in the meantime (#7493).
