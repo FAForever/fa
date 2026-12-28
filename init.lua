@@ -93,10 +93,9 @@ local TableGetn = table.getn
 -- read by the engine to determine where to find assets
 path = {}
 
--- read by the engine to determine hook folders
-hook = {
-    '/schook'
-}
+-- read by the engine to determine hook folders. Mods add their own, and each folder in the list makes the
+-- engine search for one more file with every script and blueprint that it loads
+hook = {}
 
 -- read by the engine to determine supported protocols
 protocols = {
@@ -640,6 +639,13 @@ allowedAssetsNxy["textures.nx2"] = true
 allowedAssetsNxy["units.nx2"] = true
 allowedAssetsNxy = LowerHashTable(allowedAssetsNxy)
 
+-- The engine searches the mounted folders in this order, and the vault adds one or more for each map
+-- and mod. The game files come first, because almost every file that is loaded is one of them
+
+-- load in .nxt / .nx2 / .scd files that we allow
+MountAllowedContent(InitFileDir .. '/../gamedata/', '*.nx2', allowedAssetsNxy)
+MountAllowedContent(fa_path .. '/gamedata/', '*.scd', allowedAssetsScd)
+
 -- load maps / mods from custom vault location, if set by client
 if custom_vault_path then
     LOG('Loading custom vault path: ' .. custom_vault_path)
@@ -651,10 +657,6 @@ else
     -- load maps / mods from my documents vault location
     LoadVaultContent(SHGetFolderPath('PERSONAL') .. 'My Games/Gas Powered Games/Supreme Commander Forged Alliance')
 end
-
--- load in .nxt / .nx2 / .scd files that we allow
-MountAllowedContent(InitFileDir .. '/../gamedata/', '*.nx2', allowedAssetsNxy)
-MountAllowedContent(fa_path .. '/gamedata/', '*.scd', allowedAssetsScd)
 
 -- get direct access to preferences file, letting us have much more control over its content. This also includes cache and similar
 MountDirectory(SHGetFolderPath('LOCAL_APPDATA') .. 'Gas Powered Games/Supreme Commander Forged Alliance', '/preferences')
