@@ -2,6 +2,8 @@ local luft = require "./tests/packages/luft"
 local expect = luft.expect
 
 local t = {}
+local cyclic = {}
+cyclic.self = cyclic
 local function works() end
 local function fails() error("on purpose") end
 
@@ -11,6 +13,9 @@ local forms = {
     { "to.equal, nil first", function() expect(nil).to.equal(nil) end, function() expect(nil).to.equal(12) end },
     { "to.equal, nil second", function() expect(nil).to.equal(nil) end, function() expect(12).to.equal(nil) end },
     { "to.equal, tables", function() expect({ 1, { 2 } }).to.equal({ 1, { 2 } }) end, function() expect({ 1, { 2 } }).to.equal({ 1, { 3 } }) end },
+    { "to.equal, one more key", function() expect({ a = 1 }).to.equal({ a = 1 }) end, function() expect({ a = 1 }).to.equal({ a = 1, b = false }) end },
+    { "to.equal, one key less", function() expect({ a = 1 }).to.equal({ a = 1 }) end, function() expect({ a = 1, b = false }).to.equal({ a = 1 }) end },
+    { "to.equal, a table in itself", function() expect(cyclic).to.equal(cyclic) end, function() expect(cyclic).to.equal({}) end },
     { "to.equal, several values", function() expect(1, 2, 3).to.equal(1, 2, 3) end, function() expect(1, 2, 3).to.equal(1, 2, 4) end },
     { "to.equal, nil in between", function() expect(1, nil, 3).to.equal(1, nil, 3) end, function() expect(1, nil, 3).to.equal(1, 2, 3) end },
     { "to_not.equal", function() expect(4).to_not.equal(5) end, function() expect(4).to_not.equal(4) end },
@@ -32,8 +37,10 @@ local forms = {
     { "to.have", function() expect({ 1, 2 }).to.have(2) end, function() expect({ 1, 2 }).to.have(3) end },
     { "to_not.have", function() expect({ 1, 2 }).to_not.have(3) end, function() expect({ 1, 2 }).to_not.have(2) end },
     { "to.be.greater.than", function() expect(4).to.be.greater.than(3) end, function() expect(4).to.be.greater.than(5) end },
+    { "to.be.greater.than, equal values", function() expect(4).to_not.be.greater.than(4) end, function() expect(4).to.be.greater.than(4) end },
     { "to_not.be.greater.than", function() expect(4).to_not.be.greater.than(5) end, function() expect(4).to_not.be.greater.than(3) end },
     { "to.be.less.than", function() expect(4).to.be.less.than(5) end, function() expect(4).to.be.less.than(3) end },
+    { "to.be.less.than, equal values", function() expect(4).to_not.be.less.than(4) end, function() expect(4).to.be.less.than(4) end },
     { "to.be.positive", function() expect(4).to.be.positive() end, function() expect(-4).to.be.positive() end },
     { "to.be.nonpositive", function() expect(-4).to.be.nonpositive() end, function() expect(4).to.be.nonpositive() end },
     { "to.be.negative", function() expect(-4).to.be.negative() end, function() expect(4).to.be.negative() end },
@@ -42,6 +49,8 @@ local forms = {
     { "to.be.truthy", function() expect(1).to.be.truthy() end, function() expect(false).to.be.truthy() end },
     { "to.be.close", function() expect(1).to.be.close(1) end, function() expect(1).to.be.close(2) end },
     { "to.be.close.to", function() expect(1).to.be.close.to(1) end, function() expect(1).to.be.close.to(2) end },
+    { "to.be.close, the margin", function() expect(1).to.be.close(1.000001) end, function() expect(1).to.be.close(1.0001) end },
+    { "to.be.close.to, the margin", function() expect(1).to.be.close.to(1.000001) end, function() expect(1).to.be.close.to(1.0001) end },
     { "to.be.within.of", function() expect(1).to.be.within(0.5).of(1.2) end, function() expect(1).to.be.within(0.1).of(2) end },
     { "to.be.a", function() expect("x").to.be.a("string") end, function() expect(1).to.be.a("string") end },
     { "to.be.an", function() expect(t).to.be.an("table") end, function() expect(nil).to.be.an("table") end },

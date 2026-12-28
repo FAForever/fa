@@ -1013,11 +1013,15 @@ do
         if type(t1) ~= "table" then
             return t1 == t2
         end
+        -- also ends the recursion for a table that contains itself
+        if rawequal(t1, t2) then
+            return true
+        end
         for k, _ in pairs(t1) do
             if not strict_eq(t1[k], t2[k]) then return false end
         end
         for k, _ in pairs(t2) do
-            if not strict_eq(t2[k], t1[k]) then return false end
+            if t1[k] == nil then return false end
         end
         return true
     end
