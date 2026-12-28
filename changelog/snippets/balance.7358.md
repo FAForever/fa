@@ -2,8 +2,10 @@
 T3 Mobile Artillery
 {% endunit %}
 Differentiate and improve the factional T3 mobile artillery units through adjustments to their firing behavior and utility (#7358).
+
 - Demolisher:
   - Shell impacts now provide vision for 5 seconds in a radius of 15
+  - Range increased from 90 -> 95
 - Trebuchet:
   - Firing interval: 6.7 -> 6 seconds
   - Damage per second: 67.16 -> 75
