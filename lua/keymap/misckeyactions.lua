@@ -8,7 +8,7 @@ local lockZoomEnable = false
 function lockZoom()
     if lockZoomEnable then
         local options = Prefs.GetFromCurrentProfile('options')
-        value = options.wheel_sensitivity
+        local value = options.wheel_sensitivity
         ConExecute("cam_ZoomAmount " .. tostring(value / 100))
 
         lockZoomEnable = false
@@ -243,7 +243,7 @@ function AddNearestIdleEngineersSeq()
     local currentSelection = GetSelectedUnits() or {}
 
     -- Check if current selection contains only idle engineers
-    local idleEngineers = allIdleEngineers
+    local idleEngineers = table.copy(allIdleEngineers)
     for _, unit in currentSelection do
         local key = table.find(idleEngineers, unit)
         if key then
@@ -497,6 +497,8 @@ function SelectAllUpgradingExtractors()
         if next(upgrading) then
             SelectionUtils.EnableSelectionSound(true)
             SelectUnits(upgrading)
+        else
+            SelectUnits(oldSelection)
         end
     else
         SelectUnits(oldSelection)

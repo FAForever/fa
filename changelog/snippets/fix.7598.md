@@ -1,0 +1,1 @@
+- Fix the camera not moving to the units when you press the key that adds to a selection set twice, and floating numbers showing in the wrong place in a split screen (#7598).

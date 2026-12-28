@@ -84,7 +84,7 @@ BrainConditionsMonitor = ClassSimple {
     ---@param cData any[]
     ---@return boolean
     CheckConditionTable = function(self, cFilename, cFunctionName, cData)
-        if not cData or not type(cData) == 'table' then
+        if type(cData) ~= 'table' then
             WARN('*WARNING: Invalid argumetns for build condition: ' .. cFilename .. '[' .. cFunctionName .. ']')
             return false
         end

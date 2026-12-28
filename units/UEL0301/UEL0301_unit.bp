@@ -270,7 +270,6 @@ UnitBlueprint{
             BuildCostEnergy = 1,
             BuildCostMass = 1,
             BuildTime = 0.1,
-            HideBones = { "SAM" },
             Icon = "acu",
             Name = "<LOC enhancements_0062>Remove Energy Accelerator",
             Prerequisite = "AdvancedCoolingUpgrade",

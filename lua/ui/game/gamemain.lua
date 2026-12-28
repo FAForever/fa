@@ -346,6 +346,11 @@ function CreateUI(isReplay)
     import("/lua/keymap/hotkeylabels.lua").init()
     import("/lua/ui/notify/customiser.lua").init(isReplay, import("/lua/ui/game/borders.lua").GetMapGroup())
     import("/lua/ui/game/reclaim.lua").SetMapSize()
+
+    -- faf-re engine only: a timeline bar to move a replay to any time. GetEngineInfo exists only in faf-re.
+    if isReplay and rawget(_G, 'GetEngineInfo') then
+        import("/lua/ui/game/replay_timeline.lua").Create()
+    end
 end
 
 --- Find out the max Hz capability of the adapter so we don't render unnecessary frames, reducing the load on the render thread.
@@ -871,6 +876,11 @@ function GetGameParent()
 end
 
 function HideGameUI(state)
+    -- a cinematic may start while the player has hidden the interface, without a state it toggles
+    if state == 'on' and gameUIHidden then
+        return
+    end
+
     if gameParent then
         if gameUIHidden or state == 'off' then
             gameUIHidden = false

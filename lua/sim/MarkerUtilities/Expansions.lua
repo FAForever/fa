@@ -344,7 +344,7 @@ function Generate()
         elseif extractorCount > 1 then
 
             expansion.Type = 'Expansion Area'
-            expansion.Name = string.format("Expansion Area %d", largeExpansionsHead)
+            expansion.Name = string.format("Expansion Area %d", smallExpansionsHead)
             expansion.Size = 10
 
             -- legacy entries

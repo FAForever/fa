@@ -1,0 +1,1 @@
+- The overcharge button checks the economy once a game tick instead of every frame, which removes most of the interface's Lua allocations while a commander is selected (#7492).

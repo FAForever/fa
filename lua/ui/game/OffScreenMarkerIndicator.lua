@@ -115,6 +115,6 @@ end
 ---@param target Vector     # in world coordinates
 ---@return UIOffscreenMarkerIndicator
 CreateOffScreenMarkerIndicator = function(parent, worldView, textures, target)
-    local indicator = OffscreenMarkerIndicator(parent, worldView, TexturesRed, target) --[[@as UIOffscreenMarkerIndicator]]
+    local indicator = OffscreenMarkerIndicator(parent, worldView, textures, target) --[[@as UIOffscreenMarkerIndicator]]
     return indicator
 end

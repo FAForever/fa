@@ -1,0 +1,1 @@
+- Fix the function `collapseArray` removing the wrong entries when it removes more than one (#7570).
