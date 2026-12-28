@@ -51,6 +51,8 @@ end
 
 --- Restarts the session
 _G.RestartSession = function()
+    -- for tooling that reads the log
+    LOG("Session end: restart")
     RunOnExitCallbacks('RestartSession')
     GlobalRestartSession()
 end

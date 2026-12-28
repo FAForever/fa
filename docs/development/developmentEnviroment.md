@@ -176,12 +176,12 @@ You can start a singleplayer session quickly by adding the following command lin
 ```lua
 config = {
     mapName = "SCMP_007",
-    -- game options to change, the rest match a `/map` session
+    -- game options to change, the rest are the lobby's defaults
     scenario = { Victory = "demoralization" },
     armies = {
-        -- the army without `aikey` is the human player
+        -- the army without `aiKey` is the human player
         { spawn = 1, faction = 1, team = 1 },
-        { spawn = 2, aikey = "rush", faction = 2, team = 2, data = { difficulty = "hard" } },
+        { spawn = 2, aiKey = "rush", faction = 2, team = 2, data = { difficulty = "hard" } },
     },
     -- run at game speed +10 and end the session after 15 minutes of game time
     sim = { targetSpeed = 10, maxGameSeconds = 900 },
@@ -200,11 +200,13 @@ The log records how any session goes, autorun or not:
 
 | Log line | When |
 |---|---|
-| `Army result: <name> <result>` | an army wins, loses, or draws |
+| `Army result: <army index> <result> <name>` | an army wins, loses, or draws |
 | `Session end: maxGameTime` or `maxRealTime` | an autorun time limit ends the session, followed by `gameOver` |
 | `Session end: quit` | someone quits before the game is over |
 | `Session end: gameOver` | the game is over, including after `quit` or when a replay runs out |
 | `Session end: menu` | the game is left for the main menu |
+| `Session end: restart` | the session is restarted |
+| `Session end: launchFailed` | an autorun session fails to launch |
 
 ## Multiple instances
 

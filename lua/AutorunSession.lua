@@ -43,8 +43,8 @@ end
 --- The file runs in the main menu Lua state. `data` and `scenario` are serialized for the sim, so they can't hold functions or userdata
 ---@class AutorunConfig
 ---@field mapName? string map folder name or scenario file path. Defaults to the `/map` argument
----@field scenario? GameOptions game options to change. The rest use the `/map` defaults from `SinglePlayerLaunch.GetDefaultGameOptions`
----@field armies AutorunArmyConfig[] armies to create, at most one without `aikey`
+---@field scenario? GameOptions game options to change. The rest use the lobby's defaults, with cheats enabled and no timeout limit
+---@field armies AutorunArmyConfig[] armies to create, at most one without `aiKey`
 ---@field sim? AutorunSimConfig
 ---@field script? FileName sim module with `AutorunScript` functions (see `/lua/sim/autorun.lua`)
 ---@field data? any session-wide data, read in the sim with `import("/lua/sim/autorun.lua").GetGlobalData()`
@@ -54,7 +54,7 @@ end
 
 ---@class AutorunArmyConfig
 ---@field spawn integer index into the map's army list (`ARMY_<spawn>` on most maps)
----@field aikey? string AI personality key from `/lua/ui/lobby/aitypes.lua`, such as `"rush"`. An army without one is the human player
+---@field aiKey? string AI personality key from `/lua/ui/lobby/aitypes.lua`, such as `"rush"`. An army without one is the human player
 ---@field faction? integer index into `Factions` of `/lua/factions.lua` (1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim). Defaults to random
 ---@field team? integer lobby team number. Armies with the same team are allied. Defaults to no team
 ---@field name? string defaults to the profile name for the human, and a random name for an AI
@@ -102,6 +102,27 @@ local function BuildModList(uiMods, simMods)
         end
     end
     return mods
+end
+
+--- The game options the lobby starts from. A `/map` session has fewer of them, and the AI and sim
+--- fall back to other values for a missing option, such as no omni for AIx
+---@return GameOptions
+local function GetDefaultGameOptions()
+    local options = SinglePlayerLaunch.GetDefaultGameOptions()
+    local lobbyOptions = import("/lua/ui/lobby/lobbyoptions.lua")
+    for _, list in { lobbyOptions.teamOptions, lobbyOptions.globalOpts, lobbyOptions.AIOpts } do
+        for _, option in list do
+            local value = option.values[option.default]
+            if type(value) == "table" then
+                value = value.key
+            end
+            options[option.key] = value
+        end
+    end
+    -- where a scripted single-player session differs from a lobby game
+    options.CheatsEnabled = 'true'
+    options.Timeouts = -1
+    return options
 end
 
 --- Functions to call, in registration order, whenever an autorun session ends
@@ -171,8 +192,7 @@ local sessionStarted = false
 --- Lets a scripted/headless caller launch a fully specified single-player
 --- session without going through the lobby UI.
 ---@param mapName? FileName from `/map`, used when the config has no `mapName`
-function StartConfiguredSession(mapName)
-    launched = true
+local function LaunchConfiguredSession(mapName)
     local configLocation = GetConfigLocation()
     if not configLocation then
         error("No config location specified, check your "..configuredSessionCommandTrigger.." argument")
@@ -204,9 +224,9 @@ function StartConfiguredSession(mapName)
     end
     SinglePlayerLaunch.VerifyScenarioConfiguration(scenario)
 
-    -- Same GameOptions defaults as a `/map`-launched session, with values overridden where specified from the autorun config.
+    -- The lobby's defaults, with values overridden where specified from the autorun config.
     -- Additional options can exist in the config, which are also set here
-    scenario.Options = SinglePlayerLaunch.GetDefaultGameOptions()
+    scenario.Options = GetDefaultGameOptions()
     for k, v in (config.scenario or {}) do
         scenario.Options[k] = v
     end
@@ -290,7 +310,7 @@ function StartConfiguredSession(mapName)
             -- `Team` 1 means no team, the lobby's team 1 is `Team` 2
             playerOptions.Team = armyConfig.team + 1
         end
-        if not armyConfig.aikey then
+        if not armyConfig.aiKey then
             playerOptions.Human = true
             sessionInfo.playerName = armyConfig.name or sessionInfo.playerName
             playerOptions.PlayerName = sessionInfo.playerName
@@ -299,7 +319,7 @@ function StartConfiguredSession(mapName)
             end
             humanFound = true
         else
-            playerOptions.AIPersonality = armyConfig.aikey
+            playerOptions.AIPersonality = armyConfig.aiKey
             playerOptions.Human = false
             playerOptions.PlayerName = armyConfig.name
                 or SinglePlayerLaunch.GetRandomName(playerOptions.Faction, playerOptions.AIPersonality)
@@ -331,6 +351,18 @@ function StartConfiguredSession(mapName)
     ModUtils.SetSelectedMods(mods)
     LaunchSinglePlayerSession(sessionInfo)
     sessionStarted = true
+end
+
+--- Launches the `/autorun` session, and logs a failure for tooling before passing the error on.
+--- The engine calls this through `/map`, and `StartFromFrontEnd` calls it without
+---@param mapName? FileName from `/map`, used when the config has no `mapName`
+function StartConfiguredSession(mapName)
+    launched = true
+    local ok, err = pcall(LaunchConfiguredSession, mapName)
+    if not ok then
+        LOG("Session end: launchFailed")
+        _G.error(err)
+    end
 end
 
 --- Launches the `/autorun` session instead of opening the main menu, once per process.
