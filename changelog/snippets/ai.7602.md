@@ -1,1 +1,1 @@
-- Fix land platoons of AIs that never guarded an engineer more than 60 units away (#7602).
+- Fix land platoons of AIs that guard engineers: they never guarded one more than 60 units away, and stood around for the rest of the game after a fight or after their engineer died (#7602).

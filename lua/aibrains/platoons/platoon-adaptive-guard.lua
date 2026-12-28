@@ -186,6 +186,11 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                     end
         
                 end
+
+                -- nobody needs a guard right now
+                WaitTicks(50)
+                self:ChangeState(self.Searching)
+                return
             else
                 -- something odd happened: try again with another unit
                 self:LogWarning(string.format('no label found', label))
@@ -326,7 +331,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
                 -- check if there is something to attack
                 if not attackTarget or IsDestroyed(attackTarget) then
-                    self:ChangeState(self.Searching)
+                    self:ChangeState(self.GuardUnit)
                     return
                 end
 
@@ -428,13 +433,16 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                         return
                     end
                 end
-            else
-                local units, unitCount = self:GetPlatoonUnits()
-                IssueClearCommands(units)
-                WaitTicks(10)
-                self:ChangeState(self.Searching)
-                return
+                if not brain:PlatoonExists(self) then
+                    return
+                end
             end
+
+            -- the engineer is dead
+            local units, unitCount = self:GetPlatoonUnits()
+            IssueClearCommands(units)
+            WaitTicks(10)
+            self:ChangeState(self.Searching)
         end,
     },
 
