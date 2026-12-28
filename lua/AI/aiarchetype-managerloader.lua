@@ -89,8 +89,8 @@ end
 ---@param aiBrain AIBrain
 function UnitCapWatchThread(aiBrain)
     --DUNCAN - Added T1 kill and check every 30 seconds and within 10 of the unit cap
-    KillPD = false
-    KillT1 = false
+    local KillPD = false
+    local KillT1 = false
     while true do
         WaitSeconds(30)
         if GetArmyUnitCostTotal(aiBrain:GetArmyIndex()) > (GetArmyUnitCap(aiBrain:GetArmyIndex()) - 10) then

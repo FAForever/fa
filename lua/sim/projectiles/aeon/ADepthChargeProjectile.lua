@@ -22,7 +22,7 @@
 
 local EffectTemplate = import("/lua/effecttemplates.lua")
 local OnWaterEntryEmitterProjectile = import("/lua/sim/defaultprojectiles.lua").OnWaterEntryEmitterProjectile
-local OnWaterEntryEmitterProjectileOnCreate = OnWaterEntryEmitterProjectile.OnCreate
+local OnWaterEntryEmitterProjectileOnEnterWater = OnWaterEntryEmitterProjectile.OnEnterWater
 
 --- AEON DEPTH CHARGE
 ---@class ADepthChargeProjectile : OnWaterEntryEmitterProjectile
@@ -35,7 +35,7 @@ ADepthChargeProjectile = ClassProjectile(OnWaterEntryEmitterProjectile) {
     FxImpactUnderWater = EffectTemplate.ADepthChargeHitUnderWaterUnit01,
 
     OnEnterWater = function(self)
-        OnWaterEntryEmitterProjectileOnCreate(self)
+        OnWaterEntryEmitterProjectileOnEnterWater(self)
         self:SetMaxSpeed(20)
         self:SetAcceleration(5)
         self:SetTurnRate(180)

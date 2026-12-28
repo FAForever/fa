@@ -47,7 +47,6 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CountryTooltips = import("/lua/ui/help/tooltips-country.lua").tooltip
 local SetUtils = import("/lua/system/setutils.lua")
 local JSON = import("/lua/system/dkson.lua").json
-local UTF =  import("/lua/utf.lua")
 -- Uveso - aitypes inside aitypes.lua are now also available as a function.
 local aitypes
 local AIKeys = {}
@@ -287,7 +286,7 @@ local GUI
 local localPlayerID
 ---@type GameData | WatchedGameData
 local gameInfo
-local lastKickMessage = UTF.UnescapeString(Prefs.GetFromCurrentProfile('lastKickMessage') or "")
+local lastKickMessage = ""
 
 local defaultMode =(HasCommandLineArg("/windowed") and "windowed") or Prefs.GetFromCurrentProfile('options').primary_adapter
 local windowedMode = defaultMode == "windowed" or (HasCommandLineArg("/windowed"))
@@ -367,11 +366,7 @@ function GetNumAvailStartSpots()
     if scenarioInfo then
         local armyTable = MapUtil.GetArmies(scenarioInfo)
         if armyTable then
-            if gameInfo.GameOptions['RandomMap'] == 'Off' then
-                numAvailStartSpots = table.getn(armyTable)
-            else
-                numAvailStartSpots = numberOfPlayers
-            end
+            numAvailStartSpots = table.getn(armyTable)
         end
     else
         WARN("Can't assign random start spots, no scenario selected.")
@@ -655,15 +650,15 @@ local function DoSlotBehavior(slot, key, name)
     elseif key == 'remove_to_kik' then
         if gameInfo.PlayerOptions[slot].Human then
             local kickMessage = function(self, str)
-                local msg
-
-                msg = "\n Kicked by host. \n Reason: " .. str
+                local msg = "KickedByHost"
+                if str ~= "" then
+                    msg = "\n Kicked by host. \n Reason: " .. str
+                end
 
                 SendSystemMessage("lobui_0756", gameInfo.PlayerOptions[slot].PlayerName)
                 lobbyComm:EjectPeer(gameInfo.PlayerOptions[slot].OwnerID, msg)
 
-                -- Save message for next time
-                Prefs.SetToCurrentProfile('lastKickMessage', UTF.EscapeString(str))
+                -- Suggest the same reason for the next one in this lobby
                 lastKickMessage = str
             end
 
@@ -697,6 +692,7 @@ function Reset()
     singlePlayer = false
     GUI = nil
     localPlayerID = nil
+    lastKickMessage = ""
     availableMods = {}
     selectedUIMods = Mods.GetSelectedUIMods()
     selectedSimMods = Mods.GetSelectedSimMods()
@@ -904,7 +900,7 @@ function FindSlotForID(id)
 end
 
 function FindRehostSlotForID(id)
-    for index, player in ipairs(rehostPlayerOptions) do
+    for index, player in rehostPlayerOptions do
         if player.OwnerID == id and player.Human then
             return player.StartSpot
         end
@@ -1374,6 +1370,11 @@ function ClearSlotInfo(slotIndex)
 end
 
 function IsColorFree(colorIndex, currentSlotNumber)
+    -- a color that doesn't exist can't be given to anyone
+    if not gameColors.PlayerColors[colorIndex] then
+        return false
+    end
+
     for id, player in gameInfo.PlayerOptions:pairs() do
         if player.PlayerColor == colorIndex then
             if currentSlotNumber then
@@ -2146,7 +2147,14 @@ function UpdateAvailableSlots(numAvailStartSpots, scenario)
     gameInfo.firstUpdateAvailableSlotsDone = true
 end
 
-local function TryLaunch(skipNoObserversCheck)
+-- How long the other players have to report that they don't have the map that the option "Random Map" selected, in seconds
+local RandomMapReportTime = 2
+
+local isWaitingForMapReports = false
+
+---@param skipNoObserversCheck? boolean
+---@param isRandomMapSelected? boolean # Whether the option "Random Map" selected its map already
+local function TryLaunch(skipNoObserversCheck, isRandomMapSelected)
     if not singlePlayer then
         local notReady = GetPlayersNotReady()
         if notReady then
@@ -2164,9 +2172,11 @@ local function TryLaunch(skipNoObserversCheck)
     local numPlayers = 0
     local numHumanPlayers = 0
     local numTeams = 0
+    local highestSlot = 0
     for slot, player in gameInfo.PlayerOptions:pairs() do
         if player then
             numPlayers = numPlayers + 1
+            highestSlot = math.max(highestSlot, slot)
 
             if player.Human then
                 numHumanPlayers = numHumanPlayers + 1
@@ -2191,6 +2201,34 @@ local function TryLaunch(skipNoObserversCheck)
     if numPlayers == 0 then
         AddChatText(LOC("<LOC lobui_0233>There are no players assigned to player slots, can not continue"))
         return
+    end
+
+    local randomMap = gameInfo.GameOptions['RandomMap']
+    if (randomMap == 'Official' or randomMap == 'All') and not isRandomMapSelected then
+        if isWaitingForMapReports then
+            return
+        end
+
+        -- everyone keeps their slot
+        if not SelectRandomMap(highestSlot, randomMap == 'Official') then
+            AddChatText(LOC("<LOC lobui_0579>No Map Available"))
+            return
+        end
+
+        if not singlePlayer then
+            isWaitingForMapReports = true
+            local comm = lobbyComm
+            ForkThread(function()
+                WaitSeconds(RandomMapReportTime)
+                isWaitingForMapReports = false
+                -- the host may have left the lobby in the meantime. The chat tells who doesn't have the map, and the next
+                -- launch selects another one
+                if lobbyComm and lobbyComm == comm and not ClientsMissingMap() then
+                    TryLaunch(skipNoObserversCheck, true)
+                end
+            end)
+            return
+        end
     end
 
     if not gameInfo.GameOptions.AllowObservers then
@@ -2230,7 +2268,7 @@ local function TryLaunch(skipNoObserversCheck)
 
         if anyOtherObservers and not skipNoObserversCheck then
             UIUtil.QuickDialog(GUI, "<LOC lobui_0278>Launching will kick observers because \"allow observers\" is disabled.  Continue?",
-                                    "<LOC _Yes>", function() TryLaunch(true) end,
+                                    "<LOC _Yes>", function() TryLaunch(true, isRandomMapSelected) end,
                                     "<LOC _No>", nil, nil, nil, true,
                                     {worldCover = false, enterButton = 1, escapeButton = 2})
             return
@@ -2243,7 +2281,6 @@ local function TryLaunch(skipNoObserversCheck)
         return
     end
 
-    numberOfPlayers = numPlayers
     local function LaunchGame()
 
         if gameInfo.GameOptions.TeamSpawn == 'penguin_autobalance' then
@@ -2262,12 +2299,12 @@ local function TryLaunch(skipNoObserversCheck)
         -- Eliminate the WatchedValue structures.
         gameInfo = GameInfo.Flatten(gameInfo)
 
-        if gameInfo.GameOptions['RandomMap'] ~= 'Off' then
-            autoRandMap = true
-            autoMap()
-        end
-
         SetFrontEndData('NextOpBriefing', nil)
+
+        -- A rehost starts with the lobby as it was, hence store it before the names of the AIs and the random factions
+        -- and start spots are replaced
+        Presets.SaveLastGamePreset()
+
         -- assign random factions just as game is launched
         AssignRandomFactions()
         -- fix faction indexes
@@ -2389,8 +2426,6 @@ local function TryLaunch(skipNoObserversCheck)
         gameInfo.GameMods = Mods.GetGameMods(gameInfo.GameMods)
 
         SetWindowedLobby(false)
-
-        Presets.SaveLastGamePreset()
 
         -- launch the game
         lobbyComm:LaunchGame(gameInfo)
@@ -2764,15 +2799,6 @@ function SetPlayerColor(playerData, newColor)
     playerData.PlayerColor = newColor
 end
 
-function autoMap()
-    local randomAutoMap
-    if gameInfo.GameOptions['RandomMap'] == 'Official' then
-        randomAutoMap = import("/lua/ui/dialogs/mapselect.lua").randomAutoMap(true)
-    else
-        randomAutoMap = import("/lua/ui/dialogs/mapselect.lua").randomAutoMap(false)
-    end
-end
-
 function ClientsMissingMap()
     local ret = nil
 
@@ -2801,6 +2827,48 @@ function ClearBadMapFlags()
     for index, observer in gameInfo.Observers:pairs() do
         observer.BadMap = false
     end
+end
+
+--- Removes the options that only the selected map has. Call this before you select another map
+---@param newScenarioFile FileName
+local function RemoveMapOptions(newScenarioFile)
+    local scenarioFile = gameInfo.GameOptions.ScenarioFile
+    if scenarioFile and string.lower(newScenarioFile) ~= string.lower(scenarioFile) then
+        local scenario = MapUtil.LoadScenario(scenarioFile)
+        if scenario.options then
+            for _, value in scenario.options do
+                gameInfo.GameOptions[value.key] = nil
+            end
+        end
+    end
+end
+
+--- Selects a random map
+---@param minimumSlots number # How many start spots the map has to have
+---@param officialOnly? boolean
+---@return boolean # False if there is no such map
+function SelectRandomMap(minimumSlots, officialOnly)
+    -- Load the set of all available maps, with a slight evil hack on the mapselect module.
+    local mapDialog = import("/lua/ui/dialogs/mapselect.lua")
+
+    local maps = {}
+    for _, scenInfo in mapDialog.LoadScenarios() do -- Result will be cached.
+        if table.getsize(scenInfo.Configurations.standard.teams[1].armies) >= minimumSlots and
+            (not officialOnly or mapDialog.CheckMapIsOfficial(scenInfo))
+        then
+            table.insert(maps, scenInfo)
+        end
+    end
+    if table.empty(maps) then
+        return false
+    end
+
+    local file = table.random(maps).file
+    RemoveMapOptions(file)
+    SetGameOption('ScenarioFile', file)
+    ClearBadMapFlags()
+    UpdateGame()
+    return true
 end
 
 function EnableSlot(slot)
@@ -3455,36 +3523,23 @@ function CreateUI(maxPlayers)
         GUI.gameoptionsButton.OnClick = function(self)
             local mapSelectDialog
 
-            autoRandMap = false
             local function selectBehavior(selectedScenario, changedOptions, restrictedCategories)
                 local options = {}
-                if autoRandMap then
-                    options['ScenarioFile'] = selectedScenario.file
-                else
-                    mapSelectDialog:Destroy()
-                    GUI.chatEdit:AcquireFocus()
+                mapSelectDialog:Destroy()
+                GUI.chatEdit:AcquireFocus()
 
-                    -- remove old 'Advanced options incase of new map
-                    if gameInfo.GameOptions.ScenarioFile and string.lower(selectedScenario.file) ~= string.lower(gameInfo.GameOptions.ScenarioFile) then
-                        local scenario = MapUtil.LoadScenario(gameInfo.GameOptions.ScenarioFile)
-                        if scenario.options then
-                            for _,value in scenario.options do
-                                gameInfo.GameOptions[value.key] = nil
-                            end
-                        end
-                    end
+                RemoveMapOptions(selectedScenario.file)
 
-                    for optionKey, data in changedOptions do
-                        options[optionKey] = data.value
-                    end
-                    options['ScenarioFile'] = selectedScenario.file
-                    options['RestrictedCategories'] = restrictedCategories
-
-                    -- every new map, clear the flags, and clients will report if a new map is bad
-                    ClearBadMapFlags()
-                    HostUtils.UpdateMods()
-                    SetGameOptions(options)
+                for optionKey, data in changedOptions do
+                    options[optionKey] = data.value
                 end
+                options['ScenarioFile'] = selectedScenario.file
+                options['RestrictedCategories'] = restrictedCategories
+
+                -- every new map, clear the flags, and clients will report if a new map is bad
+                ClearBadMapFlags()
+                HostUtils.UpdateMods()
+                SetGameOptions(options)
                 for optionKey, data in changedOptions do
                     if optionKey == 'AutoTeams' then
                         AssignAutoTeams()
@@ -3916,29 +3971,8 @@ function CreateUI(maxPlayers)
         GUI.randMap:Hide()
     else
         GUI.randMap.OnClick = function()
-            local randomMap
-            local mapSelectDialog
-
-            autoRandMap = false
-
-            -- Load the set of all available maps, with a slight evil hack on the mapselect module.
-            local mapDialog = import("/lua/ui/dialogs/mapselect.lua")
-            local allMaps = mapDialog.LoadScenarios()  -- Result will be cached.
-
             -- Only include maps which have enough slots for the players we have.
-            local filteredMaps = table.filter(allMaps,
-                function(scenInfo)
-                    local supportedPlayers = table.getsize(scenInfo.Configurations.standard.teams[1].armies)
-                    return supportedPlayers >= GetPlayerCount()
-                end
-            )
-            local mapCount = table.getn(filteredMaps)
-            local selectedMap = filteredMaps[math.floor(math.random(1, mapCount))]
-
-            -- Set the new map.
-            SetGameOption('ScenarioFile', selectedMap.file)
-            ClearBadMapFlags()
-            UpdateGame()
+            SelectRandomMap(GetPlayerCount())
         end
     end
 
@@ -5172,6 +5206,29 @@ local FromSubjectOrHost = function(data)
     return false
 end
 
+--- Drawing a slot raises an error for a team without an icon
+---@param team any
+---@return boolean
+local function IsValidTeam(team)
+    return teamIcons[team] ~= nil
+end
+
+---@param faction any
+---@return boolean
+local function IsValidFaction(faction)
+    -- the index after the last faction stands for a random one
+    return FactionData.Factions[faction] ~= nil or faction == table.getn(FactionData.Factions) + 1
+end
+
+--- Checks of the options that players can change in their own slot. The color has a separate request, the other options are
+--- fixed once a player joins
+---@type table<string, fun(value: any): boolean>
+local PlayerControlledOptions = {
+    Team = IsValidTeam,
+    Faction = IsValidFaction,
+    Ready = function(ready) return type(ready) == 'boolean' end,
+}
+
 ---@class UIlobbyMessageHandlers
 local MessageHandlers = {
     -- Update player options. Either the host reconfiguring, or users tweaking their own settings.
@@ -5186,11 +5243,12 @@ local MessageHandlers = {
                     elseif gameInfo.PlayerOptions[data.Slot].OwnerID ~= data.SenderID then
                         WARN("Attempt to set option on unowned slot.")
                         return false
+                    elseif not (PlayerControlledOptions[key] and PlayerControlledOptions[key](val)) then
+                        WARN("Attempt to set an invalid option or value.")
+                        return false
                     end
                 end
             end
-
-            -- TODO: Players may not change *all* of their own options...
 
             return true
         end,
@@ -5316,11 +5374,32 @@ local MessageHandlers = {
                 return false
             end
 
+            if type(data.PlayerOptions.DEV) ~= 'number' then
+                return false
+            end
+
+            if type(data.PlayerOptions.PL) ~= 'number' then
+                return false
+            end
+
             if type (data.PlayerOptions.NG) != 'number' then
                 return false
             end
 
-            if type(data.PlayerOptions.Faction) != 'number' then
+            if not IsValidFaction(data.PlayerOptions.Faction) then
+                return false
+            end
+
+            if not IsValidTeam(data.PlayerOptions.Team) then
+                return false
+            end
+
+            if data.PlayerOptions.Country and type(data.PlayerOptions.Country) ~= 'string' then
+                return false
+            end
+
+            -- a slot is freed by looking for the peer among the humans
+            if data.PlayerOptions.Human ~= true then
                 return false
             end
 
@@ -5475,8 +5554,8 @@ local MessageHandlers = {
         end
     },
 
-    -- This is very insane and somewhat insecure...
     Peer_Really_Disconnected = {
+        Accept = IsFromHost,
         Handle = function(data)
             if data.Observ == false then
                 gameInfo.PlayerOptions[data.Slot] = nil
@@ -5901,7 +5980,7 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
 
         if argv.isRehost then
             local settings = Presets.GetLastGameSettings()
-            if not settings then
+            if settings then
                 ApplyGameSettings(settings)
             end
 
@@ -5910,9 +5989,25 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
                 HostUtils.MovePlayerToEmptySlot(1, rehostSlot)
             end
 
-            for index, playerInfo in ipairs(rehostPlayerOptions) do
+            for index, playerInfo in rehostPlayerOptions do
                 if not playerInfo.Human then
-                    HostUtils.AddAI(playerInfo.PlayerName, playerInfo.AIPersonality, playerInfo.StartSpot)
+                    local slot = playerInfo.StartSpot
+                    local playerData = GetAIPlayerData(playerInfo.PlayerName, playerInfo.AIPersonality, slot)
+                    playerData.Team = playerInfo.Team
+                    playerData.Faction = playerInfo.Faction
+                    SetPlayerColor(playerData, playerInfo.PlayerColor)
+                    HostUtils.TryAddPlayer(hostID, slot, playerData)
+                end
+            end
+
+            -- presets of earlier versions don't have these
+            for slot, closed in settings.ClosedSlots or {} do
+                if closed and slot <= numOpenSlots then
+                    if settings.SpawnMex[slot] then
+                        HostUtils.SetSlotClosedSpawnMex(slot)
+                    else
+                        HostUtils.SetSlotClosed(slot, true)
+                    end
                 end
             end
         end
@@ -5956,8 +6051,9 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
                     Observ = false,
                 }
                 )
-                ClearSlotInfo(slot)
+                -- `ClearSlotInfo` refreshes the map position, which reads the player of the slot
                 gameInfo.PlayerOptions[slot] = nil
+                ClearSlotInfo(slot)
                 UpdateGame()
             end
         elseif IsObserver(peerID) then
@@ -7012,6 +7108,11 @@ function InitHostUtils()
         end,
 
         ConvertObserverToPlayer = function(fromObserverSlot, toPlayerSlot, ignoreMsg)
+            -- the request can come from someone who is no observer, such as a second click on "go player"
+            if not gameInfo.Observers[fromObserverSlot] then
+                return
+            end
+
             -- If no slot is specified (user clicked "go player" button), select a default.
             if not toPlayerSlot or toPlayerSlot < 1 or toPlayerSlot > numOpenSlots then
                 toPlayerSlot = HostUtils.FindEmptySlot()
@@ -7028,16 +7129,14 @@ function InitHostUtils()
                     end
 
                     -- There are no AIs and no slots, so break out with a message
-                    if toPlayerSlot < 1 and gameInfo.Observers[fromObserverSlot] then
+                    if toPlayerSlot < 1 then
                         SendPersonalSystemMessage(gameInfo.Observers[fromObserverSlot].OwnerID, "lobui_0608")
                         return
                     end
                 end
             end
 
-            if not gameInfo.Observers[fromObserverSlot] then -- IF no Observer on the current slot : QUIT
-                return
-            elseif gameInfo.PlayerOptions[toPlayerSlot] then -- IF Player is in the target slot : QUIT
+            if gameInfo.PlayerOptions[toPlayerSlot] then -- IF Player is in the target slot : QUIT
                 return
             elseif gameInfo.ClosedSlots[toPlayerSlot] then -- IF target slot is Closed : QUIT
                 return

@@ -429,6 +429,7 @@ local function DiveOrderBehavior(self, modifiers)
             self._curHelpText = self._data.helpText
             if self.autoBuildEffect then
                 self.autoBuildEffect:Destroy()
+                self.autoBuildEffect = nil
             end
             self.autoModeIcon:SetAlpha(0)
             self._isAutoMode = false
@@ -933,7 +934,7 @@ local function TacticalBtnText(button)
         return '?'
     else
         local info = currentSelection[1]:GetMissileInfo()
-        if info.nukeSiloStorageCount == 0 then
+        if info.tacticalSiloStorageCount == 0 then
             button.buttonText:SetColor('ffff7f00')
         else
             button.buttonText:SetColor('ffffffff')
@@ -1033,6 +1034,12 @@ end
 local function OverchargeFrame(self, deltaTime)
     local unit = currentSelection[1]
     if not unit or IsDestroyed(unit) then return end
+    -- once a tick is enough: the stored energy and the unit's overcharge pause hardly change in between. The
+    -- economy is the focus army's, which can change while the game is paused. Another selection makes a new button
+    local tick, army = GameTick(), GetFocusArmy()
+    if self._overchargeTick == tick and self._overchargeArmy == army then return end
+    self._overchargeTick = tick
+    self._overchargeArmy = army
     local weapon = FindOCWeapon(unit:GetBlueprint())
     if not weapon then
         self:SetNeedsFrameUpdate(false)

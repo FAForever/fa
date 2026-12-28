@@ -50,8 +50,8 @@ UnitBlueprint{
         AnimationDeath = {
             {
                 Animation = "/units/zsb9502/zsb9502_adeath.sca",
-                AnimationRateMax = 1,
-                AnimationRateMin = 1,
+                AnimationRateMax = 3.4,
+                AnimationRateMin = 3.4,
                 Weight = 100,
             },
         },

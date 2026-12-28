@@ -1687,6 +1687,7 @@ TerrainTypes = {
                 ThauTerrainMuzzle = { EmitterBasePath .. 'seraphim_tau_cannon_muzzle_flash_09_emit.bp', },
             },
         },
+        Treads = 'Default',
     },
     {
         Name = 'Snowy02',
@@ -1743,6 +1744,7 @@ TerrainTypes = {
                 ThauTerrainMuzzle = { EmitterBasePath .. 'seraphim_tau_cannon_muzzle_flash_09_emit.bp', },
             },
         },
+        Treads = 'Default',
     },
     {
         Name = 'Snowy03',
@@ -1799,6 +1801,7 @@ TerrainTypes = {
                 ThauTerrainMuzzle = { EmitterBasePath .. 'seraphim_tau_cannon_muzzle_flash_09_emit.bp', },
             },
         },
+        Treads = 'Default',
     },
     {
         Name = 'Water01',

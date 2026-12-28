@@ -618,6 +618,8 @@ end
 --- Returns the currently active command source in the sim state. This is the index of the client
 --- that issued the command, which is from a list including players (human armies) and observers.
 --- The list is in the order of the lobby slots, with observers at the end.
+--- The engine does not clear the source between commands, so outside a command this returns
+--- the source last set.
 ---
 --- Use `GetCurrentCommandSourceArmy` from `SimUtils.lua` to reliably get the army index of the 
 --- current command source.
@@ -637,8 +639,8 @@ end
 function GetEntityById(id)
 end
 
---- Gets the current game time in ticks.
---- The game time is the simulation time, that stops when the game is paused.
+--- Returns the current game tick, which stops while the game is paused. Sim only: the UI uses `GameTick`
+---@see GameTick
 ---@return integer
 function GetGameTick()
 end
@@ -647,6 +649,14 @@ end
 ---@return number sizeX
 ---@return number sizeZ
 function GetMapSize()
+end
+
+--- Returns the position of the local player's cursor in the world. It differs between
+--- clients, so use it for debugging only, or the game desyncs.
+---
+--- Introduced by https://github.com/FAForever/FA-Binary-Patches/blob/master/section/SimGetMouseWorldPos.cpp
+---@return Vector
+function GetMouseWorldPos()
 end
 
 ---@overload fun(x0: number, z0: number, x1: number, z1: number): ReclaimObject[] | nil

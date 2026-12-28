@@ -1,0 +1,1 @@
+- Hide the range rings of ACU and SACU weapons whose upgrade is not installed, such as tactical missile launchers and torpedoes (#7587).

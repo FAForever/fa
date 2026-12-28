@@ -161,6 +161,7 @@ function AIExecuteBuildStructure(aiBrain, builder, buildingType, closeToBuilder,
         end
         -- get the actual tech level from the builder
         local BC = builder:GetBlueprint().CategoriesHash
+        local HasTech
         if BC.TECH1 or BC.COMMAND then
             HasTech = 1
         elseif BC.TECH2 then

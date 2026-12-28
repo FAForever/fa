@@ -142,7 +142,7 @@ AbstractAnnouncement = ClassUI(Group) {
 
     ---@param self UIAbstractAnnouncement
     OnDestroy = function(self)
-        Bitmap.OnDestroy(self)
+        Group.OnDestroy(self)
 
         self.Trash:Destroy()
     end,

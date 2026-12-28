@@ -75,6 +75,7 @@ end
 local luaKeywords = {
     ['and'] = true,
     ['break'] = true,
+    ['continue'] = true, -- FAF Lua extension
     ['do'] = true,
     ['else'] = true,
     ['elseif'] = true,
@@ -187,6 +188,23 @@ function Inspector:getId(v)
     return tostring(id)
 end
 
+--- Puts a table key: `name` for identifiers, `[value]` otherwise. Consecutive keys form a path such as `Weapon[1].Label`
+---@param k any
+---@param first boolean # If false, identifiers get a leading dot
+function Inspector:putKey(k, first)
+    local buf = self.buf
+    if isIdentifier(k) then
+        if not first then
+            puts(buf, '.')
+        end
+        puts(buf, k)
+    else
+        puts(buf, "[")
+        self:putValue(k)
+        puts(buf, "]")
+    end
+end
+
 ---@param v any
 function Inspector:putValue(v)
     local buf = self.buf
@@ -215,13 +233,7 @@ function Inspector:putValue(v)
                 else
                     local k = keys[i - seqLen]
                     tabify(self)
-                    if isIdentifier(k) then
-                        puts(buf, k)
-                    else
-                        puts(buf, "[")
-                        self:putValue(k)
-                        puts(buf, "]")
-                    end
+                    self:putKey(k, true)
                     puts(buf, ' = ')
                     self:putValue(t[k])
                 end
@@ -253,30 +265,108 @@ function Inspector:putValue(v)
     end
 end
 
---- Debugging code to inspect a table. This can be an extensive operation, at no point should this code run outside of a debugging session!
----@param root any
 ---@param options? DebugInspectOptions
----@return string
-local function inspect(root, options)
+---@return DebugInspector
+local function newInspector(options)
     options = options or {}
-
-    local depth = options.depth or 3
-    local newline = options.newline or '\n'
-    local indent = options.indent or '  '
-    local meta = options.meta or false
 
     ---@type DebugInspector
     local inspector = setmetatable({
         buf = { n = 0 },
         ids = {},
-        depth = depth,
-        meta = meta,
+        depth = options.depth or 3,
+        meta = options.meta or false,
         level = 0,
-        newline = newline,
-        indent = indent,
+        newline = options.newline or '\n',
+        indent = options.indent or '  ',
     }, Inspector_mt)
 
+    return inspector
+end
+
+--- Debugging code to inspect a table. This can be an extensive operation, at no point should this code run outside of a debugging session!
+---@param root any
+---@param options? DebugInspectOptions
+---@return string
+local function inspect(root, options)
+    local inspector = newInspector(options)
     inspector:putValue(root)
+    return table.concat(inspector.buf)
+end
+
+--- Compares paths key by key, in the order `inspect` prints hash keys
+---@param a TableDiffEntry
+---@param b TableDiffEntry
+---@return boolean
+local function sortDiffEntries(a, b)
+    local pa, pb = a.path, b.path
+    local na, nb = table.getn(pa), table.getn(pb)
+    for i = 1, math.min(na, nb) do
+        local ka, kb = pa[i], pb[i]
+        if sortKeys(ka, kb) then return true end
+        if sortKeys(kb, ka) then return false end
+    end
+    return na < nb
+end
+
+---@param inspector DebugInspector
+---@param marker string
+---@param path any[]
+---@param value any
+local function putDiffSide(inspector, marker, path, value)
+    local buf = inspector.buf
+    if buf.n > 0 then
+        puts(buf, inspector.newline)
+    end
+    puts(buf, marker)
+
+    local first = buf.n + 1
+    local n = table.getn(path)
+    for i = 1, n do
+        inspector:putKey(path[i], i == 1)
+    end
+    if n > 0 then
+        puts(buf, ' = ')
+    end
+    inspector:putValue(value)
+
+    -- Marks every line of a multi-line key or value, including line breaks inside strings
+    for i = first, buf.n do
+        buf[i] = gsub(buf[i], '\n', '\n' .. marker)
+    end
+end
+
+--- Debugging code to print the differences between two values, formatted like `repr`. Returns an empty string when they are equal
+---
+--- Each difference is a `- path = value` line for `t1` and a `+ path = value` line for `t2`, without the side where the key is absent
+---
+--- ```lua
+--- LOG(reprdiff({ a = 1, b = { c = "x" }, [2] = true }, { a = 1, b = { c = "y" }, d = { 1 } }))
+--- -- - [2] = true
+--- -- - b.c = "x"
+--- -- + b.c = "y"
+--- -- + d = { -- table: 1A2B3C4D (40 bytes)
+--- -- +   1 }
+--- ```
+---@see table.diff # for what counts as a difference
+---@param t1 any
+---@param t2 any
+---@param options? DebugInspectOptions
+---@return string
+local function inspectDiff(t1, t2, options)
+    local entries = table.diff(t1, t2)
+    TableSort(entries, sortDiffEntries)
+
+    local inspector = newInspector(options)
+    for i = 1, table.getn(entries) do
+        local entry = entries[i]
+        if entry.left ~= nil then
+            putDiffSide(inspector, '- ', entry.path, entry.left)
+        end
+        if entry.right ~= nil then
+            putDiffSide(inspector, '+ ', entry.path, entry.right)
+        end
+    end
 
     return table.concat(inspector.buf)
 end
@@ -286,6 +376,7 @@ end
 repr = inspect
 repru = inspect
 reprs = inspect
+reprdiff = inspectDiff
 
 ---@param root any
 ---@param options? DebugInspectOptions
