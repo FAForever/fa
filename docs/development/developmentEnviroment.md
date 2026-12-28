@@ -171,7 +171,7 @@ You can start a singleplayer session quickly by adding the following command lin
 
 ### Launching from a config file
 
-`/autorun <configPath>` starts a single-player session from a Lua file instead of opening the main menu. Use a path the game has mounted, such as `/mods/my_ai/test/quick_match.lua`. The file sets a global `config` table. Its fields are annotated as `AutorunConfig` in [lua/AutorunSession.lua](../../lua/AutorunSession.lua).
+`/autorun <configPath>` starts a single-player session from a Lua file instead of opening the main menu. Use a path the game has mounted, such as `/mods/my_ai/test/quick_match.lua`. The file sets a global `config` table. Its fields are annotated as `AutorunConfig` in [lua/AutorunSession.lua](https://github.com/FAForever/fa/blob/develop/lua/AutorunSession.lua).
 
 ```lua
 config = {

@@ -386,6 +386,9 @@ function ExitGameSaveWindow()
     end
     function SaveKillBehavior(cancelled)
         if not cancelled then
+            if not SessionIsGameOver() then
+                LOG("Session end: quit")
+            end
             ExitApplication()
         end
     end

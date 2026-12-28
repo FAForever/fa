@@ -34,7 +34,9 @@ function ExitOnEnd()
         return false
     end
     local ok, module = pcall(import, configLocation)
-    return ok and module.config and module.config.exitOnEnd == true or false
+    -- `rawget`, since reading a missing field of a module raises an error
+    local config = ok and rawget(module, "config")
+    return config and config.exitOnEnd == true or false
 end
 
 --- The `config` table of an `/autorun <configPath>` file. A path without a leading `/` is read from `/config/`.
@@ -161,6 +163,8 @@ end
 
 -- The main menu Lua state outlives sessions, so this stops a relaunch when the player leaves the session for the main menu
 local launched = false
+-- stays false when the launch failed, so that `exitOnEnd` doesn't close the game from the menu
+local sessionStarted = false
 
 --- Launch a full session configuration (map, scenario/session options, mods,
 --- armies, script, time limits) from the Lua file given by `/autorun <configPath>`.
@@ -230,7 +234,6 @@ function StartConfiguredSession(mapName)
     local modsConfig = config.mods or {}
     local mods = BuildModList(modsConfig.ui, modsConfig.sim)
     sessionInfo.scenarioMods = ModUtils.GetGameMods(mods)
-    ModUtils.SetSelectedMods(mods)
 
     sessionInfo.teamInfo = {}
     local armies = scenario.Configurations.standard.teams[1].armies
@@ -324,14 +327,17 @@ function StartConfiguredSession(mapName)
         end)
     end
 
+    -- saved last, so that a config rejected above leaves the player's selection alone
+    ModUtils.SetSelectedMods(mods)
     LaunchSinglePlayerSession(sessionInfo)
+    sessionStarted = true
 end
 
 --- Launches the `/autorun` session instead of opening the main menu, once per process.
 --- Once that session is over, exits the game if the config set `exitOnEnd`
 ---@return boolean # true if the session launched or the game is exiting
 function StartFromFrontEnd()
-    if launched and ExitOnEnd() then
+    if sessionStarted and ExitOnEnd() then
         LOG("Autorun session over, exiting")
         ExitApplication()
         return true
