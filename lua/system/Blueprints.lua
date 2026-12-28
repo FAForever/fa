@@ -1278,7 +1278,7 @@ function PostModBlueprints(all_bps, projectiles)
     SetThreatValuesOfUnits(all_bps.Unit, projectiles)
     BlueprintLoaderUpdateProgress()
 
-    ProcessWeapons(all_bps, all_bps.Unit)
+    ProcessWeapons(all_bps, all_bps.Unit, projectiles)
     BlueprintLoaderUpdateProgress()
 
     -- re-computes all the LODs of various entities to match the LOD with the size of the entity
