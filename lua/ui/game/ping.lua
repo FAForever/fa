@@ -7,7 +7,7 @@ local SendThroughSim = import("/lua/ui/game/chat/ChatController.lua").SendThroug
 ---@alias PingTypeLowercase 'alert' | 'move' | 'attack' | 'marker'
 
 ---@class SyncPingData
----@field Owner integer # Army index of who sent the ping
+---@field Owner integer # Zero-based army index of who sent the ping
 ---@field Location Vector # position
 ---@field Type PingType
 ---@field Lifetime number
