@@ -138,6 +138,7 @@ UnitBlueprint{
         {
             AboveWaterTargetsOnly = true,
             AnimationReload = "/units/xel0306/xel0306_aload.sca",
+            AnimationReloadDuration = 3.6,
             Audio = {
                 Fire = Sound { Bank = 'XEL_Weapons', Cue = 'XEL0306_Missile_Cruise', LodCutoff = 'Weapon_LodCutoff' },
             },
@@ -198,7 +199,7 @@ UnitBlueprint{
             WeaponCategory = "Missile",
             WeaponRepackTimeout = 1,
             WeaponUnpackAnimation = "/units/xel0306/xel0306_aopen.sca",
-            WeaponUnpackAnimationRate = 1,
+            WeaponUnpackAnimationDuration = 1.5,
             WeaponUnpacks = true,
         },
     },

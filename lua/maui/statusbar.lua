@@ -2,6 +2,21 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local lazyvar = import("/lua/lazyvar.lua")
 local MathFloor = math.floor
 
+--- Clamps a value to the bar's range.
+---@param bar StatusBar
+---@param value number
+---@return number
+local function ClampValue(bar, value)
+    local min = bar._rangeMin
+    local max = bar._rangeMax
+    if value < min then
+        return min
+    elseif value > max then
+        return max
+    end
+    return value
+end
+
 ---@class StatusBar : Bitmap
 ---@field _rangeMin number
 ---@field _rangeMax number
@@ -91,19 +106,15 @@ StatusBar = ClassUI(Bitmap) {
         end
     end,
 
+    --- Sets the bar's value. Setting the value the bar already has does nothing: setting a LazyVar to the value it
+    --- holds still marks the bar's layout.
     ---@param self StatusBar
     ---@param value number
     SetValue = function(self, value)
-        local min = self._rangeMin
-        local max = self._rangeMax
-
-        if value < min then
-            value = min
-        elseif value > max then
-            value = max
+        value = ClampValue(self, value)
+        if self._value() ~= value then
+            self._value:SetValue(value)
         end
-
-        self._value:SetValue(value)
     end,
 
     ---@param self StatusBar
@@ -112,8 +123,8 @@ StatusBar = ClassUI(Bitmap) {
     SetRange = function(self, rangeMin, rangeMax)
         self._rangeMin = rangeMin
         self._rangeMax = rangeMax
-        -- since the ranges have changed, we need to control to redraw itself
-        self:SetValue(self._value())
+        -- since the ranges have changed, we need to control to redraw itself, even when the value stays the same
+        self._value:SetValue(ClampValue(self, self._value()))
     end,
 
     -- this allows the bar to move in an incremental value, rather than smoothly
@@ -121,6 +132,8 @@ StatusBar = ClassUI(Bitmap) {
     ---@param percentage number
     SetMinimumSlidePercentage = function(self, percentage)
         self._minSlidePercent = percentage
+        -- a value set again used to redraw the bar with the new steps: `SetValue` now skips the same value
+        self._value:SetValue(self._value())
     end,
 
     ---@param self StatusBar

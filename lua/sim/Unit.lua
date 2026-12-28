@@ -27,6 +27,7 @@ local DebugUnitComponent = import("/lua/sim/units/components/debugunitcomponent.
 local FastDecayComponent = import("/lua/sim/units/components/fastdecayunitcomponent.lua").FastDecayComponent
 
 local GetBlueprintCaptureCost = import('/lua/shared/capturecost.lua').GetBlueprintCaptureCost
+local GetWreckageValue = import("/lua/shared/blueprintutils.lua").GetWreckageValue
 
 local TrashBag = TrashBag
 local TrashAdd = TrashBag.Add
@@ -44,6 +45,7 @@ local UpdateAssistersConsumptionCats = categories.REPAIR - categories.INSIGNIFIC
 local DefaultTerrainType = GetTerrainType(-1, -1)
 
 local GetNearestPlayablePoint = import("/lua/scenarioframework.lua").GetNearestPlayablePoint
+local UnitQueueDataToCommand = import("/lua/sim/commands/shared.lua").UnitQueueDataToCommand
 
 --- Helper function that returns a unit's shield and its assist costs,
 --- or nil if the shield cannot be assisted or does not have custom assist costs.
@@ -69,6 +71,18 @@ local function GetShieldAssistRates(unit)
     end
 
     return shield, energy, mass
+end
+
+--- Sets the production of a unit to that of its blueprint and its enhancement, with the buffs applied
+---@param unit Unit
+local function ApplyProduction(unit)
+    local bpEcon = unit.Blueprint.Economy
+    if not bpEcon then return end
+
+    local energy = (bpEcon.ProductionPerSecondEnergy or 0) + (unit.EnergyProdFromEnhancement or 0)
+    local mass = (bpEcon.ProductionPerSecondMass or 0) + (unit.MassProdFromEnhancement or 0)
+    unit:SetProductionPerSecondEnergy(energy * (unit.EnergyProdAdjMod or 1))
+    unit:SetProductionPerSecondMass(mass * (unit.MassProdAdjMod or 1))
 end
 
 --- Structures that are reused for performance reasons
@@ -143,11 +157,25 @@ SyncMeta = {
 
 local cUnit = moho.unit_methods
 local cUnitGetBuildRate = cUnit.GetBuildRate
+local cUnitSetReclaimable = cUnit.SetReclaimable
 local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 
 ---@class UnitBuffsTable
 ---@field Affects table<BuffAffectName, table<BuffName, BlueprintBuffAffectState>>
 ---@field BuffTable table<BuffType, table<BuffName, BuffData>>
+
+--- State that a unit carries over a transfer, one field per kind of state. Classes that add a field declare it on
+--- this class in their own file
+---@see Unit.OnBeforeTransfer
+---@class UnitTransferData
+---@field SiloProgress? number # Progress of the missile under construction
+
+--- A pair of functions that `TransferUnitsOwnership` calls around the transfer of one unit
+---@see Unit.AddTransferCallback
+---@class UnitTransferCallback
+---@field Before? fun(unit: Unit): any # Called on the old unit. Its return value is passed to `After`
+---@field After? fun(unit: Unit, transferFailed: boolean, data: any) # Called on the new unit, or on the old unit if the transfer failed
+---@field Persist boolean # Whether the new unit gets the callback too
 
 ---@class Unit : moho.unit_methods, InternalObject, IntelComponent, VeterancyComponent, AIUnitProperties, CampaignAIUnitProperties, UnitBuffFields, DebugUnitComponent, FastDecayComponent
 ---@field CDRHome? LocationType
@@ -163,6 +191,8 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field HorzMotionState? HorizontalMovementState
 ---@field Army Army
 ---@field Dead? boolean
+---@field EnergyProdFromEnhancement? number
+---@field MassProdFromEnhancement? number
 ---@field UnitId UnitId
 ---@field EntityId EntityId
 ---@field EventCallbacks table<string, function[]>
@@ -181,6 +211,8 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field SiloWeapon? Weapon
 ---@field SiloProjectile? ProjectileBlueprint
 ---@field ReclaimTimeMultiplier? number
+---@field BeingReclaimedWhileBeingBuilt? table<EntityId, Unit> # Units that started reclaiming this unit while it was being built
+---@field CanBeReclaimed? boolean # The last value passed to `SetReclaimable`
 ---@field CaptureTimeMultiplier? number
 ---@field PlatoonHandle? Platoon
 ---@field tickIssuedShieldRepair number? # Used by shields to keep track of when this unit's guards were ordered to start shield repair instantly
@@ -203,12 +235,14 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field Anims? Animator[] # Animators that get stopped when a unit is stunned. Not used in FAF.
 ---@field IsBeingTransferred? boolean
 ---@field OnStopBeingBuiltEnhancementsThread thread?
+---@field TransferCallbacks? table<string, UnitTransferCallback> # Set by `AddTransferCallback`
 ---@field ActiveConsumption boolean
 ---@field MaintenanceConsumption? boolean
 ---@field EnergyMaintenanceConsumptionOverride? number
 ---@field BuildRateOverride? number
 ---@field Captors? table<string, Unit>
 ---@field CaptureEffectsBag? TrashBag
+---@field TransportBeamUpAnimation? true   # Set while a transport picks up the unit
 ---@field DamageEffectsBag? { [1]: TrashBag, [2]: TrashBag, [3]: TrashBag } # `[1]`: 50-75% hp, `[2]`: 25-50% hp, `[3]`: 0-25% hp
 ---@field ReclaimEffectsBag? TrashBag
 ---@field MovementEffectsBag? TrashBag
@@ -254,6 +288,10 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     -- kept for backwards compatibility, these default to true
     CanTakeDamage = true,
     CanBeKilled = true,
+
+    --- Set to false to prevent the unit from changing army, such as a hatched egg that would spawn its unit again
+    ---@type boolean
+    CanBeGiven = true,
 
     EnergyModifier = 0,
     MassModifier = 0,
@@ -375,7 +413,6 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
 
         -- for syncing data to UI
-        self:UpdateStat("HitpointsRegeneration", bp.Defense.RegenRate)
         self:UpdateStat("HitpointsRegeneration", bp.Defense.RegenRate)
 
         -- add support for keeping track of reclaim statistics
@@ -643,30 +680,77 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:StopUnitAmbientSound('ConstructLoop')
         end
 
-        -- When paused we reclaim at a speed of 0, with thanks to:
-        -- - https://github.com/FAForever/FA-Binary-Patches/pull/19
+        -- Reclaim effects are disabled when paused because this engine patch sets reclaim
+        -- speed to 0 when paused: https://github.com/FAForever/FA-Binary-Patches/pull/19
+
+        local reclaimTarget = self.EntityBeingReclaimed
         ---@diagnostic disable-next-line: param-type-mismatch
-        if self.EntityBeingReclaimed and (not IsDestroyed(self.EntityBeingReclaimed)) and IsProp(self.EntityBeingReclaimed) then
+        if reclaimTarget.IsProp and not IsDestroyed(reclaimTarget) then
             self:StopReclaimEffects(self.EntityBeingReclaimed)
             self:StopUnitAmbientSound('ReclaimLoop')
             self:PlayUnitSound('StopReclaim')
+        end
+
+        if self:IsUnitState('SiloBuildingAmmo') and not self.PausedSiloThreadHandle then
+            self.PausedSiloThreadHandle = self:ForkThread(self.PausedSiloThread)
         end
 
         -- for AI events
         self.Brain:OnUnitPaused(self)
     end,
 
+    --- Units that assist a paused silo can complete its missile, but only the silo itself can load it. This stops them
+    --- from paying for nothing once the missile is complete, until the silo continues
+    ---@param self Unit
+    PausedSiloThread = function(self)
+        local stopped = {}
+        self.PausedSiloAssisters = stopped
+        -- the build can also be stopped while the silo is paused
+        while self:IsUnitState('SiloBuildingAmmo') do
+            if self:GetWorkProgress() >= 1 then
+                for id, repairer in self.Repairers do
+                    if not repairer.Dead and repairer.ActiveConsumption and repairer:GetFocusUnit() == self then
+                        repairer:SetActiveConsumptionInactive()
+                        stopped[id] = repairer
+                    end
+                end
+            end
+            WaitTicks(5)
+        end
+
+        self:ResumePausedSiloAssisters()
+    end,
+
+    --- Lets the units that `PausedSiloThread` stopped pay again
+    ---@param self Unit
+    ResumePausedSiloAssisters = function(self)
+        for _, repairer in self.PausedSiloAssisters or {} do
+            if not repairer.Dead and not repairer:IsPaused() and repairer:GetFocusUnit() == self then
+                repairer:SetActiveConsumptionActive()
+            end
+        end
+        self.PausedSiloAssisters = nil
+        self.PausedSiloThreadHandle = nil
+    end,
+
     ---@param self Unit
     OnUnpaused = function(self)
+        if self.PausedSiloThreadHandle then
+            KillThread(self.PausedSiloThreadHandle)
+            self:ResumePausedSiloAssisters()
+        end
+
         if self:IsUnitState('Building') or self:IsUnitState('Upgrading') or self:IsUnitState('Repairing') then
             self:SetActiveConsumptionActive()
             self:PlayUnitAmbientSound('ConstructLoop')
         end
 
-        -- When paused we reclaim at a speed of 0, with thanks to:
-        -- - https://github.com/FAForever/FA-Binary-Patches/pull/19
+        -- Reclaim effects are disabled when paused because this engine patch sets reclaim
+        -- speed to 0 when paused: https://github.com/FAForever/FA-Binary-Patches/pull/19
+
+        local reclaimTarget = self.EntityBeingReclaimed
         ---@diagnostic disable-next-line: param-type-mismatch
-        if self.EntityBeingReclaimed and (not IsDestroyed(self.EntityBeingReclaimed)) and IsProp(self.EntityBeingReclaimed) then
+        if reclaimTarget.IsProp and not IsDestroyed(reclaimTarget) then
             self:StartReclaimEffects(self.EntityBeingReclaimed)
             self:PlayUnitSound('StartReclaim')
             self:PlayUnitAmbientSound('ReclaimLoop')
@@ -911,6 +995,10 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             end)
         end
 
+        if unit.MyShield and unit:IsUnitState('Upgrading') and not self:GetGuardedUnit() then
+            self:ForkThread(self.RepairUpgradingShieldThread, unit)
+        end
+
         -- for AI events
         self.Brain:OnUnitStartRepair(self, unit)
     end,
@@ -927,22 +1015,38 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param self Unit
     ---@param target Unit | Prop
     OnStartReclaim = function(self, target)
+        -- units without reclaim only get here through the engine clearing a build site, see `GetReclaimCosts`
+        local canReclaim = self.Blueprint.CategoriesHash.RECLAIM
+
         -- When paused we reclaim at a speed of 0, with thanks to:
         -- - https://github.com/FAForever/FA-Binary-Patches/pull/19
-        if not self:IsPaused() then
+        if canReclaim and not self:IsPaused() then
             self:StartReclaimEffects(target)
             self:PlayUnitSound('StartReclaim')
             self:PlayUnitAmbientSound('ReclaimLoop')
         end
 
-        self.EntityBeingReclaimed = target
+        -- leave it unset so pausing doesn't start reclaim effects either
+        if canReclaim then
+            self.EntityBeingReclaimed = target
+        end
         self:SetUnitState('Reclaiming', true)
+
+        if target.IsUnit and target:IsBeingBuilt() then
+            local reclaimers = target.BeingReclaimedWhileBeingBuilt
+            if reclaimers then
+                reclaimers[self.EntityId] = self
+            else
+                target.BeingReclaimedWhileBeingBuilt = { [self.EntityId] = self }
+                target:ForkThread(target.BeingReclaimedWhileBeingBuiltThread)
+            end
+        end
         self:SetFocusEntity(target)
         self:CheckAssistersFocus()
         self:DoUnitCallbacks('OnStartReclaim', target)
 
         -- add state to be able to show the amount reclaimed in the UI
-        if target.IsProp then
+        if self.ReclaimedMass and target.IsProp then
             self.OnStartReclaimPropStartTick = GetGameTick() + 2
 
             local time, energy, mass = target:GetReclaimCosts(self)
@@ -962,9 +1066,16 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:DoUnitCallbacks('OnStopReclaim', target)
         self:StopReclaimEffects(target)
         self:StopUnitAmbientSound('ReclaimLoop')
-        self:PlayUnitSound('StopReclaim')
+        if self.Blueprint.CategoriesHash.RECLAIM then
+            self:PlayUnitSound('StopReclaim')
+        end
         self:SetUnitState('Reclaiming', false)
         self.EntityBeingReclaimed = nil
+
+        local reclaimers = target.BeingReclaimedWhileBeingBuilt
+        if reclaimers then
+            reclaimers[self.EntityId] = nil
+        end
 
         if target and target.IsProp then
             ---@cast target -Unit
@@ -1071,13 +1182,13 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                 SetIgnoreArmyUnitCap(captor.Army, true)
             end
 
-            if ScenarioInfo.CampaignMode and not captorBrain.IgnoreArmyCaps then
-                SetIgnoreArmyUnitCap(captor.Army, false)
-            end
-
             -- Fix captured units not retaining their data
             self:ResetCaptors()
             local newUnits = SimUtils.TransferUnitsOwnership({self}, captor.Army, true) or {}
+
+            if ScenarioInfo.CampaignMode and not captorBrain.IgnoreArmyCaps then
+                SetIgnoreArmyUnitCap(captor.Army, false)
+            end
 
             -- The unit transfer function returns a table of units. Since we transferred 1 unit, the table contains 1 unit (The new unit).
             -- If table would have been nil (Set to {} above), was empty, or contains more than one, kill this sequence
@@ -1141,6 +1252,70 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param fn function
     AddOnGivenCallback = function(self, fn)
         self:AddUnitCallback(fn, 'OnGiven')
+    end,
+
+    --- Called by `TransferUnitsOwnership` right before the unit changes army. Returns state that the engine doesn't
+    --- transfer, for `OnAfterTransfer`.
+    ---
+    --- An override adds its state as a field of the table that the base class returns, and creates the table only
+    --- when the base class returns `nil` and the override has state to add
+    ---@see Unit.OnAfterTransfer
+    ---@param self Unit
+    ---@return UnitTransferData?
+    OnBeforeTransfer = function(self)
+        if self:IsUnitState('SiloBuildingAmmo') then
+            local progress = self:GetWorkProgress()
+            if progress > 0 then
+                return { SiloProgress = progress }
+            end
+        end
+    end,
+
+    --- Called by `TransferUnitsOwnership` on the new unit right after it changed army, or on the old unit if the
+    --- transfer failed (unit cap)
+    ---@see Unit.OnBeforeTransfer
+    ---@param self Unit
+    ---@param transferFailed boolean # Whether `self` is the old unit
+    ---@param data? UnitTransferData # The value returned by `OnBeforeTransfer`
+    OnAfterTransfer = function(self, transferFailed, data)
+        -- a failed transfer keeps the missile under construction
+        if transferFailed then return end
+        local siloProgress = data.SiloProgress
+        if siloProgress then
+            self:GiveNukeSiloBlocks(siloProgress)
+        end
+    end,
+
+    --- Adds functions that `TransferUnitsOwnership` calls around the transfer of this unit, for state that isn't part
+    --- of the unit's class. Each `after` only receives the value that its own `before` returned. An error in a
+    --- callback is logged, removes the callback from the unit it was called on, and doesn't stop the transfer. When
+    --- `before` errors, `after` isn't called, and the new unit doesn't get the callback.
+    ---
+    --- Neither function may wait. A callback with the same key replaces the old one
+    ---@see Unit.RemoveTransferCallback
+    ---@see Unit.OnBeforeTransfer
+    ---@param self Unit
+    ---@param key string
+    ---@param persist boolean # Whether the new unit gets the callback too. It replaces a callback with the same key that the new unit added while it was created
+    ---@param before? fun(unit: Unit): any # Called on the old unit right before it changes army
+    ---@param after? fun(unit: Unit, transferFailed: boolean, data: any) # Called with the value that `before` returned, on the new unit, or on the old unit if the transfer failed (unit cap)
+    AddTransferCallback = function(self, key, persist, before, after)
+        local callbacks = self.TransferCallbacks
+        if not callbacks then
+            callbacks = {}
+            self.TransferCallbacks = callbacks
+        end
+        callbacks[key] = { Before = before, After = after, Persist = persist }
+    end,
+
+    ---@see Unit.AddTransferCallback
+    ---@param self Unit
+    ---@param key string
+    RemoveTransferCallback = function(self, key)
+        local callbacks = self.TransferCallbacks
+        if callbacks then
+            callbacks[key] = nil
+        end
     end,
 
     -------------------------------------------------------------------------------------------
@@ -1252,16 +1427,23 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
     end,
 
+    --- Updates the consumption of the units that repair us or help with our work
+    ---@param self Unit
+    UpdateRepairersConsumption = function(self)
+        for _, unit in self.Repairers do
+            if not unit.Dead then
+                unit:UpdateConsumptionValues()
+            end
+        end
+    end,
+
     ---@param self Unit
     UpdateShieldAssistersConsumption = function(self)
         if self.IsCategoryShield then
             local myShield = self.MyShield
             ---@diagnostic disable-next-line: need-check-nil
             if myShield.AssistCostEnergyPerBuildRate and myShield.AssistCostMassPerBuildRate then
-                for _, unit in self.Repairers do
-                    if unit.Dead then continue end
-                    unit:UpdateConsumptionValues()
-                end
+                self:UpdateRepairersConsumption()
             end
         end
     end,
@@ -1351,7 +1533,8 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
 
         local myBlueprint = self.Blueprint
-        if self.MaintenanceConsumption then
+        -- A unit under construction can be toggled, but nothing that it maintains works yet
+        if self.MaintenanceConsumption and not self:IsBeingBuilt() then
             local mai_energy = (self.EnergyMaintenanceConsumptionOverride or myBlueprint.Economy.MaintenanceConsumptionPerSecondEnergy)  or 0
             local mai_mass = myBlueprint.Economy.MaintenanceConsumptionPerSecondMass or 0
 
@@ -1374,11 +1557,19 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
 
     ---@param self Unit
     UpdateProductionValues = function(self)
-        local bpEcon = self.Blueprint.Economy
-        if not bpEcon then return end
+        ApplyProduction(self)
+    end,
 
-        self:SetProductionPerSecondEnergy((bpEcon.ProductionPerSecondEnergy or 0) * (self.EnergyProdAdjMod or 1))
-        self:SetProductionPerSecondMass((bpEcon.ProductionPerSecondMass or 0) * (self.MassProdAdjMod or 1))
+    --- Sets the production that an enhancement adds to that of the blueprint, on top of which buffs apply
+    ---@param self Unit
+    ---@param energy number
+    ---@param mass number
+    SetEnhancementProduction = function(self, energy, mass)
+        self.EnergyProdFromEnhancement = energy
+        self.MassProdFromEnhancement = mass
+
+        -- not `UpdateProductionValues`, as some mods replace it with a version that doesn't know the enhancement
+        ApplyProduction(self)
     end,
 
     ---@param self Unit
@@ -1660,6 +1851,13 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         -- don't allow projectiles/beams to collide since we are dead
         self.DisallowCollisions = true
 
+        -- the engine keeps units on their repair until we are destroyed, do not let them pay during our death animation
+        for _, repairer in self.Repairers do
+            if not repairer.Dead and repairer:GetFocusUnit() == self then
+                repairer:SetActiveConsumptionInactive()
+            end
+        end
+
         local layer = self.Layer
         local bp = self.Blueprint
         local army = self.Army
@@ -1876,31 +2074,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             return nil
         end
 
-        local mass, energy = self:GetTotalResourceCosts()
-        mass = mass * (bp.Wreckage.MassMult or 0)
-        energy = energy * (bp.Wreckage.EnergyMult or 0)
+        -- the mass value is also reduced based on the tech tier, see `BlueprintUtils.WreckageMassTechMultipliers`
+        local mass, energy = GetWreckageValue(bp, self:GetTotalResourceCosts())
         local timeMult = (bp.Wreckage.ReclaimTimeMultiplier or 1)
         local pos = self:GetPosition()
         local wasOutside = false
         local layer = self.Layer
-
-        -- Reduce the mass value based on the tech tier
-        -- by default we reduce the mass value 2 times by 90% for a total of 81%
-        local mass_tech_mult = 0.9
-        local tech_category = bp.TechCategory
-
-        -- We reduce the mass value based on tech category
-        if tech_category == 'TECH1' then
-            mass_tech_mult = 0.9
-        elseif tech_category == 'TECH2' then
-            mass_tech_mult = 0.8
-        elseif tech_category == 'TECH3' then
-            mass_tech_mult = 0.7
-        elseif tech_category == 'EXPERIMENTAL' then
-            mass_tech_mult = 0.6
-        end
-        
-        mass = mass * mass_tech_mult
 
         -- Reduce the mass value of submerged wrecks
         if layer == 'Water' or layer == 'Sub' or layer == 'Seabed' then
@@ -2505,6 +2684,32 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             return false
         end
 
+        -- a reclaim that started while the unit was being built keeps unbuilding it for its full
+        -- build cost, and reissuing the order restarts it as the reclaim of a finished unit
+        local reclaimers = self.BeingReclaimedWhileBeingBuilt
+        if reclaimers then
+            self.BeingReclaimedWhileBeingBuilt = nil
+            local canReissue = true
+            for id, reclaimer in reclaimers do
+                if reclaimer.EntityBeingReclaimed ~= self then
+                    reclaimers[id] = nil
+                elseif not reclaimer:CanReissueCommandQueue() then
+                    canReissue = false
+                end
+            end
+
+            if canReissue then
+                for _, reclaimer in reclaimers do
+                    reclaimer:ReissueCommandQueue()
+                end
+            elseif not table.empty(reclaimers) then
+                -- the reclaim tasks drop their orders when the target is unreclaimable for a
+                -- tick, which keeps the rest of the queues but also drops reissued orders
+                cUnitSetReclaimable(self, false)
+                self:ForkThread(self.RestoreReclaimableThread)
+            end
+        end
+
         -- Create any idle effects on unit
         if TrashEmpty(self.IdleEffectsBag) then
             self:CreateIdleEffects()
@@ -2849,7 +3054,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                     end
 
                     -- Clear up wreck after rebuild bonus applied if engine won't
-                    if not unit.EngineIsDeletingWreck then
+                    if not self.EngineIsDeletingWreck then
                         p:Destroy()
                     end
 
@@ -3040,7 +3245,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self.TransferUpgradeProgress = nil
 
         if built.Repairers[self.EntityId] then
-            self:OnStopRepair(self, built)
+            self:OnStopRepair(built)
             built.Repairers[self.EntityId] = nil
         end
 
@@ -3337,6 +3542,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:StopUnitAmbientSound('EnhanceLoop')
         self:CleanupEnhancementEffects()
 
+        -- units that keep repairing us pay for the repair only
+        self:UpdateRepairersConsumption()
+
         -- for AI events
         self.Brain:OnUnitWorkEnd(self, work)
     end,
@@ -3349,6 +3557,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         self:PlayUnitSound('EnhanceFail')
         self:StopUnitAmbientSound('EnhanceLoop')
         self:CleanupEnhancementEffects()
+
+        -- units that keep repairing us pay for the repair only
+        self:UpdateRepairersConsumption()
 
         -- for AI events
         self.Brain:OnUnitWorkFail(self, work)
@@ -3715,7 +3926,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                     boneTable = v
                     bone = v.FootBone
                     scale = boneTable.Scale or 1
-                    offset = bone.Offset
+                    offset = v.Offset
                     if v.Type then
                         effects = self.GetTerrainTypeEffects('FXMovement', layer, self:GetPosition(v.FootBone), v.Type)
                     end
@@ -4130,6 +4341,15 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@return number energy    # only applies to props
     ---@return number mass      # only applies to props
     GetReclaimCosts = function(self, target)
+        -- A mobile build order reclaims the props in the way of the build site, even for
+        -- builders that can't reclaim such as the CZAR, the Fatboy and external factories.
+        -- Those builders get nothing and take forever, so the order waits instead.
+        -- Command caps only tell the UI that reclaim is available; the sim accepts reclaim
+        -- orders based on the RECLAIM category, so check that instead of `TestCommandCaps`.
+        if not self.Blueprint.CategoriesHash.RECLAIM then
+            return 1e9, 0, 0
+        end
+
         if target.IsProp then
             return target:GetReclaimCosts(self)
         end
@@ -4541,6 +4761,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self:PlayUnitSound('EnhanceEnd')
             self:StopUnitAmbientSound('EnhanceLoop')
             self:EnableDefaultToggleCaps()
+
+            -- units that keep repairing us pay for the repair only
+            self:UpdateRepairersConsumption()
             ChangeState(self, self.IdleState)
         end,
     },
@@ -4558,30 +4781,8 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             return
         end
 
-        -- When adding debuffs we have to make sure that we check for permissions
-        local category = buffTable.TargetAllow and ParseEntityCategory(buffTable.TargetAllow) or categories.ALLUNITS
-        if buffTable.TargetDisallow then
-            category = category - ParseEntityCategory(buffTable.TargetDisallow)
-        end
-
         if bt == 'STUN' then
-            local targets
-            if buffTable.Radius and buffTable.Radius > 0 then
-                -- If the radius is bigger than 0 then we will use the unit as the center of the stun blast
-                targets = utilities.GetTrueEnemyUnitsInSphere(self, stunOrigin or self:GetPosition(), buffTable.Radius, category)
-            else
-                -- The buff will be applied to the unit only
-                if EntityCategoryContains(category, self) then
-                    targets = {self}
-                end
-            end
-
-            -- Exclude things currently flying around
-            for _, target in targets or {} do
-                if target.Layer ~= 'Air' then
-                    target:SetStunned(buffTable.Duration or 1)
-                end
-            end
+            utilities.ApplyStun(self, buffTable, stunOrigin)
         elseif bt == 'MAXHEALTH' then
             self:SetMaxHealth(self:GetMaxHealth() + (buffTable.Value or 0))
         elseif bt == 'HEALTH' then
@@ -4636,6 +4837,127 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     SetMaxHealth = function(self, maxhealth)
         UnitSetMaxHealth(self, maxhealth)
         self:UpdateShieldAssistersConsumption()
+    end,
+
+    ---@param self Unit
+    ---@param reclaimable boolean
+    SetReclaimable = function(self, reclaimable)
+        self.CanBeReclaimed = reclaimable
+        cUnitSetReclaimable(self, reclaimable)
+    end,
+
+    ---@param self Unit
+    RestoreReclaimableThread = function(self)
+        WaitTicks(2)
+        cUnitSetReclaimable(self, self.CanBeReclaimed ~= false)
+    end,
+
+    --- Returns whether `ReissueCommandQueue` can issue every order in the queue again
+    ---@see Unit.ReissueCommandQueue
+    ---@param self Unit
+    ---@return boolean
+    CanReissueCommandQueue = function(self)
+        for _, order in self:GetCommandQueue() do
+            if not UnitQueueDataToCommand[order.commandType].Callback then
+                return false
+            end
+        end
+        return true
+    end,
+
+    --- Clears the command queue and issues it again, which restarts the current order.
+    --- Orders without a callback in `UnitQueueDataToCommand` are dropped
+    ---@see Unit.CanReissueCommandQueue
+    ---@param self Unit
+    ---@param target? Entity     # Replaces the target of the current order
+    ReissueCommandQueue = function(self, target)
+        local queue = self:GetCommandQueue()
+        if target and queue[1] then
+            queue[1].target = target
+        end
+        IssueToUnitClearCommands(self)
+        local units = { self }
+        for _, order in queue do
+            local commandInfo = UnitQueueDataToCommand[order.commandType]
+            local issueOrder = commandInfo.Callback
+            if issueOrder then
+                local position = { order.x, order.y, order.z }
+                if commandInfo.Type == 'BuildMobile' then
+                    issueOrder(units, position, order.blueprintId, {})
+                else
+                    issueOrder(units, order.target or position)
+                end
+            end
+        end
+    end,
+
+    --- Repairs the upgrade of a shield structure instead of the structure. While it upgrades, the engine compares the
+    --- health of the shield but applies the repair to the upgrade, so units would pay without an effect. That still
+    --- happens to units with several orders when one can't be issued again, as it would get lost
+    ---@see Unit.CanReissueCommandQueue
+    ---@param self Unit
+    ---@param structure StructureUnit
+    ---@param upgrade Unit
+    RepairUpgradeInstead = function(self, structure, upgrade)
+        local queue = self:GetCommandQueue()
+        local order = queue[1]
+        if order and self:CanReissueCommandQueue() then
+            self:ReissueCommandQueue(order.target == structure and upgrade or nil)
+        elseif table.getn(queue) < 2 then
+            -- engineering stations and their drones find the upgrade on their own
+            IssueToUnitClearCommands(self)
+        end
+    end,
+
+    --- Lets the unit repair an upgrading shield structure, and then help with the upgrade
+    ---@see Unit.RepairUpgradeInstead
+    ---@param self Unit
+    ---@param structure StructureUnit
+    RepairUpgradingShieldThread = function(self, structure)
+        WaitTicks(1)
+        while not IsDestroyed(structure) and structure:IsUnitState('Upgrading') and self:GetFocusUnit() == structure do
+            if structure:GetHealth() >= structure:GetMaxHealth() then
+                self:RepairUpgradeInstead(structure, structure.UnitBeingBuilt)
+                return
+            end
+            WaitTicks(10)
+        end
+    end,
+
+    --- Destroys the unit when reclaimers hold it at no progress while a builder keeps building
+    --- it. Without a builder the engine decays it and calls `OnDecayed`
+    ---@see Unit.OnDecayed
+    ---@param self Unit
+    BeingReclaimedWhileBeingBuiltThread = function(self)
+        local lastFraction = -1
+        local unchangedTicks = 0
+        while self:IsBeingBuilt() do
+            local reclaimers = self.BeingReclaimedWhileBeingBuilt
+            if not reclaimers or table.empty(reclaimers) then
+                self.BeingReclaimedWhileBeingBuilt = nil
+                return
+            end
+
+            local fraction = self:GetFractionComplete()
+            if fraction == lastFraction then
+                unchangedTicks = unchangedTicks + 1
+            else
+                unchangedTicks = 0
+            end
+            lastFraction = fraction
+
+            -- the builder's progress in the same tick can keep the fraction just above 0
+            if fraction <= 0 or unchangedTicks >= 10 then
+                for _, reclaimer in reclaimers do
+                    if reclaimer.EntityBeingReclaimed == self and reclaimer:IsUnitState('Reclaiming') then
+                        self:OnDecayed()
+                        return
+                    end
+                end
+            end
+
+            WaitTicks(1)
+        end
     end,
 
     -------------------------------------------------------------------------------------------
@@ -4750,6 +5072,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         TrashAdd(self.TransportBeamEffectsBag, CreateEmitterAtBone(transport, bone, self.Army, EffectTemplate.TTransportGlow01))
 
         self:TransportAnimation()
+        self.TransportBeamUpAnimation = true
 
         -- for AI events
         self.Brain:OnUnitStartTransportBeamUp(self, transport, bone)
@@ -4766,8 +5089,23 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
             self.WeaponInstances[i]:ResetTarget()
         end
 
+        if self.TransportBeamUpAnimation then
+            self.TransportBeamUpAnimation = nil
+            self:ForkThread(self.TransportBeamUpAbortedThread)
+        end
+
         -- for AI events
         self.Brain:OnUnitStoptransportBeamUp(self)
+    end,
+
+    --- Returns the unit to its usual pose when its pickup is aborted. The engine calls `OnStopTransportBeamUp`
+    --- in both cases, and attaches the unit right afterwards when the pickup succeeds
+    ---@param self Unit
+    TransportBeamUpAbortedThread = function(self)
+        WaitTicks(1)
+        if not (self.Dead or self:IsUnitState('Attached')) then
+            self:TransportAnimation(-1)
+        end
     end,
 
     ---@param self Unit
@@ -4866,8 +5204,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         local bp = self.Blueprint.Display
         local animbp
         rate = rate or 1
+        local isDrop = rate < 0
 
-        if rate < 0 and bp.TransportDropAnimation then
+        if isDrop and bp.TransportDropAnimation then
             animbp = bp.TransportDropAnimation
             rate = bp.TransportDropAnimationSpeed or -rate
         else
@@ -4879,13 +5218,25 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         if animbp then
             local animBlock = self:ChooseAnimBlock(animbp)
             if animBlock.Animation then
-                if not self.TransAnimation then
-                    self.TransAnimation = CreateAnimator(self)
-                    self.Trash:Add(self.TransAnimation)
+                local animator = self.TransAnimation
+                if not animator then
+                    animator = CreateAnimator(self)
+                    self.TransAnimation = animator
+                    self.Trash:Add(animator)
                 end
-                self.TransAnimation:PlayAnim(animBlock.Animation)
-                self.TransAnimation:SetRate(rate)
-                WaitFor(self.TransAnimation)
+                animator:PlayAnim(animBlock.Animation)
+                animator:SetRate(rate)
+                WaitFor(animator)
+
+                -- the animator keeps the unit in the last frame, which for some units is not the pose that they stand in.
+                -- A unit that is picked up again in the meantime has to stay folded. Another thread of this function can
+                -- use the same animator, for example when the unit is dropped twice in a short time
+                if isDrop and self.TransAnimation == animator and
+                    not (self.TransportBeamUpAnimation or self:IsUnitState('Attached'))
+                then
+                    animator:Destroy()
+                    self.TransAnimation = nil
+                end
             end
         end
     end,
@@ -5054,6 +5405,11 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param bone Bone
     OnAttachedToTransport = function(self, transport, bone)
         self:MarkWeaponsOnTransport(true)
+
+        if self.MyShield then
+            self.ShieldEnabledBeforeTransport = self.MyShield.Enabled
+        end
+
         if self:ShieldIsOn() or self.MyShield.Charging then
 
             local shield = self.MyShield
@@ -5076,7 +5432,14 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     OnDetachedFromTransport = function(self, transport, bone)
         self.Trash:Add(ForkThread(self.OnDetachedFromTransportThread, self, transport, bone))
         self:MarkWeaponsOnTransport(false)
-        self:EnableShield()
+
+        -- keep a shield off that was off before. It can't be toggled during the flight, because the engine ignores the
+        -- toggles of a unit that is attached to a transport
+        if self.ShieldEnabledBeforeTransport ~= false then
+            self:EnableShield()
+        end
+        self.ShieldEnabledBeforeTransport = nil
+
         self:EnableDefaultToggleCaps()
         self:TransportAnimation(-1)
         self:DoUnitCallbacks('OnDetachedFromTransport', transport, bone)

@@ -150,7 +150,8 @@ local function DoubleTapBehavior(name, units)
     -- time window in which we consider it to be a double tab
     local curTime = GetSystemTimeSeconds()
     local diffTime = curTime - lastSelectionTime
-    if diffTime > 0.001 * Prefs.GetFromCurrentProfile('options.selection_sets_double_tap_decay') then
+    -- a profile that never saved the option has none: use its default from options.lua
+    if diffTime > 0.001 * (Prefs.GetFromCurrentProfile('options.selection_sets_double_tap_decay') or 1000) then
         lastSelectionName = nil
     end
     lastSelectionTime = curTime
@@ -365,7 +366,7 @@ function AppendSetToSelection(name)
 
         -- select them together
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -389,7 +390,7 @@ function AppendSelectionToSet(name)
 
         -- turn that into the new selection set
         AddSelectionSet(name, aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -414,7 +415,7 @@ function CombineSelectionAndSet(name)
         -- turn that into the new selection set and select it
         AddSelectionSet(name, aSelectedUnits)
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 

@@ -1,0 +1,1 @@
+- Fix rehosting a game not restoring its options, slots, and AIs (#7525).

@@ -1,0 +1,1 @@
+- Fix the dialog with the game info and the list of chat recipients being too large with a UI scale (#7562).

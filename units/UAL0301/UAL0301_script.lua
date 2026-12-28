@@ -94,6 +94,13 @@ UAL0301 = ClassUnit(CommandUnit) {
     ---@param self UAL0301
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementShieldHeavy = function(self, bp)
+        -- manually built enhancements are processed outside of a thread, so we can't wait here
+        self:ForkThread(self.CreateHeavyShield, bp)
+    end,
+
+    ---@param self UAL0301
+    ---@param bp UnitBlueprintEnhancement
+    CreateHeavyShield = function(self, bp)
         WaitTicks(1)
         self:CreateShield(bp)
         self:SetEnergyMaintenanceConsumptionOverride(bp.MaintenanceConsumptionPerSecondEnergy or 0)
@@ -111,17 +118,13 @@ UAL0301 = ClassUnit(CommandUnit) {
     ---@param self UAL0301
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
     end,
 
     ---@param self UAL0301
     ---@param bp UnitBlueprintEnhancement unused
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     ---@param self UAL0301
@@ -207,8 +210,9 @@ UAL0301 = ClassUnit(CommandUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementStabilitySuppressantRemove = function(self, bp)
         local wep = self:GetWeaponByLabel('RightReactonCannon')
-        wep:AddDamageMod(-self.Blueprint.Enhancements['RightReactonCannon'].NewDamageMod)
-        wep:AddDamageRadiusMod(bp.NewDamageRadiusMod or 0)
+        local enhancement = self.Blueprint.Enhancements['StabilitySuppressant']
+        wep:AddDamageMod(-(enhancement.NewDamageMod or 0))
+        wep:AddDamageRadiusMod(-(enhancement.NewDamageRadiusMod or 0))
         wep:ChangeMaxRadius(bp.NewMaxRadius or 30)
     end,
 

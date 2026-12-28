@@ -1,7 +1,7 @@
 name: Feature request
 description: Create a feature request to discuss with the Game team
 title: "[Feature]: "
-labels: ["status: novel issue"]
+labels: ["status: new issue"]
 
 body:
   - type: markdown

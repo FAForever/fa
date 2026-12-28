@@ -1,0 +1,1 @@
+- Fix units leaving no tread marks on snow and on some maps (#7496).

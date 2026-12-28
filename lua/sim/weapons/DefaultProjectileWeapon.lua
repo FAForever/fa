@@ -13,7 +13,20 @@ local UnitGetVelocity = UnitMethods.GetVelocity
 local UnitGetTargetEntity = UnitMethods.GetTargetEntity
 
 local MathClamp = math.clamp
+local MathMax = math.max
 local MathSqrt = math.sqrt
+local MATH_IRound = MATH_IRound
+
+--- Returns the rate at which an animator's animation takes `duration` seconds, rounded to whole ticks.
+--- The engine adds up the animation's time in single precision, so a rate that ends it exactly on a
+--- tick can end it one tick late. This rate ends it in the middle of the last tick instead.
+---@param animator Animator
+---@param duration number
+---@return number
+local function GetRateForDuration(animator, duration)
+    local ticks = MathMax(1, MATH_IRound(10 * duration))
+    return 10 * animator:GetAnimationDuration() / (ticks - 0.5)
+end
 
 ---@class WeaponSalvoData
 ---@field target? Unit | Prop   if absent, will use `targetPos` instead
@@ -300,25 +313,24 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
         end
         if not targetPos then
-            -- put the bomb cluster in free-fall
+            -- put the bomb cluster in free-fall: center it on the point where this bomb would land on its own,
+            -- and keep that point so that the remaining bombs of the salvo form the usual cluster around it
             local GetSurfaceHeight = GetSurfaceHeight
-            local spread = self.AdjustedSalvoDelay * (self.SalvoSpreadStart + self.CurrentSalvoNumber)
-            -- default gravitational acceleration is 4.9; however, bomb clusters adjust the time it takes to land
-            -- so we convert the acceleration to time to add the spread and convert back:
-            -- h = unitY - surfaceY         =>  h2 = 0.5 * (unitY - surfaceHeight(unitX, unitZ))
-            -- t = sqrt(2 h / a) + spread   =>  t = sqrt(4 / 4.9 * h2) + spread
-            -- a = 0.5 h / t^2              =>  a = h2 / t^2
-            local halfHeight = 0.5 * (projPosY - GetSurfaceHeight(projPosX, projPosZ))
-            if halfHeight < 0.01 then return 4.9 end
-            local time = MathSqrt(0.816326530612 * halfHeight) + spread
+            local height = projPosY - GetSurfaceHeight(projPosX, projPosZ)
+            if height < 0.01 then return 4.9 end
+            -- default gravitational acceleration is 4.9, and velocity is per tick instead of per second:
+            -- h = 0.5 * a * t^2  =>  t = 10 * sqrt(2 / 4.9 * h)
+            local time = 10 * MathSqrt(0.408163265306 * height)
 
             -- now that we know roughly when we'll land, we can find a better guess for where
             -- we'll land, and thus guess the true falling height better as well
-            halfHeight = 0.5 * (projPosY - GetSurfaceHeight(projPosX + time * projVelX, projPosX + time * projVelX))
-            if halfHeight < 0.01 then return 4.9 end
-            time = MathSqrt(0.816326530612 * halfHeight) + spread
+            height = projPosY - GetSurfaceHeight(projPosX + time * projVelX, projPosZ + time * projVelZ)
+            if height < 0.01 then return 4.9 end
+            time = 10 * MathSqrt(0.408163265306 * height)
 
-            return halfHeight / (time * time)
+            local landPosX, landPosZ = projPosX + time * projVelX, projPosZ + time * projVelZ
+            targetPos = Vector(landPosX, GetSurfaceHeight(landPosX, landPosZ), landPosZ)
+            data.targetPos = targetPos
         end
 
         -- calculate flat (exclude y-axis) distance and velocity between projectile and target
@@ -514,7 +526,13 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         if animationReload and not self.Animator then
             local animator = CreateAnimator(self.unit)
             self.Animator = animator
-            animator:PlayAnim(animationReload):SetRate(bp.AnimationReloadRate or 1)
+            animator:PlayAnim(animationReload)
+            local duration = bp.AnimationReloadDuration
+            if duration then
+                animator:SetRate(GetRateForDuration(animator, duration))
+            else
+                animator:SetRate(bp.AnimationReloadRate or 1)
+            end
         end
     end,
 
@@ -571,7 +589,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             self.Trash:Add(unpackAnimator)
         end
         if unpackAnimator then
-            unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
+            local duration = bp.WeaponUnpackAnimationDuration
+            if duration then
+                unpackAnimator:SetRate(GetRateForDuration(unpackAnimator, duration))
+            else
+                unpackAnimator:SetRate(bp.WeaponUnpackAnimationRate)
+            end
             self.WeaponPackState = 'Unpacking'
             WaitFor(unpackAnimator)
         end
@@ -590,7 +613,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
         local unpackAnimator = self.UnpackAnimator
         if unpackAnimator then
             if bp.WeaponUnpackAnimation then
-                unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
+                local duration = bp.WeaponPackAnimationDuration or bp.WeaponUnpackAnimationDuration
+                if duration then
+                    unpackAnimator:SetRate(-GetRateForDuration(unpackAnimator, duration))
+                else
+                    unpackAnimator:SetRate(-bp.WeaponUnpackAnimationRate)
+                end
             end
 
             self.WeaponPackState = 'Packing'
@@ -781,7 +809,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
 
             local bp = self.Blueprint
-            if not bp.WeaponUnpackLockMotion or (bp.WeaponUnpackLocksMotion and not self.unit:IsUnitState('Moving')) then
+            if not bp.WeaponUnpackLocksMotion or (bp.WeaponUnpackLocksMotion and not self.unit:IsUnitState('Moving')) then
                 if bp.CountedProjectile and not self:CanFire() then
                     return
                 end
@@ -875,6 +903,11 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             -- they need a RackSalvoReloadTime that's 1/RateOfFire set to avoid firing twice on the first shot
             local unit = self.unit
             local bp = self.Blueprint
+
+            -- The engine doesn't fire while the unit is busy. Its fire task runs in the army tick, before
+            -- this thread, so if the fire cooldown ended during a busy salvo or reload, the next `OnFire`
+            -- comes one tick after this. `NotExclusive` weapons aren't busy while waiting, so they can fire
+            -- without that tick. `unitviewdetail.lua` adds the tick when it estimates DPS
             if bp.ManualFire and not bp.OverChargeWeapon then
                 unit:SetBusy(true)
             else
@@ -1086,10 +1119,15 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                         break
                     end
 
+                    -- A unit given to another army is replaced by a new unit that receives its silo ammo,
+                    -- and the old unit is destroyed. Its weapon thread can still run later in that tick,
+                    -- so a destroyed unit must not fire a counted projectile: the ammo it would spend
+                    -- already belongs to the new unit.
                     local proj
-                    if not countedProjectile or
-                        (bp.NukeWeapon and self.unit:GetNukeSiloAmmoCount() > 0) or
-                        (not bp.NukeWeapon and self.unit:GetTacticalSiloAmmoCount() > 0)
+                    if not countedProjectile or (not unit:BeenDestroyed() and (
+                        (bp.NukeWeapon and unit:GetNukeSiloAmmoCount() > 0) or
+                        (not bp.NukeWeapon and unit:GetTacticalSiloAmmoCount() > 0)
+                    ))
                     then
                         proj = self:CreateProjectileAtMuzzle(muzzle)
                     end

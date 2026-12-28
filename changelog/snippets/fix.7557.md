@@ -1,0 +1,1 @@
+- Fix the arrow of a ping staying on the map of a second monitor when the split screen was turned on or off (#7557).

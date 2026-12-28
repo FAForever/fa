@@ -7,7 +7,7 @@ local Bitmap = import("/lua/maui/bitmap.lua").Bitmap
 local Prefs = import("/lua/user/prefs.lua")
 
 function addLabel(control, parent, key)
-    if not Prefs.GetFromCurrentProfile('options').show_hotkeylabels then
+    if not Prefs.GetOption('show_hotkeylabels') then
         return
     end
 
@@ -27,4 +27,33 @@ function addLabel(control, parent, key)
     control.hotbuildKeyText:SetColor(key.colour)
     LayoutHelpers.AtCenterIn(control.hotbuildKeyText, control.hotbuildKeyBg, 1, 0)
     control.hotbuildKeyText:DisableHitTest(true)
+end
+
+--- Shows a key as the hotkey label of a control, or no label when there is no key or the option is off. A label that already shows the key is kept
+---@see addLabel
+---@param control Control               # holds the label
+---@param parent Control                # the label is at the bottom right of this
+---@param key? { key: string, textsize: number, colour: Color }
+function SetLabel(control, parent, key)
+    if key and not Prefs.GetOption('show_hotkeylabels') then
+        key = nil
+    end
+
+    local current = control.hotbuildKey
+    if (not key and not current) or
+        (key and current and key.key == current.key and key.textsize == current.textsize and key.colour == current.colour)
+    then
+        return
+    end
+
+    if control.hotbuildKeyBg then
+        control.hotbuildKeyBg:Destroy()
+        control.hotbuildKeyBg = nil
+        control.hotbuildKeyText = nil
+    end
+
+    control.hotbuildKey = key
+    if key then
+        addLabel(control, parent, key)
+    end
 end

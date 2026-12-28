@@ -430,7 +430,7 @@ function CreateFilters()
     modSearch.Input:SetFont(UIUtil.titleFont, 17)
     modSearch.Input:SetMaxChars(30)
     modSearch.Input.OnTextChanged = function(self, newText, oldText)
-        mods.searchKeyword = newText:lower():gsub("[%[%]%(%)]",""):gsub(" +"," ")
+        mods.searchKeyword = newText:lower():gsub(" +"," ")
         if mods.searchKeyword == ' ' or string.len(mods.searchKeyword) == 0 then
            mods.searchKeyword = false
         end
@@ -468,7 +468,7 @@ function FilterMods()
         -- check if a mod is filtered by a keyword
         local filteredByKeyword = false
         if mods.searchKeyword then
-            if string.find(modInfo.keywords, mods.searchKeyword) then
+            if string.find(modInfo.keywords, mods.searchKeyword, 1, true) then
                 filteredByKeyword = false
             else
                 filteredByKeyword = true
