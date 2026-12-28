@@ -1,0 +1,1 @@
+- The score of each army takes less work to update, which adds up in large games: the counts of units built, lost, and killed no longer come with a table of every unit type (#7611).
