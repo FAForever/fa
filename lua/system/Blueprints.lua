@@ -83,11 +83,6 @@ local reloadingBlueprint
 ---@type FileName | nil
 local loadingFile
 
---- Mounted paths by the source of a Lua chunk. `DiskToLocal` compares a path with every mounted
---- folder, and each map and mod in the vault is one
----@type table<string, FileName>
-local mountedPaths = {}
-
 --- The pre game data while `LoadBlueprints` runs, as reading the preference file is slow
 ---@type PreGameData | nil
 local loadedPreGameData
@@ -428,23 +423,16 @@ local function GetSource()
     end
     if not there then error('GetSource was not able to find a Lua source outside Blueprints.lua') end
 
-    local path = mountedPaths[there]
-    if path then
-        return path
-    end
-
-    -- the source is the path on disk, which ends with the mounted path for everything that is mounted at the root
+    -- the source is the path on disk, which ends with the mounted path for everything that is mounted at the
+    -- root. `DiskToLocal` compares it with every mounted folder, and each map and mod in the vault is one
     if loadingFile and gsub(sub(there, -strlen(loadingFile)), '\\', '/') == loadingFile then
         return loadingFile
     end
 
-    path = there
-    if sub(path, 1, 1) == "@" then
-        path = sub(path, 2)
+    if sub(there, 1, 1) == "@" then
+        there = sub(there, 2)
     end
-    path = DiskToLocal(path)
-    mountedPaths[there] = path
-    return path
+    return DiskToLocal(there)
 end
 
 ---@param group string
@@ -790,7 +778,8 @@ local function FillMeshFileNames(meshes)
                     filesPerDirectory[directory] = files
                 end
 
-                for k, lod in ipairs(bp.LODs) do
+                for k = 1, TableGetn(bp.LODs) do
+                    local lod = bp.LODs[k]
                     if not lod.MeshName or lod.MeshName == '' then
                         local file = prefix .. '_lod' .. (k - 1) .. '.scm'
                         if files[lower(file)] then
@@ -820,7 +809,6 @@ function RegisterAllBlueprints(blueprints)
         end
     end
 
-    FillMeshFileNames(blueprints.Mesh)
     RegisterGroup(blueprints.Mesh, RegisterMeshBlueprint)
     RegisterGroup(blueprints.Unit, RegisterUnitBlueprint)
     RegisterGroup(blueprints.Prop, RegisterPropBlueprint)
@@ -1403,7 +1391,10 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     if not skipExtraction then
         BlueprintLoaderUpdateProgress()
         LOG('Blueprints Extracting mesh...')
+        -- extracted meshes come from another blueprint, not from a file that a reload can run
+        trackDependencies = false
         ExtractAllMeshBlueprints()
+        trackDependencies = true
     end
 
     BlueprintLoaderUpdateProgress()
@@ -1432,6 +1423,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     if not skipRegistration then
         BlueprintLoaderUpdateProgress()
         LOG('Blueprints Registering...')
+        FillMeshFileNames(original_blueprints.Mesh)
         RegisterAllBlueprints(original_blueprints)
         original_blueprints = nil
     else

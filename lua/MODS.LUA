@@ -457,17 +457,14 @@ local SetUtils = import("/lua/system/setutils.lua")
 ---@type table<string, ModInfo>?
 local _mod_cache = nil
 
---- The `mod_info.lua` of each mod in `_mod_cache`
----@type table<string, FileName>
-local _mod_files = {}
-
 --- Stores the `mod_info.lua` files of the selected mods in the preferences
 ---@see LoadSelectedMods
 ---@param selectedMods uidSet
 local function StoreSelectedModFiles(selectedMods)
     local files = {}
     for uid in selectedMods do
-        files[uid] = _mod_files[uid]
+        local mod = _mod_cache[uid]
+        files[uid] = mod and mod.location .. '/mod_info.lua'
     end
     SetPreference('active_mod_files', files)
 end
@@ -590,13 +587,11 @@ end
 function AllMods()
     if not _mod_cache then
         local cache = {}
-        _mod_files = {}
         for _, file in DiskFindFiles('/mods', '*mod_info.lua') do
             local mod = LoadModInfo(file)
             -- why can't a mod be named `Hotstats`?
             if mod and mod.enabled ~= false and mod.name ~= "Hotstats" then
                 cache[mod.uid] = mod
-                _mod_files[mod.uid] = file
             end
         end
         _mod_cache = cache
