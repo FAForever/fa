@@ -1,0 +1,1 @@
+- Fix land platoons of AIs that never guarded an engineer more than 60 units away (#7602).

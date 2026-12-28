@@ -252,7 +252,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
                 -- we're near the destination
                 if waypoint == destination then
-                    self:ChangeState(self.AttackingTarget)
+                    self:ChangeState(self.GuardUnit)
                     return
                 end
 
