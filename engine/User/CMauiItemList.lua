@@ -125,7 +125,7 @@ CMauiItemList.OnClick = nil
 CMauiItemList.OnDoubleClick = nil
 
 --- Called by the engine when the selection changes by keyboard (arrow keys, `Page Up`,
---- `Page Down`, `Home` or `End`), with the 0-based index of the newly selected row
+--- `Page Down`, `Home`, or `End`), with the 0-based index of the newly selected row
 ---@type nil | fun(self: ItemList, row: integer)
 CMauiItemList.OnKeySelect = nil
 

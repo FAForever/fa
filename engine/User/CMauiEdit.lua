@@ -246,7 +246,7 @@ CMauiEdit.OnEscPressed = nil
 --- - Keys the engine uses for editing: `Backspace`, `Delete`, `Insert`, `Home`, `End`, `Left` and
 ---   `Right`.
 ---
---- `Up`, `Down`, `Page Up` and `Page Down` do reach it
+--- `Up`, `Down`, `Page Up`, and `Page Down` do reach it
 ---@see VK_KeyCode # The codes, and the `UIUtil.VK_*` constants
 ---@type nil | fun(self: Edit, keycode: VK_KeyCode, event: KeyEvent)
 CMauiEdit.OnNonTextKeyPressed = nil

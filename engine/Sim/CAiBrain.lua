@@ -699,9 +699,9 @@ CAiBrain.OnSpawnPreBuiltUnits = nil
 ---@type nil | fun(self: AIBrain, triggerName: string)
 CAiBrain.OnStatsTrigger = nil
 
---- Called by the engine when a unit can't be loaded because the transport, carrier or air staging platform is full:
+--- Called by the engine when a unit can't be loaded because the transport, carrier, or air staging platform is full:
 --- - On the transport's army when a load order assigns the transport more units than it has slots.
----   Load orders on teleporters and air staging platforms don't call it, nor do transports that are assist-moving, ferrying or guarding
+---   Load orders on teleporters and air staging platforms don't call it, nor do transports that are assist-moving, ferrying, or guarding
 --- - On the aircraft's army when the aircraft can't land on a full carrier or air staging platform
 ---
 --- `Unit.OnStartTransportBeamUp` also calls it when the unit's attach slot is taken
@@ -709,7 +709,7 @@ CAiBrain.OnStatsTrigger = nil
 ---@type nil | fun(self: AIBrain)
 CAiBrain.OnTransportFull = nil
 
---- Called by the engine when a unit fails to create due to unit cap, including units created by factories, engineers, unit transfer and Lua
+--- Called by the engine when a unit fails to create due to unit cap, including units created by factories, engineers, unit transfer, and Lua
 ---@see CreateUnit # Creates a unit
 ---@see CreateUnit2 # Creates a unit
 ---@see CreateUnitHPR # Creates a unit

@@ -95,7 +95,7 @@ VK_PAUSE = 310
 
 --- Windows virtual-key code that `Edit.OnNonTextKeyPressed` receives. A key without a Windows code
 --- gets its wxWidgets code instead (above 300). `KeyEvent.KeyCode` holds the wxWidgets code. Of the
---- `UIUtil.VK_*` constants, only `VK_BACKSPACE`, `VK_TAB`, `VK_ENTER`, `VK_ESCAPE` and `VK_SPACE`
+--- `UIUtil.VK_*` constants, only `VK_BACKSPACE`, `VK_TAB`, `VK_ENTER`, `VK_ESCAPE`, and `VK_SPACE`
 --- match both codes. `VK_PAUSE` (310) is the wxWidgets code of `Pause`, which arrives here as 19
 ---@alias VK_KeyCode
 ---| 3 # Cancel (Ctrl+Break)

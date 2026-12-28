@@ -9,7 +9,7 @@
 ---@field AltFootprint? FootprintBlueprint
 --- unit average density in tons / m^3 (default is 0.49). Affects the behavior of units when they bump into each other.
 --- Units with more weight push units with less weight. FAF sets it to `MaxHealth`, halved for hover units, when it loads
---- unit blueprints. The mass is this times `SizeX`, `SizeY` and `SizeZ`, and also limits spin. See `InertiaTensorX`
+--- unit blueprints. The mass is this times `SizeX`, `SizeY`, and `SizeZ`, and also limits spin. See `InertiaTensorX`
 ---@field AverageDensity? number
 --- list of category names that this entity belongs to
 ---@field Categories CategoryName[]
@@ -34,7 +34,7 @@
 ---   - A unit with `Physics.MaxSpeed` 0 is treated as a structure
 ---@field Footprint? FootprintBlueprint
 --- Moment of inertia of a mobile unit about its X axis, per unit of mass. The engine multiplies it by the mass,
---- `AverageDensity` times `SizeX`, `SizeY` and `SizeZ`, so the inertia grows with the unit's health in FAF.
+--- `AverageDensity` times `SizeX`, `SizeY`, and `SizeZ`, so the inertia grows with the unit's health in FAF.
 --- When any of the three components is 0 or missing, the engine uses a solid box of the unit's size for all three:
 --- `(SizeY^2 + SizeZ^2) / 12` for X, `(SizeX^2 + SizeZ^2) / 12` for Y and `(SizeX^2 + SizeY^2) / 12` for Z.
 --- No FAF blueprint sets them. Higher inertia means less spin when:

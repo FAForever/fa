@@ -60,11 +60,11 @@ end
 --- Applies the impulse `I` at the point `P`, both in world space, to the entity's physics body. Adds `I` divided by the
 --- mass to the body's velocity, and the cross product of the offset from the body's center to `P` with `I` to its angular
 --- momentum, so a point off the center also spins the body.
---- Only mobile units have a physics body, so this does nothing on structures, props, projectiles and plain Lua entities.
+--- Only mobile units have a physics body, so this does nothing on structures, props, projectiles, and plain Lua entities.
 --- Flying air units read the body's velocity and spin, so the impulse pushes and spins them until their flight control
 --- corrects it. A falling unit reads only the spin, and only while it has a random spin from `MetaImpact`. Other units
 --- ignore the body.
---- A unit's mass is `AverageDensity` times `SizeX`, `SizeY` and `SizeZ`, and FAF sets `AverageDensity` to `MaxHealth`,
+--- A unit's mass is `AverageDensity` times `SizeX`, `SizeY`, and `SizeZ`, and FAF sets `AverageDensity` to `MaxHealth`,
 --- so scale the impulse by the mass
 ---@see moho.entity_methods.AddLocalImpulse # Impulse and point in the entity's own frame
 ---@see MetaImpact # Knocks units into the air

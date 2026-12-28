@@ -726,14 +726,14 @@ function Unit:StopSiloBuild()
 end
 
 --- Returns whether the unit's blueprint has this command cap.
---- Ignores `AddCommandCap`, `RemoveCommandCap` and `RestoreCommandCaps`. No sim function reads the unit's current command caps
+--- Ignores `AddCommandCap`, `RemoveCommandCap`, and `RestoreCommandCaps`. No sim function reads the unit's current command caps
 ---@param capName CommandCap
 ---@return boolean
 function Unit:TestCommandCaps(capName)
 end
 
 --- Returns whether the unit's blueprint has this toggle cap.
---- Ignores `AddToggleCap`, `RemoveToggleCap` and `RestoreToggleCaps`
+--- Ignores `AddToggleCap`, `RemoveToggleCap`, and `RestoreToggleCaps`
 ---@param capName ToggleCap
 ---@return boolean
 function Unit:TestToggleCaps(capName)
@@ -810,7 +810,7 @@ Unit.CreateWreckageProp = nil
 Unit.DestroyedOnTransport = nil
 
 --- Called by the engine on the capturing unit when it starts a capture: once for the target, then once for each unit attached to the target.
---- Returns the time in seconds, energy cost and mass cost. The engine converts each time to ticks (at least 1), then adds up the results
+--- Returns the time in seconds, energy cost, and mass cost. The engine converts each time to ticks (at least 1), then adds up the results
 ---@see moho.unit_methods.OnStartCapture
 ---@type nil | fun(self: Unit, target: Unit): number, number, number
 Unit.GetCaptureCosts = nil
@@ -841,7 +841,7 @@ Unit.GetMassBuildAdjMod = nil
 Unit.GetRebuildBonus = nil
 
 --- Called by the engine each tick of reclaiming.
---- Returns the time in seconds, energy and mass to reclaim the target at full health
+--- Returns the time in seconds, energy, and mass to reclaim the target at full health
 ---@type nil | fun(self: Unit, target: Unit | Prop): number, number, number
 Unit.GetReclaimCosts = nil
 
@@ -870,14 +870,14 @@ Unit.OnAdjacentTo = nil
 --- Called by the engine when the height of a bone watched by a collision detector drops below 0.1, e.g. a walking unit's foot touching down.
 --- The height is measured from the unit's position along the unit's up axis.
 --- It fires once per drop, and again only after the bone rose back above 0.1.
---- `x`, `y` and `z` are the bone's offset from the unit's position, in the unit's frame
+--- `x`, `y`, and `z` are the bone's offset from the unit's position, in the unit's frame
 ---@see CreateCollisionDetector
 ---@see moho.unit_methods.OnAnimTerrainCollision # Called instead when the terrain check is enabled
 ---@type nil | fun(self: Unit, bone: string, x: number, y: number, z: number)
 Unit.OnAnimCollision = nil
 
 --- Called by the engine when a bone watched by a collision detector with the terrain check enabled goes below the terrain or water surface.
---- It fires once per crossing. `x`, `y` and `z` are the bone's world position
+--- It fires once per crossing. `x`, `y`, and `z` are the bone's world position
 ---@see moho.CollisionManipulator.EnableTerrainCheck
 ---@see moho.unit_methods.OnNotAnimTerrainCollision # Called when the bone comes back above the surface
 ---@type nil | fun(self: Unit, bone: string, x: number, y: number, z: number)
@@ -1047,7 +1047,7 @@ Unit.OnMotionVertEventChange = nil
 Unit.OnNotAdjacentTo = nil
 
 --- Called by the engine when a bone watched by a collision detector with the terrain check enabled comes back above the terrain or water surface.
---- `x`, `y` and `z` are the bone's world position
+--- `x`, `y`, and `z` are the bone's world position
 ---@see moho.unit_methods.OnAnimTerrainCollision
 ---@type nil | fun(self: Unit, bone: string, x: number, y: number, z: number)
 Unit.OnNotAnimTerrainCollision = nil

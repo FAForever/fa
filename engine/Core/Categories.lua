@@ -15,7 +15,7 @@ categories = {
     --- Other transports refuse them.
     --- Counted in the army stats
     AIR = categoryValue,
-    --- Engine: aircraft can dock at the unit (Dock order, refuel and call-to-staging behavior)
+    --- Engine: aircraft can dock at the unit (Dock order, refuel, and call-to-staging behavior)
     AIRSTAGINGPLATFORM = categoryValue,
     --- Engine: added to every projectile blueprint automatically
     ALLPROJECTILES = categoryValue,
@@ -80,10 +80,10 @@ categories = {
     --- Engine: the unit accepts capture orders.
     --- The target must be capturable (`Unit:SetCapturable`), alive, finished, and not allied
     CAPTURE = categoryValue,
-    --- Engine: the unit uses the carrier tasks to load, launch and dock aircraft.
-    --- Unlike units in other transports, units attached to it accept move, patrol, attack-move and guard orders.
+    --- Engine: the unit uses the carrier tasks to load, launch, and dock aircraft.
+    --- Unlike units in other transports, units attached to it accept move, patrol, attack-move, and guard orders.
     --- Engine (UI) selection: units attached to it can't be hovered, so they can't be click-selected or targeted by orders.
-    --- Box selection, shift-box selection and Lua selection still pick them when they are selectable.
+    --- Box selection, shift-box selection, and Lua selection still pick them when they are selectable.
     ---@see categories.SELECTABLE
     CARRIER = categoryValue,
     CIVILIAN = categoryValue,
@@ -129,7 +129,7 @@ categories = {
     --- Engine: the unit accepts build orders and uses the engineer behavior of guard orders.
     --- Weapons of its army don't pick a unit as automatic target while an engineer of the army captures it.
     --- Counted in the army stats.
-    --- Engine (UI): the unit counts for `GetIdleEngineers`, unless it is also `COMMAND`, `SCOUT` or `UNTARGETABLE`, or has a positive `General.QuickSelectPriority`
+    --- Engine (UI): the unit counts for `GetIdleEngineers`, unless it is also `COMMAND`, `SCOUT`, or `UNTARGETABLE`, or has a positive `General.QuickSelectPriority`
     ENGINEER = categoryValue,
     ENGINEERPRESET = categoryValue,
     ENGINEERSTATION = categoryValue,
@@ -203,8 +203,8 @@ categories = {
     --- Counted in the army stats
     NAVAL = categoryValue,
 
-    --- Engine: the unit accepts build orders, which otherwise only `FACTORY`, `ENGINEER` and `POD` units accept.
-    --- The Fatboy, Megalith, Tempest, Atlantis and CZAR build units through it.
+    --- Engine: the unit accepts build orders, which otherwise only `FACTORY`, `ENGINEER`, and `POD` units accept.
+    --- The Fatboy, Megalith, Tempest, Atlantis, and CZAR build units through it.
     --- `FACTORY` would give them the factory build queue and its rally point orders, and `ENGINEER` the engineer guard behavior and the idle engineer list.
     --- Lua-side (`lua/ui/game/construction.lua`, `lua/ui/game/buildmode.lua`): the build menu places this mobile unit on the map like a structure, as for experimentals built by engineers
     NEEDMOBILEBUILD = categoryValue,
@@ -255,7 +255,7 @@ categories = {
     PERSONALSHIELD = categoryValue,
     --- Engine: when its command queue is empty, the unit gets an assist-commander order.
     --- It helps its creator's work, or docks on its creator when that is `PODSTAGINGPLATFORM`.
-    --- While docked, it accepts move, patrol, attack-move, guard, reclaim, capture and repair orders, which units in other transports reject.
+    --- While docked, it accepts move, patrol, attack-move, guard, reclaim, capture, and repair orders, which units in other transports reject.
     --- It accepts build orders.
     --- Engine (UI) selection: the unit stays selectable while docked, which units in other transports aren't.
     --- Engine (UI): an unload drag with only pods selected in the transport gives them a move order
@@ -281,10 +281,10 @@ categories = {
     --- Engine: the unit gets a builder. When a structure it guards dies, it queues and rebuilds that structure.
     --- A guard order on a structure sends it to the structure's position. No FAF unit has it
     REBUILDER = categoryValue,
-    --- Engine: the entity can be reclaimed. Reclaim orders, the reclaim cursor and patrol reclaim skip entities without it
+    --- Engine: the entity can be reclaimed. Reclaim orders, the reclaim cursor, and patrol reclaim skip entities without it
     RECLAIMABLE = categoryValue,
     --- Engine: the unit accepts reclaim orders. This is the only check on orders from the UI: `RULEUCC_Reclaim` gates only the
-    --- reclaim button, the right-click reclaim cursor and `IssueReclaim`. A unit without it is refused even with that cap.
+    --- reclaim button, the right-click reclaim cursor, and `IssueReclaim`. A unit without it is refused even with that cap.
     --- Guarding a reclaiming unit and patrol reclaim of props also need it.
     --- Neither is checked for patrol reclaim of enemy units, which only needs `PATROLHELPER`,
     --- or for the reclaim of an `OBSTRUCTSBUILDING` prop at the site of a structure being built
@@ -340,7 +340,7 @@ categories = {
     SHIELD = categoryValue,
     SHIELDCOLLIDE = categoryValue,
     SHIELDCOMBATPRESET = categoryValue,
-    --- Lua-side (`lua/ui/controls/worldview.lua`): with the unit selected, the attack, nuke, tactical and overcharge cursors draw the damage radius of its matching weapons
+    --- Lua-side (`lua/ui/controls/worldview.lua`): with the unit selected, the attack, nuke, tactical, and overcharge cursors draw the damage radius of its matching weapons
     SHOWATTACKRETICLE = categoryValue,
     --- Engine (UI): shows the factory build queue of the unit (`SetCurrentFactoryForQueueDisplay`)
     SHOWQUEUE = categoryValue,
@@ -377,7 +377,7 @@ categories = {
     SPECIALHIGHPRI = categoryValue,
     SPECIALLOWPRI = categoryValue,
     --- Engine: like a `POD`, the unit gets an assist-commander order when its command queue is empty.
-    --- With auto mode on, it repairs, helps build or reclaims for allied units within its `AI.GuardScanRadius`.
+    --- With auto mode on, it repairs, helps build, or reclaims for allied units within its `AI.GuardScanRadius`.
     --- Otherwise a mobile one docks on its creator, and an immobile one waits
     STATIONASSISTPOD = categoryValue,
     STEALTH = categoryValue,
@@ -410,7 +410,7 @@ categories = {
     --- Engine: the transport teleports its cargo instead of carrying it.
     --- An unload order onto a unit (`IssueTeleportToBeacon`) makes that unit the beacon and calls `OnSetTeleportDest` on the transport.
     --- Load orders onto the transport then call `OnTeleportUnit` on each cargo unit, once the beacon is alive and idle.
-    --- Needs the usual transport setup: `Transport` blueprint fields, attach bones and `RULEUCC_Transport`. No FAF unit has it
+    --- Needs the usual transport setup: `Transport` blueprint fields, attach bones, and `RULEUCC_Transport`. No FAF unit has it
     TELEPORTATION = categoryValue,
     --- Engine (UI): with a `TELEPORTATION` unit selected, a transport order onto the unit gives an unload order that makes it the beacon.
     --- Order lines to it from units of the same army are drawn in purple.
@@ -422,7 +422,7 @@ categories = {
     --- Counted in the army stats.
     --- Engine (UI): right-clicking an own unit in this category with non-flying units selected gives them a load order into it.
     --- With `TRANSPORTFOCUS`, right-clicking an own non-flying unit gives the transport an order to pick it up.
-    --- A load order's waypoint can only be dragged onto a unit in this category, `FERRYBEACON` or `AIRSTAGINGPLATFORM`
+    --- A load order's waypoint can only be dragged onto a unit in this category, `FERRYBEACON`, or `AIRSTAGINGPLATFORM`
     TRANSPORTATION = categoryValue,
     TRANSPORTBUILTBYTIER1FACTORY = categoryValue,
     TRANSPORTBUILTBYTIER2FACTORY = categoryValue,
@@ -448,7 +448,7 @@ categories = {
     USEBUILDPRESETS = categoryValue,
     --- Lua-side (`lua/ui/game/unitview.lua`): shows the missile count only when the unit has a missile enhancement
     VERIFYMISSILEUI = categoryValue,
-    --- Engine: other armies can see the unit through vision, radar or sonar. Units without it never show to other armies
+    --- Engine: other armies can see the unit through vision, radar, or sonar. Units without it never show to other armies
     VISIBLETORECON = categoryValue,
     VOLATILE = categoryValue,
     -- sACU Preset Enhancements

@@ -8,7 +8,7 @@ function CMauiLuaDragger:Destroy()
 end
 
 --- Called by the engine when this dragger stops being the active dragger without being destroyed:
---- - `PostDragger` or an engine drag (camera, selection box, build or command drag) replaces it.
+--- - `PostDragger` or an engine drag (camera, selection box, build, or command) replaces it.
 --- - The mouse button is released. The engine calls `OnRelease` first, then `OnCancel` unless
 ---   `OnRelease` destroyed the dragger.
 --- - Any world view is destroyed, or the UI Lua state is replaced.

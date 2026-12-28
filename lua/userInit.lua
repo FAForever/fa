@@ -384,7 +384,7 @@ do
         return GetIsPaused(UnitsCache)
     end
 
-    --- Retrieves the orders, toggles and buildable categories of the given unit
+    --- Retrieves the orders, toggles, and buildable categories of the given unit
     ---@see GetUnitCommandData # Variant for a list of units
     ---@see GetUnitCommandFromCommandCap # Convert the orders to unit commands
     ---@param unit UserUnit

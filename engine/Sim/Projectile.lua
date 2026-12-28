@@ -250,7 +250,7 @@ Projectile.OnEnterWater = nil
 Projectile.OnExitWater = nil
 
 --- Called by the engine when the projectile impacts something. `targetEntity` is nil when it
---- hits the terrain, water or nothing
+--- hits the terrain, water, or nothing
 ---@type nil | fun(self: Projectile, impactType: ImpactType, targetEntity: Unit | Prop | Projectile | Entity | nil)
 Projectile.OnImpact = nil
 
