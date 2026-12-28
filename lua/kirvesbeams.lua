@@ -76,7 +76,7 @@ UnstablePhasonLaserCollisionBeam2 = Class(SCCollisionBeam) {
             if self.Scorching == nil then
                 self.Scorching = self:ForkThread(self.ScorchThread)
             end
-        elseif not impactType == 'Unit' then
+        elseif impactType ~= 'Unit' then
             KillThread(self.Scorching)
             self.Scorching = nil
         end

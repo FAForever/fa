@@ -115,10 +115,13 @@ Grid = ClassUI(Group) {
     DeleteCol = function(self, col, batch)
         if not self:_CheckCol(col) then return end
         for row = 1, self._lines["Vert"] do
-            if self._items[row][col] then
-                self._items[row][col]:Hide()
-                self._items[row][col] = nil
-                table.remove(self.items[row], col)
+            local items = self._items[row]
+            if items[col] then
+                items[col]:Hide()
+            end
+            -- not every place has an item, so `table.remove` can't be used here
+            for k = col, self._lines["Horz"] do
+                items[k] = items[k + 1]
             end
         end
         self._lines["Horz"] = self._lines["Horz"] - 1

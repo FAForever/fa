@@ -517,8 +517,8 @@ function Send(text, attachCamera)
 end
 
 --- Sends the sim side of an outgoing message, alongside the caller's
---- `SessionSendChatMessage`. Also used by the Notify subsystem, which
---- sends outside of `Send`.
+--- `SessionSendChatMessage`. Also used by the Notify subsystem and by the
+--- texts of marker pings, which send outside of `Send`.
 ---@param msg ChatPayload
 function SendThroughSim(msg)
     -- Stamp an id for `OnSyncChatMessages` to dedupe the live and

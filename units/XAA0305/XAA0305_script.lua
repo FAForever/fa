@@ -17,7 +17,19 @@ XAA0305 = ClassUnit(AAirUnit) {
     Weapons = {
         Turret = ClassWeapon(ADFQuadLaserLightWeapon) {},
         AAGun01 = ClassWeapon(AAAZealot02MissileWeapon) {},
-        AAGun02 = ClassWeapon(AAAZealot02MissileWeapon) {},
+        AAGun02 = ClassWeapon(AAAZealot02MissileWeapon) {
+            -- During an attack order the engine finds no targets for `AAGun01`, as that weapon has
+            -- `AutoInitiateAttackCommand` set. Give it our target, so that both launchers fire
+            ---@param self AAAZealot02MissileWeapon
+            OnWeaponFired = function(self)
+                AAAZealot02MissileWeapon.OnWeaponFired(self)
+
+                local unit = self.unit
+                if unit:IsUnitState('Attacking') then
+                    self:TransferTarget(unit.WeaponInstances['AAGun01'])
+                end
+            end,
+        },
     },
 }
 

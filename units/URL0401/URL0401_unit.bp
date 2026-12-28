@@ -50,6 +50,7 @@ UnitBlueprint{
         Abilities = {
             "<LOC ability_deploys>Deploys",
             "<LOC ability_amphibious>Amphibious",
+            "<LOC ability_stealthfield>Stealth Field",
         },
         AnimationOpen = "/units/URL0401/URL0401_aopen.sca",
         Mesh = {
@@ -274,7 +275,7 @@ UnitBlueprint{
             WeaponCategory = "Artillery",
             WeaponRepackTimeout = 0.5,
             WeaponUnpackAnimation = "/units/URL0401/URL0401_aopen.sca",
-            WeaponUnpackAnimationRate = 2.5,
+            WeaponUnpackAnimationDuration = 6.7,
             WeaponUnpackAnimatorPrecedence = 0,
             WeaponUnpackLocksMotion = true,
             WeaponUnpackTimeout = 15,

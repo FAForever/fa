@@ -49,10 +49,15 @@ Slider = ClassUI(Group) {
 
         -- set up thumb event handler
         self._thumb.HandleEvent = function(control, event)
-            eventHandled = false
+            local eventHandled = false
             if event.Type == 'ButtonPress' then
                 local dragger = Dragger()
                 dragger.OnMove = function(control, x, y)
+                    -- The slider can be destroyed while its thumb is held, e.g. when Escape closes the
+                    -- spawn menu or the console hotkey closes the console
+                    if IsDestroyed(self) then
+                        return
+                    end
                     local value = self:CalculateValueFromMouse(x, y)
                     value = self:_Constrain(value)
                     local curVal = self:GetValue()
@@ -64,6 +69,10 @@ Slider = ClassUI(Group) {
                 end
 
                 dragger.OnRelease = function(control, x, y)
+                    dragger:Destroy()
+                    if IsDestroyed(self) then
+                        return
+                    end
                     local value = self:CalculateValueFromMouse(x, y)
                     if (x < self._thumb.Left() or x > self._thumb.Right()) or (y < self._thumb.Top() or y > self._thumb.Bottom()) then                    
                         self._thumb:SetTexture(self.mThumbUp)
@@ -73,7 +82,6 @@ Slider = ClassUI(Group) {
                     self:SetValue(value)
                     self:OnValueSet(self:_Constrain(value))
                     self:OnEndChange()
-                    dragger:Destroy()
                 end
                 control:SetTexture(self.mThumbDown)
                 self:OnBeginChange()
@@ -90,7 +98,7 @@ Slider = ClassUI(Group) {
 
         -- set up background event handler
         self._background.HandleEvent = function(control, event)
-            eventHandled = false
+            local eventHandled = false
             if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
                 local value = self:CalculateValueFromMouse(event.MouseX, event.MouseY)
                 self:SetValue(value)

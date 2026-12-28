@@ -25,6 +25,20 @@ local TableKeys = table.keys
 
 local IsAlly = IsAlly
 
+--- Returns the army of each client that has one. Clients are numbered like the human players, which is not the index of
+--- their army as soon as there are AIs. Observers come last, they have no army.
+---@return table<number, number>    # index of the client to the index of its army
+function GetArmiesOfClients()
+    local armiesOfClients = {}
+    for army, data in ipairs(GetArmiesTable().armiesTable) do
+        if data.human then
+            table.insert(armiesOfClients, army)
+        end
+    end
+
+    return armiesOfClients
+end
+
 --- Returns all clients in the game
 ---@return number[]
 function GetAll()
@@ -57,10 +71,12 @@ function GetAllies()
         return {}
     end
 
+    local armiesOfClients = GetArmiesOfClients()
     local recipients = {}
     for k, client in clients do
         for l, source in client.authorizedCommandSources do
-            if IsAlly(focusArmy, source) then
+            local army = armiesOfClients[source]
+            if army and IsAlly(focusArmy, army) then
                 recipients[source] = true
             end
         end

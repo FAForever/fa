@@ -41,7 +41,7 @@ UAS0401 = ClassUnit(ASeaUnit, ExternalFactoryComponent) {
 
         -- add build effect
         local sx = unitBeingBuilt.Blueprint.SizeX
-        local sz = unitBeingBuilt.Blueprint.SizeX
+        local sz = unitBeingBuilt.Blueprint.SizeZ
         local emitter = CreateEmitterOnEntity(unitBeingBuilt, army, '/effects/emitters/aeon_being_built_ambient_02_emit.bp')
         emitter:SetEmitterCurveParam('X_POSITION_CURVE', 0, sx * 1.5)
         emitter:SetEmitterCurveParam('Z_POSITION_CURVE', 0, sz * 1.5)

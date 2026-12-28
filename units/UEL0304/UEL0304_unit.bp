@@ -212,7 +212,7 @@ UnitBlueprint{
             WeaponCategory = "Artillery",
             WeaponRepackTimeout = 0,
             WeaponUnpackAnimation = "/units/UEL0304/uel0304_aactivate.sca",
-            WeaponUnpackAnimationRate = 1.0,
+            WeaponUnpackAnimationDuration = 2,
             WeaponUnpackLocksMotion = true,
             WeaponUnpacks = true,
         },

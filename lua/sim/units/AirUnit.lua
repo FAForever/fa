@@ -11,6 +11,10 @@ local DefaultExplosions = import("/lua/defaultexplosions.lua")
 local VisionMarkerOpti = import('/lua/sim/VizMarker.lua').VisionMarkerOpti
 
 ---@class AirUnit : MobileUnit
+---@field GroundImpacted? true
+---@field OverKillRatio number
+---@field deathWep? WeaponBlueprint # The `DeathImpact` weapon, set when the unit dies in the air
+---@field DeathCrashDamage? number # Crash damage still to deal, reduced by each shield the wreck hits
 ---@field vizEnt? VisionMarkerOpti # Used by [EnableVisionWhileFalling](lua://UnitBlueprintAir.EnableVisionWhileFalling)
 AirUnit = ClassUnit(MobileUnit) {
     -- Contrails
@@ -28,6 +32,7 @@ AirUnit = ClassUnit(MobileUnit) {
         MobileUnitOnCreate(self)
         self.HasFuel = true
         self:AddPingPong()
+        self:RandomizeElevation()
     end,
 
     ---@param self AirUnit
@@ -40,6 +45,15 @@ AirUnit = ClassUnit(MobileUnit) {
                 self:AddPingPongScroller(bp.Ping1, bp.Ping1Speed, bp.Pong1, bp.Pong1Speed,
                     bp.Ping2, bp.Ping2Speed, bp.Pong2, bp.Pong2Speed)
             end
+        end
+    end,
+
+    ---@param self AirUnit
+    RandomizeElevation = function(self)
+        local bpAir = self.Blueprint.Air
+        local min, maxRise = bpAir.RandomElevationMin, bpAir.RandomElevationMaxRise
+        if min and maxRise then
+            self:SetElevation(min + Random() * maxRise)
         end
     end,
 
@@ -114,6 +128,15 @@ AirUnit = ClassUnit(MobileUnit) {
         self:SetSpeedMult(1)
         self:SetAccMult(1)
         self:SetTurnMult(1)
+    end,
+
+    --- Changes the speed of the unit, unless it is slowed down because it ran out of fuel
+    ---@param self AirUnit
+    ---@param mult number
+    SetFueledSpeedMult = function(self, mult)
+        if self.HasFuel then
+            self:SetSpeedMult(mult)
+        end
     end,
 
     -- Planes need to crash. Called by engine or by ShieldCollider projectile on collision with ground or water
@@ -229,7 +252,7 @@ AirUnit = ClassUnit(MobileUnit) {
                 end
 
                 -- Create a projectile we'll use to interact with Shields
-                local proj = self:CreateProjectileAtBone('/projectiles/ShieldCollider/ShieldCollider_proj.bp', 0) --[[@as ShiledCollider]]
+                local proj = self:CreateProjectileAtBone('/projectiles/ShieldCollider/ShieldCollider_proj.bp', 0) --[[@as ShieldCollider]]
                 self.colliderProj = proj
                 proj:Start(self, 0)
                 self.Trash:Add(proj)
@@ -269,6 +292,12 @@ AirUnit = ClassUnit(MobileUnit) {
                 self:Destroy()
             end
         else
+            -- Ignore late impacts once ordinary death handles an unfinished aircraft.
+            -- MobileUnit skips deferred transport deaths and Unit skips invulnerable units.
+            if self.CanBeKilled and not self.killedInTransport then
+                self.GroundImpacted = true
+            end
+
             MobileUnitOnKilled(self, instigator, type, overkillRatio)
         end
     end,

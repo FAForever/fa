@@ -237,7 +237,112 @@ local function TransferUnitsOwnershipComparator(a, b)
     return a.Economy.BuildCostMass > b.Economy.BuildCostMass
 end
 
+--- Calls the `Before` functions of a unit's transfer callbacks, and removes the callbacks whose `Before` errors
+---@param unit Unit
+---@param callbacks table<string, UnitTransferCallback>
+---@return table<string, any>? data # The values that the `Before` functions returned, by key
+local function CallBeforeTransferCallbacks(unit, callbacks)
+    local data
+    for key, callback in callbacks do
+        local before = callback.Before
+        if before then
+            local ok, result = pcall(before, unit)
+            if not ok then
+                WARN(string.format("Transfer callback '%s' failed before the transfer and is removed: %s", key, tostring(result)))
+                -- its `After` could restore state that `Before` didn't save
+                callbacks[key] = nil
+            elseif result ~= nil then
+                data = data or {}
+                data[key] = result
+            end
+        end
+    end
+    return data
+end
+
+--- Calls the `After` functions of a unit's transfer callbacks, and removes the callbacks whose `After` errors from the
+--- unit
+---@param unit Unit # The new unit, or the old unit if the transfer failed
+---@param callbacks table<string, UnitTransferCallback> # The old unit's callbacks
+---@param transferFailed boolean
+---@param data? table<string, any>
+local function CallAfterTransferCallbacks(unit, callbacks, transferFailed, data)
+    for key, callback in callbacks do
+        local after = callback.After
+        if after then
+            local ok, msg = pcall(after, unit, transferFailed, data[key])
+            if not ok then
+                WARN(string.format("Transfer callback '%s' failed after the transfer and is removed: %s", key, tostring(msg)))
+                local unitCallbacks = unit.TransferCallbacks
+                if unitCallbacks[key] == callback then
+                    unitCallbacks[key] = nil
+                end
+            end
+        end
+    end
+end
+
 local sharedUnits = {}
+
+--- Keeps track of who a transferred unit belongs to, for the share conditions
+---@param unit Unit
+---@param oldowner Army
+local function RegisterSharedUnit(unit, oldowner)
+    local sharedUnitsTable = sharedUnits[oldowner]
+    if not sharedUnitsTable then
+        sharedUnitsTable = {}
+        sharedUnits[oldowner] = sharedUnitsTable
+    end
+    table.insert(sharedUnitsTable, unit)
+    unit.oldowner = oldowner
+end
+
+---@class CargoOwner
+---@field UnitId UnitId
+---@field Owner Army
+---@field Cargo? CargoOwner[] # Of the units inside this one, if it is a transport or carrier too
+
+--- Returns who the units inside a transport or carrier belong to
+---@param unit Unit
+---@return CargoOwner[]?
+local function GetCargoOwners(unit)
+    if not unit.KillCargo then
+        return
+    end
+
+    local owners = {}
+    for _, cargo in unit:GetCargo() do
+        table.insert(owners, {
+            UnitId = cargo.UnitId,
+            Owner = cargo.oldowner or cargo.Army,
+            Cargo = GetCargoOwners(cargo),
+        })
+    end
+    return owners
+end
+
+--- Registers the units inside a transferred transport or carrier, which are new units too
+---@param unit Unit
+---@param owners CargoOwner[]
+---@param transportOwner Army # Of units that `GetCargo` didn't return before, such as aircraft that were refueling
+local function RegisterSharedCargo(unit, owners, transportOwner)
+    for _, cargo in unit:GetCargo() do
+        local owner, cargoOwners = transportOwner, nil
+        -- the order may be another one than before the transfer
+        for k, data in owners do
+            if data.UnitId == cargo.UnitId then
+                owner, cargoOwners = data.Owner, data.Cargo
+                owners[k] = nil
+                break
+            end
+        end
+
+        RegisterSharedUnit(cargo, owner)
+        if cargoOwners then
+            RegisterSharedCargo(cargo, cargoOwners, owner)
+        end
+    end
+end
 
 --- Transfers units to an army, returning the new units (since changing the army
 --- replaces the units with new ones)
@@ -278,10 +383,13 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         -- Only allow units not attached to be given. This is because units will give all of its
         -- children over as well, so we only want the top level units to be given.
         -- Units currently being captured are also denied
+        -- Command units are only given without restrictions (see `ChangeUnitArmy` in SimHooks.lua)
         if owner == toArmy or
             unit:GetParent() ~= unit or (unit.Parent and unit.Parent ~= unit) or
             unit.CaptureProgress > 0 or
-            unit:GetFractionComplete() < 1.0
+            unit:GetFractionComplete() < 1.0 or
+            not unit.CanBeGiven or
+            (not noRestrictions and unit.Blueprint.CategoriesHash["COMMAND"])
         then
             continue
         end
@@ -292,7 +400,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         -- B E F O R E
         local orientation = unit:GetOrientation()
-        local siloWorkProgress = unit:IsUnitState("SiloBuildingAmmo") and unit:GetWorkProgress() or 0
         local numNukes = unit:GetNukeSiloAmmoCount() -- nuclear missiles; SML or SMD
         local numTacMsl = unit:GetTacticalSiloAmmoCount()
         local massKilled = unit.VetExperience
@@ -304,6 +411,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local fuelRatio = 0
         local activeEnhancements
         local oldowner = unit.oldowner
+        local cargoOwners = GetCargoOwners(unit)
         local LastTickDamaged = unit--[[@as ACUUnit]].LastTickDamaged
         local upgradesTo = unit.UpgradesTo
         local defaultBuildRate
@@ -382,29 +490,52 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             end
         end
 
+        local transferData = unit:OnBeforeTransfer()
+        local transferCallbacks = unit.TransferCallbacks
+        local callbackData
+        if transferCallbacks then
+            callbackData = CallBeforeTransferCallbacks(unit, transferCallbacks)
+        end
+
         -- changing owner
         local newUnit = ChangeUnitArmy(unit, toArmy, noRestrictions or false)
         if not newUnit then
+            unit.IsBeingTransferred = nil
+            -- the transfer failed (unit cap), so give back what `OnBeforeTransfer` and the callbacks took
+            if not unit.Dead then
+                unit:OnAfterTransfer(true, transferData)
+                if transferCallbacks then
+                    CallAfterTransferCallbacks(unit, transferCallbacks, true, callbackData)
+                end
+            end
             continue
+        end
+        newUnit:OnAfterTransfer(false, transferData)
+        if transferCallbacks then
+            for key, callback in transferCallbacks do
+                if callback.Persist then
+                    local newCallbacks = newUnit.TransferCallbacks
+                    if not newCallbacks then
+                        newCallbacks = {}
+                        newUnit.TransferCallbacks = newCallbacks
+                    end
+                    newCallbacks[key] = callback
+                end
+            end
+            CallAfterTransferCallbacks(newUnit, transferCallbacks, false, callbackData)
         end
 
         newUnitCount = newUnitCount + 1
         newUnits[newUnitCount] = newUnit
 
         if IsAlly(owner, toArmy) then
-            if not oldowner then
-                oldowner = owner
+            RegisterSharedUnit(newUnit, oldowner or owner)
+            if cargoOwners then
+                RegisterSharedCargo(newUnit, cargoOwners, oldowner or owner)
             end
-
-            local sharedUnitsTable = sharedUnits[oldowner]
-            if not sharedUnitsTable then
-                sharedUnitsTable = {}
-                sharedUnits[oldowner] = sharedUnitsTable
-            end
-            table.insert(sharedUnitsTable, newUnit)
+        else
+            newUnit.oldowner = oldowner
         end
-
-        newUnit.oldowner = oldowner
 
         -- A F T E R
 
@@ -419,6 +550,9 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true)
         end
 
+        -- the health that does not fit in until the enhancements are back
+        local missingHealth = 0
+
         if activeEnhancements then
             local thread = newUnit.OnStopBeingBuiltEnhancementsThread
             if thread then KillThread(thread) end
@@ -428,8 +562,15 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
                 newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(function()
                     WaitTicks(1)
                     if newUnit and not newUnit.Dead and not IsDestroyed(newUnit) then
+                        -- the unit already has the health of the enhancements, prevent them from adding it once more
+                        newUnit.IsBeingTransferred = true
                         for _, enh in activeEnhancements do
                             newUnit:CreateEnhancement(enh)
+                        end
+                        newUnit.IsBeingTransferred = nil
+
+                        if missingHealth > 0 then
+                            newUnit:AdjustHealth(newUnit, missingHealth)
                         end
                     end
                     newUnit.OnStopBeingBuiltEnhancementsThread = nil
@@ -439,6 +580,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         local maxHealth = newUnit:GetMaxHealth()
         if unitHealth > maxHealth then
+            missingHealth = unitHealth - maxHealth
             unitHealth = maxHealth
         end
         newUnit:SetHealth(newUnit, unitHealth)
@@ -457,10 +599,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         if numTacMsl and numTacMsl > 0 then
             newUnit:GiveTacticalSiloAmmo(numTacMsl - newUnit:GetTacticalSiloAmmoCount())
-        end
-
-        if newUnit.Blueprint.CategoriesHash["SILO"] then
-            newUnit:GiveNukeSiloBlocks(siloWorkProgress)
         end
 
         local newShield = newUnit.MyShield
@@ -505,7 +643,9 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             upgradeUnits[upgradeUnitCount] = newUnit
         end
 
-        if FacRebuild_UnitId then
+        -- A captured factory isn't rebuilt, so it doesn't get the data either. Otherwise the data
+        -- would stay on it and rebuild the old progress for free when it is given later.
+        if FacRebuild_UnitId and not captured then
             local newFactoryUnit = newUnit--[[@as Unit | ExternalFactoryComponent]].ExternalFactory or newUnit
             local data = factoryRebuildDataTable[FacRebuild_UnitId]
             if not data then
@@ -1068,18 +1208,41 @@ local function TransferOwnershipOfBorrowedUnits(brains, selfIndex)
     end
 end
 
+--- Whether the unit was transferred to us by an army that is still alive
+---@param unit Unit
+---@param selfIndex Army
+---@return boolean?
+local function IsBorrowedUnit(unit, selfIndex)
+    local oldowner = unit.oldowner
+    return oldowner and oldowner ~= selfIndex and not ArmyBrains[oldowner]:IsDefeated()
+end
+
 --- Return units transferred to me to their original owner (if alive)
 ---@param self AIBrain
-local function ReturnBorrowedUnits(self)
+---@param cargoToKill? EntityCategory # Which of my own units die instead of going along with a borrowed transport, defaults to all
+local function ReturnBorrowedUnits(self, cargoToKill)
+    local selfIndex = self.Army
     local units = self:GetListOfUnits(categories.ALLUNITS - categories.WALL, false)
     local borrowed = {}
     for _, unit in units do
-        local oldowner = unit.oldowner
-        if oldowner and oldowner ~= self.Army and not ArmyBrains[oldowner]:IsDefeated() then
+        if IsBorrowedUnit(unit, selfIndex) then
+            local oldowner = unit.oldowner
             if not borrowed[oldowner] then
                 borrowed[oldowner] = {}
             end
             table.insert(borrowed[oldowner], unit)
+
+            -- the cargo changes army together with its transport
+            if unit.KillCargo then
+                local damageType = unit.Blueprint.Transport.StorageSlots ~= 0 and 'TransportDamage' or 'Normal'
+                for _, cargo in unit:GetCargo() do
+                    if not cargo.Dead and not IsBorrowedUnit(cargo, selfIndex) and
+                        (not cargoToKill or EntityCategoryContains(cargoToKill, cargo))
+                    then
+                        cargo:Kill(nil, damageType, 0)
+                    end
+                end
+            end
         end
     end
 
@@ -1126,13 +1289,16 @@ local function TransferUnitsToKiller(self, category)
             local selfIndex = self.Army
             -- transfer to the killer who defeated the last acu on our team
             local lastCommanderKilledTick = self.CommanderKilledTick
-            killerIndex = selfIndex
+            killerIndex = self.CommanderKilledBy
             ---@param brain AIBrain
             for _, brain in ArmyBrains do
                 local brainIndex = brain.Army
                 if brainIndex ~= selfIndex and IsAlly(brainIndex, selfIndex) then
                     local brainCommanderKilledTick = brain.CommanderKilledTick
-                    if lastCommanderKilledTick < brainCommanderKilledTick then
+                    -- a player who left has not necessarily lost their ACU
+                    if brainCommanderKilledTick and
+                        (not lastCommanderKilledTick or lastCommanderKilledTick < brainCommanderKilledTick)
+                    then
                         killerIndex = brain.CommanderKilledBy
                         lastCommanderKilledTick = brainCommanderKilledTick
                     end
@@ -1178,7 +1344,7 @@ function KillArmy(self, shareOption)
         TransferOwnershipOfBorrowedUnits(brainCategories.Allies, selfIndex)
     elseif shareOption == 'PartialShare' then
         KillSharedUnits(selfIndex, categories.ALLUNITS - partialShareCategory)
-        ReturnBorrowedUnits(self)
+        ReturnBorrowedUnits(self, categories.ALLUNITS - partialShareCategory)
         TransferUnitsToHighestBrain(self, brainCategories.Allies, true, partialShareCategory - categories.COMMAND, "PartialShare")
         TransferOwnershipOfBorrowedUnits(brainCategories.Allies, selfIndex)
     else

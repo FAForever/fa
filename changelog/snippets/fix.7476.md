@@ -1,0 +1,1 @@
+- Fix the options dialog failing to open after the screen it was on closed without closing it first (#7476).
