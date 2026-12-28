@@ -1,0 +1,1 @@
+- Draw overlapping strategic icons in a consistent order, so that experimentals and higher tech units are no longer hidden behind tech 1 units (#7606).
