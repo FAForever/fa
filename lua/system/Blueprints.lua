@@ -53,6 +53,7 @@ local sub = string.sub
 local gsub = string.gsub
 local lower = string.lower
 local strlen = string.len
+local strfind = string.find
 local getinfo = debug.getinfo
 local TableInsert = table.insert
 local TableFind = table.find
@@ -749,6 +750,68 @@ function ExtractAllMeshBlueprints()
     end
 end
 
+--- Texture fields of a level of detail, with the file name endings that the engine uses for empty fields
+---@type table<string, string>
+local lodTextureEndings = {
+    AlbedoName = '_albedo.dds',
+    NormalsName = '_normalsTS.dds',
+    SpecularName = '_SpecTeam.dds',
+    LookupName = '_lookup.dds',
+}
+
+--- Fills in the empty mesh and texture names with the files that the engine would find.
+--- The engine searches every mounted folder for each empty name, and the wreckage and build meshes
+--- repeat the names of the unit's mesh. Listing all files of a folder costs about as much as a
+--- hundred of those searches, out of thousands. Names without a file stay empty, and the engine searches for them as usual
+---@param meshes table<string, MeshBlueprint>
+local function FillMeshFileNames(meshes)
+    ---@type table<string, table<string, true>>
+    local filesPerDirectory = {}
+
+    for _, bp in meshes do
+        -- the engine uses the source up to the last underscore
+        local _, _, prefix = strfind(bp.Source or '', '^(/.*)_[^_]*$')
+        if prefix and bp.LODs then
+            -- the vault folders are listed per mod or map, as they can hold thousands of files on disk
+            local _, _, directory = strfind(lower(prefix), '^(/m[oa][dp]s/[^/]+)/')
+            if not directory then
+                _, _, directory = strfind(lower(prefix), '^(/[^/]+)/')
+            end
+
+            if directory then
+                local files = filesPerDirectory[directory]
+                if not files then
+                    files = {}
+                    for _, pattern in { '*.dds', '*.scm' } do
+                        for _, file in DiskFindFiles(directory, pattern) do
+                            files[lower(file)] = true
+                        end
+                    end
+                    filesPerDirectory[directory] = files
+                end
+
+                for k, lod in ipairs(bp.LODs) do
+                    if not lod.MeshName or lod.MeshName == '' then
+                        local file = prefix .. '_lod' .. (k - 1) .. '.scm'
+                        if files[lower(file)] then
+                            lod.MeshName = file
+                        end
+                    end
+
+                    for field, ending in lodTextureEndings do
+                        if not lod[field] or lod[field] == '' then
+                            local file = prefix .. ending
+                            if files[lower(file)] then
+                                lod[field] = file
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 ---@param blueprints BlueprintsTable
 function RegisterAllBlueprints(blueprints)
     local function RegisterGroup(g, fun)
@@ -757,6 +820,7 @@ function RegisterAllBlueprints(blueprints)
         end
     end
 
+    FillMeshFileNames(blueprints.Mesh)
     RegisterGroup(blueprints.Mesh, RegisterMeshBlueprint)
     RegisterGroup(blueprints.Unit, RegisterUnitBlueprint)
     RegisterGroup(blueprints.Prop, RegisterPropBlueprint)
