@@ -101,7 +101,7 @@ UnitBlueprint{
         },
         TransportDropAnimation = {
             {
-                Animation = "[...]XSL0304_aunfold.sca",
+                Animation = "/units/XSL0304/XSL0304_aunfold.sca",
                 Weight = 100,
             },
         },

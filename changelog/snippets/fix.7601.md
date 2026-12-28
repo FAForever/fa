@@ -1,0 +1,1 @@
+- Fix three Seraphim units not unfolding when a transport drops them: the Selen, the Ilshavoh, and the Suthanus (#7601).
