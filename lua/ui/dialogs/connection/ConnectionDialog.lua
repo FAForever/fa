@@ -341,7 +341,7 @@ UIConnectionDialog = ClassUI(Window) {
 
 --- Open the dialog
 function OpenDialog()
-    if UIConnectionDialogInstance and not IsDestroyed(UIConnectionDialog) then
+    if UIConnectionDialogInstance and not IsDestroyed(UIConnectionDialogInstance) then
         UIConnectionDialogInstance:Show()
     else
         UIConnectionDialogInstance = UIConnectionDialog(GetFrame(0))

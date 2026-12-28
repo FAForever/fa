@@ -49,7 +49,7 @@ Slider = ClassUI(Group) {
 
         -- set up thumb event handler
         self._thumb.HandleEvent = function(control, event)
-            eventHandled = false
+            local eventHandled = false
             if event.Type == 'ButtonPress' then
                 local dragger = Dragger()
                 dragger.OnMove = function(control, x, y)
@@ -98,7 +98,7 @@ Slider = ClassUI(Group) {
 
         -- set up background event handler
         self._background.HandleEvent = function(control, event)
-            eventHandled = false
+            local eventHandled = false
             if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
                 local value = self:CalculateValueFromMouse(event.MouseX, event.MouseY)
                 self:SetValue(value)
