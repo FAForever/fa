@@ -883,20 +883,38 @@ function TransferUnfinishedUnitsAfterDeath(units, armies)
     RebuildUnits(unbuiltUnits, armies)
 end
 
+--- Callback for a player who shares units. For orders and other sim code, use `GiveUnitsToAlly`
 ---@param data {To: integer}
----@param units? Unit[] # Units that the sender may not give are removed from this table
+---@param units? Unit[] # Units that the sender does not control are removed from this table
 function GiveUnitsToPlayer(data, units)
-    local manualShare = ScenarioInfo.Options.ManualUnitShare
-    if manualShare == 'none' or table.empty(units) then
+    if table.empty(units) then
         return
     end
     ---@cast units -nil
-    local toArmy = data.To
 
     -- the client names the units, so check the owner of each of them and not only of the first
     for i = table.getn(units), 1, -1 do
-        local army = units[i].Army
-        if not (OkayToMessWithArmy(army) and IsAlly(army, toArmy)) then
+        if not OkayToMessWithArmy(units[i].Army) then
+            table.remove(units, i)
+        end
+    end
+
+    GiveUnitsToAlly(units, data.To)
+end
+
+--- Gives units to an ally as the manual share option allows, and tells the allies in chat.
+--- Does not check who controls the units: the command source is only valid in sim callbacks
+---@param units Unit[] # Units that are not allied to the receiver are removed from this table
+---@param toArmy Army
+---@return Unit[]? # The units that the receiver got
+function GiveUnitsToAlly(units, toArmy)
+    local manualShare = ScenarioInfo.Options.ManualUnitShare
+    if manualShare == 'none' then
+        return
+    end
+
+    for i = table.getn(units), 1, -1 do
+        if not IsAlly(units[i].Army, toArmy) then
             table.remove(units, i)
         end
     end
@@ -969,6 +987,8 @@ function GiveUnitsToPlayer(data, units)
 
             fromBrain:SendChatToAllies(msg, args, { Area = area }, 'ReceiveUnits')
         end
+
+        return transferredUnits
     end
 end
 
