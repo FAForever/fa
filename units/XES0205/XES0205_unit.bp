@@ -175,7 +175,7 @@ UnitBlueprint{
     SizeY = 1.3,
     SizeZ = 3.5,
     StrategicIconName = "icon_ship2_shield",
-    StrategicIconSortPriority = 125,
+    StrategicIconSortPriority = 155,
     Weapon = {
         {
             Damage = 0,

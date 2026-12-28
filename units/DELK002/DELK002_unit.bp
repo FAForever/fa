@@ -134,7 +134,7 @@ UnitBlueprint{
     SizeY = 0.9,
     SizeZ = 1.1,
     StrategicIconName = "icon_land3_antiair",
-    StrategicIconSortPriority = 85,
+    StrategicIconSortPriority = 115,
     Transport = { TransportClass = 3 },
     Veteran = {
         Level1 = 15,

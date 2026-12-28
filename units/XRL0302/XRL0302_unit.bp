@@ -153,7 +153,7 @@ UnitBlueprint{
     SizeY = 0.5,
     SizeZ = 1,
     StrategicIconName = "icon_land2_bomb",
-    StrategicIconSortPriority = 135,
+    StrategicIconSortPriority = 125,
     Transport = {
         CanFireFromTransport = false,
         TransportClass = 1,

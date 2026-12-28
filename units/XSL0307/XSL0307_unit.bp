@@ -194,7 +194,7 @@ UnitBlueprint{
     SizeY = 0.8,
     SizeZ = 0.8,
     StrategicIconName = "icon_land3_shield",
-    StrategicIconSortPriority = 125,
+    StrategicIconSortPriority = 115,
     Transport = { TransportClass = 3 },
     Weapon = {
         {

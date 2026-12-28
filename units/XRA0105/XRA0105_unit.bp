@@ -165,7 +165,7 @@ UnitBlueprint{
     SizeY = 0.3,
     SizeZ = 1,
     StrategicIconName = "icon_gunship1_directfire",
-    StrategicIconSortPriority = 65,
+    StrategicIconSortPriority = 75,
     Transport = {
         AirClass = true,
         TransportClass = 1,

@@ -179,7 +179,7 @@ UnitBlueprint{
     SizeY = 0.4,
     SizeZ = 1.5,
     StrategicIconName = "icon_bomber3_antinavy",
-    StrategicIconSortPriority = 65,
+    StrategicIconSortPriority = 55,
     Transport = {
         AirClass = true,
         TransportClass = 2,
