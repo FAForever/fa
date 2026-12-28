@@ -1,4 +1,2 @@
-- Fix dates, formatting, and links in historical changelogs.
-
-  Correct unit names and normalize balance stat formatting across release notes (#7409).
+- Fix dates, unit names, links, and balance stat formatting in historical changelogs (#7409)
 
