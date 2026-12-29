@@ -63,6 +63,7 @@ end
 ---@class ConstructionPodTransferData
 ---@field Health number | false # `false` if the drone is dead
 ---@field AutoRebuild boolean
+---@field Rebuilding boolean # Whether to rebuild the dead drone even if its auto-rebuild is off
 
 --- A drone's state in the unit's `Sync.ConstructionPods`, which the orders panel reads. The UI merges each sync into
 --- its copy, so no field is ever `nil`
@@ -333,14 +334,14 @@ ConstructionPodComponent = ClassSimple {
                     pod:Destroy()
                     self[name] = nil
                 end
-                data[name] = { Health = health, AutoRebuild = slot.AutoRebuild }
+                data[name] = { Health = health, AutoRebuild = slot.AutoRebuild, Rebuilding = slot.RebuildThread ~= nil }
             end
         end
         return data
     end,
 
-    --- Recreates the drones with their health, and rebuilds the dead ones that rebuild themselves. Called after a
-    --- transfer by the transfer callback that `AddPod` adds
+    --- Recreates the drones with their health, and rebuilds the dead ones that rebuild themselves or were being
+    --- rebuilt. Called after a transfer by the transfer callback that `AddPod` adds
     ---@see ConstructionPodComponent.SavePodsForTransfer
     ---@param self ConstructionPodUnit
     ---@param data? table<string, ConstructionPodTransferData> # The value returned by `SavePodsForTransfer`
@@ -360,7 +361,7 @@ ConstructionPodComponent = ClassSimple {
                 end
             else
                 -- so that a transfer doesn't create a dead drone for free
-                self:RebuildPod(name)
+                self:RebuildPod(name, state.Rebuilding)
             end
         end
         self:SyncPods()
