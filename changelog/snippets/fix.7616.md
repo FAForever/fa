@@ -1,0 +1,1 @@
+- Fix large aircraft, such as the Ahwassa and the CZAR, flying almost on top of each other in a formation with smaller aircraft (#7616).

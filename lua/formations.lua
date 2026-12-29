@@ -1136,9 +1136,9 @@ end
 ---@return FormationLargeAirPos[]
 function GetLargeAirPositions(unitsList, airBlock)
     local sizeCounts = {}
-    local footprintCounts = unitsList.FootprintCounts
-    for fs, count in footprintCounts do
-        local size = footprintCounts[fs]
+    local footprintSizes = unitsList.FootprintSizes
+    for fs, count in unitsList.FootprintCounts do
+        local size = footprintSizes[fs]
         if size > 1 then
             sizeCounts[size] = (sizeCounts[size] or 0) + count
         end
