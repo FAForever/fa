@@ -527,7 +527,7 @@ SAAHotheFlareProjectile = ClassProjectile(EmitterProjectile) {
     ---@param TargetType ImpactType
     ---@param targetEntity Unit | Prop
     OnImpact = function(self, TargetType, targetEntity)
-        if type == 'Terrain' or type == 'Water' then
+        if TargetType == 'Terrain' or TargetType == 'Water' then
             EmitterProjectile.OnImpact(self, TargetType, targetEntity)
             if TargetType == 'Terrain' or TargetType == 'Water' or TargetType == 'Prop' then
                 if self.Trash then

@@ -330,9 +330,13 @@ Window = ClassUI(Group) {
             end
             drag.OnRelease = function(dragself)
                 self._sizeLock = false
-                self._resizeGroup:SetAlpha(0, true)
                 GetCursor():Reset()
                 drag:Destroy()
+                -- The window can be destroyed while its border is held, e.g. when Escape closes the spawn menu
+                if IsDestroyed(self) then
+                    return
+                end
+                self._resizeGroup:SetAlpha(0, true)
                 self:SaveWindowLocation()
                 self:OnResizeSet()
             end
@@ -471,10 +475,10 @@ Window = ClassUI(Group) {
                 self.Right:Set(math.min(location.right, parent.Right()))
                 self.Bottom:Set(math.min(location.bottom, parent.Bottom()))
                 if self.Bottom() - self.Top() ~= oldHeight then
-                    self.Top:Set(math.max(math.min(location.bottom, parent.Bottom()) - oldHeight), parent.Top())
+                    self.Top:Set(math.max(math.min(location.bottom, parent.Bottom()) - oldHeight, parent.Top()))
                 end
                 if self.Right() - self.Left() ~= oldWidth then
-                    self.Left:Set(math.max(math.min(location.right, parent.Right()) - oldWidth), parent.Left())
+                    self.Left:Set(math.max(math.min(location.right, parent.Right()) - oldWidth, parent.Left()))
                 end
             -- new version in preference file that does support UI scaling
             else

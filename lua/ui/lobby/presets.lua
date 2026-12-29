@@ -86,7 +86,9 @@ local function getPresetFromSettings(presetName)
         MapPath = gameInfo.GameOptions.ScenarioFile,
         GameOptions = cleanGameOptions,
         GameMods = Mods.GetSelectedSimMods(),
-        PlayerOptions = cleanPlayerOptions
+        PlayerOptions = cleanPlayerOptions,
+        ClosedSlots = table.copy(gameInfo.ClosedSlots),
+        SpawnMex = table.copy(gameInfo.SpawnMex),
     }
 end
 

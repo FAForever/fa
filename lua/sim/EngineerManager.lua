@@ -639,7 +639,7 @@ EngineerManager = Class(BuilderManager) {
         local distance = false
         local unitPos = unit:GetPosition()
         for k,v in managers do
-            if v.FactoryManager:GetNumCategoryFactories(categories.ALLUNITS) > 0 or v == 'MAIN' then
+            if v.FactoryManager:GetNumCategoryFactories(categories.ALLUNITS) > 0 or k == 'MAIN' then
                 local checkDistance = VDist3(v.EngineerManager:GetLocationCoords(), unitPos)
                 if not distance or checkDistance < distance then
                     distance = checkDistance

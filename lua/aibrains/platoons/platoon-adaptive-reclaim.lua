@@ -84,6 +84,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
 
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local searchLoop = 0
             local reclaimTargetX, reclaimTargetZ
             local engPos = eng:GetPosition()
@@ -216,6 +220,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
 
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local cache = { 0, 0, 0 }
 
             if not brain.GridPresence then
@@ -326,6 +334,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
 
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
             IssueToUnitClearCommands(eng)
             local factionIndex = brain:GetFactionIndex()
@@ -360,6 +372,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
         Main = function(self)
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
 
             local engPos = eng:GetPosition()
@@ -411,6 +427,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
         Main = function(self)
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
             local reclaimGridInstance = brain.GridReclaim
             local reclaimTargetX = self.CellAssigned[1]

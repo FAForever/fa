@@ -214,7 +214,7 @@ UnitBlueprint{
             WeaponCategory = "Missile",
             WeaponRepackTimeout = 5,
             WeaponUnpackAnimation = "/units/xsb2305/xsb2305_aopen.sca",
-            WeaponUnpackAnimationRate = 0.4,
+            WeaponUnpackAnimationDuration = 8.4,
             WeaponUnpacks = true,
         },
         {

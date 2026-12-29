@@ -1,7 +1,7 @@
 name: Navigational mesh feature request
 description: To discuss the request of implementing queries for the navigational mesh.
 title: "[Nav Mesh]: "
-labels: ["status: novel issue, area: nav-mesh"]
+labels: ["status: new issue", "feature: nav-mesh"]
 
 body:
   # Intro

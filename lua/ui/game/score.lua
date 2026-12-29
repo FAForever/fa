@@ -614,6 +614,18 @@ local prevArmy = -2
 local prevPlayableWidth = sessionInfo.PlayableAreaWidth
 local prevPlayableHeight = sessionInfo.PlayableAreaHeight
 
+--- Adds the observer row to the panel, above the map name. The row stays in the panel from then on, and is hidden and shown with it
+local function AddObserverLine()
+    observerLine.listed = true
+    table.insert(controls.armyLines, table.getsize(controls.armyLines), observerLine)
+    scoreMini.LayoutArmyLines()
+    controls.armyGroup.Height:Set(armyGroupHeight())
+
+    -- a control draws by its own hidden flag, so on a hidden panel the row would show alone
+    observerLine.OnHide = nil
+    observerLine:SetHidden(controls.bg:IsHidden())
+end
+
 function _OnBeat()
     local s = string.format("%s (%+d / %+d)", GetGameTime(), gameSpeed, GetSimRate())
     if sessionInfo.Options.Quality then
@@ -735,16 +747,8 @@ function _OnBeat()
             observerLine.name:SetColor('ffffffff')
             observerLine.name:SetFont(UIUtil.bodyFont, 12)
         end
-        if observerLine:IsHidden() and ((curFA < 1) or (sessionInfo.Options.CheatsEnabled == 'true')) then
-            table.insert(controls.armyLines, table.getsize(controls.armyLines), observerLine)
-            scoreMini.LayoutArmyLines()
-            controls.armyGroup.Height:Set(armyGroupHeight())
-            observerLine.OnHide = nil
-            observerLine:Show()
-            if observerLine.speedText then
-                observerLine.speedText:Show()
-                observerLine.speedSlider:Show()
-            end
+        if not observerLine.listed and ((curFA < 1) or (sessionInfo.Options.CheatsEnabled == 'true')) then
+            AddObserverLine()
         end
         prevArmy = curFA
     end

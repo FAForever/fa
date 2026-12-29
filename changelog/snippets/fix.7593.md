@@ -1,0 +1,1 @@
+- Report a completed co-op operation to the server before the end of the game instead of after it (#7593).
