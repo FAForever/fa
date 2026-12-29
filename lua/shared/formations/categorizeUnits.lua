@@ -205,7 +205,7 @@ SubCategories = {
 --#region Table initialization
 ---@alias FormationLayerFootprints table<number, { Count: integer, Filter: EntityCategory }>
 ---@alias FormationLayerFootprintTable { Count: integer, Filter: EntityCategory }
----@alias FormationLayerCommonData { FootprintSizes: table<number, integer>, FootprintCounts: table<number, integer>, UnitTotal: integer, AreaTotal: number, Scale: number? }
+---@alias FormationLayerCommonData { FootprintSizes: table<number, integer>, FootprintCounts: table<number, integer>, UnitTotal: integer, AreaTotal: number, Scale: number?, UnitSize: number? }
 
 -- Table for formation categorization
 ---@class FormationData
@@ -298,7 +298,8 @@ function CalculateSizes(unitsList)
              -- A distance of 1 in formation coordinates translates to (largestFootprint + 2) in world coordinates.
              -- Unfortunately the engine separates land/naval units from air units and calls the formation function separately for both groups.
              -- That means if a CZAR and some light tanks are selected together, the tank formation will be scaled by the CZAR's size and we can't compensate.
-            unitData.Scale = gridSize / (largestFootprint + 2)
+            unitData.UnitSize = largestFootprint + 2 -- The engine multiplies the places by this
+            unitData.Scale = gridSize / unitData.UnitSize
 
             for fs, count in unitData.FootprintCounts do
                 local size = MathCeil(fs * data.MinSeparationFraction / gridSize)

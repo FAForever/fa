@@ -1,0 +1,1 @@
+- Fix many aircraft gathering at the edge of the map when they move or patrol in formation. Formations of aircraft are now at most half as long as the map (#7617).
