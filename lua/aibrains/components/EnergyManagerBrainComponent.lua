@@ -121,10 +121,17 @@ EnergyManagerBrainComponent = ClassSimple {
         local enableRatio = fabricatorParameters.EnableRatio
         local enableStorage = fabricatorParameters.EnableStorage
 
+        local overflowFloorRatio = fabricatorParameters.OverflowFloorRatio
+        local overflowFloorStorage = fabricatorParameters.OverflowFloorStorage
+
         -- localize scope for better performance
         local pcall = pcall
         local TableSize = table.getsize
         local WaitTicks = WaitTicks
+        local TableGetn = table.getn
+        local MathMin = math.min
+        local IsAlly = IsAlly
+        local ArmyBrains = ArmyBrains
         local ok, msg
 
 
@@ -150,34 +157,78 @@ EnergyManagerBrainComponent = ClassSimple {
         local EnergyExcessUnitsDisabled = self.EnergyExcessUnitsDisabled
         local EnergyExcessUnitsEnabled = self.EnergyExcessUnitsEnabled
 
+        local army = self.Army
+        local lastShared = {}
+        local ticksBelowFloor, ticksFalling, ticksUntilRetry = 0, 0, 0
+        local lowestStored, lowestStoredBefore, ticksInWindow = 1e9, 1e9, 0
+
         while true do
 
             local energyStoredRatio = self:GetEconomyStoredRatio('ENERGY')
             local energyStored = self:GetEconomyStored('ENERGY')
 
-            local energyUsed = self:GetEconomyUsage('ENERGY')
-            local energyStorage = self:GetArmyStat('Economy_MaxStorage_Energy', 0).Value
-            -- Ally overflow leaves storage at `maxStorage - 1 tick excess resource needed`
-            -- So the minimum storage that overflow will leave us on is if all our energy comes from allies
-            -- In that case we will have `maxStorage - 1 tick energy income`, as overflow counts as income for our brain.
-            -- There is no way to see how much energy our brain gets as overflow.
-            local overflowStorageMin = energyStorage - energyUsed
             local energyTrend = self:GetEconomyTrend('ENERGY')
 
+            -- Overflow we get from allies is part of our income and can't be told apart, but the
+            -- engine caps each ally's cut at our free storage. While allies share, our storage
+            -- settles at `max - (usage - own production)`, and each fab we enable lowers it by the
+            -- fab's usage per tick
+            local receivingOverflow = false
+            for index = 1, TableGetn(ArmyBrains) do
+                if index ~= army and IsAlly(army, index) then
+                    local shared = ArmyBrains[index]:GetArmyStat('Economy_Shared_Energy', 0).Value
+                    local last = lastShared[index]
+                    if last and shared > last then
+                        receivingOverflow = true
+                    end
+                    lastShared[index] = shared
+                else
+                    lastShared[index] = nil
+                end
+            end
+
+            -- Overflow from an army that ticks after us arrives a tick late, so storage swings for
+            -- a while after a fab toggles. Its low point decides whether another fab fits
+            if energyStored < lowestStored then
+                lowestStored = energyStored
+            end
+            ticksInWindow = ticksInWindow + 1
+            if ticksInWindow >= 10 then
+                lowestStoredBefore, lowestStored, ticksInWindow = lowestStored, energyStored, 0
+            end
+            local recentLowestStored = MathMin(lowestStored, lowestStoredBefore)
+
+            local overflowFloor = MathMin(
+                self:GetArmyStat('Economy_MaxStorage_Energy', 0).Value * overflowFloorRatio, overflowFloorStorage
+            )
+            ticksBelowFloor = energyStored < overflowFloor and ticksBelowFloor + 1 or 0
+            ticksFalling = energyTrend < -1 and ticksFalling + 1 or 0
+
+            ticksUntilRetry = ticksUntilRetry - 1
+
+            local lowOnStorage = energyStoredRatio < disableRatio and energyStored < disableStorage
+            if receivingOverflow then
+                local overflowTooSmall = lowOnStorage and ticksFalling >= 10
+                if overflowTooSmall then
+                    -- a fab that allies can't supply drains storage each time we try it
+                    ticksUntilRetry = 100
+                end
+                lowOnStorage = overflowTooSmall
+                    or energyStored + energyTrend <= 0
+                    or ticksBelowFloor >= 3
+            end
+
             -- low on storage, start disabling them to fill our storages asap
-            if energyStoredRatio < disableRatio and energyStored < disableStorage and energyStored < overflowStorageMin * disableRatio
-                -- consuming more energy than our storage allows (if we're working off overflow), disable consumers
-                or overflowStorageMin < 0
-            then
+            if lowOnStorage then
+                -- storage takes a few ticks to show the effect of a disabled fab
+                ticksBelowFloor = 0
+
                 -- while we have units to disable
                 for id, unit in EnergyExcessUnitsEnabled do
                     if not unit:BeenDestroyed() then
 
                         local ecobp = unit.Blueprint.Economy
                         local energyConsumption = ecobp.MaintenanceConsumptionPerSecondEnergy
-
-                        -- if we disable this unit then the min storage will go above our current storage, which will cause flickering in the eco bar when we rely on overflow
-                        if overflowStorageMin > 0 and energyConsumption * 0.1 > overflowStorageMin then continue end
 
                         self.EnergyExcessConsumed = self.EnergyExcessConsumed - energyConsumption
                         self.EnergyExcessRequired = self.EnergyExcessRequired + energyConsumption
@@ -200,10 +251,10 @@ EnergyManagerBrainComponent = ClassSimple {
                 end
 
                 -- high on storage, enable units
-            elseif energyStoredRatio >= enableRatio or energyStored > enableStorage
-                -- When we're accumulating energy above the minimum storage from overflow, we may not be receiving overflow due to insufficient consumption
-                -- compare to -1 because of floating point errors
-                or energyStored >= overflowStorageMin and energyTrend >= -1
+                -- -1 for floating point errors
+            elseif energyTrend >= -1
+                and (receivingOverflow and ticksUntilRetry <= 0 or energyStoredRatio >= enableRatio)
+                or not receivingOverflow and energyStored > enableStorage
             then
                 -- while we have units to retrieve
                 for id, unit in EnergyExcessUnitsDisabled do
@@ -211,8 +262,9 @@ EnergyManagerBrainComponent = ClassSimple {
                         local ecobp = unit.Blueprint.Economy
                         local energyConsumption = ecobp.MaintenanceConsumptionPerSecondEnergy
 
-                        -- if we enable this unit then the min storage will go negative, which will cause flickering in the eco bar when we rely on overflow
-                        if energyConsumption * 0.1 > overflowStorageMin then continue end
+                        if receivingOverflow and recentLowestStored - energyConsumption * 0.1 < overflowFloor then
+                            continue
+                        end
 
                         self.EnergyExcessConsumed = self.EnergyExcessConsumed + energyConsumption
                         self.EnergyExcessRequired = self.EnergyExcessRequired - energyConsumption
