@@ -1,0 +1,1 @@
+- Fix mass fabricators staying off while energy storage is full, and stalling your energy when an ally's energy overflow shrinks. Fabricators that run on overflow now leave 15% of your energy storage (at most 15000), so that shields can turn back on after a stall (#7614).
