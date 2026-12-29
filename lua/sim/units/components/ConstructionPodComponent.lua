@@ -140,11 +140,15 @@ ConstructionPodComponent = ClassSimple {
         local definition = self.PodDefinitions[name]
         local location = self:GetPosition(definition.Bone)
         local pod = CreateUnitHPR(definition.UnitId, self.Army, location[1], location[2], location[3], 0, 0, 0) --[[@as TConstructionPodUnit]]
+        -- `SetParent` turns the toggle on, which sets `AutoRebuild`
+        local autoRebuild = self:GetPodSlot(name).AutoRebuild
         pod:SetParent(self, name)
         pod:SetCreator(self)
         self.Trash:Add(pod)
         self[name] = pod
-        pod:SetScriptBit(RebuildToggle, self:GetPodSlot(name).AutoRebuild)
+        if not autoRebuild then
+            pod:SetScriptBit(RebuildToggle, false)
+        end
         return pod
     end,
 

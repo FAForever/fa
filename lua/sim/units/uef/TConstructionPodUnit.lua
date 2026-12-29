@@ -5,6 +5,7 @@ local oldGetGuards = TConstructionUnit.GetGuards
 ---@field Pod string
 ---@field Parent? ConstructionPodUnit # Set by the `ConstructionPodComponent` of the unit that carries the drone
 ---@field guardCache table
+---@field rebuildDrone boolean # Caches script bit 1, the rebuild toggle. Mods' units rebuild the drone by it
 TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     Parent = nil,
 
@@ -17,9 +18,13 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     ---@param bit number
     OnScriptBitSet = function(self, bit)
         TConstructionUnit.OnScriptBitSet(self, bit)
-        local parent = self.Parent
-        if bit == 1 and parent then
-            parent:SetPodAutoRebuild(self.Pod, true)
+        if bit == 1 then
+            self.rebuildDrone = true
+            -- mods' units carry drones without `ConstructionPodComponent`
+            local parent = self.Parent
+            if parent.SetPodAutoRebuild then
+                parent:SetPodAutoRebuild(self.Pod, true)
+            end
         end
     end,
 
@@ -27,9 +32,13 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     ---@param bit number
     OnScriptBitClear = function(self, bit)
         TConstructionUnit.OnScriptBitClear(self, bit)
-        local parent = self.Parent
-        if bit == 1 and parent then
-            parent:SetPodAutoRebuild(self.Pod, false)
+        if bit == 1 then
+            self.rebuildDrone = false
+            -- mods' units carry drones without `ConstructionPodComponent`
+            local parent = self.Parent
+            if parent.SetPodAutoRebuild then
+                parent:SetPodAutoRebuild(self.Pod, false)
+            end
         end
     end,
 
@@ -48,6 +57,7 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     SetParent = function(self, parent, podName)
         self.Parent = parent
         self.Pod = podName
+        self:SetScriptBit('RULEUTC_WeaponToggle', true)
     end,
 
     ---@param self TConstructionPodUnit
@@ -172,7 +182,7 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     OnKilled = function(self, instigator, type, overkillRatio)
         local parent = self.Parent
         if parent then
-            parent:NotifyOfPodDeath(self.Pod)
+            parent:NotifyOfPodDeath(self.Pod, self.rebuildDrone)
             self.Parent = nil
         end
         TConstructionUnit.OnKilled(self, instigator, type, overkillRatio)
