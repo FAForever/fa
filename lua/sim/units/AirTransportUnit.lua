@@ -1,6 +1,7 @@
 local AirUnit = import("/lua/sim/units/airunit.lua").AirUnit
 local AirUnitOnCreate = AirUnit.OnCreate
 local AirUnitOnMotionHorzEventChange = AirUnit.OnMotionHorzEventChange
+local AirUnitOnGotFuel = AirUnit.OnGotFuel
 local AirUnitOnTransportAttach = AirUnit.OnTransportAttach
 local AirUnitOnTransportDetach = AirUnit.OnTransportDetach
 local AirUnitOnAttachedKilled = AirUnit.OnAttachedKilled
@@ -54,7 +55,7 @@ AirTransport = ClassUnit(AirUnit, BaseTransport) {
         -- unload is the signal that the engine uses to drop the units. We help the engine here a little bit by
         -- increasing the threshold at which the transport can start dropping the units
 
-        if new == 'Stopped' and (not self.Dead or IsDestroyed(self)) then
+        if new == 'Stopped' and not (self.Dead or IsDestroyed(self)) then
             local command = self:GetCommandQueue()[1]
             if UnloadCommands[command.commandType] then
                 local navigator = self:GetNavigator()
@@ -93,7 +94,13 @@ AirTransport = ClassUnit(AirUnit, BaseTransport) {
                 break
             end
         end
-        self:SetSpeedMult(1 - (totalweight / transportspeed))
+        self:SetFueledSpeedMult(1 - (totalweight / transportspeed))
+    end,
+
+    ---@param self AirTransport
+    OnGotFuel = function(self)
+        AirUnitOnGotFuel(self)
+        self:ReduceTransportSpeed()
     end,
 
     ---@param self AirTransport

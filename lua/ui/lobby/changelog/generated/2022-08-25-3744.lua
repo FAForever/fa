@@ -6,7 +6,7 @@ Changelog = {
     Version = 3744,
     Title = "Hotfix",
     Description = {
-        "# Game version 3744 (25th of August, 2022)",
+        "# Game version 3744 (August 25, 2022)",
         "",
         "The maintainers of Nomads have resolved the issues with tactical and strategical defenses! They should now work as intended again.",
         "",

@@ -113,7 +113,7 @@ end
 ---@param data table<string, boolean>
 Callbacks.SetStatByCallback = function(data, units)
     for stat, value in data do
-        if not type(value) == 'boolean' then
+        if type(value) ~= 'boolean' then
             WARN('SetStatByCallback: received non boolean value ' ..
                 tostring(value) .. ' for stat ' .. tostring(stat) .. '!')
             continue
@@ -139,8 +139,24 @@ Callbacks.AutoOvercharge = function(data, units)
     end
 end
 
+--- Rebuilds a dead drone of a `ConstructionPodComponent` unit, even if the drone's auto-rebuild is off
+---@see ConstructionPodComponent.RebuildPod
+---@param data { Unit: EntityId, Pod: string }
+Callbacks.RebuildConstructionPod = function(data, units)
+    local id = data.Unit
+    local name = data.Pod
+    if type(id) ~= 'string' then
+        return
+    end
+    local unit = SecureUnits(id)[1] --[[@as ConstructionPodUnit?]]
+    if unit and not unit.Dead and unit.PodDefinitions[name] then
+        unit:RebuildPod(name, true)
+    end
+end
+
 Callbacks.PersistFerry = function(data, units)
-    local transports = EntityCategoryFilterDown(CategoriesTransportation, SecureUnits(units))
+    units = SecureUnits(units)
+    local transports = EntityCategoryFilterDown(CategoriesTransportation, units)
     if TableEmpty(transports) then return end
     local start = data.route[1]
 
@@ -285,13 +301,16 @@ Callbacks.PingGroupClick = import("/lua/simpinggroup.lua").OnClickCallback
 ---@param target? Unit
 ---@return boolean
 function IsInvalidAssist(unit, target)
-    if target and target.EntityId == unit.EntityId then
-        return true
-    elseif not target or not target:GetGuardedUnit() then
-        return false
-    else
-        return IsInvalidAssist(unit, target:GetGuardedUnit())
+    local visited = {}
+    while target do
+        -- a cycle further down the chain that doesn't include the unit is invalid too, and would never end
+        if target.EntityId == unit.EntityId or visited[target.EntityId] then
+            return true
+        end
+        visited[target.EntityId] = true
+        target = target:GetGuardedUnit()
     end
+    return false
 end
 
 --- Detect and fix a simulation freeze by clearing the command queue of all factories that take part in a cycle
@@ -315,7 +334,10 @@ end
 ---@param units Unit[]
 Callbacks.AttackMove = function(data, units)
     -- exclude structures as they can't move and there is no sim command to issue attack move rally points for factories
-    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, units)
+    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, SecureUnits(units))
+    if TableEmpty(allNonStructures) then
+        return
+    end
 
     -- Verify that the user manually clicked to issue the command, and use that position.
     -- assume all units in the selection were given the same order, so we only need to check one unit
@@ -529,7 +551,7 @@ Callbacks.SelectHighestEngineerAndAssist = function(data, selection)
         if not target or not target.Army then return end
         if not OkayToMessWithArmy(target.Army) then return end
 
-        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, selection)
+        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, SecureUnits(selection))
         IssueClearCommands(noACU)
         IssueGuard(noACU, target)
     end

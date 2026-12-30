@@ -6,11 +6,11 @@ Changelog = {
     Version = 3716,
     Title = "Hotfix",
     Description = {
-        "# Hotfix 3716 (12 September, 2020)",
+        "# Game version 3716 (September 12, 2020)",
         "",
         "- Fixed cybran arty explosion when hitting shields",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- keyser"
     }

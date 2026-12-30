@@ -1,0 +1,1 @@
+- Fix engineers, Hives, and Kennels paying the price of a finished enhancement while they repair the unit (#7501).

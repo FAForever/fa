@@ -50,7 +50,7 @@ function CreateDefaultBuildBeams(builder, unitBeingBuilt, buildEffectBones, buil
 
     -- allocation of entity
     local beamEndBuilder = builder.UEFBuildProjectile
-    if not beamEndBuilder then
+    if IsDestroyed(beamEndBuilder) then
         beamEndBuilder = EntityCreateProjectile(unitBeingBuilt, '/effects/entities/UEFBuild/UEFBuild01_proj.bp', 0, 0, 0, nil, nil, nil)
         builder.UEFBuildProjectile = beamEndBuilder
         TrashBagAdd(builder.Trash, beamEndBuilder)
@@ -105,7 +105,7 @@ function CreateUEFBuildSliceBeams(builder, unitBeingBuilt, buildEffectBones, bui
 
     -- create a projectile for the end of build effect and warp it to the unit
     local beamEndBuilder = builder.UEFBuildProjectile
-    if not beamEndBuilder then
+    if IsDestroyed(beamEndBuilder) then
         beamEndBuilder = EntityCreateProjectile(unitBeingBuilt, '/effects/entities/UEFBuild/UEFBuild01_proj.bp', 0, 0, 0, nil, nil, nil)
         builder.UEFBuildProjectile = beamEndBuilder
         TrashBagAdd(builder.Trash, beamEndBuilder)
@@ -284,7 +284,7 @@ function CreateUEFCommanderBuildSliceBeams(builder, unitBeingBuilt, buildEffectB
 
     -- create a projectiles for the end of build effect and warp it to the unit
     local beamEndBuilder = builder.UEFBuildProjectile
-    if not beamEndBuilder then
+    if IsDestroyed(beamEndBuilder) then
         beamEndBuilder = EntityCreateProjectile(unitBeingBuilt, '/effects/entities/UEFBuild/UEFBuild01_proj.bp', 0, 0, 0, nil, nil, nil)
         builder.UEFBuildProjectile = beamEndBuilder
         TrashBagAdd(builder.Trash, beamEndBuilder)
@@ -292,7 +292,7 @@ function CreateUEFCommanderBuildSliceBeams(builder, unitBeingBuilt, buildEffectB
 
     -- second beam for the commander
     local beamEndBuilder2 = builder.UEFBuildProjectile2
-    if not beamEndBuilder2 then
+    if IsDestroyed(beamEndBuilder2) then
         beamEndBuilder2 = EntityCreateProjectile(unitBeingBuilt, '/effects/entities/UEFBuild/UEFBuild01_proj.bp', 0, 0, 0, nil, nil, nil)
         builder.UEFBuildProjectile2 = beamEndBuilder2
         TrashBagAdd(builder.Trash, beamEndBuilder2)

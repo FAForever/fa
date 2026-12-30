@@ -366,7 +366,7 @@ function AppendSetToSelection(name)
 
         -- select them together
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -390,7 +390,7 @@ function AppendSelectionToSet(name)
 
         -- turn that into the new selection set
         AddSelectionSet(name, aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -415,7 +415,7 @@ function CombineSelectionAndSet(name)
         -- turn that into the new selection set and select it
         AddSelectionSet(name, aSelectedUnits)
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 

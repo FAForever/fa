@@ -19,6 +19,7 @@ local Damage = Damage
 local Random = Random
 local IsAlly = IsAlly
 local ForkThread = ForkThread
+local GetGameTick = GetGameTick
 local DamageArea = DamageArea
 local IsDestroyed = IsDestroyed
 local CreateSplat = CreateSplat
@@ -26,6 +27,7 @@ local CreateEmitterAtBone = CreateEmitterAtBone
 local CreateEmitterAtEntity = CreateEmitterAtEntity
 local EntityCategoryContains = EntityCategoryContains
 
+local ApplyStun = import("/lua/utilities.lua").ApplyStun
 local DebugProjectileComponent = import("/lua/sim/projectiles/components/debugprojectilecomponent.lua").DebugProjectileComponent
 
 local ProjectileMethods = moho.projectile_methods
@@ -682,7 +684,9 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
                             radius,
                             damage,
                             damageType,
-                            damageFriendly
+                            damageFriendly,
+                            nil, -- damageSelf
+                            GetGameTick()
                         )
                     end
                 end
@@ -725,7 +729,8 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
                             DoTPulses,
                             (DoTTime / (DoTPulses)),
                             damage,
-                            damageType
+                            damageType,
+                            GetGameTick()
                         )
                     end
                 end
@@ -778,6 +783,9 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
                             -- This is a single target buff
                             target:AddBuff(v)
                         end
+                    elseif v.BuffType == 'STUN' and v.Radius and v.Radius > 0 then
+                        -- the stun doesn't need the launcher, which may be destroyed by now
+                        ApplyStun(self, v)
                     end
                 end
             end
@@ -786,8 +794,8 @@ Projectile = ClassProjectile(ProjectileMethods, DebugProjectileComponent) {
 
     --- Called by Lua to determine whether the projectile should be destroyed
     ---@param self Projectile
-    ---@param targetType string
-    ---@param targetEntity Unit | Prop
+    ---@param targetType ImpactType
+    ---@param targetEntity? Unit | Shield | Prop # nil if hitting terrain
     OnImpactDestroy = function(self, targetType, targetEntity)
         if self.DestroyOnImpact or
             (not targetEntity) or
@@ -1064,8 +1072,8 @@ DummyProjectile = ClassDummyProjectile(ProjectileMethods) {
     end,
 
     ---@param self DummyProjectile
-    ---@param targetType string
-    ---@param targetEntity Unit | Prop
+    ---@param targetType ImpactType
+    ---@param targetEntity? Unit | Shield | Prop # nil if hitting terrain
     OnImpact = function(self, targetType, targetEntity)
         self:Destroy()
     end,

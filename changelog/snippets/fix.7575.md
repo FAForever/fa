@@ -1,0 +1,1 @@
+- Fix the ground gun of the Bouncer staying off when an aircraft disappears while the anti-air gun reloads (#7575).

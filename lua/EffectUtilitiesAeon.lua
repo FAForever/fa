@@ -283,8 +283,8 @@ function CreateAeonFactoryBuildingEffects(builder, unitBeingBuilt, buildEffectBo
     -- -- Hold up for orientation to receive an update
     WaitTicks(2)
 
-    -- always check after a wait
-    if (not unitBeingBuilt) or unitBeingBuilt.Dead then
+    -- always check after a wait. The effects of a unit that is finished by now would stay at the factory
+    if (not unitBeingBuilt) or unitBeingBuilt.Dead or UnitGetFractionComplete(unitBeingBuilt) >= 1 then
         return
     end
 

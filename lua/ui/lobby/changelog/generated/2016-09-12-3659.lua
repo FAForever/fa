@@ -6,8 +6,8 @@ Changelog = {
     Version = 3659,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3659 (September 12th, 2016)",
+        "# Game version 3659 (September 12, 2016)",
         "",
-        "- Fixed UEF T2 Naval Support Factory HP typo 900 → 9000"
+        "- Fixed UEF T2 Naval Support Factory HP typo 900 -> 9000"
     }
 }

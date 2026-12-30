@@ -66,7 +66,7 @@ SBOOhwalliStategicBomb01 = ClassProjectile(SOhwalliStrategicBombProjectile) {
         DamageArea(instigator, position, 0.9 * radius, 1, 'TreeFire', true, true)
 
         -- disintegrate props when the delayed damage pulse lands
-        WaitTicks(27)
+        WaitTicks(26)
         DamageArea(instigator, position, 0.4 * radius, 1, 'Disintegrate', true, true)
     end,
 }

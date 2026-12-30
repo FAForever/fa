@@ -6,7 +6,7 @@ Changelog = {
     Version = 3826,
     Title = "Hotfix",
     Description = {
-        "# Game version 3826 (16th of August 2025)",
+        "# Game version 3826 (August 16, 2025)",
         "",
         "Fix an edge case where announcements would break cinematic mode. This caused coop missions to hang.",
         "",

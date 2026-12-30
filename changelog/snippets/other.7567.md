@@ -1,0 +1,1 @@
+- The changelog in the lobby opens at the patch that was shown last (#7567).

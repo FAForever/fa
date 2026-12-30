@@ -1,0 +1,1 @@
+- Fix upgrades of the Cybran and Seraphim ACU and the UEF SACU that hid other upgrades, or stayed visible after their removal (#7517).

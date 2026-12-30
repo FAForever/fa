@@ -6,7 +6,7 @@ Changelog = {
     Version = 3816,
     Title = "Hotfix",
     Description = {
-        "# Game version 3816 (10th of December, 2024)",
+        "# Game version 3816 (December 10, 2024)",
         "",
         "This hotfix primarily fixes the bug that rating and divisions were not displayed in matchmaker games.",
         "",
@@ -19,7 +19,7 @@ Changelog = {
         "- (#6568) Vulthoo have been underperforming after their rework. Their biggest weak point was the excessive amount of build time required",
         "  which made it impractical to make them in the earlier stages of tech 2 especially.",
         "  - Vulthoo:",
-        "    - BuildTime: 3300 --> 2700",
+        "    - BuildTime: 3300 -> 2700",
         "",
         "## Bug fixes",
         "",

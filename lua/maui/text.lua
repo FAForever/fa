@@ -144,7 +144,7 @@ Text = ClassUI(moho.text_methods, Control) {
 }
 
 -- Given line widths, break text in to strings that will fit each line, based completely on characters
--- and ignoring spaces (ie words may be broken up in the middle)
+-- and ignoring spaces (ie words may be broken up in the middle). Line feeds start a new line
 function FitText(text, lineWidth, advanceFunction)
     local lineWidthFunc
     if type(lineWidth) == 'number' then
@@ -159,8 +159,12 @@ function FitText(text, lineWidth, advanceFunction)
     local curLine = 1
     local textLen = STR_Utf8Len(text)
     local lineStartChar = 1
-    if textLen > 1 then
-        for ch = 2, textLen do
+    for ch = 1, textLen do
+        if STR_Utf8SubString(text, ch, 1) == "\n" then
+            result[curLine] = STR_Utf8SubString(text, lineStartChar, ch - lineStartChar)
+            curLine = curLine + 1
+            lineStartChar = ch + 1
+        elseif ch > lineStartChar then
             local sub = STR_Utf8SubString(text, lineStartChar, (ch + 1) - lineStartChar)
             if math.ceil(advanceFunction(sub)) >= lineWidthFunc(curLine) then
                 result[curLine] = STR_Utf8SubString(text, lineStartChar, ch - lineStartChar)
@@ -168,10 +172,10 @@ function FitText(text, lineWidth, advanceFunction)
                 lineStartChar = ch
             end
         end
-        if lineStartChar < textLen then
-            result[curLine] = STR_Utf8SubString(text, lineStartChar, textLen + 1 - lineStartChar)
-        end
-    else
+    end
+    if lineStartChar <= textLen then
+        result[curLine] = STR_Utf8SubString(text, lineStartChar, textLen + 1 - lineStartChar)
+    elseif curLine == 1 then
         result[1] = text
     end
 

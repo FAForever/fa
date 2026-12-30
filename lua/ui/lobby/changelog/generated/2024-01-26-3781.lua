@@ -6,7 +6,9 @@ Changelog = {
     Version = 3781,
     Title = "Hotfix",
     Description = {
-        "## Bug Fixes",
+        "# Game version 3781 (January 26, 2024)",
+        "",
+        "## Bug fixes",
         "",
         "- (37cf2708) Fix the Easy AI not working (again)",
         "",

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3746,
     Title = "Hotfix",
     Description = {
-        "# Game version 3746 (6th of November, 2022)",
+        "# Game version 3746 (November 6, 2022)",
         "",
         "I'd like to show my appreciation to those that made a friendly report on what was broken. We tackled the majority of the issues, with the",
         "exception of the resource button in the diplomacy tab. We disabled that for now.",

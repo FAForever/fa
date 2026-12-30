@@ -6,9 +6,9 @@ Changelog = {
     Version = 3764,
     Title = "Hotfix",
     Description = {
-        "# Game version 3764 (29th of July, 2023)",
+        "# Game version 3764 (July 29, 2023)",
         "",
-        "See the patch notes of 3762 and 3758 for the full patch notes.",
+        "See the patch notes of 3763, 3762, 3761 and 3758 for the full patch notes.",
         "",
         "With thanks to all those that took the time to report issues and participate in feedback sessions,",
         "",

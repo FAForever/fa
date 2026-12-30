@@ -21,7 +21,7 @@
 --**********************************************************************************
 
 local AmphibiousLandUnit = import("/lua/sim/units/amphibiouslandunit.lua").AmphibiousLandUnit
-local AmphibiousLandUnitOnLayerChange = AmphibiousLandUnit
+local AmphibiousLandUnitOnLayerChange = AmphibiousLandUnit.OnLayerChange
 
 ---@class SlowAmphibiousLandUnit : AmphibiousLandUnit
 SlowAmphibiousLandUnit = ClassUnit(AmphibiousLandUnit) {

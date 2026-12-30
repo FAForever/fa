@@ -1,0 +1,1 @@
+- Offer two choices for Interface text, MSDF fonts and Original, and list it under Interface (#7491).

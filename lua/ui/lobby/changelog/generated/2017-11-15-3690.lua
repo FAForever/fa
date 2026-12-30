@@ -6,13 +6,13 @@ Changelog = {
     Version = 3690,
     Title = "Hotfix",
     Description = {
-        "# Patch 3690 (15th November 2017)",
+        "# Game version 3690 (November 15, 2017)",
         "",
-        "### Bugs",
+        "## Bugs",
         "",
         "- Fixed a word wrap bug that caused missing characters in tooltips and chat, and allowed certain chat messages to crash the game.",
         "",
-        "###Contributors",
+        "## Contributors",
         "",
         "- MrNukealizer"
     }

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3815,
     Title = "Hotfix",
     Description = {
-        "# Game version 3815 (29th of November, 2024)",
+        "# Game version 3815 (November 29, 2024)",
         "",
         "Fix the autolobby messing with the expected server state. We hope the autolobby functions as expected now.",
         "",

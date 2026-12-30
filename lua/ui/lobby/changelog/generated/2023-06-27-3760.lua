@@ -6,7 +6,7 @@ Changelog = {
     Version = 3760,
     Title = "Hotfix",
     Description = {
-        "# Game version 3760 (27th of June, 2023)",
+        "# Game version 3760 (June 27, 2023)",
         "",
         "See the patch notes of 3758 for all the details of the second development iteration.",
         "",

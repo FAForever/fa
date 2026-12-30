@@ -1,0 +1,1 @@
+- Configure CodeRabbit to review with the guides for coding agents, and stop it from reporting valid FA Lua as syntax errors (#7604).

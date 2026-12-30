@@ -29,6 +29,7 @@ UAB4201 = ClassUnit(AStructureUnit) {
                      --CreateRotator(unit, bone, axis, [goal], [speed], [accel], [goalspeed])
                     if not rotatorManipulator then
                         rotatorManipulator = CreateRotator(unit, 'Dome', 'z', 20, 40, 40, 40)
+                        self.RotatorManipulator = rotatorManipulator
                         rotatorManipulator:SetGoal(45)
                         self.RotatorManipulatorCounter = 1
                     else

@@ -102,7 +102,7 @@ UnitsAreInArmy = function(units, army)
     local ua
     for _, unit in units do
         ua = unit:GetArmy()
-        if not army == ua then
+        if army ~= ua then
             return false, ua
         end
     end

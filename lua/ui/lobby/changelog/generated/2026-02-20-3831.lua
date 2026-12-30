@@ -6,7 +6,7 @@ Changelog = {
     Version = 3831,
     Title = "Hotfix",
     Description = {
-        "# Game version 3831 (20th of February 2026)",
+        "# Game version 3831 (February 20, 2026)",
         "",
         "We had to fix some important bugs. Most notably manual OC works again now.",
         "",

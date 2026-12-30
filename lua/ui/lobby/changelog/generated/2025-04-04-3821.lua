@@ -6,7 +6,7 @@ Changelog = {
     Version = 3821,
     Title = "Hotfix",
     Description = {
-        "# Game version 3821 (4th of April 2025)",
+        "# Game version 3821 (April 4, 2025)",
         "",
         "This release ends the april fools event that introduced the donut texture on Czars and ACU tombstones.",
         "",

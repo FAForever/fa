@@ -230,17 +230,6 @@ UEL0001 = ClassUnit(ACUUnit, ConstructionPodComponent) {
     end,
 
     ---@param self UEL0001
-    ---@param name string
-    ---@param rebuildDrone? boolean
-    NotifyOfPodDeath = function(self, name, rebuildDrone)
-        ConstructionPodComponent.NotifyOfPodDeath(self, name, rebuildDrone)
-        -- the drone's enhancement stays only while the drone is rebuilt
-        if not rebuildDrone and not self.Dead and self:GetPodSlot(name).Enabled then
-            self:CreateEnhancement(name .. 'Remove')
-        end
-    end,
-
-    ---@param self UEL0001
     ---@param bone Bone
     ---@param attachee Unit
     OnTransportAttach = function(self, bone, attachee)
@@ -566,19 +555,15 @@ UEL0001 = ClassUnit(ACUUnit, ConstructionPodComponent) {
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
         if not bp then return end
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
 
     end,
 
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     -- Tactical Missile Launcher

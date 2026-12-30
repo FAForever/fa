@@ -6,12 +6,12 @@ Changelog = {
     Version = 3717,
     Title = "Hotfix",
     Description = {
-        "# Hotfix 3717 (13 September, 2020)",
+        "# Game version 3717 (September 13, 2020)",
         "",
         "- Fixed coop not working",
         "- Fixed all games being unrated",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- KionX",
         "- Askaholic"

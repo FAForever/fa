@@ -7,6 +7,12 @@
 -- **  Copyright © 2006 Gas Powered Games, Inc.  All rights reserved.
 -- ****************************************************************************
 
+---@class TooltipInfo
+---@field title UnlocalizedString # Title text of the tooltip.
+---@field description UnlocalizedString # Body text of the tooltip.
+---@field keyID? string # Which key action to display the current keybind for in the title text of the tooltip.
+
+---@type table<string, TooltipInfo>
 Tooltips = {
     -- *******************
     -- ** Orders Strings
@@ -428,6 +434,14 @@ Tooltips = {
     drone_rebuild = {
         title = "<LOC tooltipui0690>Drone Auto-Rebuild",
         description = "<LOC tooltipui0691>Toggle if this drone rebuilds upon death",
+    },
+    drone_rebuilding = {
+        title = "<LOC tooltipui0804>Rebuilding Drone",
+        description = "<LOC tooltipui0805>This drone is being rebuilt",
+    },
+    drone_rebuild_paused = {
+        title = "<LOC tooltipui0802>Rebuild Drone",
+        description = "<LOC tooltipui0803>Rebuild this drone, whose auto-rebuild is off",
     },
 
     -- **********************
@@ -871,7 +885,7 @@ Tooltips = {
     },
     options_interface_text = {
         title = "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text",
-        description = "<LOC OPTIONS_INTERFACE_TEXT_DESCRIPTION>Smooth draws interface text from distance-field atlases, sharp at any size. Original draws it with the Windows glyphs, as the original game does. Small text original keeps text with a font size under 13 on the Windows glyphs.",
+        description = "<LOC OPTIONS_INTERFACE_TEXT_DESCRIPTION>MSDF fonts is a modern scalable font renderer built on multi-channel signed distance fields: text stays sharp at any size and interface scale. Original draws text with the Windows glyphs, as the original game does.",
     },
     options_selectedlanguage = {
         title = "<LOC OPTIONS_0007>Language selection",
@@ -1362,10 +1376,12 @@ Tooltips = {
     options_Pause = {
         title = "<LOC tooltipui0066>Pause",
         description = "",
+        keyID = 'pause'
     },
     options_Play = {
         title = "<LOC tooltipui0098>Play",
         description = "",
+        keyID = 'pause'
     },
 
     -- **********************
@@ -1454,10 +1470,12 @@ Tooltips = {
     construction_infinite = {
         title = "<LOC tooltipui0443>Infinite Build",
         description = "<LOC tooltipui0444>Toggle the infinite construction of the current queue",
+        keyID = "toggle_repeat_build",
     },
     construction_pause = {
         title = "<LOC tooltipui0445>Pause Construction",
         description = "<LOC tooltipui0446>[Pause/Unpause] the current construction order",
+        keyID = "pause_unit",
     },
 
 
@@ -1692,7 +1710,7 @@ Tooltips = {
     },
     mfd_defense = {
         title = "<LOC tooltipui0078>Player Colors",
-        description = "<LOC tooltipui0636>Toggle unit coloring between player and allegiance colors:\nYour Units\nAllied Units\nNeutral Units\nEnemy Units",
+        description = "<LOC tooltipui0636>Toggle unit coloring between player and allegiance colors (Right click to customize team colors and options):\nYour Units\nAllied Units\nNeutral Units\nEnemy Units",
         keyID = "tog_defense",
     },
     mfd_economy = {

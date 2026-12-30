@@ -6,7 +6,7 @@ Changelog = {
     Version = 3719,
     Title = "Hotfix",
     Description = {
-        "# Hotfix 3719 (2 December, 2020)",
+        "# Game version 3719 (December 2, 2020)",
         "",
         "- Reverted previous change breaking Sorian AI"
     }

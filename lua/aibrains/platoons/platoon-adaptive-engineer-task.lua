@@ -48,6 +48,10 @@ AIPlatoonEngineerBehavior = Class(AIPlatoon) {
                 self.eng = eng
                 break
             end
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not self.eng then
+                return
+            end
             local blueprints = AIBuildStructures.GetBuildableUnitId(aiBrain, self.eng, categories.MASSEXTRACTION * categories.STRUCTURE)
             local whatToBuild = blueprints[1]
             self.ExtractorBuildID = whatToBuild
@@ -78,13 +82,17 @@ AIPlatoonEngineerBehavior = Class(AIPlatoon) {
             self.LastActive = GetGameTimeSeconds()
             -- how should we handle multipleself.engineers?
             local unit = self:GetPlatoonUnits()[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
             local engPos = unit:GetPosition()
             if data.PreAllocatedTask then
                 self:LogDebug(string.format('PreAllocatedTask detected, task is '..tostring(data.Task)))
                 if data.Task == 'Reclaim' then
                     local plat = aiBrain:MakePlatoon('', '')
                     aiBrain:AssignUnitToPlatoon(plat, unit, 'support', 'None')
-                    import("/lua/aibrains/platoons/platoon-adaptive-reclaim.lua").AssignToUnitsMachine({ }, self, self:GetPlatoonUnits())
+                    import("/lua/aibrains/platoons/platoon-adaptive-reclaim.lua").AssignToUnitsMachine({ }, plat, { unit })
                     return
                 elseif data.Task == 'ReclaimStructure' then
                     local radius = aiBrain.BuilderManagers[data.LocationType].EngineerManager.Radius
@@ -520,6 +528,10 @@ AIPlatoonEngineerBehavior = Class(AIPlatoon) {
         Main = function(self)
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
 
             local engPos = eng:GetPosition()

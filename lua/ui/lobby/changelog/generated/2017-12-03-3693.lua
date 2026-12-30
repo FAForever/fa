@@ -6,13 +6,13 @@ Changelog = {
     Version = 3693,
     Title = "Hotfix",
     Description = {
-        "# Patch 3693 (3rd December, 2017)",
+        "# Game version 3693 (December 3, 2017)",
         "",
-        "### Lobby",
+        "## Lobby",
         "",
         "- Fixed the lobby changelog appearing every time",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- IceDreamer"
     }

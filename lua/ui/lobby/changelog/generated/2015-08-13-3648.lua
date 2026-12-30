@@ -6,14 +6,14 @@ Changelog = {
     Version = 3648,
     Title = "Hotfix",
     Description = {
-        "# Patch 3648 (August 13, 2015)",
+        "# Game version 3648 (August 13, 2015)",
         "",
-        "### Bugs",
+        "## Bugs",
         "",
         "- ASF no longer have issues gaining targets when just given move orders",
         "- Satellite works with 'no-air' restriction again",
         "",
-        "### Enhancements",
+        "## Enhancements",
         "",
         "- Remove 'no sc1 units' restriction that would make the game unplayable"
     }

@@ -27,6 +27,7 @@ function CAiBrain:AssignThreatAtPosition(position, threat, decay, threatType)
 end
 
 --- Assigns units to a platoon
+---@see moho.platoon_methods.OnUnitsAddedToPlatoon # Called when units are added
 ---@param platoon moho.platoon_methods | string Either a reference to a platoon, or the unique name of the platoon
 ---@param units Unit[]
 ---@param squad PlatoonSquadType
@@ -80,6 +81,7 @@ function CAiBrain:CheckBlockingTerrain(attackPosition, targetPosition, arcType)
 end
 
 --- Spawns a resource building near the given position, used for spawning the prebuild base
+---@see moho.aibrain_methods.OnUnitCapLimitReached # Called when the army is at its unit cap
 ---@param blueprintID string
 ---@param posX number
 ---@param posY number
@@ -88,6 +90,7 @@ function CAiBrain:CreateResourceBuildingNearest(blueprintID, posX, posY)
 end
 
 --- Spawns a structure near the given position, used for spawning the prebuild base
+---@see moho.aibrain_methods.OnUnitCapLimitReached # Called when the army is at its unit cap
 ---@param blueprintID string
 ---@param posX number
 ---@param posY number
@@ -270,7 +273,7 @@ end
 --- | 'DamageStats_TotalDamageDealt'
 
 --- Return a blueprint stat filtered by category.
----@see CAiBrain:GetArmyStat(...) for army related statistics
+---@see moho.aibrain_methods.GetArmyStat # For army related statistics
 ---@param statName AIBrainBlueprintStatUnits | AIBrainBlueprintStatEnemies | AIBrainBlueprintStatEconomy | AIBrainBlueprintStatDamage
 ---@param category EntityCategory 's category, example: categories.TECH2 .
 ---@return number
@@ -290,7 +293,9 @@ end
 function CAiBrain:GetCurrentUnits(category)
 end
 
---- Returns current income per tick of the resouce.
+--- Returns the last tick's per-tick income of the resource, including what `GiveResource` added and overflow received from allies
+---@see moho.aibrain_methods.GiveResource
+---@see moho.aibrain_methods.SetResourceSharing
 ---@param resource 'ENERGY'|'MASS'
 ---@return number
 function CAiBrain:GetEconomyIncome(resource)
@@ -303,7 +308,10 @@ end
 function CAiBrain:GetEconomyRequested(resource)
 end
 
---- Return current resource amout in storage.
+--- Returns the amount of the resource in storage. It is 0 on the first ticks of a game, until storage fills on ticks 2 and 3
+---
+--- Max storage is `GetArmyStat('Economy_MaxStorage_Mass', 0).Value` (`_Energy` for energy)
+---@see moho.aibrain_methods.GetArmyStat
 ---@param resource 'ENERGY'|'MASS'
 ---@return number
 function CAiBrain:GetEconomyStored(resource)
@@ -315,14 +323,13 @@ end
 function CAiBrain:GetEconomyStoredRatio(resource)
 end
 
---- Returns the relative resource income. (production - usage)
+--- Returns the last tick's per-tick income minus usage of the resource
 ---@param resource 'ENERGY'|'MASS'
 ---@return number  (0.1 = 1)
 function CAiBrain:GetEconomyTrend(resource)
 end
 
---- Returns current resource usage.
--- When stalling, this number is same as the current income.
+--- Returns the last tick's per-tick usage of the resource. When stalling, it is the same as the income
 ---@param resource ResourceType
 ---@return number
 function CAiBrain:GetEconomyUsage(resource)
@@ -353,12 +360,30 @@ end
 function CAiBrain:GetHighestThreatPosition(ring, restriction, threatType, armyIndex)
 end
 
---- Returns a list of units that match the categories.
+--[[
+The engine checks each unit, but adds the ones that pass back into the set it reads from, which
+already holds them, so the checks have no effect
+
+local units = army:GetUnits(category)
+for _, unit in units do
+    if not (unit:IsDead() or unit:DestroyQueued())
+        and not (requireBuilt and unit:IsBeingBuilt())
+        and not (needToBeIdle and not unit:IsIdleState())
+    then
+        units:Add(unit)
+    end
+end
+return units
+]]
+
+--- Returns every unit of the army that matches the categories. Units that are killed, destroyed this
+--- tick, being built or busy are included until the engine deletes them at the end of the tick they
+--- are destroyed in.
 ---
 --- This function does **not** take into account intel.
 ---@param category EntityCategory
----@param needToBeIdle boolean
----@param requireBuilt? boolean # Appears to be not functional
+---@param needToBeIdle boolean # Not functional, due to the engine bug above
+---@param requireBuilt? boolean # Defaults to `true`. Not functional, due to the engine bug above
 ---@return Unit[]
 function CAiBrain:GetListOfUnits(category, needToBeIdle, requireBuilt)
 end
@@ -470,7 +495,12 @@ end
 function CAiBrain:GetUnitsAroundPoint(category, position, radius, alliance)
 end
 
---- Gives resources to brain. They appear in its storage and income stats on the next tick
+--- Adds the amount to this tick's income of the resource, not to storage, so `GetEconomyStored` and `GetEconomyIncome` show it on the next tick. Several gives in one tick can't read storage to see what was already given
+---
+--- Storage is capped after income is added and usage subtracted, so a negative trend leaves room for more than max minus stored. Anything above max storage is lost, or shared with allies
+---@see moho.aibrain_methods.GetEconomyStored
+---@see moho.aibrain_methods.GetEconomyIncome
+---@see moho.aibrain_methods.SetResourceSharing
 ---@param type ResourceType
 ---@param amount number
 function CAiBrain:GiveResource(type, amount)
@@ -500,6 +530,7 @@ end
 ---@see moho.aibrain_methods.GetPlatoonsList # To get all platoons
 ---@see moho.aibrain_methods.GetPlatoonUniquelyNamed # To get platoon by a unique name.
 ---@see moho.platoon_methods.UniquelyNamePlatoon # To set platoon's unique name.
+---@see moho.platoon_methods.OnCreate # Called on the new platoon
 ---@param name string # Name of the platoon. Can be shared by more platoons.
 ---@param aiPlan string # plan to follow for this platoon or `''`, the function for the plan is in '/lua/platoon.lua'.
 ---@return Platoon
@@ -561,6 +592,7 @@ end
 ---| "Equal"
 
 --- Creates a new stat trigger.
+---@see moho.aibrain_methods.OnStatsTrigger # Called when all conditions of the trigger are met
 ---@param statName AIBrainBlueprintStatUnits | AIBrainBlueprintStatEnemies | AIBrainBlueprintStatEconomy | AIBrainBlueprintStatDamage # army's stat
 ---@param triggerName string # unique name of the trigger. See `RemoveArmyStatsTrigger` to remove occupied names.
 ---@param compareType ComparatorString # available types: `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual`, `Equal`
@@ -585,7 +617,12 @@ end
 function CAiBrain:SetGreaterOf(statname, val)
 end
 
---- Set if the brain should share resources to the allies.
+--- Sets whether the brain shares its overflow with allies instead of losing it
+---
+--- Each economy tick adds income and subtracts usage, then caps storage at max storage. What is above the cap is split equally among allies with free storage. When an ally has no room for its full share, the rest is split equally among the allies after it in army order
+---
+--- An army's overflow adds up in its `Economy_Shared_Mass` / `Economy_Shared_Energy` stats, and allies see what they receive in their income. Armies tick in army order, so overflow from a later army reaches an earlier one on the next tick
+---@see moho.aibrain_methods.GetEconomyIncome
 ---@param bool boolean
 function CAiBrain:SetResourceSharing(bool)
 end
@@ -596,19 +633,90 @@ end
 function CAiBrain:SetUpAttackVectorsToArmy(category)
 end
 
---- Removes resources from brain.
+--- Takes the amount from storage right away, never more than is stored. Several takes in one tick each take from what the previous one left
 ---@param type ResourceType
 ---@param amount number # how much to take.
 ---@return number # actual amount taken
 function CAiBrain:TakeResource(type, amount)
 end
 
---- Called by the engine when a unit fails unit transfer due to issues other than unit cap.
----@type fun(self: moho.aibrain_methods)
+--- Called by the engine when a command source leaves the game and the army has no command sources left.
+--- The army stays in play while it has a command source, including one added with `SetCommandSource`.
+--- Removing the last command source with `SetCommandSource` doesn't call this
+---@see SetCommandSource # Adds or removes command sources of an army
+---@type nil | fun(self: AIBrain)
+CAiBrain.AbandonedByPlayer = nil
+
+--- Called by the engine after an AI army's brain is created, with the army's plan or `"None"`
+---@type nil | fun(self: AIBrain, planName: string)
+CAiBrain.OnCreateAI = nil
+
+--- Called by the engine after a human army's brain is created, with the army's plan or `"None"`
+---@type nil | fun(self: AIBrain, planName: string)
+CAiBrain.OnCreateHuman = nil
+
+--- Called by the engine when a unit fails unit transfer due to issues other than unit cap
+---@see ChangeUnitArmy # Transfers a unit
+---@type nil | fun(self: AIBrain)
 CAiBrain.OnFailedUnitTransfer = nil
 
---- Called by the engine when a unit fails to create due to unit cap.
----@type fun(self: moho.aibrain_methods)
+--- Called by the engine when the army gains or loses a kind of intel on a blip
+---@type nil | fun(self: AIBrain, blip: Blip, reconType: ReconTypes, val: boolean)
+CAiBrain.OnIntelChange = nil
+
+--- Called by the engine when the user state sends the `PlayBusyStagingPlatformsVO` info pair for a unit of the army,
+--- to play the voice-over that all air staging platforms are busy.
+--- `IssueDockCommand` sends it when the army has air staging platforms but none has a free slot
+---@see IssueDockCommand # Sends the info pair
+---@see UserUnit.ProcessInfo # Sends any info pair
+---@type nil | fun(self: AIBrain)
+CAiBrain.OnPlayBusyStagingPlatformsVO = nil
+
+--- Called by the engine when the user state sends the `PlayNoStagingPlatformsVO` info pair for a unit of the army,
+--- to play the voice-over that the army has no air staging platform.
+--- `IssueDockCommand` sends it when the army has no air staging platform
+---@see IssueDockCommand # Sends the info pair
+---@see UserUnit.ProcessInfo # Sends any info pair
+---@type nil | fun(self: AIBrain)
+CAiBrain.OnPlayNoStagingPlatformsVO = nil
+
+--- Called by the engine function `ArmyInitializePrebuiltUnits`.
+--- After `BeginSession`, when the `PrebuiltUnits` game option is `"On"`, the engine calls the Lua function
+--- `InitializePrebuiltUnits` in simInit.lua for each non-civilian army, which calls `ArmyInitializePrebuiltUnits`
+---@see ArmyInitializePrebuiltUnits # Calls it
+---@see InitializePrebuiltUnits # Lua entry point the engine calls
+---@type nil | fun(self: AIBrain)
+CAiBrain.OnSpawnPreBuiltUnits = nil
+
+--- Called by the engine when all conditions of a stat trigger of the army are met.
+--- Each `SetArmyStatsTrigger` call adds a condition to the trigger with that name.
+--- The engine removes the trigger when it fires.
+--- It checks the triggers in each army's tick, after the economy update. That is before the beat's Lua threads and
+--- entity ticks, so a thread forked from this callback runs until its first wait before units and projectiles move
+--- in the same beat
+---@see moho.aibrain_methods.SetArmyStatsTrigger # Adds a condition to a trigger
+---@see moho.aibrain_methods.RemoveArmyStatsTrigger # Removes a trigger
+---@type nil | fun(self: AIBrain, triggerName: string)
+CAiBrain.OnStatsTrigger = nil
+
+--- Called by the engine when a unit can't be loaded because the transport, carrier, or air staging platform is full:
+--- - On the transport's army when a load order assigns the transport more units than it has slots.
+---   Load orders on teleporters and air staging platforms don't call it, nor do transports that are assist-moving, ferrying, or guarding
+--- - On the aircraft's army when the aircraft can't land on a full carrier or air staging platform
+---
+--- `Unit.OnStartTransportBeamUp` also calls it when the unit's attach slot is taken
+---@see IssueTransportLoad # Load order
+---@type nil | fun(self: AIBrain)
+CAiBrain.OnTransportFull = nil
+
+--- Called by the engine when a unit fails to create due to unit cap, including units created by factories, engineers, unit transfer, and Lua
+---@see CreateUnit # Creates a unit
+---@see CreateUnit2 # Creates a unit
+---@see CreateUnitHPR # Creates a unit
+---@see ChangeUnitArmy # Transfers a unit
+---@see moho.aibrain_methods.CreateUnitNearSpot # Creates a unit
+---@see moho.aibrain_methods.CreateResourceBuildingNearest # Creates a unit
+---@type nil | fun(self: AIBrain)
 CAiBrain.OnUnitCapLimitReached = nil
 
 return CAiBrain

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3814,
     Title = "Hotfix",
     Description = {
-        "# Game version 3814 (29th of November, 2024)",
+        "# Game version 3814 (November 29, 2024)",
         "",
         "A log statement accessed an uninitialized variable, which causes matchmaker games to crash. We fixed the log statement and matchmaker should",
         "now work again. Special thanks to clyf and Nomander for being the emergency response team!",

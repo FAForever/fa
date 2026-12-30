@@ -6,7 +6,7 @@ Changelog = {
     Version = 3812,
     Title = "Hotfix",
     Description = {
-        "# Game version 3812 (11th of August 2024)",
+        "# Game version 3812 (August 11, 2024)",
         "",
         "A hotfix to fix three additional bugs.",
         "",

@@ -1,0 +1,1 @@
+- Fix one of the two anti air launchers of the Restorer not firing during attack orders (#7516).

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3675,
     Title = "Hotfix",
     Description = {
-        "# Patch 3675 (5th February, 2017)",
+        "# Game version 3675 (February 5, 2017)",
         "",
         "- Fixed a small bug that led to the game not ending properly when a player died with Share Unit Cap turned on"
     }
