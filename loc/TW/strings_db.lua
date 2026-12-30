@@ -9359,6 +9359,10 @@ tooltipui0753="右鍵點擊以自動佈署建造的單位"
 
 tooltipui0800="釘選小地圖"
 tooltipui0801="鎖定迷你地圖的位置及大小"
+tooltipui0802="重建無人機"
+tooltipui0803="重建這架已關閉自動重建的無人機"
+tooltipui0804="正在重建無人機"
+tooltipui0805="這架無人機正在重建"
 tooltipui2000="版本資訊"
 tooltipui2001="查看之前的版本資訊"
 
