@@ -208,6 +208,8 @@ ConstructionPodComponent = ClassSimple {
     RebuildPod = function(self, name, force)
         local slot = self:GetPodSlot(name)
         if slot.Enabled and (force or slot.AutoRebuild) and not slot.RebuildThread and not self:GetPod(name) then
+            -- a reclaimed drone is still in its field, where `AddPod` would replace it during the rebuild
+            self[name] = nil
             if self.PodDefinitions[name].QueueRebuild then
                 local queue = self.PodRebuildQueue
                 if not queue then
