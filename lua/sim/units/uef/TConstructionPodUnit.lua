@@ -5,7 +5,7 @@ local oldGetGuards = TConstructionUnit.GetGuards
 ---@field Pod string
 ---@field Parent? ConstructionPodUnit # Set by the `ConstructionPodComponent` of the unit that carries the drone
 ---@field guardCache table
----@field rebuildDrone boolean # Caches script bit 1, the rebuild toggle. Mods' units rebuild the drone by it
+---@field rebuildDrone boolean # Caches script bit 1, the rebuild toggle. Mods' units, which don't use the component, read it too
 TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     Parent = nil,
 
@@ -20,11 +20,6 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
         TConstructionUnit.OnScriptBitSet(self, bit)
         if bit == 1 then
             self.rebuildDrone = true
-            -- mods' units carry drones without `ConstructionPodComponent`
-            local parent = self.Parent
-            if parent.SetPodAutoRebuild then
-                parent:SetPodAutoRebuild(self.Pod, true)
-            end
         end
     end,
 
@@ -34,11 +29,6 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
         TConstructionUnit.OnScriptBitClear(self, bit)
         if bit == 1 then
             self.rebuildDrone = false
-            -- mods' units carry drones without `ConstructionPodComponent`
-            local parent = self.Parent
-            if parent.SetPodAutoRebuild then
-                parent:SetPodAutoRebuild(self.Pod, false)
-            end
         end
     end,
 

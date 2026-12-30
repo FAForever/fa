@@ -145,11 +145,11 @@ end
 Callbacks.RebuildConstructionPod = function(data, units)
     local id = data.Unit
     local name = data.Pod
-    if type(id) ~= 'string' or type(name) ~= 'string' then
+    if type(id) ~= 'string' then
         return
     end
     local unit = SecureUnits(id)[1] --[[@as ConstructionPodUnit?]]
-    if unit and not unit.Dead and unit.GetPodSlot and unit.PodDefinitions[name] then
+    if unit and not unit.Dead and unit.PodDefinitions[name] then
         unit:RebuildPod(name, true)
     end
 end
