@@ -1,0 +1,1 @@
+- Fix stealth and jammers that were switched off coming back on after a power stall (#7521).

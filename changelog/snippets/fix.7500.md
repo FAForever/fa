@@ -1,0 +1,1 @@
+- Fix the stun of the Medusa and other EMP weapons being lost when the unit dies before its shot lands (#7500).

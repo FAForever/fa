@@ -1,0 +1,1 @@
+- Fix the option to cap end game artillery with power generators not applying until the next game (#7561).

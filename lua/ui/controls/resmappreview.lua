@@ -72,6 +72,7 @@ ResourceMapPreview = ClassUI(Group) {
 
         self.massmarkers = {}
         self.hydromarkers = {}
+        self.wreckagemarkers = {}
         self.startPositions = {}
         self.ratingLabel = {}
     end,

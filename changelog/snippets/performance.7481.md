@@ -1,0 +1,1 @@
+- Reduce the time the orders panel takes to update when the selection changes by more than half (#7481).

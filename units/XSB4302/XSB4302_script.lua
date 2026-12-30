@@ -5,7 +5,6 @@
 --------------------------------------------------------------------------
 local SStructureUnit = import("/lua/seraphimunits.lua").SStructureUnit
 local SIFHuAntiNukeWeapon = import("/lua/seraphimweapons.lua").SIFHuAntiNukeWeapon
-local nukeFiredOnGotTarget = false
 
 ---@class XSB4302 : SStructureUnit
 XSB4302 = ClassUnit(SStructureUnit) {
@@ -19,17 +18,17 @@ XSB4302 = ClassUnit(SStructureUnit) {
                     local bp = self.Blueprint
                     if (bp.WeaponUnpackLockMotion != true or (bp.WeaponUnpackLocksMotion == true and not self.unit:IsUnitState('Moving'))) then
                         if (bp.CountedProjectile == false) or self:CanFire() then
-                             nukeFiredOnGotTarget = true
+                             self.NukeFiredOnGotTarget = true
                         end
                     end
                     SIFHuAntiNukeWeapon.IdleState.OnGotTarget(self)
                 end,
 
                 OnFire = function(self)
-                    if not nukeFiredOnGotTarget then
+                    if not self.NukeFiredOnGotTarget then
                         SIFHuAntiNukeWeapon.IdleState.OnFire(self)
                     end
-                    nukeFiredOnGotTarget = false
+                    self.NukeFiredOnGotTarget = false
 
                     self.Trash:Add(ForkThread(function()
                         self.unit:SetBusy(true)

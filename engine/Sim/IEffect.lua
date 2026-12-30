@@ -127,10 +127,11 @@ end
 function IEffect:SetBeamParam(name, value)
 end
 
---- Defines a curve parameter, allowing you to tweak effects on an individual basis
+--- Replaces the whole emitter curve with a single key `{ x = 0, y = height, z = size }`. The keys from the emitter
+--- blueprint are discarded, so the curve no longer changes over the emitter's lifetime
 ---@param param IEffectCurveParameters
----@param height number
----@param size number
+---@param height number # Value of the curve
+---@param size number # Range within which the value is randomized
 ---@return self
 function IEffect:SetEmitterCurveParam(param, height, size)
 end

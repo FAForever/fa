@@ -1,6 +1,6 @@
 name: Contributors template
 description: Template for an extensive description, to enable other contributors to work on a feature.
-labels: ["status: novel issue"]
+labels: ["status: new issue"]
 
 body:
   - type: textarea

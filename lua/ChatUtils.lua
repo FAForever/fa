@@ -19,7 +19,8 @@ local ChatPayload = import("/lua/shared/ChatPayload.lua")
 ---
 --- * Observers (`focus == -1`) see everything, matching the legacy replay
 ---   and live-spectator behaviour where privates become visible so the
----   conversation can be attributed.
+---   conversation can be attributed. A replay's viewer stays an observer,
+---   whichever army they focus.
 --- * `all` broadcasts always pass.
 --- * `allies` broadcasts and `notify` messages pass to the sender and to
 ---   anyone `IsAlly` with the sender.
@@ -29,7 +30,7 @@ local ChatPayload = import("/lua/shared/ChatPayload.lua")
 ---@return boolean
 function IsLocalRecipient(msg)
     local focus = GetFocusArmy()
-    if focus == -1 then return true end
+    if focus == -1 or SessionIsReplay() then return true end
 
     local to = msg.to
     if to == 'all' then return true end

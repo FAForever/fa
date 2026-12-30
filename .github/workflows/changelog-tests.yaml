@@ -1,0 +1,34 @@
+# Runs the tests of the script that adds the notes of the engine to the changelog.
+
+name: Changelog tests
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/scripts/python/changelog_engine.py
+      - .github/workflows/scripts/python/test_changelog_engine.py
+      - .github/workflows/scripts/bash/changelog-combine.sh
+      - .github/workflows/changelog-tests.yaml
+      - changelog/snippets/sections/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test changelog_engine.py
+    runs-on: ubuntu-latest
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            changelog/snippets/sections
+
+      - name: Run tests
+        working-directory: .github/workflows/scripts/python
+        run: python3 -m unittest -v test_changelog_engine

@@ -44,6 +44,27 @@ function GetOptionsData()
     return options
 end
 
+--- Returns a new table with every option at its default. Unlike `GetCurrent`, it doesn't read or save the profile.
+---@return table<string, any>
+function GetDefaults()
+    local defaults = {}
+    for section, secInfo in GetOptionsData() do
+        for index, item in secInfo.items do
+            defaults[item.key] = item.default
+        end
+    end
+    return defaults
+end
+
+--- Returns the default value of an option, or nil if there is no option with that key.
+---@param key string
+---@return any
+function GetDefault(key)
+    GetOptionsData()
+    local item = optionItemMap[key]
+    return item and item.default
+end
+
 -- returns a copy of the current options table, fills in with defaults if not found
 -- also will create an options section if needed
 function GetCurrent()

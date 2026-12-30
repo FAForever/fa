@@ -1,0 +1,1 @@
+- Fix the last bombs of the Scorcher and Zeus landing far away from the ordered point (#7503).

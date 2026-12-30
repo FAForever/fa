@@ -90,7 +90,11 @@ function AddConsoleOutput(text)
 end
 
 function ToggleOutput(state)
-    showconsole = state or not showconsole
+    if state == nil then
+        showconsole = not showconsole
+    else
+        showconsole = state
+    end
     for index, consoleLine in consoleOutput do
         consoleLine.time = CONSOLE_FADE_DELAY + 1
         consoleLine:SetNeedsFrameUpdate(false)

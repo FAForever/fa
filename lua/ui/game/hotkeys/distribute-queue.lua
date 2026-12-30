@@ -75,7 +75,7 @@ DistributeOrdersOfMouseContext = function(clearCommands)
         local orderCount = table.getn(target:GetCommandQueue())
         if orderCount > 0 then
             print(string.format("Distributing orders"))
-            SimCallback({ Func = 'DistributeOrders', Args = { Target = target:GetEntityId() }, ClearCommands = clearCommands or false }, true)
+            SimCallback({ Func = 'DistributeOrders', Args = { Target = target:GetEntityId(), ClearCommands = clearCommands or false } }, true)
         else
             print("No orders to distribute")
         end

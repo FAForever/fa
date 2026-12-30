@@ -17,6 +17,7 @@ local VectorCache = Vector(0, 0, 0)
 local MathMod = math.mod
 local MATH_IRound = MATH_IRound
 local WaitTicks = WaitTicks
+local GetGameTick = GetGameTick
 
 local EntityBeenDestroyed = _G.moho.entity_methods.BeenDestroyed
 local EntityGetPositionXYZ = _G.moho.entity_methods.GetPositionXYZ
@@ -28,7 +29,8 @@ local EntityGetPositionXYZ = _G.moho.entity_methods.GetPositionXYZ
 ---@param pulseInterval number
 ---@param damage number
 ---@param damageType DamageType
-function UnitDoTThread(instigator, target, pulses, pulseInterval, damage, damageType)
+---@param forkTick? number # `GetGameTick()` when the thread was forked, so the first pulse is on time when forked late in a tick, such as from an impact
+function UnitDoTThread(instigator, target, pulses, pulseInterval, damage, damageType, forkTick)
     if not target or EntityBeenDestroyed(target) then return end
 
     -- localize for performance
@@ -42,17 +44,28 @@ function UnitDoTThread(instigator, target, pulses, pulseInterval, damage, damage
     pulseInterval = 10 * pulseInterval + 1
     -- accumulator to compensate for error caused by `WaitTicks` only working with integers
     local accum = 0
+    -- a thread forked after the Lua threads of a tick, such as from an impact, first runs on the next tick, so it has
+    -- already waited a tick
+    -- mod copies of the beam code pass `DamageFriendly` where `UnitDoTThread` now takes the tick
+    local late = type(forkTick) == 'number' and forkTick ~= GetGameTick()
 
     for i = 1, pulses do
         accum = accum + pulseInterval
         if accum > 1 then
             -- final accumulator value may be #.999 which needs to be rounded
+            local wait = accum
             if i == pulses then
-                WaitTicks(MATH_IRound(accum))
+                wait = MATH_IRound(accum)
             else
-                WaitTicks(accum)
                 accum = MathMod(accum, 1)
             end
+            -- `WaitTicks(n)` waits n - 1 ticks but at least 1, so a late first wait under 3 is skipped entirely
+            if not late then
+                WaitTicks(wait)
+            elseif wait >= 3 then
+                WaitTicks(wait - 1)
+            end
+            late = false
         end
 
         if target and not EntityBeenDestroyed(target) then
@@ -74,7 +87,8 @@ end
 ---@param damageType DamageType
 ---@param damageFriendly boolean
 ---@param damageSelf boolean
-function AreaDoTThread(instigator, position, pulses, pulseInterval, radius, damage, damageType, damageFriendly, damageSelf)
+---@param forkTick? number # `GetGameTick()` when the thread was forked, so the first pulse is on time when forked late in a tick, such as from an impact
+function AreaDoTThread(instigator, position, pulses, pulseInterval, radius, damage, damageType, damageFriendly, damageSelf, forkTick)
     -- localize for performance
     local DamageArea = DamageArea
     local WaitTicks = WaitTicks
@@ -84,17 +98,27 @@ function AreaDoTThread(instigator, position, pulses, pulseInterval, radius, dama
     pulseInterval = 10 * pulseInterval + 1
     -- accumulator to compensate for error caused by `WaitTicks` only working with integers
     local accum = 0
+    -- a thread forked after the Lua threads of a tick, such as from an impact, first runs on the next tick, so it has
+    -- already waited a tick
+    local late = type(forkTick) == 'number' and forkTick ~= GetGameTick()
 
     for i = 1, pulses do
         accum = accum + pulseInterval
         if accum > 1 then
             -- final accumulator value may be #.999 which needs to be rounded
+            local wait = accum
             if i == pulses then
-                WaitTicks(MATH_IRound(accum))
+                wait = MATH_IRound(accum)
             else
-                WaitTicks(accum)
                 accum = MathMod(accum, 1)
             end
+            -- `WaitTicks(n)` waits n - 1 ticks but at least 1, so a late first wait under 3 is skipped entirely
+            if not late then
+                WaitTicks(wait)
+            elseif wait >= 3 then
+                WaitTicks(wait - 1)
+            end
+            late = false
         end
         DamageArea(instigator, position, radius, damage, damageType, damageFriendly, damageSelf)
     end

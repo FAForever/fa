@@ -308,6 +308,9 @@ function OnCreateArmyBrain(index, brain, name, nickname)
     end
 end
 
+--- Called by the engine after `BeginSession` for each non-civilian army when the `PrebuiltUnits` game option is `"On"`
+---@see ArmyInitializePrebuiltUnits # Calls `OnSpawnPreBuiltUnits` on the army's brain
+---@param name string # Army name
 function InitializePrebuiltUnits(name)
     ArmyInitializePrebuiltUnits(name)
 end
@@ -538,8 +541,8 @@ function MergeArmyPair(into, from, comm, humanIndex)
     SetCommandSource(from - 1, humanIndex, false)
     SetCommandSource(into - 1, humanIndex, true)
     SetArmyUnitCap(into, GetArmyUnitCap(into) + GetArmyUnitCap(from))
-    Units = ArmyBrains[from]:GetListOfUnits(categories.ALLUNITS, false, true)
-    for _, unit in Units do
+    local units = ArmyBrains[from]:GetListOfUnits(categories.ALLUNITS, false, true)
+    for _, unit in units do
         ChangeUnitArmy(unit, into, true)
     end
     local v1 = ArmyBrains[into]:GetEconomyStored("MASS") + ArmyBrains[from]:GetEconomyStored("MASS")
