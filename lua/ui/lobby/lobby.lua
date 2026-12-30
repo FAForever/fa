@@ -847,7 +847,8 @@ end
 
 -- join an already existing lobby
 function JoinGame(address, asObserver, playerName, uid)
-    -- The host can leave before `ConnectionToHostEstablished` sets this. `uid` is nil when joining by address
+    -- The host can leave before `ConnectionToHostEstablished` sets this.
+    -- Only the FAF client passes `uid`: it's nil for LAN, direct IP, and command line joins
     hostID = uid
     lobbyComm:JoinGame(address, playerName, uid)
 end
