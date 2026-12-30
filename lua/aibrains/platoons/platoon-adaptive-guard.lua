@@ -21,9 +21,29 @@ local NavigateDistanceThresholdSquared = 25 * 25
 ---@field ThreatToEvade Vector | nil
 ---@field LocationToAttack Vector | nil
 ---@field OpportunityToAttack Vector | nil
+---@field UnitToGuard Unit | nil
 AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
     PlatoonName = 'AdaptiveGuardBehavior',
+
+    --- Lets other platoons guard the engineer again
+    ---@param self AIPlatoonAdaptiveGuardBehavior
+    ReleaseUnitToGuard = function(self)
+        local unitToGuard = self.UnitToGuard
+        if unitToGuard then
+            unitToGuard.BeingGuarded = nil
+            self.UnitToGuard = nil
+        end
+    end,
+
+    ---@param self AIPlatoonAdaptiveGuardBehavior
+    OnDestroy = function(self)
+        -- an engineer that sent its guards away does not need new ones
+        if not self.ExitGuard then
+            self:ReleaseUnitToGuard()
+        end
+        AIPlatoon.OnDestroy(self)
+    end,
 
     Start = State {
 
@@ -72,6 +92,8 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
             self.OpportunityToRaid = nil
             self.ThreatToEvade = nil
             self.RetreatCount = 0
+            self:ReleaseUnitToGuard()
+            self.ExitGuard = nil
             local brain = self:GetBrain()
 
             self:Stop()
@@ -159,7 +181,6 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                         if v and not v.Dead then
                             if v.NeedGuard and not v.BeingGuarded and NavUtils.CanPathTo(self.MovementLayer, position, v:GetPosition())then
                                 unitToGuard = v
-                                v.BeingGuarded = true
                             end
                         end
                     end
@@ -170,22 +191,28 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                             return
                         end
 
+                        self.UnitToGuard = unitToGuard
+                        unitToGuard.BeingGuarded = true
+
                         local guardPos = unitToGuard:GetPosition()
                         local dx = platPos[1] - guardPos[1]
                         local dz = platPos[3] - guardPos[3]
                         if dx * dx + dz * dz > 3600 then
-                            self.UnitToGuard = unitToGuard
                             self.LocationToGuard = unitToGuard:GetPosition()
                             self:ChangeState(self.Navigating)
                             return
                         else
-                            self.UnitToGuard = unitToGuard
                             self:ChangeState(self.GuardUnit)
                             return
                         end
                     end
         
                 end
+
+                -- nobody needs a guard right now
+                WaitTicks(50)
+                self:ChangeState(self.Searching)
+                return
             else
                 -- something odd happened: try again with another unit
                 self:LogWarning(string.format('no label found', label))
@@ -252,7 +279,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
                 -- we're near the destination
                 if waypoint == destination then
-                    self:ChangeState(self.AttackingTarget)
+                    self:ChangeState(self.GuardUnit)
                     return
                 end
 
@@ -326,7 +353,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
                 -- check if there is something to attack
                 if not attackTarget or IsDestroyed(attackTarget) then
-                    self:ChangeState(self.Searching)
+                    self:ChangeState(self.GuardUnit)
                     return
                 end
 
@@ -412,6 +439,13 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                     guardTime = guardTime + 5
                     WaitTicks(50)
                     
+                    if self.ExitGuard then
+                        local plat = brain:MakePlatoon('', '')
+                        local units = self:GetPlatoonUnits()
+                        brain:AssignUnitsToPlatoon(plat, units, 'attack', 'None')
+                        import("/lua/aibrains/platoons/platoon-adaptive-returntobase.lua").AssignToUnitsMachine({ LocationType = self.LocationType}, plat, units)
+                        return
+                    end
                     if self.PlatoonData.EngineerGuardTimeLimit and guardTime >= self.PlatoonData.EngineerGuardTimeLimit
                     or (not unitToGuard.Dead and unitToGuard.Layer == 'Seabed' and self.MovementLayer == 'Land') then
                         local units, unitCount = self:GetPlatoonUnits()
@@ -420,21 +454,17 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                         self:ChangeState(self.Searching)
                         return
                     end
-                    if self.ExitGuard then
-                        local plat = brain:MakePlatoon('', '')
-                        local units = self:GetPlatoonUnits()
-                        brain:AssignUnitsToPlatoon(plat, units, 'attack', 'None')
-                        import("/lua/aibrains/platoons/platoon-adaptive-returntobase.lua").AssignToUnitsMachine({ LocationType = self.LocationType}, plat, units)
-                        return
-                    end
                 end
-            else
-                local units, unitCount = self:GetPlatoonUnits()
-                IssueClearCommands(units)
-                WaitTicks(10)
-                self:ChangeState(self.Searching)
-                return
+                if not brain:PlatoonExists(self) then
+                    return
+                end
             end
+
+            -- the engineer is dead
+            local units, unitCount = self:GetPlatoonUnits()
+            IssueClearCommands(units)
+            WaitTicks(10)
+            self:ChangeState(self.Searching)
         end,
     },
 

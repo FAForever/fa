@@ -1,0 +1,1 @@
+- Fix land platoons of AIs that guard engineers: they never guarded one more than 60 units away, and stood around for the rest of the game after a fight or after their engineer died. Engineers also get new guards when theirs died, and several of them can have guards at the same time (#7602).
