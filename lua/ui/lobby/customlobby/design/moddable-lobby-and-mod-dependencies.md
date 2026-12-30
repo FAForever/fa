@@ -3,8 +3,9 @@
 Two wishes from Jip's list. **Both are built** (2026-12); the reasoning below is the original plan, kept
 for its background. What the code does:
 
-- **L184:** [`CustomLobbyExtensions`](../CustomLobbyExtensions.lua) has `AddSocialTab`, `AddSlotMenuItem`
-  and `AddChatCommand`; its header documents the fields. A mod doesn't import it: UI mods' hooks don't
+- **L184:** [`CustomLobbyExtensions`](../CustomLobbyExtensions.lua) has `AddSocialTab`, `AddSlotMenuItem`,
+  `AddChatCommand` and `AddMessageType` (with `Broadcast` and `Send`, for players who have the same mod);
+  its header documents the fields. A mod doesn't import it: UI mods' hooks don't
   apply to the menus, so the lobby runs `lua/ui/lobby/lobbyextensions.lua` of every active UI mod with
   those functions as globals. A tool-strip point is not offered.
 - **L190:** [`/lua/system/ModDependencies.lua`](/lua/system/ModDependencies.lua) looks up a missing

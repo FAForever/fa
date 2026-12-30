@@ -74,7 +74,7 @@ local CustomLobbyModColumn = ClassUI(CustomLobbyPickerColumn) {
         self.Ready = false
 
         self:SetTabs({
-            { Title = "UI", Body = "Your own mods. They change only your interface; every player has their own." },
+            { Title = "UI", Body = "<LOC customlobby_0136>Your own mods. They change only your interface; every player has their own. What they add to the lobby itself comes with the next lobby." },
             { Title = "Sim", Body = self.Viewing and "<LOC customlobby_0122>The mods of the game, which the host picks."
                 or "The mods of the game. They change it for everyone, so every player needs them, and the game is unranked." },
         }, function() self:Relist() end)

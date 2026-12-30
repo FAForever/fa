@@ -93,7 +93,7 @@ local Overlays = {
     {
         Kind = 'slopes', Texture = '/icons/units/land_up.dds', On = false,
         Title = "<LOC customlobby_0102>Pathing",
-        Body = "<LOC customlobby_0103>Show or hide where the ground is too steep for units, in the colours of the map editor. Green is flat, yellow is steep and red can't be crossed. The ground under water is coloured too.",
+        Body = "<LOC customlobby_0103>Show or hide where the ground is too steep for units, in the colors of the map editor. Green is flat, yellow is steep and red can't be crossed. The ground under water is colored too.",
         Available = function(scenario)
             -- a map that is generated to be explored keeps its ground to itself
             return CustomLobbyMapSlopes.IsAvailable() and not scenario.Info.hidePreviewMarkers

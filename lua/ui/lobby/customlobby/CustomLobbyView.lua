@@ -27,24 +27,54 @@
 --   * compact: the arrangement of the smallest resolution, 1024 x 768, wherever it is shown.
 --
 -- Nothing but the lobby uses the larger scale, so it is only set while the lobby is open (`Enter`, `Leave`). It never
--- goes below the one of the game's options. A control reads its sizes when it is made, so the interface is built anew
--- when the view or the scale changes.
+-- goes below the "UI Scale" of the game's options, unless the window is too small for that. A control reads its sizes
+-- when it is made, so the interface is built anew when the view or the scale changes.
 
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
+local Prefs = import("/lua/user/prefs.lua")
+local CustomLobbyRules = import("/lua/ui/lobby/customlobby/customlobbyrules.lua")
 local Settings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
-
---- The unscaled size of a game window that everything fits into with room to spare. Beyond it the lobby is scaled.
-local FullWidth, FullHeight = 1920, 1080
-local MaxFactor = 2
 
 local LowRow, HighRow = 28, 34
 local RoomyHeight = 860          -- unscaled, of the game's window
 
---- The scale of the game's options, while the lobby is open.
+--- The scale of the menus around the lobby, while it is open.
 ---@type number | false
 local GameFactor = false
+
+--- The "UI Scale" of the game's options, which the lobby's settings can change.
+---@type LazyVar<number> | false
+local OptionFactor = false
+
+---@return number
+local function StoredOptionFactor()
+    return tonumber((Prefs.GetFromCurrentProfile('options') or {}).ui_scale) or 1
+end
+
+---@return LazyVar<number>
+local function GetOptionFactorVar()
+    if not OptionFactor then
+        OptionFactor = LazyVarCreate(StoredOptionFactor())
+    end
+    return OptionFactor
+end
+
+---@return number
+function GetOptionFactor()
+    return GetOptionFactorVar()()
+end
+
+--- Changes the "UI Scale" of the game's options. The lobby follows at once, the match when it starts, and the menus
+--- when the game starts the next time.
+---@param factor number
+function SetOptionFactor(factor)
+    local options = table.copy(Prefs.GetFromCurrentProfile('options') or {})
+    options.ui_scale = factor
+    Prefs.SetToCurrentProfile('options', options)
+    GetOptionFactorVar():Set(factor)
+end
 
 ---@return boolean
 function IsCompact()
@@ -70,17 +100,11 @@ function GetRowHeight()
     return low and LowRow or HighRow
 end
 
---- The scale for the view and the size of the game's window. It goes in halves: the game's font has thick strokes at
---- the sizes just above ours, and thin ones again from half as large on. Reads LazyVars.
+--- The scale for the view and the size of the game's window (`CustomLobbyRules.ViewFactor`). Reads LazyVars.
 ---@return number
 function GetFactor()
-    local base = GameFactor or LayoutHelpers.GetPixelScaleFactor()
-    if IsCompact() then
-        return base
-    end
     local frame = GetFrame(0)
-    local room = math.min(frame.Width() / FullWidth, frame.Height() / FullHeight, MaxFactor)
-    return math.max(base, math.floor(room * 2 + 0.01) / 2)
+    return CustomLobbyRules.ViewFactor(frame.Width(), frame.Height(), GetOptionFactor(), IsCompact())
 end
 
 --- The factor as a LazyVar, for the interface to follow.
@@ -99,6 +123,7 @@ end
 --- Sets the scale. To be called before the lobby is built.
 function Enter()
     GameFactor = GameFactor or LayoutHelpers.GetPixelScaleFactor()
+    GetOptionFactorVar():Set(StoredOptionFactor())      -- the options dialog may have changed it since the last lobby
     LayoutHelpers.SetPixelScaleFactor(GetFactor())
 end
 

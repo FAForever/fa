@@ -75,4 +75,42 @@ luft.describe("What a peer may send", function()
         luft.expect(Rules.MalformedField(Player({ Country = {} }))).to.be("Country")
         luft.expect(Rules.MalformedField(Player({ Factions = 1 }))).to.be("Factions")
     end)
+
+    luft.test("a text that is too long is named", function()
+        luft.expect(Rules.MalformedField(Player({ PlayerName = string.rep("a", 40), PlayerClan = "ABC" }))).to.be(nil)
+        luft.expect(Rules.MalformedField(Player({ PlayerName = string.rep("a", 41) })) or "none").to.be("PlayerName")
+        luft.expect(Rules.MalformedField(Player({ PlayerClan = string.rep("a", 11) })) or "none").to.be("PlayerClan")
+        luft.expect(Rules.MalformedField(Player({ Country = string.rep("a", 11) })) or "none").to.be("Country")
+    end)
+end)
+
+luft.describe("The scale of the lobby", function()
+    luft.test("is the player's own where that fits", function()
+        luft.expect(Rules.ViewFactor(1024, 768, 1, true)).to.be(1)
+        luft.expect(Rules.ViewFactor(1920, 1080, 1.25, true)).to.be(1.25)
+        luft.expect(Rules.ViewFactor(1920, 1080, 1.25, false)).to.be(1.25)
+        luft.expect(Rules.ViewFactor(1024, 768, 0.8, true)).to.be(0.8)
+    end)
+
+    luft.test("grows with the window in the dynamic view", function()
+        luft.expect(Rules.ViewFactor(2880, 1620, 1, false)).to.be(1.5)
+        luft.expect(Rules.ViewFactor(3840, 2160, 1, false)).to.be(2)
+        luft.expect(Rules.ViewFactor(3840, 2160, 1, true)).to.be(1)
+    end)
+
+    luft.test("leaves at least 1024 x 768 in both views", function()
+        for _, size in { { 1024, 768 }, { 1366, 768 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 } } do
+            for _, option in { 1, 1.25, 1.5, 1.75, 2 } do
+                for _, compact in { true, false } do
+                    local factor = Rules.ViewFactor(size[1], size[2], option, compact)
+                    luft.expect(size[1] / factor >= 1023.99 and size[2] / factor >= 767.99).to.be(true)
+                end
+            end
+        end
+        luft.expect(Rules.ViewFactor(1366, 768, 2, false)).to.be(1)
+    end)
+
+    luft.test("is never nothing, even for a minimized window", function()
+        luft.expect(Rules.ViewFactor(0, 0, 1.5, false)).to.be(1)
+    end)
 end)

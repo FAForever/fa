@@ -52,6 +52,11 @@ local CustomLobbyChatModel = import("/lua/ui/lobby/customlobby/social/customlobb
 ---@type UICustomLobbyInstance | false
 local LobbyInstance = false
 
+--- The map this peer last told the host it was missing (lowercased), so that it reports a map only once. Reset when it
+--- has the current map and when it joins a lobby.
+---@type string | false
+local ReportedMissingMapFile = false
+
 -- delay between the close-assert and the open broadcast in RequestReopenClosedSlots
 local ReopenClosedSlotsDelay = 0.5
 
@@ -954,7 +959,7 @@ function OnHosting(instance)
     end
 
     -- the lobby room has as many seats as the map has start spots (the map came with HostGame)
-    SizeSlotsToScenario()
+    SizeSlotsToScenario(instance)
 
     -- the starting map's own options as they were at its last launch (Story 186)
     RestoreMapOptions(CustomLobbyLaunchModel.GetSingleton().ScenarioFile())
@@ -996,6 +1001,7 @@ end
 ---@param hostId UILobbyPeerId
 function OnConnectionToHostEstablished(instance, localId, localName, hostId)
     LobbyInstance = instance
+    ReportedMissingMapFile = false      -- this host has heard nothing from us yet
 
     local localModel = CustomLobbyLocalModel.GetSingleton()
     localModel.LocalPeerId:Set(localId)
@@ -1229,6 +1235,15 @@ function ProcessAddPlayer(instance, data)
     local player = data.PlayerOptions
     player.OwnerID = data.SenderID
 
+    -- one place per player: who asks again only gets the state of the lobby again
+    if IsInLobby(data.SenderID) then
+        WARN("CustomLobby: " .. FindNameForOwner(data.SenderID) .. " is in the lobby already; not added again")
+        BroadcastPlayers(instance)
+        BroadcastLaunchInfo(instance)
+        BroadcastSessionState(instance)
+        return
+    end
+
     -- a different game build desyncs the match: turn the peer away before it is seated, and say
     -- why to it (the ejection reason) and to the lobby (Story 138)
     local name = tostring(player.PlayerName or "A player")
@@ -1355,11 +1370,6 @@ function ProcessMissingMap(instance, data)
     end
 end
 
---- The map this peer last told the host it was missing (lowercased), so we report each missing map
---- only once. Reset when we turn out to have the current map, so a later map can report afresh.
----@type string | false
-local ReportedMissingMapFile = false
-
 --- Non-host: if the currently selected map can't be resolved locally (not installed), tell the host
 --- once so it flags our seat (Story L141). The host's own maps always resolve (ApplySetup falls back
 --- to the default map), so this never fires on the host.
@@ -1377,9 +1387,7 @@ local function ReportMissingMapIfNeeded(instance)
     -- the scenario derived model resolved this file synchronously when ScenarioFile was Set above
     local scenario = import("/lua/ui/lobby/customlobby/models/derived/customlobbyscenarioderivedmodel.lua").GetScenario()
     if scenario then
-        if ReportedMissingMapFile == key then
-            ReportedMissingMapFile = false
-        end
+        ReportedMissingMapFile = false
         return
     end
     if ReportedMissingMapFile == key then
@@ -1505,6 +1513,13 @@ end
 ---@param instance UICustomLobbyInstance
 ---@param gameConfiguration table
 local function LaunchWith(instance, gameConfiguration)
+    -- the host names the mods, and every computer launches them from its own folders
+    local missing
+    gameConfiguration.GameMods, missing = CustomLobbyRules.ResolveMods(gameConfiguration.GameMods, import("/lua/mods.lua").AllMods())
+    if table.getn(missing) > 0 then
+        WARN("CustomLobby: launching without mods that aren't installed: " .. table.concat(missing, ", "))
+    end
+
     -- the loading screen takes the skin of the faction we play, an observer's that of the UEF
     local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
     local skin = 'uef'
@@ -1965,10 +1980,44 @@ local function ScenarioSlotCount(scenarioFile)
     return armies and table.getsize(armies) or 0
 end
 
+--- Host-side: moves everyone out of the seats that the lobby doesn't have any more, and forgets what the host set
+--- for those seats. Does not broadcast the models, only says who was moved.
+---@param instance UICustomLobbyInstance
+local function ClearVanishedSeats(instance)
+    local launch = CustomLobbyLaunchModel.GetSingleton()
+    local session = CustomLobbySessionModel.GetSingleton()
+    local count = session.SlotCount()
+    for _, move in CustomLobbyRules.VanishedSeatMoves(GatherPlayers(), session.ClosedSlots(), count) do
+        local player = table.copy(launch.Players[move.From]())
+        local name = tostring(player.PlayerName)
+        CustomLobbyLaunchModel.ClearPlayer(launch, move.From)
+        if move.To then
+            player.StartSpot = move.To
+            player.Ready = false
+            CustomLobbyLaunchModel.SetPlayer(launch, move.To, player)
+            BroadcastSystemNotice(instance, name .. " moved to seat " .. move.To .. ": the map has only " .. count .. " seats.")
+        elseif player.Human then
+            player.Ready = false
+            CustomLobbyLaunchModel.AddObserver(launch, player)
+            BroadcastSystemNotice(instance, name .. " moved to observers: the map has only " .. count .. " seats.")
+        else
+            BroadcastSystemNotice(instance, name .. " removed: the map has only " .. count .. " seats.")
+        end
+    end
+    for _, bySeat in { session.ClosedSlots, session.LockedSlots, launch.SpawnMex, launch.AutoTeams } do
+        local kept = CustomLobbyRules.WithoutSeatsAbove(bySeat(), count)
+        if kept then
+            bySeat:Set(kept)
+        end
+    end
+end
+
 --- Host-side: sizes the lobby room to the selected map's start spots (capped at MaxSlots). Does not
---- broadcast; returns whether the count changed. A map without readable start spots keeps the count.
+--- broadcast the models; returns whether the count changed, and with it perhaps who sits where. A map without
+--- readable start spots keeps the count.
+---@param instance UICustomLobbyInstance
 ---@return boolean
-function SizeSlotsToScenario()
+function SizeSlotsToScenario(instance)
     local count = ScenarioSlotCount(CustomLobbyLaunchModel.GetSingleton().ScenarioFile())
     if count <= 0 then
         return false
@@ -1979,6 +2028,7 @@ function SizeSlotsToScenario()
         return false
     end
     session.SlotCount:Set(wanted)
+    ClearVanishedSeats(instance)
     return true
 end
 
@@ -2374,8 +2424,9 @@ local function SetMap(instance, scenarioFile)
     end
 
     -- size the lobby room to the map's start spots, so all of its slots show (capped at MaxSlots)
-    if SizeSlotsToScenario() then
+    if SizeSlotsToScenario(instance) then
         BroadcastSessionState(instance)
+        BroadcastPlayers(instance)
     end
 
     BroadcastLaunchInfo(instance)
@@ -2629,15 +2680,18 @@ local function MissingConnectionReason(important, localId)
 end
 
 --- Why the game can't launch right now, or nil when it can. Requires at least one seated player,
---- a selected map, every *other* human to be ready (the launching host is exempt, since clicking
---- Launch is their commit), the observer rule, and a full mesh between the important peers.
+--- a selected map, every human to be ready (the host as well, which shows the others that it is there; only an
+--- offline game goes without), the observer rule, and a full mesh between the important peers.
 ---
 --- Reads only model LazyVars, so a LazyVar whose function calls this re-evaluates on its own when
 --- readiness, seats, observers, options or connections change; the action bar shows it that way.
 ---@return string | nil
 function LaunchBlockReason()
     local launch = CustomLobbyLaunchModel.GetSingleton()
-    local localId = CustomLobbyLocalModel.GetSingleton().LocalPeerId()
+    local localModel = CustomLobbyLocalModel.GetSingleton()
+    local localId = localModel.LocalPeerId()
+    local singlePlayer = localModel.SinglePlayer()
+    local othersReady = true
     local seated = 0
     local important = {}
     for slot = 1, CustomLobbyLaunchModel.MaxSlots do
@@ -2645,8 +2699,11 @@ function LaunchBlockReason()
         if player then
             seated = seated + 1
             if player.Human then
-                if player.OwnerID ~= localId and not player.Ready then
-                    return "not everyone is ready"
+                if not player.Ready and not singlePlayer then
+                    if player.OwnerID == localId then
+                        return "you are not ready"
+                    end
+                    othersReady = false
                 end
                 table.insert(important, player.OwnerID)
             end
@@ -2654,6 +2711,9 @@ function LaunchBlockReason()
     end
     if seated == 0 then
         return "no players are seated"
+    end
+    if not othersReady then
+        return "not everyone is ready"
     end
     if not launch.ScenarioFile() then
         return "no map is selected"
@@ -2983,6 +3043,11 @@ local function BuildGameConfiguration(instance)
     gameOptions.Ratings = ratings
     gameOptions.ClanTags = clanTags
 
+    local gameMods = {}
+    for _, mod in import("/lua/mods.lua").GetGameMods(launch.GameMods()) do
+        table.insert(gameMods, mod.uid)
+    end
+
     -- army numbers are assigned in slot order; tell the server each seated player's army settings
     ClearServerAIs(instance)
     local slots = {}
@@ -3008,8 +3073,8 @@ local function BuildGameConfiguration(instance)
     end
 
     return {
-        -- the model holds the selected sim-mod uid set; the engine wants the resolved mod list
-        GameMods = import("/lua/mods.lua").GetGameMods(launch.GameMods()),
+        -- only the uids, in the order the mods load: every peer looks up its own copy (see LaunchWith)
+        GameMods = gameMods,
         GameOptions = gameOptions,
         PlayerOptions = playerOptions,
         Observers = launch.Observers(),
@@ -3026,9 +3091,8 @@ local RandomMapCandidates = 60
 --- How long the host waits for their answers, in seconds.
 local RandomMapTimeout = 5
 
---- The answers to the running draw: peer id -> set of map files that peer has. False when none runs.
----@type table<UILobbyPeerId, table<FileName, true>> | false
-local RandomMapAnswers = false
+-- The answers to the running draw are the instance's `RandomMapAnswers`: peer id -> set of map files that peer has. They
+-- end with the lobby, as the draw does: left over, they would keep the next lobby from launching.
 
 --- The maps a draw may choose from, in random order: another map than the current one, with every
 --- taken seat.
@@ -3108,17 +3172,18 @@ end
 --- is no such map.
 ---@param pool FileName[]
 ---@param people UILobbyPeerId[]
+---@param answers table<UILobbyPeerId, table<FileName, true>>
 ---@return FileName | nil
-local function CommonMap(pool, people)
+local function CommonMap(pool, people, answers)
     for _, person in people do
-        if not RandomMapAnswers[person] then
+        if not answers[person] then
             return nil
         end
     end
     for _, file in pool do
         local common = true
         for _, person in people do
-            common = common and RandomMapAnswers[person][file]
+            common = common and answers[person][file]
         end
         if common then
             return file
@@ -3146,13 +3211,14 @@ local function RandomMapThread(instance, official)
         instance:BroadcastData({ Type = 'RequestInstalledMaps', Maps = pool })
     end
 
+    local answers = instance.RandomMapAnswers
     local deadline = GetSystemTimeSeconds() + RandomMapTimeout
-    local file = CommonMap(pool, people)
-    while not file and GetSystemTimeSeconds() < deadline and table.getsize(RandomMapAnswers) < table.getn(people) do
+    local file = CommonMap(pool, people, answers)
+    while not file and GetSystemTimeSeconds() < deadline and table.getsize(answers) < table.getn(people) do
         WaitSeconds(0.1)
-        file = CommonMap(pool, people)
+        file = CommonMap(pool, people, answers)
     end
-    RandomMapAnswers = false
+    instance.RandomMapAnswers = nil
 
     if not file then
         BroadcastSystemNotice(instance, "No random map found that everyone has.")
@@ -3172,8 +3238,8 @@ end
 ---@param instance UICustomLobbyInstance
 ---@param official boolean
 function StartRandomMapPick(instance, official)
-    if not RandomMapAnswers then
-        RandomMapAnswers = {}
+    if not instance.RandomMapAnswers then
+        instance.RandomMapAnswers = {}
         instance.Trash:Add(ForkThread(RandomMapThread, instance, official))
     end
 end
@@ -3195,8 +3261,8 @@ end
 ---@param instance UICustomLobbyInstance
 ---@param data UICustomLobbyReportInstalledMapsMessage
 function ProcessReportInstalledMaps(instance, data)
-    if RandomMapAnswers then
-        RandomMapAnswers[data.SenderID] = data.Maps
+    if instance.RandomMapAnswers then
+        instance.RandomMapAnswers[data.SenderID] = data.Maps
     end
 end
 
@@ -3361,13 +3427,15 @@ function ApplySetup(setup, keepMap)
         BroadcastSystemNotice(instance, "The saved map isn't installed; using the default map instead.")
         scenario = import("/lua/ui/uiutil.lua").defaultScenario
     end
+    -- on the same map the flags stay: a peer reports a map it lacks only once
+    local mapChanged = scenario ~= launch.ScenarioFile()
     CustomLobbyLaunchModel.SetScenario(launch, scenario)
-    ClearBadMapFlags()
-    local count = keepMap and 0 or ScenarioSlotCount(scenario)
-    if count > 0 then
-        local session = CustomLobbySessionModel.GetSingleton()
-        session.SlotCount:Set(math.min(count, CustomLobbyLaunchModel.MaxSlots))
+    if mapChanged and ClearBadMapFlags() then
+        BroadcastPlayers(instance)
+    end
+    if not keepMap and SizeSlotsToScenario(instance) then
         BroadcastSessionState(instance)
+        BroadcastPlayers(instance)
     end
 
     -- a preset's mods meet the same rule as the mod dialog's: none a connected peer lacks
@@ -3444,11 +3512,6 @@ local function RestoreClosedSeats(instance, last)
     BroadcastLaunchInfo(instance)
 end
 
---- The seats of the game being rehosted, by human owner id; empty outside a rehost. Host-side,
---- set by `RequestRehost`, read when a returning player joins (`RehostSeatFor`).
----@type table<UILobbyPeerId, number>
-local RehostSeats = {}
-
 --- The seat a returning player had in the rehosted game, made free for it: an AI sitting there is
 --- removed, and a *different human* squatting there is moved to the observers — exactly as the legacy
 --- lobby did (Story L150). Nil when the player wasn't in it, or the seat can't be freed. Broadcasts
@@ -3457,7 +3520,7 @@ local RehostSeats = {}
 ---@param ownerId UILobbyPeerId
 ---@return number | nil
 function RehostSeatFor(instance, ownerId)
-    local slot = RehostSeats[ownerId]
+    local slot = instance.RehostSeats[ownerId]
     if not slot then
         return nil
     end
@@ -3516,10 +3579,10 @@ function RequestRehost()
     -- who has a seat now: moving one player back can put another among the observers for a moment
     local roster = CustomLobbyPresets.GetLastRoster()
     local seated = {}
-    RehostSeats = {}
+    instance.RehostSeats = {}
     for _, seat in roster do
         if seat.Human then
-            RehostSeats[seat.OwnerID] = seat.Slot
+            instance.RehostSeats[seat.OwnerID] = seat.Slot
             seated[seat.OwnerID] = FindSlotForOwner(seat.OwnerID) and true or nil
         end
     end
@@ -4486,6 +4549,23 @@ function RequestSetTeam(slot, team)
         ApplyOwnSlotOptimistically({ Team = team })
         instance:SendData(localModel.HostID(), { Type = 'SetTeam', Team = team })
     end
+end
+
+--- Sends a message of a UI mod's own type (see CustomLobbyExtensions, which checks the type).
+---@param data table
+---@param peerId? UILobbyPeerId     # everyone else without it
+---@return boolean sent
+function SendExtensionMessage(data, peerId)
+    local instance = LobbyInstance
+    if not instance or IsDestroyed(instance) then
+        return false
+    end
+    if peerId then
+        instance:SendData(peerId, data)
+    else
+        instance:BroadcastData(data)
+    end
+    return true
 end
 
 --- The local player sends a chat line. The host short-circuits straight to its relay chokepoint; a

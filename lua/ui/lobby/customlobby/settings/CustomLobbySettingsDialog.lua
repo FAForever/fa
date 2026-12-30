@@ -37,12 +37,13 @@ local Settings = import("/lua/ui/lobby/customlobby/customlobbysettings.lua")
 local CustomLobbyDialog = import("/lua/ui/lobby/customlobby/customlobbydialog.lua")
 local Controls = import("/lua/ui/lobby/customlobby/customlobbycontrols.lua")
 local CustomLobbyTheme = import("/lua/ui/lobby/customlobby/customlobbytheme.lua")
+local CustomLobbyView = import("/lua/ui/lobby/customlobby/customlobbyview.lua")
 local Style = import("/lua/ui/lobby/customlobby/customlobbystyle.lua")
 
 local Layouter = LayoutHelpers.ReusedLayoutFor
 
 local DialogWidth = 420
-local DialogHeight = 362
+local DialogHeight = 402
 local SliderWidth = 200      -- the skinned slider's width
 local SliderHeight = 42      -- its label and the slider below
 local Inset = Style.Space.Xxl
@@ -135,11 +136,27 @@ local Views = {
     { Key = 'compact', Name = "<LOC customlobby_0101>Compact" },
 }
 
+--- The scales of the game's own "UI Scale" option, and the one in use if it is another.
+---@return { Key: number, Name: UnlocalizedString }[]
+local function Scales()
+    local current = CustomLobbyView.GetOptionFactor()
+    local choices, listed = {}, false
+    for _, state in import("/lua/options/optionslogic.lua").FindOptionItem('ui_scale').custom.states do
+        table.insert(choices, { Key = state.key, Name = state.text })
+        listed = listed or state.key == current
+    end
+    if not listed then
+        table.insert(choices, 1, { Key = current, Name = math.floor(current * 100 + 0.5) .. "%" })
+    end
+    return choices
+end
+
 --- A choice the lobby is built anew for, and this dialog with it.
+---@generic T: string | number
 ---@param parent Control
----@param choices { Key: string, Name: UnlocalizedString }[]
----@param current string
----@param choose fun(key: string)
+---@param choices { Key: T, Name: UnlocalizedString }[]
+---@param current T
+---@param choose fun(key: T)
 ---@param title UnlocalizedString
 ---@param help UnlocalizedString
 ---@return Combo
@@ -192,6 +209,11 @@ local SettingsContent = ClassUI(Group) {
         self.View = RebuildCombo(self, Views, Settings.Get('View')(), function(key) Settings.Set('View', key) end, "<LOC customlobby_0098>View",
             "<LOC customlobby_0099>Dynamic uses the room of a large window: the lobby grows with it, and on very large ones the text too. Compact stays as small as on the smallest resolution.")
 
+        self.ScaleLabel = UIUtil.CreateText(self, "<LOC OPTIONS_0283>UI Scale", Style.Size.Label, Style.Font.Body)
+        self.ScaleLabel:SetColor(Style.Color.TextBody)
+        self.Scale = RebuildCombo(self, Scales(), CustomLobbyView.GetOptionFactor(), CustomLobbyView.SetOptionFactor, "<LOC OPTIONS_0283>UI Scale",
+            "<LOC customlobby_0135>The scale of the game's options, also for the match. The lobby grows only as far as it fits into the window. The menus follow when the game starts again.")
+
         self.BackgroundLabel = UIUtil.CreateText(self, "Background", Style.Size.Label, Style.Font.Body)
         self.BackgroundLabel:SetColor(Style.Color.TextBody)
         self.Background = BackgroundCombo(self)
@@ -202,8 +224,8 @@ local SettingsContent = ClassUI(Group) {
         Tooltip.AddControlTooltipManual(self.Transparency.Label, "<LOC customlobby_0081>Transparency",
             "<LOC customlobby_0082>How much of the background shows through the lobby window.")
 
-        self.PlayerColor = CheckRow(self, "Player colour in chat", 'ChatPlayerColor',
-            "Show a seated player's chat lines in their army colour.")
+        self.PlayerColor = CheckRow(self, "Player color in chat", 'ChatPlayerColor',
+            "Show a seated player's chat lines in their army color.")
         self.Stretch = CheckRow(self, "<LOC lobui_0400>Stretch Background", 'BackgroundStretch',
             "Stretch the background image to the window instead of covering it at its own proportions.")
         self.Windowed = CheckRow(self, "Windowed lobby", 'WindowedLobby',
@@ -224,7 +246,9 @@ local SettingsContent = ClassUI(Group) {
         Layouter(self.LookLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Look):End()
         Layouter(self.View):AtRightIn(self, Inset):AnchorToBottom(self.Look, Style.Space.Xl):Width(260):End()
         Layouter(self.ViewLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.View):End()
-        Layouter(self.Background):AtRightIn(self, Inset):AnchorToBottom(self.View, Style.Space.Xl):Width(260):End()
+        Layouter(self.Scale):AtRightIn(self, Inset):AnchorToBottom(self.View, Style.Space.Xl):Width(260):End()
+        Layouter(self.ScaleLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Scale):End()
+        Layouter(self.Background):AtRightIn(self, Inset):AnchorToBottom(self.Scale, Style.Space.Xl):Width(260):End()
         Layouter(self.BackgroundLabel):AtLeftIn(self, Inset):AtVerticalCenterIn(self.Background):End()
         Layouter(self.FontSize):AtLeftIn(self, Inset):AnchorToBottom(self.Background, Style.Space.Xl):End()
         Layouter(self.Snowflakes):AtLeftIn(self, Inset):AnchorToBottom(self.FontSize, RowGap):End()

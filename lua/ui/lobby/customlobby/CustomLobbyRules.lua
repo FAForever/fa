@@ -72,6 +72,10 @@ local OptionalFields = {
     Avatar = 'string', Party = 'number',
 }
 
+--- The most characters of the fields that a player sends as text. Names and clans of the FAF server are shorter; the
+--- room is for names of local profiles.
+local LongestText = { PlayerName = 40, PlayerClan = 10, Country = 10, DIV = 30, SUBDIV = 30, Avatar = 100 }
+
 --- The first field of a joining player's description that can't be used, or nil when all are fine. A team, colour
 --- or faction that doesn't exist is no reason to turn a player away: the host replaces it.
 ---@param player table
@@ -88,7 +92,110 @@ function MalformedField(player)
             return field
         end
     end
+    for field, longest in LongestText do
+        if player[field] and string.len(player[field]) > longest then
+            return field
+        end
+    end
     return nil
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Seats
+
+--- Where the players go whose seats a smaller map doesn't have: a human to the first free seat, then to the
+--- observers; an AI out of the lobby.
+---@param players (UICustomLobbyPlayer | false)[]     # by seat, over all seats the lobby can have
+---@param closed table<number, boolean>
+---@param count number                                # how many seats there are now
+---@return { From: number, To: number | false }[]    # in seat order; without a `To` there is no seat left
+function VanishedSeatMoves(players, closed, count)
+    local free = {}
+    for slot = 1, count do
+        if not players[slot] and not closed[slot] then
+            table.insert(free, slot)
+        end
+    end
+    local moves = {}
+    for slot = count + 1, table.getn(players) do
+        if players[slot] then
+            local target = players[slot].Human and table.remove(free, 1) or false
+            table.insert(moves, { From = slot, To = target })
+        end
+    end
+    return moves
+end
+
+--- A table by seat without the entries above `count`, or nil when it has none there.
+---@generic T
+---@param bySeat table<number, T>
+---@param count number
+---@return table<number, T> | nil
+function WithoutSeatsAbove(bySeat, count)
+    local kept, dropped = {}, false
+    for slot, value in bySeat do
+        if slot <= count then
+            kept[slot] = value
+        else
+            dropped = true
+        end
+    end
+    return dropped and kept or nil
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Scale
+
+--- The unscaled size of a game window that everything fits into with room to spare. Beyond it the lobby is scaled.
+local FullWidth, FullHeight = 1920, 1080
+local MaxFactor = 2
+
+--- The unscaled size of the smallest game window: the lobby needs all of it.
+local LeastWidth, LeastHeight = 1024, 768
+
+--- The scale of the lobby. The dynamic view grows with the window, in halves: the game's font has thick strokes at the
+--- sizes just above ours, and thin ones again from half as large on. The player's own scale counts when it is larger,
+--- but only as far as the lobby still fits.
+---@param width number       # of the game's window
+---@param height number
+---@param option number      # the "UI Scale" of the game's options
+---@param compact boolean
+---@return number
+function ViewFactor(width, height, option, compact)
+    local factor = option
+    if not compact then
+        local room = math.min(width / FullWidth, height / FullHeight, MaxFactor)
+        factor = math.max(option, math.floor(room * 2 + 0.01) / 2)
+    end
+    -- a minimized window has no size
+    return math.min(factor, math.max(1, math.min(width / LeastWidth, height / LeastHeight)))
+end
+
+--#endregion
+
+-------------------------------------------------------------------------------
+--#region Mods
+
+--- This computer's own description of the mods the host launches with, in the host's order: a folder of the host
+--- means nothing here, and mods that load in another order can desync the game.
+---@param uids string[]
+---@param installed table<string, ModInfo>
+---@return ModInfo[] mods
+---@return string[] missing     # the uids of those that aren't installed
+function ResolveMods(uids, installed)
+    local mods, missing = {}, {}
+    for _, uid in ipairs(uids) do
+        if installed[uid] then
+            table.insert(mods, installed[uid])
+        else
+            table.insert(missing, uid)
+        end
+    end
+    return mods, missing
 end
 
 --#endregion

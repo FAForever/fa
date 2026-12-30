@@ -33,7 +33,15 @@ local MohoLobbyMethods = moho.lobby_methods
 
 local CustomLobbyMessages = import("/lua/ui/lobby/customlobby/customlobbymessages.lua").CustomLobbyMessages
 local CustomLobbyController = import("/lua/ui/lobby/customlobby/customlobbycontroller.lua")
+local CustomLobbyExtensions = import("/lua/ui/lobby/customlobby/customlobbyextensions.lua")
 local CustomLobbyLog = import("/lua/ui/lobby/customlobby/customlobbylog.lua")
+
+--- How to handle a type of message: the lobby's own, else one that a UI mod added.
+---@param type any
+---@return UICustomLobbyMessageHandler | nil
+local function FindMessage(type)
+    return CustomLobbyMessages[type] or CustomLobbyExtensions.GetMessageType(type)
+end
 
 --- Sends one GpgNet message to the FAF client (and through it the server / ICE adapter). Off the
 --- GpgNet path (a local launch without the FAF client) it only logs what would have gone out, so
@@ -56,11 +64,14 @@ end
 ---@class UICustomLobbyInstance : moho.lobby_methods
 ---@field Trash TrashBag
 ---@field IsOver? boolean      # the player was told why this lobby is over; only leaving is left
+---@field RehostSeats table<UILobbyPeerId, number>       # host: the seats of the game being rehosted, by human; empty outside a rehost
+---@field RandomMapAnswers? table<UILobbyPeerId, table<FileName, true>>     # host: while a random map is drawn, the maps each peer has
 CustomLobbyInstance = Class(MohoLobbyMethods) {
 
     ---@param self UICustomLobbyInstance
     __init = function(self)
         self.Trash = TrashBag()
+        self.RehostSeats = {}
     end,
 
     ---------------------------------------------------------------------------
@@ -70,7 +81,7 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param self UICustomLobbyInstance
     ---@param data table
     BroadcastData = function(self, data)
-        local message = CustomLobbyMessages[data.Type]
+        local message = FindMessage(data.Type)
         if not message then
             WARN("CustomLobby: blocked broadcast of unknown message type " .. tostring(data.Type))
             CustomLobbyLog.Broadcast(data, "unknown message type")
@@ -92,7 +103,7 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param peerId UILobbyPeerId
     ---@param data table
     SendData = function(self, peerId, data)
-        local message = CustomLobbyMessages[data.Type]
+        local message = FindMessage(data.Type)
         if not message then
             WARN("CustomLobby: blocked send of unknown message type " .. tostring(data.Type))
             CustomLobbyLog.Send(peerId, data, "unknown message type")
@@ -309,7 +320,7 @@ CustomLobbyInstance = Class(MohoLobbyMethods) {
     ---@param self UICustomLobbyInstance
     ---@param data table
     DataReceived = function(self, data)
-        local message = CustomLobbyMessages[data.Type]
+        local message = FindMessage(data.Type)
         if not message then
             WARN("CustomLobby: ignoring unknown message type " .. tostring(data.Type) .. " from " .. tostring(data.SenderID))
             CustomLobbyLog.Received(data, "unknown message type")

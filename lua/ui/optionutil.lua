@@ -188,6 +188,14 @@ function ValueDisplay(option, value)
     return tostring(value)
 end
 
+--- Whether there is anything to choose. An option with a single value is not to be shown: it only passes that value on
+--- to the game.
+---@param option ScenarioOption
+---@return boolean
+function IsChoice(option)
+    return table.getn(option.values or {}) > 1
+end
+
 --- The default value-key of an option (`values[default]`, resolved through `ValueKeyOf`).
 ---@param option ScenarioOption
 ---@return any

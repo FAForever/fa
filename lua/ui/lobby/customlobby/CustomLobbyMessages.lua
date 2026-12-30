@@ -499,12 +499,15 @@ CustomLobbyMessages = {
     -- mods, scenario). On receipt each peer hands it straight to the engine.
     LaunchGame = {
         ---@class UICustomLobbyLaunchGameMessage : UILobbyReceivedMessage
-        ---@field GameConfig UILobbyLaunchConfiguration
+        ---@field GameConfig UILobbyLaunchConfiguration     # with the uids of the mods in place of their descriptions
 
         ---@param data UICustomLobbyLaunchGameMessage
         Validate = function(lobby, data)
             if type(data.GameConfig) ~= 'table' then
                 return false, "LaunchGame has no GameConfig"
+            end
+            if type(data.GameConfig.GameMods) ~= 'table' then
+                return false, "LaunchGame has no list of mods"
             end
             return true
         end,

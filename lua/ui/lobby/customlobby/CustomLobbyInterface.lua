@@ -128,7 +128,7 @@ local Rebuilding = false
 ---@field Config UICustomLobbyConfigInterface
 ---@field StatusLabel Text
 ---@field LaunchButton UICustomLobbyPlateButton
----@field ReadyButton UICustomLobbyPlateButton     # in the launch button's place for everyone but the host
+---@field ReadyButton UICustomLobbyPlateButton     # in the launch button's place for everyone but a host who is ready
 ---@field OwnReady LazyVar<'ready' | 'unready' | 'watching' | 'unseated'>    # 'watching': and could take a seat
 ---@field OwnReadyObserver LazyVar
 ---@field LeaveButton UICustomLobbyPlateButton
@@ -228,10 +228,10 @@ local CustomLobbyInterface = Class(Group) {
 
         self.LaunchButton = Controls.CreatePlateButton(self.Content, {
             Primary = true, Large = true, Sign = 'play', Label = "<LOC tooltipui0173>Launch Game", Title = "Launch",
-            Body = "Start the game with the current setup (host only). Everyone else must be ready and connected to everyone; the line above the button says what is still missing.",
+            Body = "Start the game with the current setup (host only). Everyone must be ready and connected to everyone; the line above the button says what is still missing.",
             OnClick = function() CustomLobbyController.RequestLaunch() end,
         })
-        -- everyone else gets ready where the host launches
+        -- everyone gets ready here, and then the host launches
         self.ReadyButton = Controls.CreatePlateButton(self.Content, {
             Primary = true, Large = true, Label = "<LOC lobui_0218>Ready", Title = "<LOC lobui_0218>Ready",
             Body = "Tell the host that you are ready to start. Your seat is locked until you take it back.",
@@ -261,6 +261,7 @@ local CustomLobbyInterface = Class(Group) {
                 or ready == 'watching' and "<LOC customlobby_0117>Take a seat" or "<LOC lobui_0218>Ready")
             self.ReadyButton:SetLook(ready == 'ready' and 'ghost' or 'primary')      -- taking it back is no way forward
             self.ReadyButton:SetEnabled(ready ~= 'unseated')
+            self:PlaceMainButton()
         end))
         self.HostIDObserver = self.Trash:Add(
             LazyVarDerive(CustomLobbyLocalModel.GetSingleton().HostID, function(hostLazy)
@@ -512,14 +513,24 @@ local CustomLobbyInterface = Class(Group) {
     ---@param isHost boolean
     OnIsHostChanged = function(self, isHost)
         self:OnHostChanged(CustomLobbyLocalModel.GetSingleton().HostID())
+        self:PlaceMainButton()
         if isHost then
-            self.LaunchButton:Show()
-            self.ReadyButton:Hide()
             -- the launch-block line replaces the plain host line once it exists (observer order
             -- between the two isn't guaranteed)
             if self.LaunchBlock then
                 self:OnLaunchBlockChanged(self.LaunchBlock())
             end
+        end
+    end,
+
+    --- Shows either the launch or the ready button: the host gets ready like everyone else, and launches after that.
+    --- An offline game needs nobody to be ready.
+    ---@param self UICustomLobbyInterface
+    PlaceMainButton = function(self)
+        local localModel = CustomLobbyLocalModel.GetSingleton()
+        if localModel.IsHost() and (localModel.SinglePlayer() or self.OwnReady() ~= 'unready') then
+            self.LaunchButton:Show()
+            self.ReadyButton:Hide()
         else
             self.LaunchButton:Hide()
             self.ReadyButton:Show()
@@ -530,6 +541,7 @@ local CustomLobbyInterface = Class(Group) {
     ---@param self UICustomLobbyInterface
     ---@param singlePlayer boolean
     OnSinglePlayerChanged = function(self, singlePlayer)
+        self:PlaceMainButton()
         if singlePlayer then
             self.RehostButton:Hide()
             self.LoadButton:Show()

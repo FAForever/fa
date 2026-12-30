@@ -144,7 +144,16 @@ local CustomLobbyOptionColumn = ClassUI(CustomLobbyPickerColumn) {
     ---@param self UICustomLobbyOptionColumn
     ---@param sections UICustomLobbyOptionSection[]
     SetSections = function(self, sections)
-        self.Sections = sections
+        self.Sections = {}
+        for _, section in ipairs(sections) do
+            local choices = {}
+            for _, option in ipairs(section.Options) do
+                if OptionUtil.IsChoice(option) then
+                    table.insert(choices, option)
+                end
+            end
+            table.insert(self.Sections, { Title = section.Title, Options = choices })
+        end
         if not self.Ready then
             return
         end

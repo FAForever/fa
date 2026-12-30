@@ -29,8 +29,8 @@
 -- import a mod needs; the internals can move without breaking mods.
 --
 -- **How a mod uses it.** A UI mod that is switched on and holds a file `lua/ui/lobby/lobbyextensions.lua`
--- gets that file run each time a lobby opens, with the three `Add*` functions below as globals. (A hook
--- of a lobby file would do nothing: the engine applies UI mods' hooks to the game, not to the menus.)
+-- gets that file run each time a lobby opens, with the functions of the region "For mods" below as globals. (A
+-- hook of a lobby file would do nothing: the engine applies UI mods' hooks to the game, not to the menus.)
 --
 --     AddSlotMenuItem({
 --         Name = "mymod-poke",
@@ -38,6 +38,16 @@
 --         When = function(ctx) return ctx.player and not ctx.isYou end,
 --         Action = function(ctx) LOG("poked " .. ctx.player.PlayerName) end,
 --     })
+--
+-- Players who have the same mod can exchange messages of its own types. Everyone else ignores them:
+--
+--     AddMessageType({
+--         Name = "MyModPoke",
+--         Validate = function(lobby, data) return type(data.Text) == "string", "no Text" end,
+--         Accept = function(lobby, data) return true end,
+--         Handler = function(lobby, data) LOG(data.SenderID .. " pokes: " .. data.Text) end,
+--     })
+--     Broadcast({ Type = "MyModPoke", Text = "Hello" })     -- once the lobby is up, from a menu item for example
 --
 -- Every lobby starts without additions, so switching a mod off removes its own with the next lobby.
 -- Of two additions with the same `Name`, the later one counts.
@@ -63,8 +73,18 @@ local CustomLobbyChatCommandRegistry = import("/lua/ui/lobby/customlobby/social/
 ---@field When? fun(ctx: UICustomLobbySlotMenuContext): any   # whether to offer it for this slot (default always)
 ---@field Action fun(ctx: UICustomLobbySlotMenuContext)
 
+--- A type of message between the players who have the mod, with the same three steps as the lobby's own messages.
+---@class UICustomLobbyMessageExtension
+---@field Name string                                # the `Type` of its messages
+---@field Validate fun(lobby: UICustomLobbyInstance, data: UILobbyReceivedMessage): boolean, string?   # whether the content is usable, else why not; also run before sending
+---@field Accept fun(lobby: UICustomLobbyInstance, data: UILobbyReceivedMessage): boolean, string?     # whether `data.SenderID` may send it, else why not
+---@field Handler fun(lobby: UICustomLobbyInstance, data: UILobbyReceivedMessage)
+
 ---@type UICustomLobbySocialTabExtension[]
 local SocialTabs = {}
+
+---@type table<string, UICustomLobbyMessageHandler>
+local MessageTypes = {}
 
 ---@type UICustomLobbySlotMenuExtension[]
 local SlotMenuItems = {}
@@ -132,6 +152,73 @@ function AddChatCommand(command)
     CustomLobbyChatCommandRegistry.Register(command)
 end
 
+--- A check of a mod as the lobby calls it: one that fails refuses the message.
+---@param name string
+---@param check fun(lobby: UICustomLobbyInstance, data: UILobbyReceivedMessage): boolean, string?
+---@return fun(lobby: UICustomLobbyInstance, data: UILobbyReceivedMessage): boolean, string?
+local function GuardedCheck(name, check)
+    return function(lobby, data)
+        local ok, passed, reason = pcall(check, lobby, data)
+        if not ok then
+            return false, "the lobby extension '" .. name .. "' failed: " .. tostring(passed)
+        end
+        return passed and true or false, reason and tostring(reason) or nil
+    end
+end
+
+--- Adds a type of message that players with this mod send each other. The lobby's own types can't be replaced.
+---@param message UICustomLobbyMessageExtension
+---@return boolean added
+function AddMessageType(message)
+    local checked = {}
+    if not Register(checked, message, { Name = "string", Validate = "function", Accept = "function", Handler = "function" }) then
+        return false
+    end
+    local name, handler = message.Name, message.Handler
+    -- from in here: the messages know the controller, which knows the lobby
+    if import("/lua/ui/lobby/customlobby/customlobbymessages.lua").CustomLobbyMessages[name] then
+        WARN("CustomLobby: ignored the message type '" .. name .. "' of an extension: the lobby has one of that name")
+        return false
+    end
+    MessageTypes[name] = {
+        Validate = GuardedCheck(name, message.Validate),
+        Accept = GuardedCheck(name, message.Accept),
+        Handler = function(lobby, data) Run(name, handler, lobby, data) end,
+    }
+    return true
+end
+
+--- Sends a message of a type that a mod added.
+---@param data table
+---@param peerId? UILobbyPeerId
+---@return boolean sent
+local function SendOwn(data, peerId)
+    if type(data) ~= "table" or not GetMessageType(data.Type) then
+        WARN("CustomLobby: an extension can only send types that it added with AddMessageType")
+        return false
+    end
+    return import("/lua/ui/lobby/customlobby/customlobbycontroller.lua").SendExtensionMessage(data, peerId)
+end
+
+--- Sends `data`, whose `Type` was added with `AddMessageType`, to everyone else in the lobby.
+---@param data table
+---@return boolean sent       # false while there is no connection yet, or for another type
+function Broadcast(data)
+    return SendOwn(data)
+end
+
+--- Sends `data`, whose `Type` was added with `AddMessageType`, to one player.
+---@param peerId UILobbyPeerId
+---@param data table
+---@return boolean sent
+function Send(peerId, data)
+    if not peerId then
+        WARN("CustomLobby: an extension's message has no receiver")
+        return false
+    end
+    return SendOwn(data, peerId)
+end
+
 --#endregion
 
 -------------------------------------------------------------------------------
@@ -145,6 +232,7 @@ local ExtensionsFile = "/lua/ui/lobby/lobbyextensions.lua"
 function LoadFromMods()
     SocialTabs = {}
     SlotMenuItems = {}
+    MessageTypes = {}
     CustomLobbyChatCommandRegistry.Reset()
 
     for _, mod in Mods.GetUiMods() do
@@ -154,6 +242,9 @@ function LoadFromMods()
                 AddSocialTab = AddSocialTab,
                 AddSlotMenuItem = AddSlotMenuItem,
                 AddChatCommand = AddChatCommand,
+                AddMessageType = AddMessageType,
+                Broadcast = Broadcast,
+                Send = Send,
             }, { __index = _G })
             Run(mod.name, doscript, file, environment)
         end
@@ -168,6 +259,13 @@ end
 ---@return UICustomLobbySlotMenuExtension[]
 function GetSlotMenuItems()
     return SlotMenuItems
+end
+
+--- How to handle a type of message that a mod added.
+---@param type any
+---@return UICustomLobbyMessageHandler | nil
+function GetMessageType(type)
+    return type and MessageTypes[type] or nil
 end
 
 --#endregion

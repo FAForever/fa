@@ -47,7 +47,8 @@ local MaxEntries = 200
 local MaxHistory = 50
 
 --- Monotonic counter behind `NextId`. Module-local so it survives a model teardown (ids only have to
---- be unique within this peer's session; the peer-id prefix keeps them unique across peers).
+--- be unique among this peer's own pending lines; one who restarts the game counts from 1 again, so
+--- `Receive` doesn't take a known id for a line it already has).
 local SendCounter = 0
 
 --- The baseline for the relative clock (set when the feed is created). Entries store absolute
@@ -225,8 +226,9 @@ end
 
 --- Applies an authoritative chat message from the host. If we already hold a `Pending` entry with the
 --- same `Id` (our own optimistic echo), reconcile it to `Confirmed`; otherwise append a new `Confirmed`
---- entry (someone else's message, or our own when we are not the originator). Ids are unique per peer,
---- so this never reconciles the wrong line.
+--- entry (someone else's message, or our own when we are not the originator). Only our own lines are ever
+--- `Pending`: a player who comes back counts their ids from the start again, and an old line of theirs must not
+--- swallow the new one.
 ---
 --- `Kind` / `Recipient` carry the public-vs-whisper distinction: a whisper message carries the target's
 --- display name (`Recipient`) so an outgoing line reads "To X". On reconcile the optimistic entry already
@@ -236,7 +238,7 @@ end
 function Receive(model, fields)
     local entries = model.Entries()
     for index, entry in entries do
-        if entry.Id and entry.Id == fields.Id then
+        if entry.Status == 'Pending' and entry.Id == fields.Id then
             -- reconcile in a fresh array (replace the entry object, then Set so dependents go dirty)
             local copy = table.copy(entries)
             copy[index] = {

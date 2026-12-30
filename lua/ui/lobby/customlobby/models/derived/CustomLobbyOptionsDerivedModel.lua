@@ -152,6 +152,19 @@ local function EnsureSchema(self, scenario, gameMods)
     }
 end
 
+--- The options that the player can choose something for.
+---@param options ScenarioOption[]
+---@return ScenarioOption[]
+local function Choices(options)
+    local choices = {}
+    for _, option in options do
+        if OptionUtil.IsChoice(option) then
+            table.insert(choices, option)
+        end
+    end
+    return choices
+end
+
 --- Joins one schema option with the current values into an enriched option.
 ---@param option ScenarioOption
 ---@param values table<string, any>
@@ -186,13 +199,13 @@ local function BuildOptions(self, scenario, gameMods, values)
     values = values or {}
 
     local lobby = {}
-    for _, option in self.Schema.Lobby do
+    for _, option in Choices(self.Schema.Lobby) do
         table.insert(lobby, EnrichOption(option, values, false))
     end
 
     local scenarioOrigin = { Kind = 'scenario', Name = self.Schema.ScenarioName or "the map" }
     local scenarioOpts = {}
-    for _, option in self.Schema.Scenario do
+    for _, option in Choices(self.Schema.Scenario) do
         table.insert(scenarioOpts, EnrichOption(option, values, scenarioOrigin))
     end
 
@@ -203,16 +216,18 @@ local function BuildOptions(self, scenario, gameMods, values)
     for _, group in self.Schema.ModGroups do
         local origin = { Kind = 'mod', Name = group.name }
         local groupOptions = {}
-        for _, option in group.options do
+        for _, option in Choices(group.options) do
             local enriched = EnrichOption(option, values, origin)
             table.insert(mods, enriched)
             table.insert(groupOptions, enriched)
         end
-        table.insert(modCategories, {
-            Key = 'mod:' .. tostring(group.uid or group.name),
-            Title = tostring(group.name),
-            Options = groupOptions,
-        })
+        if not table.empty(groupOptions) then
+            table.insert(modCategories, {
+                Key = 'mod:' .. tostring(group.uid or group.name),
+                Title = tostring(group.name),
+                Options = groupOptions,
+            })
+        end
     end
 
     -- count changed-from-default (mirrors OptionUtil.CountNonDefault: lobby + scenario as-is, mods

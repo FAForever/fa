@@ -49,6 +49,10 @@ local maxConnections = 16
 ---@type UICustomLobbyInstance | false
 local Instance = false
 
+--- Whether a lobby is open, for hooks: an empty table while one is (see "Names for hooks" below).
+---@type table | false
+GUI = false
+
 --- Whether this process is the FAF sync-replay server rather than a player's game.
 local IsSyncReplayServer = HasCommandLineArg("/syncreplay") and HasCommandLineArg("/gpgnet")
 
@@ -127,6 +131,7 @@ function CreateLobby(protocol, localPort, desiredPlayerName, localPlayerUID, nat
     CustomLobbyLocalModel.SetupSingleton()
     CustomLobbyExtensions.LoadFromMods()
     CustomLobbyInterface.SetupSingleton()
+    GUI = {}
 
     Instance = InternalCreateLobby(
         import("/lua/ui/lobby/customlobby/customlobbyinstance.lua").CustomLobbyInstance,
@@ -217,6 +222,7 @@ end
 function CloseLobby()
     CloseLobbyWindows()
     CustomLobbyInterface.DestroySingleton()
+    GUI = false
     if Instance then
         local closing = Instance
         Instance = false
@@ -292,3 +298,70 @@ function DisconnectFromPeer(uid)
         Instance:DisconnectFromPeer(uid)
     end
 end
+
+-------------------------------------------------------------------------------
+--#region Names for hooks
+--
+-- The engine appends the hooks of this file to it, so a hook that reads a name which isn't there keeps the whole lobby
+-- from opening. scfa-re, fa-coop and Nomads wrap functions of the former lobby as they load, so these keep their names.
+-- What they wrap is never called: such a hook loads, and changes nothing. Nothing in the lobby uses this region, and it
+-- can go once those hooks do without it. UI mods extend the lobby through CustomLobbyExtensions instead.
+--
+-- tests/utility/lobbyhooks.spec.lua checks the names.
+
+--- The state of the former lobby, which is never set.
+gameInfo = false
+lobbyComm = false
+localPlayerID = false
+HostUtils = false
+
+MessageHandlers = {}
+
+FactionData = import("/lua/factions.lua")
+FACTION_NAMES = {}
+for _, faction in FactionData.Factions do
+    table.insert(FACTION_NAMES, faction.Key)
+end
+table.insert(FACTION_NAMES, "random")
+
+function CreateUI() end
+function CreateSlotsUI() end
+function GetGameSettings() end
+function InitLobbyComm() end
+function SetGameOptions() end
+function SetSlotInfo() end
+function ShowLobbyOptionsDialog() end
+function TryLaunch() end
+function UpdateGame() end
+function refreshObserverList() end
+
+--- The seat of a player. scfa-re's engine asks for it.
+---@param id UILobbyPeerId
+---@return number | nil
+function FindSlotForID(id)
+    for slot, player in CustomLobbyLaunchModel.GetSingleton().Players do
+        if player() and player().OwnerID == id then
+            return slot
+        end
+    end
+    return nil
+end
+
+--- How many players and AIs have a seat. scfa-re's launcher asks for it.
+---@return number
+function GetPlayerCount()
+    local count = 0
+    for _, player in CustomLobbyLaunchModel.GetSingleton().Players do
+        if player() then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+--- Leaves the lobby without asking. scfa-re's engine calls it to get back to its launcher.
+function ReturnToMenu()
+    Leave(true)
+end
+
+--#endregion

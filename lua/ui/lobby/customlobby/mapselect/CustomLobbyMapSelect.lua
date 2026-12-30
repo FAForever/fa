@@ -84,7 +84,7 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
 
         self:SetTabs({
             { Title = "<LOC customlobby_0024>Any", Body = "Every installed map that passes the filter." },
-            { Title = "<LOC customlobby_0054>Favourites", Body = "The maps you marked with the star at the end of their row." },
+            { Title = "<LOC customlobby_0054>Favorites", Body = "The maps you marked with the star at the end of their row." },
         }, function() self:Populate() end)
         self:SelectTab(saved.favorites and FavoritesTab or AllTab)
         self:SetSearch(saved.search or "", "Filter the list by map name or author.", function() self:Populate() end, {
@@ -183,7 +183,7 @@ local CustomLobbyMapSelect = ClassUI(CustomLobbyPickerColumn) {
 
         self.Count:SetText(LOCF("<LOC customlobby_0036>%d maps", table.getn(self.Filtered)))
         self.Tabs[AllTab]:SetLabel(LOCF("<LOC customlobby_0053>All (%d)", table.getn(all)))
-        self.Tabs[FavoritesTab]:SetLabel(LOC("<LOC customlobby_0054>Favourites") .. " (" .. table.getn(favorites) .. ")")
+        self.Tabs[FavoritesTab]:SetLabel(LOC("<LOC customlobby_0054>Favorites") .. " (" .. table.getn(favorites) .. ")")
         local narrowed = self.Filter:Count()
         self.Tool:SetLabel(LOC("<LOC customlobby_0056>Filter") .. (narrowed > 0 and " " .. narrowed or ""))
         self:PaintFooter()
