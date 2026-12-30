@@ -111,9 +111,9 @@ UnitBlueprint{
         UniformScale = 0.04,
     },
     Economy = {
-        BuildCostEnergy = 1000,
-        BuildCostMass = 200,
-        BuildTime = 1000,
+        BuildCostEnergy = 950,
+        BuildCostMass = 190,
+        BuildTime = 950,
         TeleportEnergyMod = 0.15,
         TeleportMassMod = 1,
         TeleportTimeMod = 0.01,
