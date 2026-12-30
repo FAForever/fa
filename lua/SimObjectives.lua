@@ -1754,15 +1754,16 @@ end
 ---@param Target ObjectiveTarget    # Objective data, see the description
 ---@return Objective
 function Protect(Type, Complete, Title, Description, Target)
+
+    if not Target.ExpireResult then
+        Target.ExpireResult = "complete"
+    end
+
     local image = GetActionIcon("Protect")
     local objective = AddObjective(Type, Complete, Title, Description, image, Target)
     local current = table.getn(Target.Units)
     local total = current
     local required = Target.NumRequired or current
-
-    if not Target.ExpireResult then
-        Target.ExpireResult = "complete"
-    end
 
     objective.OnUnitKilled = function(unit)
         if not objective.Active then
