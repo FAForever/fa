@@ -1,20 +1,22 @@
--- The look of the replay timeline: its panels, buttons, signs, groove and knob. Dark glass with soft light: rounded
--- panels with a shadow, gradients, thin lines that are brighter at their top, and the skin's colour only where it says
--- something. replay_timeline.lua decides what is shown and what a click does, this file only how it looks
+-- The look of the replay timeline: its panels, buttons, signs, groove and knob. The frames, the buttons' faces, the groove
+-- and the knob are the game's own textures, in the four faction skins, so the bar looks like the panels beside it.
+-- replay_timeline.lua decides what is shown and what a click does, this file only how it looks
 --
--- The textures are white and get their colour here (`Tint`), so one set serves all four faction skins.
--- scripts/generate-replay-timeline-textures.py draws them, at twice their size in the interface.
--- docs/development/classic-ui.md has the rules
+-- The signs, the lanes and the lights are textures of the timeline's own. They are white and get their colour here
+-- (`Tint`), so one set serves all skins. scripts/generate-replay-timeline-textures.py draws them, at twice their size in
+-- the interface. docs/development/classic-ui.md has the rules
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
+local NinePatch = import('/lua/ui/controls/ninepatch.lua')
 local LazyVar = import('/lua/lazyvar.lua').Create
 local Prefs = import('/lua/user/prefs.lua')
 local Tooltip = import('/lua/ui/game/tooltip.lua')
 
 local Scale = LayoutHelpers.ScaleNumber
+local SkinnableFile = UIUtil.SkinnableFile
 
 ---@class UIReplayTimelineButton : Group
 ---@field mSign? UIReplayTimelinePicture
@@ -34,40 +36,28 @@ local Scale = LayoutHelpers.ScaleNumber
 ---@field mGame? boolean       # one of the game's own pictures, which keeps its colours
 
 ---@class UIReplayTimelinePalette
----@field core string           # the brightest: the playhead, the label of a button that is on
----@field glow string           # the skin's light: what was played, the wave, a button that is on
----@field fill string           # the glass, almost black with a touch of the skin
+---@field core string           # the brightest: the playhead
+---@field glow string           # the skin's light: what was played, the wave, the signs on the buttons
+---@field dim string            # thin lines
+---@field text string           # labels
+---@field soft string           # counts, details and the time grid
+---@field off string            # the label of what is switched off
+---@field fill string           # behind small numbers
+---@field shade number          # 0 to 255, how much a panel darkens what is behind it, on top of its texture's own fill
 
--- Six hex digits, `Alpha` adds the rest
+-- Read off the skins' own textures (panel_brd, construct-sm_btn, menu-btns), as skins.lua has no colours for these. Six
+-- hex digits, `Alpha` adds the rest. The fills of the skins' panels let through very different amounts of the map, so
+-- `shade` brings all four to about the same
 ---@type table<string, UIReplayTimelinePalette>
 local Palettes = {
-    uef = { core = 'e9fbff', glow = '63cfe0', fill = '0a1116' },
-    cybran = { core = 'fff0e6', glow = 'ff6a3a', fill = '120c0c' },
-    aeon = { core = 'f3ffe8', glow = '8fe065', fill = '0b110c' },
-    seraphim = { core = 'fff9e2', glow = 'ffc63f', fill = '110f0a' },
+    uef = { core = 'e7f3ef', glow = '8fdde2', dim = '738e94', text = 'e3f1f1', soft = 'a3bcc0', off = '78898e', fill = '05080a', shade = 0x3e },
+    cybran = { core = 'ffd9b0', glow = 'ff8a45', dim = 'ad5040', text = 'fae3d6', soft = 'cfa08c', off = '94706a', fill = '0a0505', shade = 0x82 },
+    aeon = { core = 'f0ffd0', glow = 'a5fb84', dim = '6baa4a', text = 'e6f4dc', soft = 'a9c79d', off = '758a6b', fill = '060a05', shade = 0x77 },
+    seraphim = { core = 'fff6c8', glow = 'ffd23a', dim = 'b09a50', text = 'f7f0d8', soft = 'c8bb92', off = '8d825f', fill = '0a0905', shade = 0x92 },
 }
--- The same in every skin: labels, counts and details, what is switched off, and thin lines
-for _, palette in Palettes do
-    palette.text = 'eef3f6'
-    palette.soft = 'b4c0c8'
-    palette.off = '87939b'
-    palette.dim = 'a9bac4'
-end
 
 -- How long a button takes to change its colours
 local FadeSeconds = 0.14
-
--- The boxes that are cut into nine: the texture's size, its corner's, and how far it reaches out of the control. In
--- interface units, as in the script that draws them. `hollow` for one with nothing in its middle
-local Boxes = {
-    ['panel-fill'] = { size = 48, corner = 12, out = 0 },
-    ['panel-line'] = { size = 48, corner = 12, out = 0, hollow = true },
-    ['panel-shadow'] = { size = 88, corner = 40, out = 22, hollow = true },
-    ['button-fill'] = { size = 24, corner = 6, out = 0 },
-    ['button-line'] = { size = 24, corner = 6, out = 0, hollow = true },
-    ['button-glow'] = { size = 40, corner = 18, out = 10, hollow = true },
-    ['groove-line'] = { size = 16, corner = 4, out = 0, hollow = true },
-}
 
 -- The signs that are the game's own pictures, in the skin's version where it has one. Players know them, so they keep
 -- their colours. `uv` leaves out the empty rim around the picture, so all look equally large
@@ -172,7 +162,7 @@ function Rect(parent, color, depth)
     return r
 end
 
---- Creates a text in the skin's body font. It has no drop shadow: the glass is dark enough
+--- Creates a text in the skin's body font, with the drop shadow the score panel's texts have
 ---@param parent Control
 ---@param text UnlocalizedString
 ---@param size number
@@ -180,7 +170,7 @@ end
 ---@param depth? number above the parent, defaults to `4`
 ---@return Text
 function Text(parent, text, size, color, depth)
-    local t = UIUtil.CreateText(parent, text, size, UIUtil.bodyFont)
+    local t = UIUtil.CreateText(parent, text, size, UIUtil.bodyFont, true)
     t:SetColor('ff' .. color)
     t:DisableHitTest()
     t.Depth:Set(function() return parent.Depth() + (depth or 4) end)
@@ -220,14 +210,40 @@ function Sign(parent, name, size, color, depth)
     return sign
 end
 
+--- Creates the icon of a faction we have no picture of our own for, such as Nomads: its cut-out icon on a square in the
+--- army's colour
+---@param parent Control
+---@param faction? number counts from 0
+---@param color Color eight hex digits
+---@param depth number above the parent
+---@return Bitmap? # nil when the faction is not known or has no icon
+local function CustomFactionIcon(parent, faction, color, depth)
+    local ok, file = pcall(UIUtil.GetFactionIcon, faction)
+    if not (ok and file) then
+        return nil
+    end
+    local square = Rect(parent, color, depth)
+    square.Width:Set(function() return Scale(16) end)
+    square.Height:Set(function() return Scale(16) end)
+    local icon = Bitmap(square, UIUtil.SkinnableFile(file))
+    icon:DisableHitTest()
+    LayoutHelpers.FillParent(icon, square)
+    icon.Depth:Set(function() return square.Depth() + 1 end)
+    return square
+end
+
 --- Creates a faction's icon in a colour, 20 units square. At a UI scale of 100% it is drawn pixel for pixel
 ---@param parent Control
 ---@param faction? number counts from 0; without one it is a dot
 ---@param color Color eight hex digits
 ---@param depth? number above the parent, defaults to `1`
----@return UIReplayTimelinePicture
+---@return UIReplayTimelinePicture | Bitmap
 function FactionIcon(parent, faction, color, depth)
     local name = Factions[faction or -1]
+    local custom = not name and CustomFactionIcon(parent, faction, color, depth or 1)
+    if custom then
+        return custom
+    end
     if name and LayoutHelpers.GetPixelScaleFactor() <= 1 then
         name = name .. '-small'
     end
@@ -237,101 +253,120 @@ function FactionIcon(parent, faction, color, depth)
     return icon
 end
 
---- Puts one of `Boxes` around or behind a control. It is cut into nine parts, so its corners keep their shape
+--- Puts one of the game's borders around a control: nine textures, named `_brd_*`
 ---@param control Control
----@param name string
----@param color Color eight hex digits
----@param depth? number above the control, defaults to `0`
----@return fun(color: Color) SetColor
-function Slice(control, name, color, depth)
-    local look = Boxes[name]
-    local cut = look.corner / look.size
-    -- half a pixel in from the edges, as in `SetPicture`; the texture has two for each unit
-    local edge = 0.25 / look.size
-    local uv = { edge, cut, 1 - cut, 1 - edge }
-    local function Out() return Scale(look.out) end
-    -- a control lower or narrower than two corners has smaller ones
-    local function Corner()
-        return math.min(Scale(look.corner), math.floor((math.min(control.Width(), control.Height()) + 2 * Out()) / 2))
+---@param path FileName without `_brd_*`
+---@param corner number how far a corner reaches out of the patch it is put around, in interface units
+---@param reach number how far the frame reaches out of the control, in interface units
+local function Border(control, path, corner, reach)
+    local function File(part)
+        return SkinnableFile(path .. '_brd_' .. part .. '.dds')
     end
-    local xs = {
-        function() return control.Left() - Out() end,
-        function() return control.Left() - Out() + Corner() end,
-        function() return control.Right() + Out() - Corner() end,
-        function() return control.Right() + Out() end,
-    }
-    local ys = {
-        function() return control.Top() - Out() end,
-        function() return control.Top() - Out() + Corner() end,
-        function() return control.Bottom() + Out() - Corner() end,
-        function() return control.Bottom() + Out() end,
-    }
-    local parts = {}
-    for column = 1, 3 do
-        for row = 1, 3 do
-            if not (look.hollow and column == 2 and row == 2) then
-                local c, r = column, row
-                local part = Picture(control, name, color, depth or 0)
-                part:SetUV(uv[c], uv[r], uv[c + 1], uv[r + 1])
-                part.Left:Set(xs[c])
-                part.Top:Set(ys[r])
-                part.Width:Set(function() return math.max(0, xs[c + 1]() - xs[c]()) end)
-                part.Height:Set(function() return math.max(0, ys[r + 1]() - ys[r]()) end)
-                table.insert(parts, part)
-            end
-        end
-    end
-    return function(newColor)
-        for _, part in parts do
-            Tint(part, newColor)
-        end
-    end
+    local patch = NinePatch.NinePatch(control, File('m'), File('ul'), File('ur'), File('ll'), File('lr'), File('vert_l'),
+        File('vert_r'), File('horz_um'), File('lm'))
+    patch:Surround(control, corner - reach, corner - reach)
+    patch.Depth:Set(control.Depth)
 end
 
---- Puts the glass behind a control: a shadow around it, light from above, and a line that is brightest at the top
+--- Darkens what is behind a control, except at its corners, as the skins' frames cut or round them
+---@param control Control
+---@param color Color
+---@param cut number in interface units
+local function Shade(control, color, cut)
+    local function Part(left, right, inset)
+        local part = Rect(control, color, -1)
+        part.mAlpha = tonumber(string.sub(color, 1, 2), 16) / 255
+        part.Left:Set(left)
+        part.Width:Set(function() return math.max(0, right() - left()) end)
+        part.Top:Set(function() return control.Top() + Scale(inset) end)
+        part.Height:Set(function() return math.max(0, control.Height() - 2 * Scale(inset)) end)
+    end
+    local function InnerLeft() return control.Left() + Scale(cut) end
+    local function InnerRight() return control.Right() - Scale(cut) end
+    Part(InnerLeft, InnerRight, 0)
+    Part(control.Left, InnerLeft, cut)
+    Part(InnerRight, control.Right, cut)
+end
+
+--- Puts the skin's panel behind a control. The map shows through it, as through the panels beside it. Rows of small text
+--- and graphs need more: put a `Backing` behind those
 ---@param control Control
 function Panel(control)
-    local pal = Palette()
-    Slice(control, 'panel-shadow', 'ffffffff', -4)
-    Slice(control, 'panel-fill', Alpha(pal.fill, 0xf0), -3)
-    local sheen = Picture(control, 'sheen', Alpha(pal.glow, 0x1e), -2)
-    sheen.Left:Set(control.Left)
-    sheen.Width:Set(control.Width)
-    sheen.Top:Set(control.Top)
-    sheen.Height:Set(function() return math.min(control.Height(), Scale(90)) end)
-    Slice(control, 'panel-line', Alpha(pal.dim, 0x70), -1)
-    local edge = Picture(control, 'edge', Alpha(pal.glow, 0xf0), 0)
-    edge.Left:Set(control.Left)
-    edge.Width:Set(control.Width)
-    edge.Height:Set(function() return Scale(4) end)
-    edge.Top:Set(function() return control.Top() - Scale(2) end)
+    Shade(control, Alpha('000000', Palette().shade), 6)
+    -- a corner is 24 units, with 2 of them empty
+    Border(control, '/game/panel/panel', 24, 2)
 end
 
---- Puts a smaller glass behind a control, for what lies over the panel
+--- Creates a dark area for small text or a graph on a panel, so they can be read over bright terrain. The caller gives it a
+--- place and a size
+---@param parent Control
+---@return Bitmap
+function Backing(parent)
+    local backing = Rect(parent, '68000000', 0)
+    backing.mAlpha = 0x68 / 255
+    return backing
+end
+
+--- Puts the skin's drop-down box behind a control, for what lies over the panel
 ---@param control Control
 function Box(control)
-    local pal = Palette()
-    Slice(control, 'panel-shadow', 'ffffffff', 0)
-    Slice(control, 'button-fill', Alpha('1b252c', 0xf8), 1)
-    Slice(control, 'button-line', Alpha(pal.glow, 0x90), 2)
+    LayoutHelpers.FillParent(Rect(control, 'd0000000', 0), control)
+    Border(control, '/game/chat_brd/drop-box', 16, 3)
 end
 
---- The channel the played part runs in
+--- Stretches a texture over a control without stretching its ends: a left end, a middle and a right end cut out of it
+---@param control Control
+---@param width number of the texture, in its pixels
+---@param cap number width of an end, in its pixels
+---@param out number how far the texture reaches out of the control, in interface units
+---@param depth number above the control
+---@return fun(file: FileName) SetFile
+local function Stretch(control, width, cap, out, depth)
+    local parts = {}
+    local cuts = { 0, cap / width, 1 - cap / width, 1 }
+    local edges = {
+        function() return control.Left() - Scale(out) end,
+        function() return control.Left() - Scale(out) + Scale(cap) end,
+        function() return control.Right() + Scale(out) - Scale(cap) end,
+        function() return control.Right() + Scale(out) end,
+    }
+    for index = 1, 3 do
+        local i = index
+        local part = Bitmap(control)
+        part:DisableHitTest()
+        part.Depth:Set(function() return control.Depth() + depth end)
+        part.Left:Set(edges[i])
+        part.Width:Set(function() return math.max(0, edges[i + 1]() - edges[i]()) end)
+        part.Top:Set(function() return control.Top() - Scale(out) end)
+        part.Height:Set(function() return control.Height() + 2 * Scale(out) end)
+        parts[i] = part
+    end
+    local shown = false
+    return function(file)
+        if file == shown then
+            return
+        end
+        shown = file
+        for index, part in parts do
+            part:SetTexture(SkinnableFile(file))
+            part:SetUV(cuts[index], 0, cuts[index + 1], 1)
+        end
+    end
+end
+
+--- The channel the played part runs in, the back of the economy panel's bars
 ---@param control Control
 function Groove(control)
-    Slice(control, 'button-fill', 'd0000000', 0)
-    Slice(control, 'groove-line', '50ffffff', 1)
+    Stretch(control, 160, 8, 0, 0)('/game/resource-bars/mini-energy-bar-back_bmp.dds')
 end
 
---- The knob on the groove: a bright bar in a halo
+--- The knob on the groove, the light the time panel's tabs have
 ---@param control Control
 function Knob(control)
-    local pal = Palette()
-    local halo = Picture(control, 'halo', Alpha(pal.glow, 0xc0), 0)
-    halo.Width:Set(function() return Scale(40) end)
-    halo.Height:Set(function() return Scale(40) end)
-    LayoutHelpers.AtCenterIn(halo, control)
-    LayoutHelpers.FillParent(Rect(control, 'ff' .. pal.core, 1), control)
+    local light = Bitmap(control, SkinnableFile('/dialogs/time-units-tabs/energy_bmp.dds'))
+    light:DisableHitTest()
+    LayoutHelpers.AtCenterIn(light, control)
+    light.Depth:Set(control.Depth)
 end
 
 ---@param color Color eight hex digits
@@ -405,18 +440,19 @@ local function OnButton(control, button)
     end)
 end
 
---- Creates what every button is: glass with a thin line, and a label. One that is on has the skin's colour and a light at
---- its bottom, so its state is not in the colour alone. Under the mouse it shines. `Recolor` gets the label's colour,
---- `OnClick` is called on a left click
+-- The face of the construction panel's queue buttons. Its texture is 28 units high and has an empty rim
+local ButtonFace = '/game/construct-sm_horiz_btn/que_btn_'
+
+--- Creates what every button is: the face of the construction panel's flat buttons, darker in its middle so that a label
+--- can be read on it. `Recolor` gets the label's and the sign's colour, `OnClick` is called on a left click
 ---@param parent Control
----@param height number in interface units
 ---@param tip? UnlocalizedString
 ---@param toggle boolean whether the button is a switch, which looks switched off when it is not on
----@param Recolor fun(self: UIReplayTimelineButton, label: Color)
+---@param Recolor fun(self: UIReplayTimelineButton, label: Color, sign: Color)
 ---@return UIReplayTimelineButton
-local function Button(parent, height, tip, toggle, Recolor)
+local function Button(parent, tip, toggle, Recolor)
     local b = Group(parent)
-    b.Height:Set(function() return Scale(height) end)
+    b.Height:Set(function() return Scale(26) end)
     b.Depth:Set(function() return parent.Depth() + 6 end)
     b.mOn = false
     b.mOver = false
@@ -424,38 +460,30 @@ local function Button(parent, height, tip, toggle, Recolor)
     b.mIdle = false
     b.mShift = LazyVar(0)
 
-    local SetGlow = Slice(b, 'button-glow', '00ffffff', 0)
-    local SetFill = Slice(b, 'button-fill', '00ffffff', 1)
-    local SetLine = Slice(b, 'button-line', '00ffffff', 2)
-    local light = Picture(b, 'underline', '00ffffff', 3)
-    light.Left:Set(b.Left)
-    light.Width:Set(b.Width)
-    light.Height:Set(function() return Scale(8) end)
-    light.Top:Set(function() return b.Bottom() - Scale(6) end)
+    local SetFace = Stretch(b, 60, 12, 1, 0)
+    local shade = Rect(b, '00000000', 1)
+    LayoutHelpers.FillParentFixedBorder(shade, b, 3)
 
     local SetColors = Fading(b, function(colors)
-        SetLine(colors[1])
-        SetFill(colors[2])
-        Recolor(b, colors[3])
-        Tint(light, colors[4])
-        SetGlow(colors[5])
+        shade:SetSolidColor(colors[1])
+        Recolor(b, colors[2], colors[3])
     end)
 
     b.Restyle = function(self)
         local pal = Palette()
-        local on = self.mOn and toggle
-        local lit = Alpha(pal.glow, on and 0xff or 0)
         self.mShift:Set(self.mDown and 1 or 0)
         if self.mDown then
-            SetColors({ Alpha(pal.glow, 0xff), Alpha(pal.glow, 0x90), 'ffffffff', lit, Alpha(pal.glow, 0x90) })
+            SetFace(ButtonFace .. 'over.dds')
+            SetColors({ '20000000', 'ffffffff', 'ffffffff' })
         elseif self.mOver then
-            SetColors({ Alpha(pal.glow, 0xe0), Alpha(pal.glow, 0x50), 'ffffffff', lit, Alpha(pal.glow, 0x60) })
-        elseif on then
-            SetColors({ Alpha(pal.glow, 0x60), Alpha(pal.glow, 0x2e), 'ff' .. pal.core, lit, Alpha(pal.glow, 0) })
-        elseif toggle or self.mIdle then
-            SetColors({ Alpha(pal.dim, 0x20), Alpha(pal.dim, 0x06), 'ff' .. pal.off, lit, Alpha(pal.glow, 0) })
+            SetFace(ButtonFace .. 'over.dds')
+            SetColors({ '78000000', 'ffffffff', 'ffffffff' })
+        elseif (toggle and not self.mOn) or self.mIdle then
+            SetFace(ButtonFace .. 'dis.dds')
+            SetColors({ '60000000', 'ff' .. pal.off, 'ff' .. pal.off })
         else
-            SetColors({ Alpha(pal.dim, 0x48), Alpha(pal.dim, 0x1c), 'ff' .. pal.text, lit, Alpha(pal.glow, 0) })
+            SetFace(ButtonFace .. 'up.dds')
+            SetColors({ '90000000', 'ff' .. pal.text, 'ff' .. pal.glow })
         end
     end
     b.SetOn = function(self, on)
@@ -507,7 +535,7 @@ end
 ---@return UIReplayTimelineButton
 function SignButton(parent, name, width, tip)
     local look = SignButtons[name]
-    local b = Button(parent, 26, tip, look.toggle or false, function(self, color)
+    local b = Button(parent, tip, look.toggle or false, function(self, _, color)
         Tint(self.mSign, color)
     end)
     b.Width:Set(function() return Scale(width) end)
@@ -530,10 +558,10 @@ end
 ---@param sign? string
 ---@return UIReplayTimelineButton
 function TextButton(parent, label, tip, sign)
-    local b = Button(parent, 26, tip, false, function(self, color)
+    local b = Button(parent, tip, false, function(self, color, signColor)
         self.mLabel:SetColor(color)
         if self.mSign then
-            Tint(self.mSign, color)
+            Tint(self.mSign, signColor)
         end
     end)
     b.mLabel = Text(b, label, 12, Palette().text)
@@ -557,7 +585,7 @@ end
 ---@param counted? boolean defaults to `false`
 ---@return UIReplayTimelineButton
 function Chip(parent, sign, label, tip, counted)
-    local b = Button(parent, 24, tip, true, function(self, color)
+    local b = Button(parent, tip, true, function(self, color)
         local pal = Palette()
         local lit = self.mOn or self.mOver
         self.mLabel:SetColor(color)

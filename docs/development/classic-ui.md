@@ -7,9 +7,9 @@ permalink: development/classic-ui
 
 # Classic UI style
 
-What the game's own interface is made of, for anyone (or any agent) who builds a new panel that has to look as if it had always been there. Read [`lua/ui/AGENTS.md`](https://github.com/FAForever/fa/blob/develop/lua/ui/AGENTS.md) for how controls are built and laid out. This page is about how they look.
+What the game's own interface is made of, for anyone (or any agent) who builds a new panel that has to look as if it had always been there. Read [`agents/ui.md`](https://github.com/FAForever/fa/blob/develop/agents/ui.md) for how controls are built and laid out. This page is about how they look.
 
-The replay timeline (`lua/ui/game/replay_timeline_look.lua`) is the example of the other way: textures of its own that follow the skins by colour, see [The glass style](#the-glass-style).
+The replay timeline (`lua/ui/game/replay_timeline_look.lua`) is an example of a panel with many small controls that is built this way, see [Example: the replay timeline](#example-the-replay-timeline).
 
 ## Order of preference
 
@@ -125,33 +125,43 @@ The textures use more colours than that. These are measured from the files:
 
 Cybran has two accents: red for frames, orange for what can be clicked.
 
-## The glass style
+## Example: the replay timeline
 
-The replay timeline has many small controls, for which glossy buttons are too loud. It has its own set of soft textures in `/textures/ui/common/game/replay-timeline/`, drawn by `scripts/generate-replay-timeline-textures.py`. Change the script and run it again, do not edit the files.
+The replay timeline has many small controls and small texts, more than the panels around it. It uses the classic frame and buttons, and adds only what they lack.
 
-![The replay timeline in the four skins]({{ 'assets/images/development/classic-ui/glass-style.png' | relative_url }})
+![The replay timeline in the four skins]({{ 'assets/images/development/classic-ui/replay-timeline.png' | relative_url }})
 
-![The hover card, a jump, the time under the mouse, and the closed eye]({{ 'assets/images/development/classic-ui/glass-style-states.png' | relative_url }})
+![The hover card, a jump, the time under the mouse, and the closed eye]({{ 'assets/images/development/classic-ui/replay-timeline-states.png' | relative_url }})
 
-**How it works**
+**From the game's own textures**
 
-- The textures are white with an alpha channel. `Bitmap:SetColorMask` gives them their colour in the game, so one file serves every skin, army, and state. It changes only red, green, and blue: `Bitmap:SetAlpha` sets how strong it is. Both FAF's engine patches and scfa-re have it.
+- **Panel:** `/game/panel/panel_brd_*`, so the corners are cut or round as the skin has them, and the frame has the faction's colour on all sides.
+- **Card over the panel:** `/game/chat_brd/drop-box_brd_*`.
+- **Buttons:** `/game/construct-sm_horiz_btn/que_btn_*`, cut into two ends and a middle. A dark rectangle lies over the middle, as a label is hard to read on the bright face. Under the mouse the rectangle is lighter, and while pressed almost gone.
+- **Channel and knob:** `/game/resource-bars/mini-energy-bar-back_bmp` and `/dialogs/time-units-tabs/energy_bmp`.
+- **Kinds of moments:** the ring of the experimental button, the tech buttons, the skull, and the nuke, which players know. They keep their colours and are only cropped to one size. A unit's own icon is used where it says which unit.
+
+**Reading over bright terrain**
+
+- The map shows through the panel. The fills in the skins' textures let through very different amounts of it, so `Panel` adds a little black under each, less for UEF and more for Seraphim.
+- Rows of small text and the graph have a `Backing`, a darker area only as large as they are.
+- Text is Arial (`UIUtil.bodyFont`) of 11 units or more with a drop shadow. Under single small digits the shadow looks like a line, so those have none.
+- What is off or minor is still a light tone of the skin. An army colour too dark for a thin line is lightened (`LineColor`).
+
+**Textures of its own**
+
+The signs on the buttons, the faction icons, and the soft lines and areas of the lanes are in `/textures/ui/common/game/replay-timeline/`, drawn by `scripts/generate-replay-timeline-textures.py`. Change the script and run it again, do not edit the files.
+
+- They are white with an alpha channel. `Bitmap:SetColorMask` gives them their colour in the game, so one file serves every skin, army, and state. It changes only red, green, and blue: `Bitmap:SetAlpha` sets how strong it is. Both FAF's engine patches and scfa-re have it.
 - They are drawn at twice their size in the interface. The filter averages them at a UI scale of 100%, and they stay sharp up to 200%.
-- Boxes are one texture cut into nine by `Slice`, with `Bitmap:SetUV`.
 - `SetUV` runs from the middle of the first pixel to that of the last. At the very edge the filter mixes in the opposite edge, which shows as a stray line.
 - White stays white where the alpha is 0. A black edge there would show as a dark rim after filtering.
+- The four factions' icons are white cut-outs in the army's colour. They come in two sizes: small shapes stay sharp only when a texture's pixel is a pixel on the screen, so there is one of 20 pixels for a UI scale of 100% and one of 40 for the larger ones. A faction from a mod gets its own icon (`UIUtil.GetFactionIcon`) on a square in the army's colour.
+
+**Change**
+
+- Colours change over 0.14 seconds, or at once with the option `scfa_reduce_motion`.
 - `Control:SetAlpha(alpha, true)` gives every child the same alpha and flattens the design. `Fade` in the look file fades each part from its own.
-
-**How it looks**
-
-- **Panel:** a soft shadow, an almost black fill with a touch of the skin, light from the top edge, and a line that is brighter at the top.
-- **Colour:** labels are a neutral light grey in every skin. The skin's colour is for what is on, played, or under the mouse, and for nothing else. Red, gold, and amber are for losses, game enders, and nukes.
-- **Teams and players:** a faction icon is a white cut-out in the army's colour, with nothing behind it. It comes in two sizes: small shapes stay sharp only when a texture's pixel is a pixel on the screen, so there is one of 20 pixels for a UI scale of 100% and one of 40 for the larger ones. A team has the colour of its first player, as in the score panel.
-- **Button:** a faint fill and a line. On: the skin's colour and a light at the bottom, so the state is not in the colour alone. Under the mouse: it shines outwards. Pressed: brighter, and the label moves down by one pixel. A click would have no effect: it looks as one that is off.
-- **Change:** colours change over 0.14 seconds, or at once with the option `scfa_reduce_motion`.
-- **Signs:** the buttons have a set of their own with one line width, 20 units square. The kinds of moments use the game's own pictures (the ring of the experimental button, the tech buttons, the skull, the nuke), which players know. They keep their colours and are only cropped to one size. A unit's own icon is used where it says which unit.
-- **Reading:** text has 11 units or more, and what is off or minor is still a light grey. An army colour too dark for a thin line is lightened (`LineColor`).
-- **Text:** Arial (`UIUtil.bodyFont`) with no drop shadow. On a dark fill the shadow only makes small letters dirty.
 
 ## Making a new texture
 
@@ -186,6 +196,6 @@ Start from the nearest existing texture of each skin and change its picture. Do 
 - **Stretching.** A texture with a rim gets a blurred rim when it is stretched. Cut it into two ends and a middle with `Bitmap:SetUV`, and stretch only the middle.
 - **Nine-patch corners lie outside** the rectangle `NinePatch:Surround` gives it. The padding is how far the frame moves in.
 - **UI scale.** Test at 100% and at 150% or more, where your panel may also lie over others for the first time. Sizes you set yourself go through `LayoutHelpers.ScaleNumber`.
-- **Fill.** A panel's fill lets much of the map through, most of all in the Seraphim skin, and other panels as well when yours lies over them. That works for a few large numbers. Small text or a graph needs a fill of its own at an alpha of about `e0`.
+- **Fill.** A panel's fill lets much of the map through, most of all in the Seraphim skin, and other panels as well when yours lies over them. That works for a few large numbers. Small text or a graph needs a darker area of its own behind it.
 - **Long names.** A text is as wide as its content. Give a player's name a `Right` edge and call `SetClipToWidth(true)`, or it runs into what is beside it.
 - **Rotate through all four skins** before you call it done. A colour that reads well in UEF can vanish in Seraphim.

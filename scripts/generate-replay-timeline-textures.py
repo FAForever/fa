@@ -65,28 +65,10 @@ def line(distance, width=1.0):
     return cover(distance) * (1 - cover(distance + width))
 
 
-# --- Boxes, cut into nine parts by `Slice`: the size, the corner and how far they reach out of the control are there too
+# --- A moment's tile
 
-def boxes():
-    # panel: 8 units round
-    size, y = 48, grid(48, 48)[1] / 48
-    save("panel-fill", cover(box(size, 0, 8)))
-    save("panel-line", line(box(size, 0, 8)) * (1.0 - 0.65 * y))
-    distance = box(88, 22, 8)
-    save("panel-shadow", 0.75 * np.exp(-np.maximum(distance, 0) ** 2 / (2 * 8.0**2)) * np.clip(distance + 3, 0, 1),
-         np.zeros((176, 176)))
-    # button: 4 units round
-    size, y = 24, grid(24, 24)[1] / 24
-    save("button-fill", cover(box(size, 0, 4)), 1.0 - 0.5 * y)
-    save("button-line", line(box(size, 0, 4)) * (1.0 - 0.5 * y))
-    distance = box(40, 10, 4)
-    save("button-glow", 0.8 * np.exp(-np.maximum(distance, 0) / 2.8) * np.clip(distance + 1, 0, 1)
-         * np.clip((10 - distance) / 4, 0, 1))
-    # the groove: dark, with a shadow at its top and light at its lower edge
-    size, y = 16, grid(16, 16)[1] / 16
-    distance = box(size, 0, 3)
-    save("groove-line", line(distance) * (0.25 + 0.75 * y))
-    # a moment's tile, 20 units and one of them around it
+def tiles():
+    # 20 units, and 2 empty ones around it
     distance = box(24, 2, 4)
     y = grid(24, 24)[1] / 24
     save("tile-fill", cover(distance), 1.0 - 0.45 * y)
@@ -96,16 +78,8 @@ def boxes():
 # --- Light, stretched as a whole
 
 def lights():
-    x, y = grid(128, 32)
-    save("sheen", np.exp(-((x - 64) / 34) ** 2) * (1 - y / 32) ** 2)
-    x, y = grid(128, 4)
-    save("edge", np.exp(-((x - 64) / 26) ** 2) * np.exp(-((y - 2) / 0.8) ** 2))
     x, y = grid(64, 4)
     save("sweep", np.exp(-((x - 32) / 13) ** 2) * np.clip((32 - np.abs(x - 32)) / 6, 0, 1))
-    x, y = grid(32, 8)
-    ends = np.clip((16 - np.abs(x - 16)) / 9, 0, 1)
-    save("underline", ends * np.clip(np.exp(-((y - 5) / 0.75) ** 2) + 0.35 * np.exp(-((y - 5) / 2.2) ** 2), 0, 1)
-         * np.clip((8 - y) / 2, 0, 1))
     x, y = grid(4, 8)
     save("wire", np.clip(np.exp(-((y - 4) / 0.8) ** 2) + 0.3 * np.exp(-((y - 4) / 2) ** 2), 0, 1)
          * np.clip((4 - np.abs(y - 4)) / 1.5, 0, 1))
@@ -119,9 +93,6 @@ def lights():
     x, y = grid(4, 32)
     save("wave", np.clip(1 - np.abs(y - 16) / 16, 0, 1) ** 0.8)
     save("area", np.clip(1 - y / 32, 0, 1) ** 1.3)
-    x, y = grid(32, 32)
-    r = np.hypot(x - 16, y - 16)
-    save("halo", np.exp(-((r / 6) ** 2)) * np.clip((16 - r) / 6, 0, 1))
     x, y = grid(6, 6)
     save("dot", cover(np.hypot(x - 3, y - 3) - 2))
 
@@ -246,7 +217,7 @@ def preview(path):
 
 
 if __name__ == "__main__":
-    boxes()
+    tiles()
     lights()
     signs()
     if len(sys.argv) > 2:

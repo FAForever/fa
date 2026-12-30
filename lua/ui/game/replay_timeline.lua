@@ -11,7 +11,7 @@
 -- The faf-re engine does the seeking (ReplaySeek) behind this session, so the view, this UI, and this file all stay. A
 -- status strip shows above the bar meanwhile. Ctrl-T hides the bar or shows it again.
 --
--- The moments come from replay_events.lua, and the look, dark glass with the faction skin's light, from
+-- The moments come from replay_events.lua, and the look, the frame and buttons of the game's own panels, from
 -- replay_timeline_look.lua. The engine has its own view with a glass look, which it can show in place of this one
 -- (Draiget/scfa-re#712)
 
@@ -84,7 +84,7 @@ K.Rank = { c = 5, g = 4, n = 3, x = 2, k = 1, t = 0 }
 K.Gold = 'ffffd76a'   -- game enders
 K.Amber = 'ffffc02e'  -- nukes
 K.WaveHeight = 15     -- the wave's reach above and below the groove at its highest (units)
-K.WaveColumn = 2      -- the wave's columns (units)
+K.WaveColumn = 4      -- the wave's columns (units); each is a control, so fewer are cheaper to draw
 
 local bar = false
 local status = false
@@ -588,6 +588,7 @@ function Create(keepMoments)
         lane.bg.Width:Set(function() return lane.bg.Right() - lane.bg.Left() end)
         lane.bg.Height:Set(function() return Scale(K.Lane - 2) end)
         lane.bg.Top:Set(function() return LaneY(i) - Scale(K.Lane / 2 - 1) end)
+        LayoutHelpers.FillParent(ViewPart(Look.Backing(view)), lane.bg)
         -- the faction in the army's colour, or a dot
         lane.swatch = ViewPart(Look.FactionIcon(view, p.faction, 'ff' .. LineColor(p.color), 3))
         lane.swatch.Left:Set(function() return math.floor(lane.bg.Left() + Scale(4)) end)
@@ -595,8 +596,13 @@ function Create(keepMoments)
         lane.name = ViewPart(Text(view, p.name or LOCF("<LOC replay_timeline_player>Player %d", i), 13, 'ffffff'))
         lane.name.Left:Set(function() return lane.swatch.Right() + Scale(3) end)
         lane.name.Top:Set(function() return LaneY(i) - lane.name.Height() / 2 end)
-        -- a long name ends before the lane, where the first moment can be
-        lane.name.Right:Set(function() return scrubber.Left() - Scale(10) end)
+        -- a long name gets smaller letters, and if it is still too long it ends before the lane
+        for size = 12, 11, -1 do
+            if lane.name.TextAdvance() > scrubber.Left() - Scale(4) - lane.name.Left() then
+                lane.name:SetFont(UIUtil.bodyFont, size)
+            end
+        end
+        lane.name.Right:Set(function() return scrubber.Left() - Scale(4) end)
         lane.name:SetClipToWidth(true)
         lane.dash = ViewPart(Rect(view, Alpha(pal.dim, 0x20), 2))
         lane.dash.Left:Set(scrubber.Left)
@@ -610,6 +616,8 @@ function Create(keepMoments)
         lane.life.Width:Set(0)
         lane.life.Top:Set(function() return LaneY(i) - Scale(4) end)
         lane.count = ViewPart(Text(view, "0", 12, pal.soft))
+        -- under these single digits the shadow looks like a line
+        lane.count:SetDropShadow(false)
         lane.count.Right:Set(function() return lane.bg.Right() - Scale(6) end)
         lane.count.Top:Set(function() return LaneY(i) - lane.count.Height() / 2 end)
         lanes[i] = lane
@@ -713,6 +721,11 @@ function Create(keepMoments)
         local base = view.Bottom() - Scale(16)
         local height = Scale(62)
         local left = scrubber.Left()
+        local backing = GraphPart(Look.Backing(view))
+        backing.Left:Set(view.Left() + Scale(6))
+        backing.Width:Set(view.Width() - Scale(12))
+        backing.Top:Set(math.floor(base - height - Scale(4)))
+        backing.Height:Set(height + Scale(4))
         for k, alpha in { [0] = 0x80, [1] = 0x38 } do
             local line = GraphPart(Rect(view, Alpha(pal.dim, alpha / 2), 2))
             line.Left:Set(left)
@@ -1059,12 +1072,16 @@ function Create(keepMoments)
     -- army loses every unit at once) loses tens of times more than any fight, and would flatten the rest; the square
     -- root lets the smaller fights show beside the large ones
     local waves = {}
+    --- Destroys the wave's columns after the first `count`
+    ---@param count number
+    local function TrimWave(count)
+        for index = table.getn(waves), count + 1, -1 do
+            waves[index]:Destroy()
+            table.remove(waves, index)
+        end
+    end
     ---@param playhead number tick
     local function DrawWave(playhead)
-        for _, w in waves do
-            w:Destroy()
-        end
-        waves = {}
         local limit = state.ahead and Events.Furthest() or math.min(playhead, Events.Furthest())
         local list, every = Events.Heat(not state.ahead and limit or nil)
         local column = math.max(2, Scale(K.WaveColumn))
@@ -1081,8 +1098,8 @@ function Create(keepMoments)
         end
         local smooth = {}
         for c, v in sums do
-            for d = -4, 4 do
-                smooth[c + d] = (smooth[c + d] or 0) + v * (5 - math.abs(d)) / 25
+            for d = -2, 2 do
+                smooth[c + d] = (smooth[c + d] or 0) + v * (3 - math.abs(d)) / 9
             end
         end
         local sorted = {}
@@ -1093,6 +1110,7 @@ function Create(keepMoments)
         end
         local count = table.getn(sorted)
         if count == 0 then
+            TrimWave(0)
             return
         end
         table.sort(sorted)
@@ -1100,18 +1118,25 @@ function Create(keepMoments)
         local grooveY = scrubber.Top() + scrubber.Height() / 2
         local reach = Scale(K.WaveHeight)
         local color = Alpha(Palette().glow, 0x90)
+        -- the columns of the last time are used again: this runs every second, and new controls are expensive
+        local used = 0
         for c, v in smooth do
             local h = math.floor(reach * math.sqrt(math.min(1, v / top)))
             local x = left + c * column
             if h >= 1 and x >= left and x < scrubber.Right() then
-                local w = Picture(row, 'wave', color, 3)
+                used = used + 1
+                local w = waves[used]
+                if not w then
+                    w = Picture(row, 'wave', color, 3)
+                    table.insert(waves, w)
+                end
                 w.Left:Set(x)
                 w.Width:Set(column)
                 w.Top:Set(math.floor(grooveY - h))
                 w.Height:Set(2 * h)
-                table.insert(waves, w)
             end
         end
+        TrimWave(used)
     end
     --- Returns where the previous or the next key moment's click goes to, or nil when there is none. With the eye closed
     --- only what was watched counts: the moments still to come are known, and would give the game away
@@ -1137,6 +1162,14 @@ function Create(keepMoments)
             Seek(target)
         end
     end
+    --- Greys the previous and next buttons while their click would do nothing. It counts from the replay's own tick, as the
+    --- click does, and not from the playhead, which stands at the target during a move
+    ---@param tick number
+    state.UpdateSkips = function(tick)
+        state.skipsAt = math.floor(tick / 10)
+        prev:SetIdle(not MomentFrom(-1, tick))
+        nextB:SetIdle(not MomentFrom(1, tick))
+    end
     ---@param playhead number tick
     local function DrawMoments(playhead)
         -- the tick of each lane's first commander loss, kept as the frame's update needs it for every lane
@@ -1152,8 +1185,7 @@ function Create(keepMoments)
         DrawWave(playhead)
         DrawPips(shown, playhead)
         DrawTiles(shown, playhead)
-        prev:SetIdle(not MomentFrom(-1, playhead))
-        nextB:SetIdle(not MomentFrom(1, playhead))
+        state.UpdateSkips(GameTick())
     end
 
     ---@param want boolean
@@ -1394,6 +1426,9 @@ function Create(keepMoments)
                 shownPlayhead = playhead
                 DrawMoments(playhead)
                 DrawGraph(playhead)
+            elseif math.floor(tick / 10) ~= state.skipsAt then
+                -- during a move the playhead stands still, but the replay runs
+                state.UpdateSkips(tick)
             end
         end
 
