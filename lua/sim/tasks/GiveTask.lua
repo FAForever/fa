@@ -1,6 +1,6 @@
 local ScriptTask = import("/lua/sim/scripttask.lua").ScriptTask
 local TASKSTATUS = import("/lua/sim/scripttask.lua").TASKSTATUS
-local GiveUnitsToPlayer = import("/lua/simutils.lua").GiveUnitsToPlayer
+local GiveUnitsToAlly = import("/lua/simutils.lua").GiveUnitsToAlly
 local SpawnPing = import("/lua/simping.lua").SpawnPing
 
 local transferList = {}
@@ -40,7 +40,11 @@ GiveTask = Class(ScriptTask) {
             return TASKSTATUS.Wait
         end
 
-        for to, array in transferList[self.Army] or {} do
+        -- Clear the list first, so that an error does not leave units in it for the next order
+        local lists = transferList[self.Army]
+        transferList[self.Army] = {}
+
+        for to, array in lists or {} do
             local units = {}
             for _, unit in array do
                 if not unit.Dead and unit.Army == self.Army then
@@ -48,13 +52,14 @@ GiveTask = Class(ScriptTask) {
                 end
             end
 
-            if units[1] then
-                GiveUnitsToPlayer({ To = to }, units)
+            -- The engine checked who controls the units when it issued the order
+            local givenUnits = GiveUnitsToAlly(units, to)
+            if givenUnits[1] then
                 local data = {
                     Type = 'alert',
-                    Location = units[1]:GetPosition(),
+                    Location = givenUnits[1]:GetPosition(),
                     Lifetime = 10,
-                    Owner = self.Army,
+                    Owner = self.Army - 1, -- zero-based
                     To = to,
                     Ring = '/game/marker/ring_yellow02-blur.dds',
                     Sound = 'UEF_Select_Radar',
@@ -65,7 +70,6 @@ GiveTask = Class(ScriptTask) {
             end
         end
 
-        transferList[self.Army] = {}
         return TASKSTATUS.Done
     end,
 }
