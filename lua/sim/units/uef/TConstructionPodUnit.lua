@@ -178,6 +178,17 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
         TConstructionUnit.OnKilled(self, instigator, type, overkillRatio)
     end,
 
+    ---@param self TConstructionPodUnit
+    OnDestroy = function(self)
+        TConstructionUnit.OnDestroy(self)
+        -- a reclaimed drone is destroyed without `OnKilled`. It isn't rebuilt by itself, but the orders panel must show
+        -- its rebuild button
+        local parent = self.Parent
+        if parent.PodSlots then
+            parent:SyncPods()
+        end
+    end,
+
     CreateWreckage = function (self, overkillRatio)
         -- Don't make wreckage
     end,
