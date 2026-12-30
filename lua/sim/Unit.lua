@@ -199,7 +199,7 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field Buffs UnitBuffsTable
 ---@field EngineFlags? table<string, any>
 ---@field TerrainType TerrainType
----@field EngineCommandCap? table<string, boolean>
+---@field EngineCommandCap? table<string, boolean> # Caps added with `AddCommandCap`, for `TestCommandCaps`
 ---@field UnitBeingBuilt Unit?
 ---@field UnitBuildOrder string
 ---@field MyShield Shield?
@@ -5663,9 +5663,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
     end,
 
-    --- A work around because the engine function `TestCommandCaps` does not appear to be functional. Is
-    --- in particular used to prevent cheats related to teleportation. Stores the added command capabilities
-    --- in a table called `EngineCommandCap`, in the unit table.
+    --- Also records the cap in `EngineCommandCap`, because the engine's `TestCommandCaps` only reads the blueprint
     ---@param self Unit
     ---@param capName CommandCap
     AddCommandCap = function(self, capName)
@@ -5677,8 +5675,7 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         cUnit.AddCommandCap(self, capName)
     end,
 
-    --- A work around because the engine function `TestCommandCaps` does not appear to be functional. Is
-    --- in particular used to prevent cheats related to teleportation.
+    --- Also removes the cap from `EngineCommandCap`
     ---@param self Unit
     ---@param capName CommandCap
     RemoveCommandCap = function(self, capName)
@@ -5689,8 +5686,8 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         cUnit.RemoveCommandCap(self, capName)
     end,
 
-    --- A work around because the engine function `TestCommandCaps` does not appear to be functional. Is
-    --- in particular used to prevent cheats related to teleportation.
+    --- Returns true when the blueprint has the cap or `AddCommandCap` added it.
+    --- Wrong for a blueprint cap removed with `RemoveCommandCap`, and for an added cap after `RestoreCommandCaps`
     ---@param self Unit
     ---@param capName CommandCap
     TestCommandCaps = function(self, capName)
