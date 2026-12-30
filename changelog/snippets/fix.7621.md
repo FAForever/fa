@@ -1,0 +1,1 @@
+- Fix modified clients being able to send pings in the name of enemies, and to change the markers of enemies (#7621).

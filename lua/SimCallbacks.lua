@@ -190,12 +190,38 @@ Callbacks.SetOfferDraw = SimUtils.SetOfferDraw
 
 Callbacks.SetRecallVote = import("/lua/sim/recall.lua").SetRecallVote
 
-Callbacks.SpawnPing = SimPing.SpawnPing
+--- Whether the sender of the callback is an ally of the army that a ping belongs to, or that army itself
+---@param data SyncPingData
+---@return boolean
+local function IsPingOfAlly(data)
+    local sourceArmy = GetCurrentCommandSourceArmy()
+    return sourceArmy and IsAlly(sourceArmy, data.Owner + 1) or false
+end
 
---Nuke Ping
-Callbacks.SpawnSpecialPing = SimPing.SpawnSpecialPing
+-- `OkayToMessWithArmy` refuses defeated and merged armies, whose players can still ping
+---@param data SyncPingData
+Callbacks.SpawnPing = function(data)
+    local sourceArmy = GetCurrentCommandSourceArmy()
+    if sourceArmy and data.Owner == sourceArmy - 1 then
+        SimPing.SpawnPing(data)
+    end
+end
 
-Callbacks.UpdateMarker = SimPing.UpdateMarker
+-- Nuke ping, sent by the allies of the army that launched it
+---@param data SyncPingData
+Callbacks.SpawnSpecialPing = function(data)
+    if IsPingOfAlly(data) then
+        SimPing.SpawnSpecialPing(data)
+    end
+end
+
+-- Allies can change the markers of each other. A renewal has no owner, it only updates the interface
+---@param data SyncPingData
+Callbacks.UpdateMarker = function(data)
+    if data.Action == 'renew' or IsPingOfAlly(data) then
+        SimPing.UpdateMarker(data)
+    end
+end
 
 Callbacks.FactionSelection = ScenarioFramework.OnFactionSelect
 
