@@ -185,6 +185,7 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
         -- its rebuild button
         local parent = self.Parent
         if parent.PodSlots then
+            parent:GetPodSlot(self.Pod).AutoRebuild = self.rebuildDrone
             parent:SyncPods()
         end
     end,
