@@ -1,0 +1,2923 @@
+# The names of the files of the game that the repository uses and doesn't have itself.
+# Written by: python tests/static/check.py --game <folder of the game>
+effects/empfluxwarhead/
+  empfluxwarheadeffect03_albedo.dds
+  empfluxwarheadeffect03_alpha.dds
+effects/entities/aeonshield01/
+  aeonshield01_albedo.dds
+  aeonshield01_normals.dds
+  aeonshield01_specular.dds
+effects/entities/cybranshield01/
+  cybranshield01_albedo.dds
+  cybranshield01_normals.dds
+  cybranshield01_specular.dds
+effects/entities/deb4303antiartilleryshield01/
+  deb4303antiartilleryshield01_albedo.dds
+  deb4303antiartilleryshield01_secondary.dds
+  deb4303antiartilleryshield01_specular.dds
+effects/entities/phaseshield/
+  phaseshieldlookup.dds
+effects/entities/seraphimshield01/
+  ramp_yellow_to_purple_01.dds
+  seraphimshield01_albedo.dds
+  seraphimshield01_normals3.dds
+  seraphimshield01_specular2.dds
+effects/entities/shield01/
+  shield01_albedo.dds
+  shield01_secondary.dds
+  shield01_specular.dds
+effects/entities/shieldsection01/
+  shieldsection01_albedo.dds
+  shieldsection01_normals.dds
+  shieldsection01b_albedo.dds
+  shieldsection01b_normals.dds
+effects/entities/spheresection01/
+  spheresection01_lod0.scm
+effects/entities/uab2205_dome/
+  uab2205_dome_albedo.dds
+  uab2205_dome_lod0.scm
+  uab2205_dome_normalsts.dds
+effects/entities/uac1401-dome_m001/
+  uac1401-dome_albedo.dds
+  uac1401-dome_lod0.scm
+  uac1401-dome_normalsts.dds
+  uac1401-dome_specteam.dds
+effects/entities/uac1901-dome/
+  uac1901-dome_albedo.dds
+  uac1901-dome_lod0.scm
+  uac1901-dome_normalsts.dds
+  uac1901-dome_specteam.dds
+effects/entities/uec1401_window/
+  uec1401_window_albedo.dds
+  uec1401_window_lod0.scm
+  uec1401_window_normalsts.dds
+  uec1401_window_specteam.dds
+effects/entities/uefnukeeffect01/
+  uefnukeeffect01_albedo.dds
+  uefnukeeffect01_normals.dds
+effects/entities/urc1401_window/
+  urc1401windows_albedo.dds
+  urc1401windows_lod0.scm
+  urc1401windows_normalsts.dds
+  urc1401windows_specteam.dds
+effects/explosion/
+  explosion01_a_albedo.dds
+  explosion01_albedo.dds
+  explosion01_lod0.scm
+  explosion_001.dds
+effects/nuke/
+  plume02_alpha.dds
+  plume02_glow.dds
+effects/quantumwarhead/
+  quantumwarheadeffect01_normals.dds
+env/aeon/props/
+  aeon_bus_albedo.dds
+  aeon_bus_specteam.dds
+  aeon_car_01_albedo.dds
+  aeon_car_01_specteam.dds
+  aeon_car_02_albedo.dds
+  aeon_car_02_specteam.dds
+  aeon_dock_albedo.dds
+  aeon_dock_lod1_albedo.dds
+  aeon_dock_lod1_specteam.dds
+  aeon_dock_specteam.dds
+  aeon_fence_albedo.dds
+  aeon_fence_specteam.dds
+  aeon_street_light_albedo.dds
+  aeon_street_light_specteam.dds
+env/common/props/
+  clutter01_albedo.dds
+  clutter02_albedo.dds
+  clutter03_albedo.dds
+  hydrocarbondeposit01_albedo.dds
+  hydrocarbondeposit01_normalsts.dds
+  kelp_01_albedo.dds
+  kelp_01_normalsts.dds
+  kelp_01_specteam.dds
+  marker01_albedo.dds
+  marker01_lod0.scm
+  massdeposit01_albedo.dds
+  massdeposit01_normalsts.dds
+  roadwaymarking01_albedo.dds
+  roadwaymarking01_normalsts.dds
+  sphere_lod0.scm
+  wreckage_noise.dds
+env/crystalline/props/clutter/
+  crys_clutter01_albedo.dds
+env/crystalline/props/rocks/
+  cryscrystal01_albedo.dds
+  cryscrystal06_albedo.dds
+  cryscrystal07_albedo.dds
+  cryscrystal09_albedo.dds
+  cryscrystal10_albedo.dds
+  cryscrystal11_albedo.dds
+  cryssmrock01_albedo.dds
+  cryssmrock06_albedo.dds
+  crystalrock01_albedo.dds
+env/cybran/props/
+  cybran_bus_albedo.dds
+  cybran_bus_specteam.dds
+  cybran_car2_albedo.dds
+  cybran_car2_specteam.dds
+  cybran_car_albedo.dds
+  cybran_car_specteam.dds
+  cybran_dock_albedo.dds
+  cybran_dock_specteam.dds
+  cybran_fence_albedo.dds
+  cybran_fence_specteam.dds
+  cybran_street_light_albedo.dds
+  cybran_street_light_specteam.dds
+  cybranadjacencynodethree_albedo.dds
+  cybranadjacencynodetwo_albedo.dds
+env/desert/props/rocks/
+  des_boulder01_albedo.dds
+env/desert/props/trees/
+  cactus01_s1_albedo.dds
+  cactus01_s1_normalsts.dds
+  manzanita01_s1_lod2_albedo.dds
+  manzanita01_s1_normalsts.dds
+env/desert/props/trees/groups/
+  cactus01_group1_lod2_albedo.dds
+  cactus01_group2_lod2_albedo.dds
+  manzanita01_group1_lod2_albedo.dds
+  manzanita01_group2_lod2_albedo.dds
+env/devtest/props/
+  rock02_albedo.dds
+  rock02_specteam.dds
+env/evergreen/props/trees/
+  brch01_albedo.dds
+  brch01_lod2_albedo.dds
+  brch01_s1_normalsts.dds
+  dc01_s1_albedo.dds
+  dc01_s1_normalsts.dds
+  oak01_s1_albedo.dds
+  oak01_s1_lod2_albedo.dds
+  oak01_s1_normalsts.dds
+  pine06_lod2_albedo.dds
+  pine06_normalsts.dds
+  pine06_v1_albedo.dds
+  pine06_v2_albedo.dds
+  pine07_lod2_albedo.dds
+  pine07_normalsts.dds
+env/evergreen/props/trees/groups/
+  brch01_group01_lod2_albedo.dds
+  brch01_group02_lod2_albedo.dds
+  dc01_group1_lod2_albedo.dds
+  dc01_group2_lod2_albedo.dds
+  oak01_group1_lod2_albedo.dds
+  pine06_big_groupa_lod2_albedo.dds
+  pine06_big_groupb_lod2_albedo.dds
+  pine06_groupa_lod2_albedo.dds
+  pine06_groupb_lod2_albedo.dds
+  pine07_groupa_lod2_albedo.dds
+  pine07_groupb_lod2_albedo.dds
+env/geothermal/props/rocks/
+  georock01_albedo.dds
+  georock04_albedo.dds
+  georockgroup01_albedo.dds
+env/lava/props/rocks/
+  lav_rock01_albedo.dds
+  lavaberg02_albedo.dds
+  lavaberg02_normalsts.dds
+  lavaberg03_normalsts.dds
+  lavaberg04_normalsts.dds
+  lv_lavaberg02_albedo.dds
+  lv_rock01_albedo.dds
+  lv_rock02_albedo.dds
+env/lava/props/trees/
+  dead01_s1_lod2_albedo.dds
+  dead01_s1_normalsts.dds
+  lv_dead01_s1_lod2_albedo.dds
+  xdead01_s1_lod2_albedo.dds
+env/lava/props/trees/groups/
+  dead01_group1_lod2_albedo.dds
+  dead01_group2_lod2_albedo.dds
+env/redrocks/props/
+  boulder01_albedo.dds
+  rock_sm01_albedo.dds
+  rock_sm01_normalsts.dds
+  rock_sm02_albedo.dds
+  rock_sm02_normalsts.dds
+  rock_sm06_albedo.dds
+env/redrocks/props/trees/
+  carotenoid01_s1_albedo.dds
+  carotenoid01_s1_lod2_albedo.dds
+  carotenoid01_s1_normalsts.dds
+  redtree01_s1_albedo.dds
+  redtree01_s1_normalsts.dds
+env/redrocks/props/trees/groups/
+  carotenoid01_group1_lod2_albedo.dds
+  carotenoid01_group2_lod2_albedo.dds
+  redtree01_group1_lod2_albedo.dds
+  redtree01_group2_lod2_albedo.dds
+env/seraphim/props/
+  seraphim_bus_albedo.dds
+  seraphim_bus_specteam.dds
+  seraphim_car_01_albedo.dds
+  seraphim_car_01_specteam.dds
+  seraphim_car_02_albedo.dds
+  seraphim_car_02_specteam.dds
+  seraphim_crystal_albedo.dds
+  seraphim_crystal_specteam.dds
+  seraphim_dock_lod1_albedo.dds
+  seraphim_dock_lod1_specteam.dds
+  seraphim_fence_albedo.dds
+  seraphim_fence_specteam.dds
+  seraphim_streetlight_albedo.dds
+  seraphim_streetlight_specteam.dds
+env/structures/props/
+  uef_building_002_albedo.dds
+  uef_building_002_normalsts.dds
+  uef_building_002_specteam.dds
+  uef_condo01_albedo.dds
+  uef_condo01_lod0.scm
+  uef_power01_albedo.dds
+  uef_power01_lod0.scm
+  uef_warehouse01_albedo.dds
+  uef_warehouse01_lod0.scm
+env/swamp/props/bush/
+  sw_bush01_albedo.dds
+env/swamp/props/rocks/
+  boulder01_albedo.dds
+env/swamp/props/trees/
+  cypress01_s1_albedo.dds
+  cypress01_s1_normalsts.dds
+env/swamp/props/trees/groups/
+  cypress01_group1_lod2_albedo.dds
+  cypress01_group2_lod2_albedo.dds
+env/tropical/props/trees/
+  ficus01_s1_albedo.dds
+  ficus01_s1_lod2_albedo.dds
+  ficus01_s1_normalsts.dds
+  ficus02_s1_albedo.dds
+  ficus02_s1_lod2_albedo.dds
+  palm01_s1_albedo.dds
+  palm01_s1_normalsts.dds
+  palm02_s1_albedo.dds
+env/tropical/props/trees/groups/
+  ficus01_group1_lod2_albedo.dds
+  ficus01_group2_lod2_albedo.dds
+  ficus01_group3_lod2_albedo.dds
+  ficus02_group1_lod2_albedo.dds
+  ficus02_group2_lod2_albedo.dds
+  ficus02_group3_lod2_albedo.dds
+  palm01_group1_lod2_albedo.dds
+  palm01_group2_lod2_albedo.dds
+  palm01_group3_lod2_albedo.dds
+  palm01_group4_lod2_albedo.dds
+env/tundra/props/
+  iceberg01_albedo.dds
+  icerocksm01_albedo.dds
+env/tundra/props/rocks/
+  tund_rock02_albedo.dds
+env/tundra/props/trees/
+  tund_pine01_s1_albedo.dds
+  tund_pine01_s1_normalsts.dds
+env/tundra/props/trees/groups/
+  tund_pine01_group1_lod2_albedo.dds
+  tund_pine01_group2_lod2_albedo.dds
+env/uef/props/
+  uef_bus_albedo.dds
+  uef_bus_specteam.dds
+  uef_car1_albedo.dds
+  uef_car1_specteam.dds
+  uef_dock_albedo.dds
+  uef_dock_lod1_albedo.dds
+  uef_dock_lod1_specteam.dds
+  uef_dock_specteam.dds
+  uef_fence_albedo.dds
+  uef_fence_specteam.dds
+  uef_streetlight_01_albedo.dds
+  uef_streetlight_01_specteam.dds
+  uef_truck_albedo.dds
+  uef_truck_specteam.dds
+env/utility/decals/
+  objective_debug_albedo.dds
+env/wreckage/props/walls/
+  wall01_albedo.dds
+  wall01_lod0.scm
+  wall01_normalsts.dds
+  wall01_specteam.dds
+meshes/game/
+  arrow2_albedo.dds
+  arrow2_lod0.scm
+  assist_albedo.dds
+  assist_lod0.scm
+  attack_albedo.dds
+  attack_lod0.scm
+  capture_albedo.dds
+  capture_lod0.scm
+  crosshair02d_albedo.dds
+  crosshair02d_lod0.scm
+  ferry_albedo.dds
+  ferry_lod0.scm
+  flag02d_albedo.dds
+  flag02d_lod0.scm
+  launch_missile01_albedo.dds
+  launch_missile01_lod0.scm
+  launch_missile02_albedo.dds
+  launch_missile02_lod0.scm
+  load_albedo.dds
+  load_lod0.scm
+  map-border_squ_cybran_a_specteam.dds
+  move_albedo.dds
+  move_lod0.scm
+  overcharge_albedo.dds
+  overcharge_lod0.scm
+  patrol_albedo.dds
+  patrol_lod0.scm
+  ping_alert_albedo.dds
+  ping_alert_lod0.scm
+  ping_attack_albedo.dds
+  ping_attack_lod0.scm
+  ping_move_albedo.dds
+  ping_move_lod0.scm
+  rally_albedo.dds
+  rally_lod0.scm
+  reclaim_albedo.dds
+  reclaim_lod0.scm
+  repair_albedo.dds
+  repair_lod0.scm
+  sacrifice_albedo.dds
+  sacrifice_lod0.scm
+  teleport_albedo.dds
+  teleport_lod0.scm
+  unload_albedo.dds
+  unload_lod0.scm
+meshes/generic/
+  cube01_albedo.dds
+  cube01_lod0.scm
+  cube01_specteam.dds
+  cube02_albedo.dds
+  cube03_albedo.dds
+projectiles/aandepthcharge01/
+  aandepthcharge01_albedo.dds
+  aandepthcharge01_lod0.scm
+  aandepthcharge01_normalsts.dds
+projectiles/aantorpedochronopack01/
+  aantorpedochronopack01_albedo.dds
+  aantorpedochronopack01_lod0.scm
+projectiles/caamissilenanite01/
+  caamissilenanite01_albedo.dds
+  caamissilenanite01_lod0.scm
+projectiles/caananodart01/
+  caananodart01_albedo.dds
+  caananodart01_lod0.scm
+  caananodartunpacked01_albedo.dds
+  caananodartunpacked01_lod0.scm
+projectiles/cankriltorpedo01/
+  cankriltorpedo01_lod0.scm
+projectiles/cantorpedonanite02/
+  cantorpedonanite02_albedo.dds
+  cantorpedonanite02_lod0.scm
+projectiles/cdfrocketiridium01/
+  cdfrocketiridium01_albedo.dds
+  cdfrocketiridium01_lod0.scm
+projectiles/cdfrocketmeson01/
+  cdfrocketmeson01_albedo.dds
+  cdfrocketmeson01_lod0.scm
+  cdfrocketmesonunpacked01_albedo.dds
+  cdfrocketmesonunpacked01_lod0.scm
+projectiles/cifartilleryproton01/
+  cifartilleryproton01_albedo.dds
+  cifartilleryproton01_lod0.scm
+projectiles/cifcorsairmissile01/
+  cifcorsairmissile01_albedo.dds
+  cifcorsairmissile01_lod0.scm
+projectiles/cifneutronclusterbomb01/
+  cifneutronclusterbomb01_albedo.dds
+  cifneutronclusterbomb01_lod0.scm
+projectiles/cifneutronclusterbomb02/
+  cifneutronclusterbomb02_albedo.dds
+  cifneutronclusterbomb02_lod0.scm
+projectiles/sifexperimentalstrategicmissile01/
+  sifexperimentalstrategicmissile01_albedo.dds
+  sifexperimentalstrategicmissile01_lod0.scm
+projectiles/taamissileflayer01/
+  taamissileflayer01_albedo.dds
+  taamissileflayer01_lod0.scm
+  taamissileflayer01_normalsts.dds
+projectiles/tananglertorpedo01/
+  tananglertorpedo01_albedo.dds
+  tananglertorpedo01_lod0.scm
+projectiles/tifmissilecruise01/
+  tifmissilecruise01_albedo.dds
+  tifmissilecruise01_lod0.scm
+props/defaultwreckage/
+  defaultwreckage_prop.bp
+textures/
+  selection_bracket_player_sm.dds
+textures/effects/
+  uefbuildspecular.dds
+textures/environment/
+  falloff_seraphim_lookup.dds
+textures/particles/
+  _ramp_firetest.dds
+  _ramp_firetest_02.dds
+  _ramp_gatesparks.dds
+  _ramp_gatesparks2.dds
+  _swirl01.dds
+  _swirl02.dds
+  _swirl04.dds
+  _swirl05.dds
+  _test_cloud_nuke03.dds
+  _test_cloud_smoke_alpha_02.dds
+  _test_cloud_smoke_alpha_03.dds
+  a_ramp_gas_test_01.dds
+  adjacency_aeon_beam_01.dds
+  adjacency_aeon_beam_02.dds
+  adjacency_aeon_beam_03.dds
+  aeon_gunship_chassis_01.dds
+  aeon_plasma01.dds
+  aeon_plasma02.dds
+  aeon_plasma03.dds
+  aeon_ring_distort_01.dds
+  air_contrail_01.dds
+  air_contrail_02.dds
+  antimatter_01.dds
+  arc_mirror_01.dds
+  arc_streak_01.dds
+  arc_streak_02.dds
+  ash_alpha_01.dds
+  beam_blue_02.dds
+  beam_blue_03.dds
+  beam_blue_04.dds
+  beam_cyan_03.dds
+  beam_data_01.dds
+  beam_disruptor.dds
+  beam_exhaust_stream_blue_01.dds
+  beam_exhaust_stream_green_01.dds
+  beam_exhaust_stream_purple_01.dds
+  beam_exhaust_stream_red_01.dds
+  beam_green_02.dds
+  beam_missile_exhaust_01.dds
+  beam_missile_exhaust_02.dds
+  beam_missile_exhaust_03.dds
+  beam_missile_exhaust_04.dds
+  beam_phason_01.dds
+  beam_red_01.dds
+  beam_red_02.dds
+  beam_red_03.dds
+  beam_red_06.dds
+  beam_red_07.dds
+  beam_shell_01.dds
+  beam_uef_hiro_01.dds
+  beam_uef_orbital_01.dds
+  beam_ultrachrom_01.dds
+  beam_white_01.dds
+  beam_white_02.dds
+  beam_white_03.dds
+  beam_white_04.dds
+  beam_white_05.dds
+  beam_white_06.dds
+  beam_white_07.dds
+  beam_zapper_01.dds
+  blast_cloud_01.dds
+  blurry_rectangle_add_01.dds
+  bomb_blue_aeon_add_01.dds
+  bubble_01.dds
+  bubble_02.dds
+  bubble_03.dds
+  build_laser_add_01.dds
+  build_paint_spray_01.dds
+  build_shield_01.dds
+  circuitboard_01.dds
+  cirrus_01.dds
+  cirrus_02.dds
+  cirrus_03.dds
+  cirrus_04.dds
+  cirrus_strip.dds
+  cloud_alpha_01.dds
+  cloud_puff_alpha_01.dds
+  cloud_smoke_alpha_01.dds
+  cloud_smoke_alpha_02.dds
+  cloud_smoke_alpha_03.dds
+  cloud_smoke_alpha_04.dds
+  cloud_smoke_alpha_05.dds
+  cloud_smoke_alpha_08.dds
+  cloud_smoke_alpha_09.dds
+  cloud_smoke_alpha_10.dds
+  cloud_smoke_alpha_11.dds
+  cloud_smoke_alpha_12.dds
+  cloud_smoke_alpha_13.dds
+  cloud_smoke_alpha_14.dds
+  cloud_smoke_alpha_15.dds
+  cloud_smoke_alpha_16.dds
+  cloud_smoke_alpha_17.dds
+  cloud_smoke_alpha_18.dds
+  cloud_smoke_alpha_19.dds
+  cloud_speck_alpha_01.dds
+  cloud_strip_01.dds
+  cloud_white_alpha_01.dds
+  corona.dds
+  corona_02.dds
+  corona_03.dds
+  crystal_debris01.dds
+  curvetrail_beam_particle_01.dds
+  debris_alpha_01.dds
+  debris_alpha_02.dds
+  debris_alpha_03.dds
+  debris_alpha_04.dds
+  debris_scorch_alpha_02.dds
+  dirt_chunks.dds
+  dirt_chunks_02.dds
+  dirt_chunks_03.dds
+  dirt_chunks_04.dds
+  dirt_chunks_06.dds
+  dirt_debris01.dds
+  dirt_spray_01.dds
+  dirt_spray_02.dds
+  dirt_spray_03.dds
+  disk_white_01.dds
+  disk_white_03.dds
+  distort_ring_02.dds
+  distorted_ring.dds
+  dust_cloud_01.dds
+  dust_cloud_02.dds
+  dust_cloud_04.dds
+  dust_cloud_05.dds
+  electric_split_01.dds
+  electricity_01.dds
+  electricity_02.dds
+  electricity_03.dds
+  electricity_04.dds
+  electricity_05.dds
+  electricity_06.dds
+  electricity_07.dds
+  electricity_08.dds
+  electricity_09.dds
+  electricity_beam_02.dds
+  electricity_beam_03.dds
+  electricity_beam_04.dds
+  electricity_bolts_add_01.dds
+  electricity_bolts_add_02.dds
+  electricity_ring.dds
+  electricity_ring_02.dds
+  electron_burst_cloud_mod_01.dds
+  energy_01.dds
+  explosion_add_01.dds
+  fake_shadow_01.dds
+  fake_shadow_napalm.dds
+  fake_shadow_napalm_add.dds
+  fire_cloud_add_01.dds
+  fire_cloud_add_02.dds
+  fire_cloud_alpha_01.dds
+  fire_cloud_alpha_02.dds
+  fire_cloud_alpha_03.dds
+  fire_cloud_premod_01.dds
+  fire_cloud_premod_02.dds
+  fire_cloud_premod_04.dds
+  fire_cloud_premod_05.dds
+  fire_explode_01.dds
+  fire_flame_add_03.dds
+  fire_flame_add_04.dds
+  fire_flame_add_05.dds
+  fire_multiply_01.dds
+  flare_01.dds
+  flare_lens_add_01.dds
+  flare_lens_add_02.dds
+  flare_lens_add_03.dds
+  frontal_glow_01.dds
+  gas_alpha_01.dds
+  gatling_plasma_munition_01.dds
+  gatling_plasma_munition_02.dds
+  gatling_plasma_munition_03.dds
+  geyser_01.dds
+  glow.dds
+  glow_01.dds
+  glow_02.dds
+  glow_03.dds
+  glow_04.dds
+  glow_05.dds
+  glow_alpha_03.dds
+  glow_offset.dds
+  glow_streak.dds
+  glow_streak_red.dds
+  half_moon_01.dds
+  half_moon_blue_01.dds
+  halo.dds
+  heavy_quarnoncannon_trail_01.dds
+  heavy_quarnoncannon_trail_02.dds
+  heavy_quarnoncannon_trail_03.dds
+  ice_chunks_01.dds
+  laser_lens_flare_02.dds
+  line_white_add_01.dds
+  line_white_add_04.dds
+  line_white_add_05.dds
+  line_white_add_06.dds
+  line_white_add_07.dds
+  line_white_add_08.dds
+  line_white_add_09.dds
+  line_white_add_10.dds
+  line_white_add_11.dds
+  line_white_add_12.dds
+  line_white_add_13.dds
+  line_white_add_14.dds
+  line_white_add_15.dds
+  line_white_premod_01.dds
+  line_white_premod_03.dds
+  miasma_alpha_01.dds
+  miasma_mod_01.dds
+  missile_exhaust_fire_01.dds
+  molecular_01.dds
+  molecular_ripper_01.dds
+  mudpot_bubble_anim_01.dds
+  muzzle_flash_add_01.dds
+  muzzle_flash_add_02.dds
+  muzzle_flash_add_03.dds
+  muzzle_flash_add_04.dds
+  muzzle_flash_add_05.dds
+  muzzle_flash_add_06.dds
+  muzzle_flash_add_07.dds
+  muzzle_flash_add_08.dds
+  muzzle_flash_add_09.dds
+  muzzle_flash_cool_01.dds
+  muzzle_flash_strip_add_01.dds
+  nano_dart_trail.dds
+  napalm_thick_smoke.dds
+  neutron_bomb_01.dds
+  neutron_bomb_02.dds
+  oilslick_01.dds
+  outrush02.dds
+  outrush03.dds
+  phalanx_munition_01.dds
+  plasma01.dds
+  plasma_02.dds
+  plasma_03.dds
+  plasma_alpha_01.dds
+  plasma_alpha_03.dds
+  plasma_alpha_04.dds
+  plasma_alpha_05.dds
+  plasma_green_add_01.dds
+  plasma_green_add_02.dds
+  plasma_green_add_04.dds
+  plasma_green_add_05.dds
+  plasma_red_add_02.dds
+  plasma_red_add_03.dds
+  plasma_white_add_01.dds
+  proton_cannon_flash_01.dds
+  proton_yellow_add_01.dds
+  quantum_beam_01.dds
+  quantum_beamlines_01.dds
+  quantum_blue_add_04.dds
+  quantum_cannon_trail_01.dds
+  quantum_displacement_mod_01.dds
+  quantum_displacement_mod_02.dds
+  quantum_generator_add_02.dds
+  quantum_generator_add_03.dds
+  quantum_plasma_01.dds
+  quantum_plasma_ring01.dds
+  quantum_ring_01.dds
+  quantum_ring_03.dds
+  quantum_ring_04.dds
+  radial_rays_01.dds
+  radial_rays_bright_01.dds
+  railgun_trail_01.dds
+  rainfall_01.dds
+  ramp_aeon_01.dds
+  ramp_aeon_02.dds
+  ramp_antimatter_01.dds
+  ramp_antimatter_02.dds
+  ramp_black_01.dds
+  ramp_black_02.dds
+  ramp_black_03.dds
+  ramp_black_04.dds
+  ramp_black_05.dds
+  ramp_black_grey_01.dds
+  ramp_blue_01.dds
+  ramp_blue_02.dds
+  ramp_blue_03.dds
+  ramp_blue_04.dds
+  ramp_blue_05.dds
+  ramp_blue_06.dds
+  ramp_blue_07.dds
+  ramp_blue_08.dds
+  ramp_blue_09.dds
+  ramp_blue_10.dds
+  ramp_blue_11.dds
+  ramp_blue_12.dds
+  ramp_blue_13.dds
+  ramp_blue_14.dds
+  ramp_blue_15.dds
+  ramp_blue_16.dds
+  ramp_blue_17.dds
+  ramp_blue_18.dds
+  ramp_blue_19.dds
+  ramp_blue_20.dds
+  ramp_blue_21.dds
+  ramp_blue_22.dds
+  ramp_blue_23.dds
+  ramp_blue_24.dds
+  ramp_blue_25.dds
+  ramp_blue_26.dds
+  ramp_blue_27.dds
+  ramp_blue_28.dds
+  ramp_blue_29.dds
+  ramp_blue_30.dds
+  ramp_blue_build_spray.dds
+  ramp_blue_green.dds
+  ramp_blue_yellow_01.dds
+  ramp_brown_01.dds
+  ramp_brown_02.dds
+  ramp_brown_03.dds
+  ramp_brown_04.dds
+  ramp_brown_05.dds
+  ramp_brown_06.dds
+  ramp_brown_07.dds
+  ramp_brown_09.dds
+  ramp_brown_10.dds
+  ramp_brown_11.dds
+  ramp_brown_12.dds
+  ramp_brown_13.dds
+  ramp_chrono_dampener.dds
+  ramp_cloud_01.dds
+  ramp_cloud_02.dds
+  ramp_cloud_03.dds
+  ramp_color_build_spray.dds
+  ramp_contrail_02.dds
+  ramp_cyan_build_spray.dds
+  ramp_cybran_missile_01.dds
+  ramp_disintegrator_01.dds
+  ramp_disintegrator_02.dds
+  ramp_electron_burst_cloud_01.dds
+  ramp_electron_polytrail_01.dds
+  ramp_energy_01.dds
+  ramp_fire_01.dds
+  ramp_fire_02.dds
+  ramp_fire_03.dds
+  ramp_fire_04.dds
+  ramp_fire_05.dds
+  ramp_fire_06.dds
+  ramp_fire_08.dds
+  ramp_fire_09.dds
+  ramp_fire_11.dds
+  ramp_fire_12.dds
+  ramp_fire_13.dds
+  ramp_fire_14.dds
+  ramp_fire_smoke_01.dds
+  ramp_fire_smoke_03.dds
+  ramp_fire_tall_01.dds
+  ramp_flare_01.dds
+  ramp_gate_01.dds
+  ramp_green_01.dds
+  ramp_green_02.dds
+  ramp_green_03.dds
+  ramp_green_05.dds
+  ramp_green_06.dds
+  ramp_green_07.dds
+  ramp_green_08.dds
+  ramp_green_09.dds
+  ramp_green_10.dds
+  ramp_green_11.dds
+  ramp_green_12.dds
+  ramp_green_build_spray.dds
+  ramp_grey_01.dds
+  ramp_grey_02.dds
+  ramp_grey_03.dds
+  ramp_jammer_01.dds
+  ramp_lightblue_build_spray.dds
+  ramp_lightning_01.dds
+  ramp_miasma_01.dds
+  ramp_napalm_fire.dds
+  ramp_napalm_thick_smoke.dds
+  ramp_nuke_01.dds
+  ramp_nuke_02.dds
+  ramp_nuke_03.dds
+  ramp_nuke_04.dds
+  ramp_orang_blue_01.dds
+  ramp_orang_blue_02.dds
+  ramp_orange_01.dds
+  ramp_orange_03.dds
+  ramp_overcharge_modinv.dds
+  ramp_peach_build_spray.dds
+  ramp_phalanx_munition_01.dds
+  ramp_phalanx_premod.dds
+  ramp_proton_artillery_01.dds
+  ramp_proton_flash.dds
+  ramp_pulsar_01.dds
+  ramp_purple_01.dds
+  ramp_purple_02.dds
+  ramp_purple_03.dds
+  ramp_purple_04.dds
+  ramp_purple_05.dds
+  ramp_purple_06.dds
+  ramp_purple_07.dds
+  ramp_purple_08.dds
+  ramp_purple_build_spray.dds
+  ramp_purple_to_white_01.dds
+  ramp_quantum_01.dds
+  ramp_quantum_gate.dds
+  ramp_quantum_warhead_flash_01.dds
+  ramp_railgun_01.dds
+  ramp_reacton_01.dds
+  ramp_reacton_02.dds
+  ramp_reacton_03.dds
+  ramp_red_01.dds
+  ramp_red_02.dds
+  ramp_red_03.dds
+  ramp_red_04.dds
+  ramp_red_05.dds
+  ramp_red_06.dds
+  ramp_red_07.dds
+  ramp_red_08.dds
+  ramp_red_09.dds
+  ramp_red_11.dds
+  ramp_red_12.dds
+  ramp_red_13.dds
+  ramp_red_14.dds
+  ramp_red_build_spray.dds
+  ramp_riotgun_01.dds
+  ramp_rust_01.dds
+  ramp_rust_02.dds
+  ramp_rust_03.dds
+  ramp_saint_01.dds
+  ramp_sand_01.dds
+  ramp_sand_02.dds
+  ramp_ser_01.dds
+  ramp_ser_01_reverse.dds
+  ramp_ser_03.dds
+  ramp_ser_04.dds
+  ramp_ser_06.dds
+  ramp_ser_07.dds
+  ramp_ser_08.dds
+  ramp_ser_09.dds
+  ramp_ser_10.dds
+  ramp_ser_11.dds
+  ramp_ser_13.dds
+  ramp_smoke_01.dds
+  ramp_smoke_02.dds
+  ramp_smoke_03.dds
+  ramp_smoke_04.dds
+  ramp_smoke_05.dds
+  ramp_smoke_exhaust_01.dds
+  ramp_sonic_pulse_01.dds
+  ramp_sonic_pulse_02.dds
+  ramp_tan_01.dds
+  ramp_tan_02.dds
+  ramp_tan_03.dds
+  ramp_tan_04.dds
+  ramp_test.dds
+  ramp_trail_01.dds
+  ramp_trail_02.dds
+  ramp_trail_03.dds
+  ramp_trail_04.dds
+  ramp_trail_06.dds
+  ramp_trail_07.dds
+  ramp_trail_08.dds
+  ramp_trail_09.dds
+  ramp_trail_10.dds
+  ramp_trail_11.dds
+  ramp_trail_12.dds
+  ramp_trail_13.dds
+  ramp_trail_14.dds
+  ramp_trail_15.dds
+  ramp_trail_16.dds
+  ramp_trail_17.dds
+  ramp_trail_18.dds
+  ramp_trail_aeon_01.dds
+  ramp_trail_purple_01.dds
+  ramp_trail_purple_02.dds
+  ramp_trail_ser_01.dds
+  ramp_trail_ser_02.dds
+  ramp_trail_ser_03.dds
+  ramp_water_01.dds
+  ramp_water_02.dds
+  ramp_water_03.dds
+  ramp_water_04.dds
+  ramp_water_05.dds
+  ramp_water_06.dds
+  ramp_water_07.dds
+  ramp_water_08.dds
+  ramp_white_01.dds
+  ramp_white_02.dds
+  ramp_white_03.dds
+  ramp_white_04.dds
+  ramp_white_05.dds
+  ramp_white_06.dds
+  ramp_white_07.dds
+  ramp_white_08.dds
+  ramp_white_09.dds
+  ramp_white_10.dds
+  ramp_white_11.dds
+  ramp_white_12.dds
+  ramp_white_13.dds
+  ramp_white_14.dds
+  ramp_white_15.dds
+  ramp_white_19.dds
+  ramp_white_20.dds
+  ramp_white_21.dds
+  ramp_white_22.dds
+  ramp_white_23.dds
+  ramp_white_24.dds
+  ramp_white_25.dds
+  ramp_white_26.dds
+  ramp_white_27.dds
+  ramp_white_28.dds
+  ramp_white_29.dds
+  ramp_white_build_spray.dds
+  ramp_white_mod_01.dds
+  ramp_white_orange_01.dds
+  ramp_white_premod_01.dds
+  ramp_white_premod_02.dds
+  ramp_white_premod_03.dds
+  ramp_white_premod_03_even.dds
+  ramp_white_to_purple_01.dds
+  ramp_yellow_01.dds
+  ramp_yellow_02.dds
+  ramp_yellow_03.dds
+  ramp_yellow_04.dds
+  ramp_yellow_05.dds
+  ramp_yellow_06.dds
+  ramp_yellow_blue_01.dds
+  ramp_yellow_build_spray.dds
+  ramp_yellow_purple_01.dds
+  reacton_cannon_trail_01.dds
+  reacton_hit_flare_01.dds
+  ring_01.dds
+  ring_02.dds
+  ring_03.dds
+  ring_04.dds
+  ring_05.dds
+  ring_06.dds
+  ring_07.dds
+  ring_09.dds
+  ring_10.dds
+  ring_11.dds
+  ring_12.dds
+  ring_13.dds
+  ring_14.dds
+  ring_15.dds
+  ring_16.dds
+  ring_distort_01.dds
+  ring_white_01.dds
+  ring_white_02.dds
+  ring_white_03.dds
+  ring_white_04.dds
+  ring_white_05.dds
+  ring_white_06.dds
+  riotgun_beam_01.dds
+  riotgun_munition_01.dds
+  riotgun_munition_02.dds
+  riotgun_munition_03.dds
+  riotgun_munition_04.dds
+  riotgun_munition_05.dds
+  riotgun_munition_06.dds
+  riotgun_munition_07.dds
+  riotgun_munition_08.dds
+  riotgun_munition_09.dds
+  ser_aireau_munition_01.dds
+  ser_aireau_munition_02.dds
+  ser_aireau_munition_03.dds
+  ser_contrail_01.dds
+  ser_experimental_beam_01.dds
+  ser_experimental_beam_02.dds
+  ser_plasma01.dds
+  ser_plasma02.dds
+  ser_plasma03.dds
+  ser_plasma04.dds
+  ser_plasma05.dds
+  ser_plasma06.dds
+  ser_plasma07.dds
+  ser_plasma08.dds
+  ser_plasma09.dds
+  ser_plasma10.dds
+  ser_plasma11.dds
+  ser_plasma12.dds
+  ser_plasma13.dds
+  ser_plasma_trail01.dds
+  shell_01.dds
+  shrapnel_01.dds
+  smoke.dds
+  smokeramp.dds
+  sonic_gun.dds
+  sonic_pulsar.dds
+  sonic_pulse_01.dds
+  spark_anim_02.dds
+  sparkle_02.dds
+  sparkle_03.dds
+  sparkle_04.dds
+  sparkle_05.dds
+  sparkle_06.dds
+  sparkle_07.dds
+  sparkle_08.dds
+  sparkle_09.dds
+  sparkle_11.dds
+  sparkle_blue_add_01.dds
+  sparkle_blue_add_02.dds
+  sparkle_blue_add_03.dds
+  sparkle_blue_add_05.dds
+  sparkle_gold_alpha_01.dds
+  sparkle_green_add_01.dds
+  sparkle_green_add_02.dds
+  sparkle_red_add_01.dds
+  sparkle_red_add_02.dds
+  sparkle_red_add_03.dds
+  sparkle_red_add_04.dds
+  sparkle_white_add_01.dds
+  sparkle_white_add_02.dds
+  sparkle_white_add_04.dds
+  sparkle_white_add_06.dds
+  sparkle_white_add_07.dds
+  sparkle_white_add_08.dds
+  sparkle_yellow_add_01.dds
+  sparkle_yellow_add_02.dds
+  sparks_01.dds
+  test_marker_01.dds
+  test_neutron_bomb_01.dds
+  test_neutron_bomb_premod_01.dds
+  test_ramp_red_blue_01.dds
+  testramp.dds
+  trail_aeon_01.dds
+  trail_ser_01.dds
+  trail_ser_02.dds
+  trail_ser_03.dds
+  trail_ser_04.dds
+  trail_ser_05.dds
+  trail_ser_06.dds
+  trail_uef_01.dds
+  trail_white_01.dds
+  trail_white_02.dds
+  trail_white_02_blankmips.dds
+  trail_white_03.dds
+  trail_white_04.dds
+  trail_white_05.dds
+  transport_beam_03.dds
+  uef_adjacency_beam_01.dds
+  uef_plasma_trail_01.dds
+  under_water_bubble_01.dds
+  vegetation_kickup_01.dds
+  water_bubbles.dds
+  water_churn_alpha_01.dds
+  water_fire_premod_01.dds
+  water_plume_alpha_01.dds
+  water_plume_alpha_02.dds
+  water_ripple_alpha_01.dds
+  water_ripple_alpha_02.dds
+  water_ripple_alpha_03.dds
+  water_ripple_alpha_04.dds
+  water_ripple_alpha_05.dds
+  water_splash_alpha_01.dds
+  water_splash_alpha_02.dds
+  water_splash_alpha_03.dds
+  water_splash_alpha_04.dds
+  water_splash_alpha_05.dds
+  water_splash_alpha_06.dds
+  water_splash_alpha_07.dds
+  water_splash_alpha_08.dds
+  water_splash_alpha_09.dds
+  water_splash_alpha_10.dds
+  water_splash_alpha_11.dds
+  water_splash_alpha_12.dds
+  wedge_01.dds
+  white_blast_01.dds
+  white_blast_02.dds
+  white_rays_01.dds
+textures/ui/common/dialogs/mapselect02/
+  commander_alpha.dds
+textures/ui/common/dialogs/mod-manager/
+  generic-icon_bmp.dds
+textures/ui/common/faction_icon-lg/
+  aeon_ico.dds
+  cybran_ico.dds
+  uef_ico.dds
+textures/ui/common/game/areatargetdecal/
+  weapon_icon_small.dds
+textures/ui/common/game/cursors/
+  attack-01.dds
+  attack-02.dds
+  attack-03.dds
+  attack-04.dds
+  attack-05.dds
+  attack-06.dds
+  attack-07.dds
+  attack-08.dds
+  attack-09.dds
+  attack-10.dds
+  attack-11.dds
+  attack-coordinated-invalid.dds
+  attack-coordinated.dds
+  attack-invalid.dds
+  attack.dds
+  attack_coordinated.dds
+  capture-01.dds
+  capture-02.dds
+  capture-03.dds
+  capture-04.dds
+  capture-05.dds
+  capture-06.dds
+  capture-07.dds
+  capture-08.dds
+  capture-09.dds
+  capture-invalid.dds
+  capture.dds
+  construct-invalid.dds
+  construct.dds
+  construct02-01.dds
+  construct02-02.dds
+  construct02-03.dds
+  construct02-04.dds
+  construct02-05.dds
+  construct02-06.dds
+  construct02-07.dds
+  construct02-08.dds
+  construct02-09.dds
+  construct02-10.dds
+  construct02-11.dds
+  construct02-12.dds
+  construct02-13.dds
+  construct02-14.dds
+  ferry-invalid.dds
+  ferry.dds
+  guard-01.dds
+  guard-02.dds
+  guard-03.dds
+  guard-04.dds
+  guard-05.dds
+  guard-06.dds
+  guard-07.dds
+  guard-08.dds
+  guard-09.dds
+  guard-10.dds
+  guard-invalid.dds
+  guard.dds
+  launch-invalid.dds
+  launch.dds
+  load-01.dds
+  load-02.dds
+  load-03.dds
+  load-04.dds
+  load-05.dds
+  load-06.dds
+  load-07.dds
+  load-08.dds
+  load-09.dds
+  load-10.dds
+  load-11.dds
+  load-12.dds
+  load-13.dds
+  load-14.dds
+  load-invalid.dds
+  load.dds
+  move-01.dds
+  move-02.dds
+  move-03.dds
+  move-04.dds
+  move-05.dds
+  move-06.dds
+  move-07.dds
+  move-08.dds
+  move-09.dds
+  move-10.dds
+  move-11.dds
+  move-12.dds
+  move-invalid.dds
+  move.dds
+  move_window.dds
+  n_s.dds
+  ne_sw.dds
+  nw_se.dds
+  patrol-01.dds
+  patrol-02.dds
+  patrol-03.dds
+  patrol-04.dds
+  patrol-05.dds
+  patrol-invalid.dds
+  patrol.dds
+  reclaim-invalid.dds
+  reclaim.dds
+  reclaim02-01.dds
+  reclaim02-02.dds
+  reclaim02-03.dds
+  reclaim02-04.dds
+  reclaim02-05.dds
+  reclaim02-06.dds
+  reclaim02-07.dds
+  reclaim02-08.dds
+  reclaim02-09.dds
+  reclaim02-10.dds
+  reclaim02-11.dds
+  reclaim02-12.dds
+  reclaim02-13.dds
+  reclaim02-14.dds
+  reclaim02-15.dds
+  reclaim02-16.dds
+  reclaim02-17.dds
+  reclaim02-18.dds
+  reclaim02-19.dds
+  reclaim02-20.dds
+  reclaim02-21.dds
+  reclaim02-22.dds
+  reclaim02-23.dds
+  repair-01.dds
+  repair-02.dds
+  repair-03.dds
+  repair-04.dds
+  repair-05.dds
+  repair-06.dds
+  repair-07.dds
+  repair-invalid.dds
+  repair.dds
+  sacrifice-01.dds
+  sacrifice-02.dds
+  sacrifice-03.dds
+  sacrifice-04.dds
+  sacrifice-05.dds
+  sacrifice-06.dds
+  sacrifice-07.dds
+  sacrifice-08.dds
+  sacrifice-09.dds
+  sacrifice-10.dds
+  sacrifice-11.dds
+  sacrifice-12.dds
+  sacrifice-13.dds
+  sacrifice.dds
+  selectable-01.dds
+  selectable-02.dds
+  selectable-03.dds
+  selectable-04.dds
+  selectable-05.dds
+  selectable-06.dds
+  selectable-07.dds
+  selectable-invalid.dds
+  selectable.dds
+  transport-invalid.dds
+  transport.dds
+  unload-01.dds
+  unload-02.dds
+  unload-03.dds
+  unload-04.dds
+  unload-05.dds
+  unload-06.dds
+  unload-07.dds
+  unload-08.dds
+  unload-09.dds
+  unload-10.dds
+  unload-11.dds
+  unload-12.dds
+  unload-13.dds
+  unload-14.dds
+  unload-invalid.dds
+  unload.dds
+  w_e.dds
+  waypoint-drag.dds
+  waypoint-hover.dds
+textures/ui/common/game/orderline/
+  orderline.dds
+  orderline_arrow-big.dds
+  orderline_arrow02.dds
+  orderline_arrow04.dds
+  orderline_generic.dds
+textures/ui/common/game/orders/
+  attack_btn_up.dds
+  convert_btn_up.dds
+  guard_btn_up.dds
+  move_btn_up.dds
+  patrol_btn_up.dds
+  reclaim_btn_up.dds
+  unload_btn_up.dds
+textures/ui/common/game/selection/
+  selection.dds
+textures/ui/common/game/unit-over/
+  icon-nuke_bmp.dds
+textures/ui/common/game/unit_view_icons/
+  build.dds
+  kills.dds
+  unidentified.dds
+textures/ui/common/game/waypoints/
+  attack_btn_up.dds
+  convert_btn_up.dds
+  ferry_btn_up.dds
+  guard_btn_up.dds
+  load_btn_up.dds
+  move_btn_up.dds
+  nuke_btn_up.dds
+  patrol_btn_up.dds
+  production_btn_up.dds
+  reclaim_btn_up.dds
+  repair_btn_up.dds
+  return-fire_btn_up.dds
+  sacrifice_btn_up.dds
+  stop_btn_up.dds
+  teleport_btn_up.dds
+  unload_btn_up.dds
+textures/ui/common/scx_menu/gameselect/
+  map-slot_bmp.dds
+textures/ui/uef/game/construction-tab_btn/
+  units-select_icon_bmp.dds
+textures/ui/uef/game/options_brd/
+  options_brd_horz_um.dds
+  options_brd_ll.dds
+  options_brd_lm.dds
+  options_brd_lr.dds
+  options_brd_m.dds
+  options_brd_ul.dds
+  options_brd_ur.dds
+  options_brd_vert_l.dds
+  options_brd_vert_r.dds
+textures/ui/uef/game/orders-panel/
+  no-parking_bmp.dds
+units/daa0206/
+  daa0206_lod1_albedo.dds
+  daa0206_lod1_specteam.dds
+units/dal0310/
+  dal0310_lod1_albedo.dds
+  dal0310_lod1_specteam.dds
+units/dea0202/
+  dea0202_lod1_albedo.dds
+  dea0202_lod1_specteam.dds
+units/del0204/
+  del0204_adeath.sca
+  del0204_adeath02.sca
+  del0204_adeath03.sca
+  del0204_afold1.sca
+  del0204_lod1_albedo.dds
+  del0204_lod1_specteam.dds
+units/dra0202/
+  dra0202_lod1_albedo.dds
+  dra0202_lod1_specteam.dds
+units/drl0204/
+  drl0204_adeath.sca
+  drl0204_adeath01.sca
+  drl0204_adeath02.sca
+  drl0204_afold.sca
+  drl0204_aunfold.sca
+  drl0204_awalk.sca
+  drl0204_lod1_albedo.dds
+  drl0204_lod1_specteam.dds
+units/uaa0101/
+  uaa0101_lod1_albedo.dds
+  uaa0101_lod1_specteam.dds
+units/uaa0102/
+  uaa0102_lod1_albedo.dds
+  uaa0102_lod1_specteam.dds
+units/uaa0103/
+  uaa0103_lod1_albedo.dds
+  uaa0103_lod1_specteam.dds
+units/uaa0104/
+  uaa0104_lod1_albedo.dds
+  uaa0104_lod1_specteam.dds
+units/uaa0107/
+  uaa0107_lod1_albedo.dds
+  uaa0107_lod1_specteam.dds
+units/uaa0203/
+  uaa0203_lod1_albedo.dds
+  uaa0203_lod1_specteam.dds
+units/uaa0204/
+  uaa0204_lod1_albedo.dds
+  uaa0204_lod1_specteam.dds
+units/uaa0302/
+  uaa0302_lod1_albedo.dds
+  uaa0302_lod1_specteam.dds
+units/uaa0303/
+  uaa0303_lod1_albedo.dds
+  uaa0303_lod1_specteam.dds
+units/uaa0304/
+  uaa0304_lod1_albedo.dds
+  uaa0304_lod1_specteam.dds
+units/uaa0310/
+  uaa0310_lod1_albedo.dds
+  uaa0310_lod1_specteam.dds
+  uaa0310_secondary.dds
+units/uab0102/
+  uab0102_normalsts.dds
+units/uab0304/
+  uab0304_lod1_albedo.dds
+  uab0304_lod1_specteam.dds
+units/uab1101/
+  uab1101_lod1_albedo.dds
+  uab1101_lod1_specteam.dds
+units/uab1102/
+  uab1102_aopen.sca
+  uab1102_lod1_albedo.dds
+  uab1102_lod1_specteam.dds
+units/uab1103/
+  uab1103_apump.sca
+  uab1103_aupgrade.sca
+  uab1103_lod1_albedo.dds
+  uab1103_lod1_specteam.dds
+units/uab1104/
+  uab1104_aopen01.sca
+  uab1104_lod1_albedo.dds
+  uab1104_lod1_specteam.dds
+units/uab1105/
+  uab1105_lod1_albedo.dds
+  uab1105_lod1_specteam.dds
+units/uab1106/
+  uab1106_lod1_albedo.dds
+  uab1106_lod1_specteam.dds
+units/uab1201/
+  uab1201_adeath.sca
+  uab1201_lod1_albedo.dds
+  uab1201_lod1_specteam.dds
+units/uab1202/
+  uab1202_apump.sca
+  uab1202_aupgrade.sca
+  uab1202_lod1_albedo.dds
+  uab1202_lod1_specteam.dds
+units/uab1301/
+  uab1301_adeath.sca
+  uab1301_lod1_albedo.dds
+  uab1301_lod1_specteam.dds
+units/uab1302/
+  uab1302_apump.sca
+  uab1302_lod1_albedo.dds
+  uab1302_lod1_specteam.dds
+units/uab1303/
+  uab1303_lod1_albedo.dds
+  uab1303_lod1_specteam.dds
+units/uab2101/
+  uab2101_lod1_albedo.dds
+  uab2101_lod1_specteam.dds
+units/uab2104/
+  uab2104_lod1_albedo.dds
+  uab2104_lod1_specteam.dds
+units/uab2108/
+  uab2108_aopen.sca
+  uab2108_lod1_albedo.dds
+  uab2108_lod1_specteam.dds
+units/uab2109/
+  uab2109_lod1_albedo.dds
+  uab2109_lod1_specteam.dds
+units/uab2204/
+  uab2204_aactivate.sca
+  uab2204_lod1_albedo.dds
+  uab2204_lod1_specteam.dds
+units/uab2205/
+  uab2205_lod1_albedo.dds
+  uab2205_lod1_specteam.dds
+units/uab2301/
+  uab2301_aopen.sca
+  uab2301_lod1_albedo.dds
+  uab2301_lod1_specteam.dds
+units/uab2302/
+  uab2302_lod1_albedo.dds
+  uab2302_lod1_specteam.dds
+units/uab2303/
+  uab2303_aopen.sca
+  uab2303_lod1_albedo.dds
+  uab2303_lod1_specteam.dds
+units/uab2304/
+  uab2304_aopen.sca
+  uab2304_lod1_albedo.dds
+  uab2304_lod1_specteam.dds
+units/uab2305/
+  uab2305_alaunchsequence.sca
+  uab2305_aopen.sca
+  uab2305_lod1_albedo.dds
+  uab2305_lod1_specteam.dds
+units/uab3101/
+  uab3101_aupgrade.sca
+  uab3101_lod1_albedo.dds
+  uab3101_lod1_specteam.dds
+units/uab3102/
+  uab3102_aopen.sca
+  uab3102_lod1_albedo.dds
+  uab3102_lod1_specteam.dds
+units/uab3104/
+  uab3104_lod1_albedo.dds
+  uab3104_lod1_specteam.dds
+units/uab3201/
+  uab3201_aupgrade.sca
+  uab3201_lod1_albedo.dds
+  uab3201_lod1_specteam.dds
+units/uab3202/
+  uab3202_aopen.sca
+  uab3202_lod1_albedo.dds
+  uab3202_lod1_specteam.dds
+units/uab4201/
+  uab4201_aopen.sca
+  uab4201_lod1_albedo.dds
+  uab4201_lod1_specteam.dds
+units/uab4202/
+  uab4202_adeath.sca
+  uab4202_lod1_albedo.dds
+  uab4202_lod1_specteam.dds
+units/uab4203/
+  uab4203_aopen.sca
+  uab4203_lod1_albedo.dds
+  uab4203_lod1_specteam.dds
+units/uab4301/
+  uab4301_adeath.sca
+  uab4301_lod1_albedo.dds
+  uab4301_lod1_specteam.dds
+units/uab4302/
+  uab4302_aopen.sca
+  uab4302_lod1_albedo.dds
+  uab4302_lod1_specteam.dds
+units/uab5101/
+  uab5101_lod1_albedo.dds
+  uab5101_lod1_specteam.dds
+units/uab5103/
+  uab5103_lod1_albedo.dds
+  uab5103_lod1_specteam.dds
+units/uab5202/
+  uab5202_lod1_albedo.dds
+  uab5202_lod1_specteam.dds
+units/uac1101/
+  uac1101_lod1_albedo.dds
+  uac1101_lod1_specteam.dds
+units/uac1201/
+  uac1201_lod1_albedo.dds
+  uac1201_lod1_specteam.dds
+units/uac1301/
+  uac1301_lod1_albedo.dds
+  uac1301_lod1_specteam.dds
+units/uac1401/
+  uac1401_lod1_albedo.dds
+  uac1401_lod1_specteam.dds
+units/uac1501/
+  uac1501_lod1_albedo.dds
+  uac1501_lod1_specteam.dds
+units/uac1901/
+  uac1901_lod1_albedo.dds
+  uac1901_lod1_specteam.dds
+units/uac1902/
+  uac1902_albedo.dds
+  uac1902_lod0.scm
+units/ual0001/
+  ual0001_afold.sca
+  ual0001_albedo.dds
+  ual0001_aunfold.sca
+  ual0001_awalk.sca
+  ual0001_lod0.scm
+  ual0001_lod1_albedo.dds
+  ual0001_normals.dds
+  ual0001_specteam.dds
+units/ual0101/
+  ual0101_lod1_albedo.dds
+  ual0101_lod1_specteam.dds
+units/ual0103/
+  ual0103_lod1_albedo.dds
+  ual0103_lod1_specteam.dds
+units/ual0104/
+  ual0104_lod1_albedo.dds
+  ual0104_lod1_specteam.dds
+units/ual0105/
+  ual0105_aopen01.sca
+  ual0105_lod1_albedo.dds
+  ual0105_lod1_specteam.dds
+units/ual0106/
+  ual0106_adeath01.sca
+  ual0106_adeath02.sca
+  ual0106_afold01.sca
+  ual0106_awalk01.sca
+  ual0106_lod1_albedo.dds
+  ual0106_lod1_specteam.dds
+units/ual0111/
+  ual0111_lod1_albedo.dds
+  ual0111_lod1_specteam.dds
+units/ual0201/
+  ual0201_lod1_albedo.dds
+  ual0201_lod1_specteam.dds
+units/ual0202/
+  ual0202_albedo.dds
+  ual0202_lod0.scm
+  ual0202_lod1_albedo.dds
+  ual0202_lod1_specteam.dds
+  ual0202_normalsts.dds
+  ual0202_specteam.dds
+units/ual0205/
+  ual0205_lod1_albedo.dds
+  ual0205_lod1_specteam.dds
+units/ual0208/
+  ual0208_aopen.sca
+  ual0208_lod1_albedo.dds
+  ual0208_lod1_specteam.dds
+units/ual0301/
+  ual0301_afold.sca
+  ual0301_albedo.dds
+  ual0301_aunfold.sca
+  ual0301_awalk01.sca
+  ual0301_lod0.scm
+  ual0301_lod1_albedo.dds
+  ual0301_lod1_specteam.dds
+  ual0301_normalsts.dds
+  ual0301_specteam.dds
+units/ual0303/
+  ual0303_adeath01.sca
+  ual0303_adeath02.sca
+  ual0303_afold01.sca
+  ual0303_awalk.sca
+  ual0303_lod1_albedo.dds
+  ual0303_lod1_specteam.dds
+units/ual0304/
+  ual0304_lod1_albedo.dds
+  ual0304_lod1_specteam.dds
+units/ual0307/
+  ual0307_aopen.sca
+  ual0307_lod1_albedo.dds
+  ual0307_lod1_specteam.dds
+units/ual0309/
+  ual0309_aopen.sca
+  ual0309_lod1_albedo.dds
+  ual0309_lod1_specteam.dds
+units/ual0401/
+  ual0401_aactivate.sca
+  ual0401_adeath01.sca
+  ual0401_awalk.sca
+  ual0401_lod1_albedo.dds
+  ual0401_lod1_specteam.dds
+units/uas0102/
+  uas0102_adeath01.sca
+  uas0102_adeath02.sca
+  uas0102_adeath03.sca
+  uas0102_lod1_albedo.dds
+  uas0102_lod1_specteam.dds
+units/uas0103/
+  uas0103_adeath01.sca
+  uas0103_adeath02.sca
+  uas0103_adeath03.sca
+  uas0103_lod1_albedo.dds
+  uas0103_lod1_specteam.dds
+units/uas0201/
+  uas0201_adeath01.sca
+  uas0201_adeath02.sca
+  uas0201_adeath03.sca
+  uas0201_lod1_albedo.dds
+  uas0201_lod1_specteam.dds
+units/uas0202/
+  uas0202_adeath01.sca
+  uas0202_adeath02.sca
+  uas0202_adeath03.sca
+  uas0202_lod1_albedo.dds
+  uas0202_lod1_specteam.dds
+units/uas0203/
+  uas0203_adeath01.sca
+  uas0203_lod1_albedo.dds
+  uas0203_lod1_specteam.dds
+units/uas0302/
+  uas0302_adeath01.sca
+  uas0302_adeath02.sca
+  uas0302_adeath03.sca
+  uas0302_lod1_albedo.dds
+  uas0302_lod1_specteam.dds
+units/uas0303/
+  uas0303_adeath01.sca
+  uas0303_adeath02.sca
+  uas0303_adeath03.sca
+  uas0303_lod1_albedo.dds
+  uas0303_lod1_specteam.dds
+units/uas0304/
+  uas0304_adeath01.sca
+  uas0304_lod1_albedo.dds
+  uas0304_lod1_specteam.dds
+units/uas0305/
+  uas0305_adeath01.sca
+  uas0305_lod1_albedo.dds
+  uas0305_lod1_specteam.dds
+units/uas0401/
+  uas0401_lod1_albedo.dds
+  uas0401_lod1_specteam.dds
+units/uea0001/
+  uea0001_albedo.dds
+  uea0001_lod0.scm
+  uea0001_normalsts.dds
+  uea0001_specteam.dds
+units/uea0102/
+  uea0102_lod1_albedo.dds
+  uea0102_lod1_specteam.dds
+units/uea0103/
+  uea0103_lod1_albedo.dds
+  uea0103_lod1_specteam.dds
+units/uea0104/
+  uea0104_atakeoff01.sca
+  uea0104_lod1_albedo.dds
+  uea0104_lod1_specteam.dds
+units/uea0107/
+  uea0107_atakeoff01.sca
+  uea0107_lod1_albedo.dds
+  uea0107_lod1_specteam.dds
+units/uea0203/
+  uea0203_lod1_albedo.dds
+  uea0203_lod1_specteam.dds
+units/uea0204/
+  uea0204_lod1_albedo.dds
+  uea0204_lod1_specteam.dds
+units/uea0302/
+  uea0302_lod1_albedo.dds
+  uea0302_lod1_specteam.dds
+units/uea0303/
+  uea0303_lod1_albedo.dds
+  uea0303_lod1_specteam.dds
+units/uea0304/
+  uea0304_lod1_albedo.dds
+  uea0304_lod1_specteam.dds
+units/uea0305/
+  uea0305_lod1_albedo.dds
+  uea0305_lod1_specteam.dds
+units/ueb0101/
+  ueb0101_albedo.dds
+  ueb0101_lod1_albedo.dds
+units/ueb0102/
+  ueb0102_albedo.dds
+  ueb0102_lod1_albedo.dds
+  ueb0102_lod1_normalsts.dds
+  ueb0102_lod1_specteam.dds
+  ueb0102_normalsts.dds
+  ueb0102_specteam.dds
+units/ueb0103/
+  ueb0103_albedo.dds
+  ueb0103_lod1_albedo.dds
+  ueb0103_lod1_normalsts.dds
+  ueb0103_lod1_specteam.dds
+  ueb0103_normalsts.dds
+  ueb0103_specteam.dds
+units/ueb0304/
+  ueb0304_lod1_albedo.dds
+  ueb0304_lod1_specteam.dds
+units/ueb1102/
+  ueb1102_lod1_albedo.dds
+  ueb1102_lod1_specteam.dds
+units/ueb1103/
+  ueb1103_apump.sca
+  ueb1103_aupgrade.sca
+  ueb1103_lod1_albedo.dds
+  ueb1103_lod1_specteam.dds
+units/ueb1104/
+  ueb1104_lod1_albedo.dds
+  ueb1104_lod1_specteam.dds
+units/ueb1105/
+  ueb1105_lod1_albedo.dds
+  ueb1105_lod1_specteam.dds
+units/ueb1106/
+  ueb1106_lod1_albedo.dds
+  ueb1106_lod1_specteam.dds
+units/ueb1201/
+  ueb1201_lod1_albedo.dds
+  ueb1201_lod1_specteam.dds
+units/ueb1202/
+  ueb1202_apump.sca
+  ueb1202_aupgrade.sca
+  ueb1202_lod1_albedo.dds
+  ueb1202_lod1_specteam.dds
+units/ueb1301/
+  ueb1301_lod1_albedo.dds
+  ueb1301_lod1_specteam.dds
+units/ueb1302/
+  ueb1302_apump.sca
+  ueb1302_lod1_albedo.dds
+  ueb1302_lod1_specteam.dds
+units/ueb1303/
+  ueb1303_lod1_albedo.dds
+  ueb1303_lod1_specteam.dds
+units/ueb2101/
+  ueb2101_lod1_albedo.dds
+  ueb2101_lod1_specteam.dds
+units/ueb2104/
+  ueb2104_lod1_albedo.dds
+  ueb2104_lod1_specteam.dds
+units/ueb2108/
+  ueb2108_aopen.sca
+  ueb2108_lod1_albedo.dds
+  ueb2108_lod1_specteam.dds
+units/ueb2109/
+  ueb2109_lod1_albedo.dds
+  ueb2109_lod1_specteam.dds
+units/ueb2204/
+  ueb2204_lod1_albedo.dds
+  ueb2204_lod1_specteam.dds
+units/ueb2205/
+  ueb2205_lod1_albedo.dds
+  ueb2205_lod1_specteam.dds
+units/ueb2301/
+  ueb2301_lod1_albedo.dds
+  ueb2301_lod1_specteam.dds
+units/ueb2302/
+  ueb2302_lod1_albedo.dds
+  ueb2302_lod1_specteam.dds
+units/ueb2303/
+  ueb2303_lod1_albedo.dds
+  ueb2303_lod1_specteam.dds
+units/ueb2304/
+  ueb2304_lod1_albedo.dds
+  ueb2304_lod1_specteam.dds
+units/ueb2305/
+  ueb2305_aopen.sca
+  ueb2305_lod1_albedo.dds
+  ueb2305_lod1_specteam.dds
+units/ueb2401/
+  ueb2401_aopen.sca
+  ueb2401_lod1_albedo.dds
+  ueb2401_lod1_specteam.dds
+units/ueb3101/
+  ueb3101_aupgrade.sca
+  ueb3101_lod1_albedo.dds
+  ueb3101_lod1_specteam.dds
+units/ueb3102/
+  ueb3102_aupgrade.sca
+  ueb3102_lod1_albedo.dds
+  ueb3102_lod1_specteam.dds
+units/ueb3104/
+  ueb3104_lod1_albedo.dds
+  ueb3104_lod1_specteam.dds
+units/ueb3201/
+  ueb3201_aupgrade.sca
+  ueb3201_lod1_albedo.dds
+  ueb3201_lod1_specteam.dds
+units/ueb3202/
+  ueb3202_aupgrade.sca
+  ueb3202_lod1_albedo.dds
+  ueb3202_lod1_specteam.dds
+units/ueb4201/
+  ueb4201_lod1_albedo.dds
+  ueb4201_lod1_specteam.dds
+units/ueb4202/
+  ueb4202_aupgrade.sca
+  ueb4202_lod1_albedo.dds
+  ueb4202_lod1_specteam.dds
+units/ueb4203/
+  ueb4203_lod1_albedo.dds
+  ueb4203_lod1_specteam.dds
+units/ueb4301/
+  ueb4301_lod1_albedo.dds
+  ueb4301_lod1_specteam.dds
+units/ueb4302/
+  ueb4302_aopen.sca
+  ueb4302_lod1_albedo.dds
+  ueb4302_lod1_specteam.dds
+units/ueb5101/
+  ueb5101_lod1_albedo.dds
+  ueb5101_lod1_specteam.dds
+units/ueb5103/
+  ueb5103_lod1_albedo.dds
+  ueb5103_lod1_specteam.dds
+units/ueb5202/
+  ueb5202_lod1_albedo.dds
+  ueb5202_lod1_specteam.dds
+units/uec0001/
+  uec0001_albedo.dds
+  uec0001_lod0.scm
+  uec0001_lod1.scm
+  uec0001_lod1_albedo.dds
+  uec0001_lod1_specteam.dds
+  uec0001_specteam.dds
+units/uec1101/
+  uec1101_lod1_albedo.dds
+  uec1101_lod1_specteam.dds
+units/uec1201/
+  uec1201_lod1_albedo.dds
+  uec1201_lod1_specteam.dds
+units/uec1301/
+  uec1301_lod0.scm
+  uec1301_lod1_albedo.dds
+  uec1301_lod1_specteam.dds
+units/uec1401/
+  uec1401_lod1_albedo.dds
+  uec1401_lod1_specteam.dds
+units/uec1501/
+  uec1501_lod1_albedo.dds
+  uec1501_lod1_specteam.dds
+units/uec1901/
+  uec1901_albedo.dds
+  uec1901_lod0.scm
+  uec1901_lod1_albedo.dds
+  uec1901_lod1_specteam.dds
+units/uec1902/
+  uec1902_albedo.dds
+  uec1902_lod0.scm
+  uec1902_lod1_albedo.dds
+  uec1902_lod1_specteam.dds
+units/uec1903/
+  uec1903_lod1_albedo.dds
+  uec1903_lod1_specteam.dds
+units/uec1904/
+  uec1904_lod1_albedo.dds
+  uec1904_lod1_specteam.dds
+units/uec1905/
+  uec1905_lod1_albedo.dds
+  uec1905_lod1_specteam.dds
+units/uec1906/
+  uec1906_lod1_albedo.dds
+  uec1906_lod1_specteam.dds
+units/uec1907/
+  uec1907_lod1_albedo.dds
+  uec1907_lod1_specteam.dds
+units/uel0001/
+  uel0001_a001.sca
+  uel0001_afold.sca
+  uel0001_albedo.dds
+  uel0001_aunfold.sca
+  uel0001_lod0.scm
+  uel0001_lod1_albedo.dds
+  uel0001_lod1_specteam.dds
+  uel0001_normals.dds
+  uel0001_specteam.dds
+units/uel0101/
+  uel0101_lod1_albedo.dds
+  uel0101_lod1_specteam.dds
+units/uel0103/
+  uel0103_lod1_albedo.dds
+  uel0103_lod1_specteam.dds
+units/uel0104/
+  uel0104_lod1_albedo.dds
+  uel0104_lod1_specteam.dds
+units/uel0105/
+  uel0105_aopen.sca
+  uel0105_awheels.sca
+  uel0105_lod1_albedo.dds
+  uel0105_lod1_specteam.dds
+units/uel0106/
+  uel0106_adeath01.sca
+  uel0106_adeath02.sca
+  uel0106_afold.sca
+  uel0106_awalk01.sca
+  uel0106_lod1_albedo.dds
+  uel0106_lod1_specteam.dds
+units/uel0111/
+  uel0111_albedo.dds
+  uel0111_aopen01.sca
+  uel0111_lod0.scm
+  uel0111_lod1_albedo.dds
+  uel0111_lod1_specteam.dds
+units/uel0201/
+  uel0201_lod1_albedo.dds
+  uel0201_lod1_specteam.dds
+units/uel0202/
+  uel0202_lod1_albedo.dds
+  uel0202_lod1_specteam.dds
+units/uel0203/
+  uel0203_lod1_albedo.dds
+  uel0203_lod1_specteam.dds
+units/uel0205/
+  uel0205_lod1_albedo.dds
+  uel0205_lod1_specteam.dds
+units/uel0208/
+  uel0208_aopen.sca
+  uel0208_awheels.sca
+  uel0208_lod1_albedo.dds
+  uel0208_lod1_specteam.dds
+units/uel0301/
+  uel0301_afold.sca
+  uel0301_albedo.dds
+  uel0301_awalk01.sca
+  uel0301_lod0.scm
+  uel0301_lod1_albedo.dds
+  uel0301_lod1_specteam.dds
+  uel0301_normalsts.dds
+  uel0301_specteam.dds
+units/uel0303/
+  uel0303_adeath01.sca
+  uel0303_adeath02.sca
+  uel0303_afold.sca
+  uel0303_albedo.dds
+  uel0303_lod0.scm
+  uel0303_lod1_albedo.dds
+  uel0303_lod1_specteam.dds
+  uel0303_normalsts.dds
+  uel0303_specteam.dds
+units/uel0304/
+  uel0304_aactivate.sca
+  uel0304_lod1_albedo.dds
+  uel0304_lod1_specteam.dds
+units/uel0307/
+  uel0307_aactivate.sca
+  uel0307_lod1_albedo.dds
+  uel0307_lod1_specteam.dds
+units/uel0309/
+  uel0309_aopen.sca
+  uel0309_awheels.sca
+  uel0309_lod1_albedo.dds
+  uel0309_lod1_specteam.dds
+units/uel0401/
+  uel0401_aactivate.sca
+  uel0401_lod1_albedo.dds
+  uel0401_lod1_specteam.dds
+units/ues0103/
+  ues0103_a001.sca
+  ues0103_adeath01.sca
+  ues0103_adeath02.sca
+  ues0103_lod1_albedo.dds
+  ues0103_lod1_specteam.dds
+units/ues0201/
+  ues0201_a001.sca
+  ues0201_adeath01.sca
+  ues0201_adeath02.sca
+  ues0201_lod1_albedo.dds
+  ues0201_lod1_specteam.dds
+units/ues0202/
+  ues0202_a001.sca
+  ues0202_adeath01.sca
+  ues0202_adeath02.sca
+  ues0202_lod1_albedo.dds
+  ues0202_lod1_specteam.dds
+units/ues0203/
+  ues0203_lod1_albedo.dds
+  ues0203_lod1_specteam.dds
+units/ues0302/
+  ues0302_adeath01.sca
+  ues0302_adeath02.sca
+  ues0302_adeath03.sca
+units/ues0304/
+  ues0304_lod1_albedo.dds
+  ues0304_lod1_specteam.dds
+units/ues0305/
+  ues0305_lod1_albedo.dds
+  ues0305_lod1_specteam.dds
+units/ues0401/
+  ues0401_adeath01.sca
+  ues0401_adeath02.sca
+  ues0401_adeath03.sca
+  ues0401_aopen.sca
+units/ura0001/
+  ura0001_albedo.dds
+  ura0001_lod0.scm
+  ura0001_normalsts.dds
+  ura0001_specteam.dds
+units/ura0101/
+  ura0101_lod1_albedo.dds
+  ura0101_lod1_specteam.dds
+units/ura0102/
+  ura0102_lod1_albedo.dds
+  ura0102_lod1_specteam.dds
+units/ura0103/
+  ura0103_lod1_albedo.dds
+  ura0103_lod1_specteam.dds
+units/ura0104/
+  ura0104_aidle.sca
+  ura0104_aland.sca
+  ura0104_aopen.sca
+  ura0104_atakeoff.sca
+  ura0104_lod1_albedo.dds
+  ura0104_lod1_specteam.dds
+units/ura0107/
+  ura0107_aidle.sca
+  ura0107_aland.sca
+  ura0107_atakeoff.sca
+  ura0107_lod1_albedo.dds
+  ura0107_lod1_specteam.dds
+units/ura0203/
+  ura0203_lod1_albedo.dds
+  ura0203_lod1_specteam.dds
+units/ura0204/
+  ura0204_lod1_albedo.dds
+  ura0204_lod1_specteam.dds
+units/ura0302/
+  ura0302_lod1_albedo.dds
+  ura0302_lod1_specteam.dds
+units/ura0303/
+  ura0303_lod1_albedo.dds
+  ura0303_lod1_specteam.dds
+units/ura0304/
+  ura0304_lod1_albedo.dds
+  ura0304_lod1_specteam.dds
+units/ura0401/
+  ura0401_adeath.sca
+  ura0401_afoldup.sca
+  ura0401_aidle.sca
+  ura0401_aland.sca
+  ura0401_lod1_albedo.dds
+  ura0401_lod1_specteam.dds
+units/urb0304/
+  urb0304_lod1_albedo.dds
+  urb0304_lod1_specteam.dds
+units/urb1101/
+  urb1101_lod1_albedo.dds
+  urb1101_lod1_specteam.dds
+units/urb1102/
+  urb1102_lod1_albedo.dds
+  urb1102_lod1_specteam.dds
+units/urb1103/
+  urb1103_apump.sca
+  urb1103_aupgrade.sca
+  urb1103_lod1_albedo.dds
+  urb1103_lod1_specteam.dds
+units/urb1104/
+  urb1104_lod1_albedo.dds
+  urb1104_lod1_specteam.dds
+units/urb1105/
+  urb1105_lod1_albedo.dds
+  urb1105_lod1_specteam.dds
+units/urb1106/
+  urb1106_lod1_albedo.dds
+  urb1106_lod1_specteam.dds
+units/urb1201/
+  urb1201_lod1_albedo.dds
+  urb1201_lod1_specteam.dds
+units/urb1202/
+  urb1202_apump.sca
+  urb1202_aupgrade.sca
+  urb1202_lod1_albedo.dds
+  urb1202_lod1_specteam.dds
+units/urb1301/
+  urb1301_lod1_albedo.dds
+  urb1301_lod1_specteam.dds
+units/urb1302/
+  urb1302_apump.sca
+  urb1302_lod1_albedo.dds
+  urb1302_lod1_specteam.dds
+units/urb1303/
+  urb1303_lod1_albedo.dds
+  urb1303_lod1_specteam.dds
+units/urb2101/
+  urb2101_lod1_albedo.dds
+  urb2101_lod1_specteam.dds
+units/urb2104/
+  urb2104_lod1_albedo.dds
+  urb2104_lod1_specteam.dds
+units/urb2108/
+  urb2108_lod1_albedo.dds
+  urb2108_lod1_specteam.dds
+units/urb2204/
+  urb2204_lod1_albedo.dds
+  urb2204_lod1_specteam.dds
+units/urb2301/
+  urb2301_lod1_albedo.dds
+  urb2301_lod1_specteam.dds
+units/urb2303/
+  urb2303_lod1_albedo.dds
+  urb2303_lod1_specteam.dds
+units/urb2304/
+  urb2304_lod1_albedo.dds
+  urb2304_lod1_specteam.dds
+units/urb2305/
+  urb2305_aactivate.sca
+  urb2305_lod1_albedo.dds
+  urb2305_lod1_specteam.dds
+units/urb3101/
+  urb3101_aupgrade.sca
+  urb3101_lod1_albedo.dds
+  urb3101_lod1_specteam.dds
+units/urb3102/
+  urb3102_aupgrade.sca
+  urb3102_lod1_albedo.dds
+  urb3102_lod1_specteam.dds
+units/urb3104/
+  urb3104_lod1_albedo.dds
+  urb3104_lod1_specteam.dds
+units/urb3201/
+  urb3201_aupgrade.sca
+  urb3201_lod1_albedo.dds
+  urb3201_lod1_specteam.dds
+units/urb3202/
+  urb3202_aupgrade.sca
+  urb3202_lod1_albedo.dds
+  urb3202_lod1_specteam.dds
+units/urb4201/
+  urb4201_lod1_albedo.dds
+  urb4201_lod1_specteam.dds
+units/urb4202/
+  urb4202_aopen.sca
+units/urb4203/
+  urb4203_lod1_albedo.dds
+  urb4203_lod1_specteam.dds
+units/urb4204/
+  urb4204_aopen.sca
+units/urb4205/
+  urb4205_aopen.sca
+units/urb4206/
+  urb4206_aopen.sca
+units/urb4207/
+  urb4207_aopen.sca
+units/urb4302/
+  urb4302_aopen.sca
+  urb4302_lod1_albedo.dds
+  urb4302_lod1_specteam.dds
+units/urb5101/
+  urb5101_lod1_albedo.dds
+  urb5101_lod1_specteam.dds
+units/urb5103/
+  urb5103_lod1_albedo.dds
+  urb5103_lod1_specteam.dds
+units/urb5202/
+  urb5202_lod1_albedo.dds
+  urb5202_lod1_specteam.dds
+units/urc0001/
+  urc0001_lod1_albedo.dds
+  urc0001_lod1_specteam.dds
+units/urc1101/
+  urc1101_lod1_albedo.dds
+  urc1101_lod1_specteam.dds
+units/urc1201/
+  urc1201_lod1_albedo.dds
+  urc1201_lod1_specteam.dds
+units/urc1301/
+  urc1301_lod1_albedo.dds
+  urc1301_lod1_specteam.dds
+units/urc1302/
+  urc1302_lod1_albedo.dds
+  urc1302_lod1_specteam.dds
+units/urc1401/
+  urc1401_lod1_albedo.dds
+  urc1401_lod1_specteam.dds
+units/urc1501/
+  urc1501_lod1_albedo.dds
+  urc1501_lod1_specteam.dds
+units/urc1901/
+  urc1901_lod1_albedo.dds
+  urc1901_lod1_specteam.dds
+units/urc1902/
+  urc1902_lod1_albedo.dds
+  urc1902_lod1_specteam.dds
+units/url0001/
+  url0001_afold.sca
+  url0001_albedo.dds
+  url0001_aunfold.sca
+  url0001_awalk02.sca
+  url0001_lod0.scm
+  url0001_lod1_albedo.dds
+  url0001_lod1_specteam.dds
+  url0001_normalsts.dds
+units/url0101/
+  url0101_aagro.sca
+  url0101_adeath.sca
+  url0101_awalk.sca
+  url0101_lod1_albedo.dds
+  url0101_lod1_specteam.dds
+units/url0103/
+  url0103_lod1_albedo.dds
+  url0103_lod1_specteam.dds
+units/url0104/
+  url0104_lod1_albedo.dds
+  url0104_lod1_specteam.dds
+units/url0105/
+  url0105_awheels.sca
+units/url0106/
+  url0106_adeath01.sca
+  url0106_adeath02.sca
+  url0106_afold01.sca
+  url0106_awalk01.sca
+units/url0107/
+  url0107_a001.sca
+  url0107_adeath01.sca
+  url0107_adeath02.sca
+  url0107_afold01.sca
+  url0107_lod1_albedo.dds
+  url0107_lod1_specteam.dds
+units/url0203/
+  url0203_lod1_albedo.dds
+  url0203_lod1_specteam.dds
+units/url0208/
+  url0208_awheels.sca
+units/url0301/
+  url0301_afold01.sca
+  url0301_awalk01.sca
+  url0301_lod1_albedo.dds
+  url0301_lod1_specteam.dds
+units/url0303/
+  url0303_adeath01.sca
+  url0303_adeath02.sca
+  url0303_afold01.sca
+  url0303_awalk.sca
+  url0303_lod1_albedo.dds
+  url0303_lod1_specteam.dds
+units/url0304/
+  url0304_lod1_albedo.dds
+  url0304_lod1_specteam.dds
+units/url0306/
+  url0306_lod1_albedo.dds
+  url0306_lod1_specteam.dds
+units/url0309/
+  url0309_awheels.sca
+units/url0401/
+  url0401_aopen.sca
+  url0401_lod1_albedo.dds
+  url0401_lod1_specteam.dds
+units/url0402/
+  url0402_a001.sca
+  url0402_a005.sca
+  url0402_aactivate.sca
+  url0402_lod1_albedo.dds
+  url0402_lod1_specteam.dds
+units/urs0103/
+  urs0103_asink.sca
+  urs0103_asink02.sca
+  urs0103_asink03.sca
+  urs0103_lod1_albedo.dds
+  urs0103_lod1_specteam.dds
+units/urs0201/
+  urs0201_adeath.sca
+  urs0201_asink.sca
+  urs0201_asink02.sca
+  urs0201_asink03.sca
+  urs0201_atransform02.sca
+  urs0201_awalk.sca
+  urs0201_lod1_albedo.dds
+  urs0201_lod1_specteam.dds
+units/urs0202/
+  urs0202_asink.sca
+  urs0202_asink02.sca
+  urs0202_asink03.sca
+  urs0202_lod1_albedo.dds
+  urs0202_lod1_specteam.dds
+units/urs0203/
+  urs0203_asink.sca
+  urs0203_lod1_albedo.dds
+  urs0203_lod1_specteam.dds
+units/urs0302/
+  urs0302_asink01.sca
+  urs0302_asink02.sca
+  urs0302_asink03.sca
+  urs0302_lod1_albedo.dds
+  urs0302_lod1_specteam.dds
+units/urs0303/
+  urs0303_asink01.sca
+  urs0303_asink02.sca
+  urs0303_asink03.sca
+  urs0303_lod1_albedo.dds
+  urs0303_lod1_specteam.dds
+units/urs0304/
+  urs0304_lod1_albedo.dds
+  urs0304_lod1_specteam.dds
+units/urs0305/
+  urs0305_asink01.sca
+  urs0305_lod1_albedo.dds
+  urs0305_lod1_specteam.dds
+units/uxb0000/
+  uxb0000_albedo.dds
+  uxb0000_lod0.scm
+units/xaa0202/
+  xaa0202_lod1_albedo.dds
+  xaa0202_lod1_specteam.dds
+units/xaa0305/
+  xaa0305_lod1_albedo.dds
+  xaa0305_lod1_specteam.dds
+units/xaa0306/
+  xaa0306_lod1_albedo.dds
+  xaa0306_lod1_specteam.dds
+units/xab1401/
+  xab1401_adeath.sca
+  xab1401_lod1_albedo.dds
+  xab1401_lod1_specteam.dds
+units/xab2307/
+  xab2307_lod1_albedo.dds
+  xab2307_lod1_specteam.dds
+units/xab3301/
+  xab3301_lod1_albedo.dds
+  xab3301_lod1_specteam.dds
+units/xac0101/
+  xac0101_lod1_albedo.dds
+  xac0101_lod1_specteam.dds
+units/xac1101/
+  xac1101_lod1_albedo.dds
+  xac1101_lod1_specteam.dds
+units/xac1401/
+  xac1401_lod1_albedo.dds
+  xac1401_lod1_specteam.dds
+units/xac2101/
+  xac2101_lod1_albedo.dds
+  xac2101_lod1_specteam.dds
+units/xal0203/
+  xal0203_lod1_albedo.dds
+  xal0203_lod1_specteam.dds
+units/xal0305/
+  xal0305_adeath01.sca
+  xal0305_adeath02.sca
+  xal0305_adeath03.sca
+  xal0305_afold01.sca
+  xal0305_asetup.sca
+  xal0305_awalk.sca
+  xal0305_lod1_albedo.dds
+  xal0305_lod1_specteam.dds
+units/xas0204/
+  xas0204_lod1_albedo.dds
+  xas0204_lod1_specteam.dds
+units/xas0306/
+  xas0306_adeath01.sca
+  xas0306_adeath02.sca
+  xas0306_adeath03.sca
+  xas0306_lod1_albedo.dds
+  xas0306_lod1_specteam.dds
+units/xea0002/
+  xea0002_aopen01.sca
+  xea0002_aopen02.sca
+units/xea0306/
+  xea0306_aunfold.sca
+  xea0306_lod1_albedo.dds
+  xea0306_lod1_specteam.dds
+units/xeb0104/
+  xeb0104_aopen.sca
+  xeb0104_aupgrade.sca
+  xeb0104_lod1_albedo.dds
+  xeb0104_lod1_specteam.dds
+units/xeb0204/
+  xeb0204_aopen.sca
+  xeb0204_lod1_albedo.dds
+  xeb0204_lod1_specteam.dds
+units/xeb2306/
+  xeb2306_lod1_albedo.dds
+  xeb2306_lod1_specteam.dds
+units/xeb2402/
+  xeb2402_aopen.sca
+  xeb2402_aopen01.sca
+  xeb2402_lod1_albedo.dds
+  xeb2402_lod1_specteam.dds
+units/xec1301/
+  xec1301_lod1_albedo.dds
+  xec1301_lod1_specteam.dds
+units/xec1501/
+  xec1501_albedo.dds
+  xec1501_specteam.dds
+units/xec8001/
+  xec8001_albedo.dds
+  xec8001_specteam.dds
+units/xec8005/
+  xec8005_albedo.dds
+  xec8005_specteam.dds
+units/xec8009/
+  xec8009_albedo.dds
+  xec8009_specteam.dds
+units/xec8013/
+  xec8013_albedo.dds
+  xec8013_specteam.dds
+units/xec8015/
+  xec8015_albedo.dds
+  xec8015_specteam.dds
+units/xel0209/
+  xel0209_afold.sca
+  xel0209_lod1_albedo.dds
+  xel0209_lod1_specteam.dds
+units/xel0305/
+  xel0305_adeath.sca
+  xel0305_adeath02.sca
+  xel0305_adeath03.sca
+  xel0305_afold01.sca
+  xel0305_awalk.sca
+  xel0305_lod1_albedo.dds
+  xel0305_lod1_specteam.dds
+units/xel0306/
+  xel0306_aload.sca
+  xel0306_aopen.sca
+  xel0306_lod1_albedo.dds
+  xel0306_lod1_specteam.dds
+units/xes0102/
+  xes0102_adeath01.sca
+  xes0102_adeath02.sca
+  xes0102_adeath03.sca
+  xes0102_lod1_albedo.dds
+  xes0102_lod1_specteam.dds
+units/xes0205/
+  xes0205_adeath01.sca
+  xes0205_adeath02.sca
+  xes0205_adeath03.sca
+  xes0205_lod1_albedo.dds
+  xes0205_lod1_specteam.dds
+units/xes0307/
+  xes0307_adeath01.sca
+  xes0307_adeath02.sca
+  xes0307_adeath03.sca
+units/xra0105/
+  xra0105_lod1_albedo.dds
+  xra0105_lod1_specteam.dds
+units/xra0305/
+  xra0305_lod1_albedo.dds
+  xra0305_lod1_specteam.dds
+units/xrb0104/
+  xrb0104_aopen.sca
+  xrb0104_lod1_albedo.dds
+  xrb0104_lod1_specteam.dds
+units/xrb0204/
+  xrb0204_aopen.sca
+  xrb0204_lod1_albedo.dds
+  xrb0204_lod1_specteam.dds
+units/xrb0304/
+  xrb0304_aopen.sca
+  xrb0304_lod1_albedo.dds
+  xrb0304_lod1_specteam.dds
+units/xrb2308/
+  xrb2308_albedo.dds
+  xrb2308_lod0.scm
+  xrb2308_lod1.scm
+  xrb2308_normalsts.dds
+units/xrb3301/
+  xrb3301_aopen.sca
+  xrb3301_lod1_albedo.dds
+  xrb3301_lod1_specteam.dds
+units/xrc1101/
+  xrc1101_adeath.sca
+  xrc1101_afloat.sca
+  xrc1101_lod1_albedo.dds
+  xrc1101_lod1_specteam.dds
+units/xrc1502/
+  xrc1502_lod1_albedo.dds
+  xrc1502_lod1_specteam.dds
+units/xrc2201/
+  xrc2201_adeath1.sca
+  xrc2201_lod1_albedo.dds
+  xrc2201_lod1_specteam.dds
+units/xrc8001/
+  xrc8001_albedo.dds
+units/xrc8005/
+  xrc8005_albedo.dds
+units/xrc8009/
+  xrc8009_albedo.dds
+units/xrc8013/
+  xrc8013_albedo.dds
+units/xrc8101/
+  xrc8101_albedo.dds
+units/xrc8105/
+  xrc8105_albedo.dds
+units/xrc8109/
+  xrc8109_albedo.dds
+units/xrc8113/
+  xrc8113_albedo.dds
+units/xrl0002/
+  xrl0002_aopen.sca
+  xrl0002_lod1_albedo.dds
+  xrl0002_lod1_specteam.dds
+units/xrl0003/
+  xrl0003_aopen.sca
+  xrl0003_lod1_albedo.dds
+  xrl0003_lod1_specteam.dds
+units/xrl0004/
+  xrl0004_aopen.sca
+  xrl0004_lod1_albedo.dds
+  xrl0004_lod1_specteam.dds
+units/xrl0005/
+  xrl0005_aopen.sca
+  xrl0005_lod1_albedo.dds
+  xrl0005_lod1_specteam.dds
+units/xrl0302/
+  xrl0302_afold01.sca
+  xrl0302_awalk.sca
+  xrl0302_lod1_albedo.dds
+  xrl0302_lod1_specteam.dds
+units/xrl0305/
+  xrl0305_adeath01.sca
+  xrl0305_adeath02.sca
+  xrl0305_adeath03.sca
+  xrl0305_lod1_albedo.dds
+  xrl0305_lod1_specteam.dds
+units/xrl0403/
+  xrl0403_adeath.sca
+  xrl0403_awake.sca
+  xrl0403_awalk01.sca
+  xrl0403_lod1_albedo.dds
+  xrl0403_lod1_specteam.dds
+units/xrs0204/
+  xrs0204_lod1_albedo.dds
+  xrs0204_lod1_specteam.dds
+units/xrs0205/
+  xrs0205_adeath01.sca
+  xrs0205_adeath02.sca
+  xrs0205_adeath03.sca
+  xrs0205_lod1_albedo.dds
+  xrs0205_lod1_specteam.dds
+units/xsa0101/
+  xsa0101_lod1_albedo.dds
+  xsa0101_lod1_specteam.dds
+units/xsa0102/
+  xsa0102_lod1_albedo.dds
+  xsa0102_lod1_specteam.dds
+units/xsa0103/
+  xsa0103_lod1_albedo.dds
+  xsa0103_lod1_specteam.dds
+units/xsa0104/
+  xsa0104_lod1_albedo.dds
+  xsa0104_lod1_specteam.dds
+units/xsa0107/
+  xsa0107_lod1_albedo.dds
+  xsa0107_lod1_specteam.dds
+units/xsa0202/
+  xsa0202_lod1_albedo.dds
+  xsa0202_lod1_specteam.dds
+units/xsa0203/
+  xsa0203_lod1_albedo.dds
+  xsa0203_lod1_specteam.dds
+units/xsa0204/
+  xsa0204_lod1_albedo.dds
+  xsa0204_lod1_specteam.dds
+units/xsa0302/
+  xsa0302_lod1_albedo.dds
+  xsa0302_lod1_specteam.dds
+units/xsa0303/
+  xsa0303_lod1_albedo.dds
+  xsa0303_lod1_specteam.dds
+units/xsa0304/
+  xsa0304_lod1_albedo.dds
+  xsa0304_lod1_specteam.dds
+units/xsb0101/
+  xsb0101_albedo.dds
+  xsb0101_lod1_albedo.dds
+  xsb0101_lod1_normalsts.dds
+  xsb0101_lod1_specteam.dds
+  xsb0101_normalsts.dds
+  xsb0101_specteam.dds
+units/xsb0102/
+  xsb0102_albedo.dds
+  xsb0102_lod1_normalsts.dds
+  xsb0102_lod1_specteam.dds
+  xsb0102_normalsts.dds
+  xsb0102_specteam.dds
+units/xsb0103/
+  xsb0103_albedo.dds
+  xsb0103_lod1_albedo.dds
+  xsb0103_lod1_normalsts.dds
+  xsb0103_lod1_specteam.dds
+  xsb0103_normalsts.dds
+  xsb0103_specteam.dds
+units/xsb0304/
+  xsb0304_adeath.sca
+  xsb0304_lod1_albedo.dds
+  xsb0304_lod1_specteam.dds
+units/xsb1101/
+  xsb1101_lod1_albedo.dds
+  xsb1101_lod1_specteam.dds
+units/xsb1102/
+  xsb1102_aloop.sca
+  xsb1102_lod1_albedo.dds
+  xsb1102_lod1_specteam.dds
+units/xsb1103/
+  xsb1103_apump.sca
+  xsb1103_lod1_albedo.dds
+  xsb1103_lod1_specteam.dds
+units/xsb1104/
+  xsb1104_lod1_albedo.dds
+  xsb1104_lod1_specteam.dds
+units/xsb1105/
+  xsb1105_lod1_albedo.dds
+  xsb1105_lod1_specteam.dds
+units/xsb1106/
+  xsb1106_lod1_albedo.dds
+  xsb1106_lod1_specteam.dds
+units/xsb1201/
+  xsb1201_adeath.sca
+  xsb1201_lod1_albedo.dds
+  xsb1201_lod1_specteam.dds
+units/xsb1202/
+  xsb1202_apump.sca
+  xsb1202_lod1_albedo.dds
+  xsb1202_lod1_specteam.dds
+units/xsb1301/
+  xsb1301_adeath.sca
+  xsb1301_lod1_albedo.dds
+  xsb1301_lod1_specteam.dds
+units/xsb1302/
+  xsb1302_apump.sca
+  xsb1302_lod1_albedo.dds
+  xsb1302_lod1_specteam.dds
+units/xsb1303/
+  xsb1303_lod1_albedo.dds
+  xsb1303_lod1_specteam.dds
+units/xsb2101/
+  xsb2101_adeath.sca
+  xsb2101_lod1_albedo.dds
+  xsb2101_lod1_specteam.dds
+units/xsb2104/
+  xsb2104_adeath.sca
+  xsb2104_lod1_albedo.dds
+  xsb2104_lod1_specteam.dds
+units/xsb2108/
+  xsb2108_adeath.sca
+  xsb2108_aopen.sca
+  xsb2108_lod1_albedo.dds
+  xsb2108_lod1_specteam.dds
+units/xsb2109/
+  xsb2109_adeath.sca
+  xsb2109_lod1_albedo.dds
+  xsb2109_lod1_specteam.dds
+units/xsb2204/
+  xsb2204_lod1_albedo.dds
+  xsb2204_lod1_specteam.dds
+units/xsb2205/
+  xsb2205_lod1_albedo.dds
+  xsb2205_lod1_specteam.dds
+units/xsb2301/
+  xsb2301_adeath.sca
+  xsb2301_lod1_albedo.dds
+  xsb2301_lod1_specteam.dds
+units/xsb2302/
+  xsb2302_lod1_albedo.dds
+  xsb2302_lod1_specteam.dds
+units/xsb2303/
+  xsb2303_adeath.sca
+  xsb2303_lod1_albedo.dds
+  xsb2303_lod1_specteam.dds
+units/xsb2304/
+  xsb2304_lod1_albedo.dds
+  xsb2304_lod1_specteam.dds
+units/xsb2305/
+  xsb2305_aopen.sca
+  xsb2305_lod1_albedo.dds
+  xsb2305_lod1_specteam.dds
+units/xsb2401/
+  xsb2401_adeath.sca
+  xsb2401_lod1_albedo.dds
+  xsb2401_lod1_specteam.dds
+units/xsb3101/
+  xsb3101_adeath.sca
+  xsb3101_lod1_albedo.dds
+  xsb3101_lod1_specteam.dds
+units/xsb3102/
+  xsb3102_aupgrade.sca
+  xsb3102_lod1_albedo.dds
+  xsb3102_lod1_specteam.dds
+units/xsb3104/
+  xsb3104_lod1_albedo.dds
+  xsb3104_lod1_specteam.dds
+units/xsb3201/
+  xsb3201_lod1_albedo.dds
+  xsb3201_lod1_specteam.dds
+units/xsb3202/
+  xsb3202_lod1_albedo.dds
+  xsb3202_lod1_specteam.dds
+units/xsb4201/
+  xsb4201_adeath.sca
+  xsb4201_lod1_albedo.dds
+  xsb4201_lod1_specteam.dds
+units/xsb4202/
+  xsb4202_aactivate.sca
+  xsb4202_adeath.sca
+  xsb4202_lod1_albedo.dds
+  xsb4202_lod1_specteam.dds
+units/xsb4203/
+  xsb4203_aactivate.sca
+  xsb4203_adeath.sca
+  xsb4203_lod1_albedo.dds
+  xsb4203_lod1_specteam.dds
+units/xsb4301/
+  xsb4301_aactivate.sca
+  xsb4301_adeath.sca
+  xsb4301_lod1_albedo.dds
+  xsb4301_lod1_specteam.dds
+units/xsb4302/
+  xsb4302_aopen.sca
+  xsb4302_lod1_albedo.dds
+  xsb4302_lod1_specteam.dds
+units/xsb5101/
+  xsb5101_adeath.sca
+  xsb5101_lod1_albedo.dds
+  xsb5101_lod1_specteam.dds
+units/xsb5202/
+  xsb5202_lod1_albedo.dds
+  xsb5202_lod1_specteam.dds
+units/xsc0001/
+  xsc0001_albedo.dds
+  xsc0001_specteam.dds
+units/xsc1301/
+  xsc1301_adeath1.sca
+  xsc1301_lod1_albedo.dds
+  xsc1301_lod1_specteam.dds
+units/xsc1501/
+  xsc1501_adeath1.sca
+  xsc1501_lod1_albedo.dds
+  xsc1501_lod1_specteam.dds
+units/xsc1901/
+  xsc1901_adeath.sca
+  xsc1901_lod1_albedo.dds
+  xsc1901_lod1_specteam.dds
+units/xsc2201/
+  xsc2201_lod1_albedo.dds
+  xsc2201_lod1_specteam.dds
+units/xsc8001/
+  xsc8001_lod1_albedo.dds
+  xsc8001_lod1_specteam.dds
+units/xsc8002/
+  xsc8002_lod1_albedo.dds
+  xsc8002_lod1_specteam.dds
+units/xsc8003/
+  xsc8003_lod1_albedo.dds
+  xsc8003_lod1_specteam.dds
+units/xsc8004/
+  xsc8004_lod1_albedo.dds
+  xsc8004_lod1_specteam.dds
+units/xsc8005/
+  xsc8005_lod1_albedo.dds
+  xsc8005_lod1_specteam.dds
+units/xsc8006/
+  xsc8006_lod1_albedo.dds
+  xsc8006_lod1_specteam.dds
+units/xsc8007/
+  xsc8007_lod1_albedo.dds
+  xsc8007_lod1_specteam.dds
+units/xsc8008/
+  xsc8008_lod1_albedo.dds
+  xsc8008_lod1_specteam.dds
+units/xsc8009/
+  xsc8009_lod1_albedo.dds
+  xsc8009_lod1_specteam.dds
+units/xsc8010/
+  xsc8010_lod1_albedo.dds
+  xsc8010_lod1_specteam.dds
+units/xsc8011/
+  xsc8011_lod1_albedo.dds
+  xsc8011_lod1_specteam.dds
+units/xsc8012/
+  xsc8012_lod1_albedo.dds
+  xsc8012_lod1_specteam.dds
+units/xsc9002/
+  xsc9002_albedo.dds
+units/xsl0001/
+  xsl0001_afold.sca
+  xsl0001_albedo.dds
+  xsl0001_aunfold.sca
+  xsl0001_awalk.sca
+  xsl0001_normalsts.dds
+  xsl0001_specteam.dds
+units/xsl0101/
+  xsl0101_adeath01.sca
+  xsl0101_adeath02.sca
+  xsl0101_adeath03.sca
+  xsl0101_afold.sca
+  xsl0101_awalk01.sca
+  xsl0101_lod1_albedo.dds
+  xsl0101_lod1_specteam.dds
+units/xsl0103/
+  xsl0103_lod1_albedo.dds
+  xsl0103_lod1_specteam.dds
+units/xsl0104/
+  xsl0104_adeath.sca
+  xsl0104_adeath02.sca
+  xsl0104_adeath03.sca
+  xsl0104_afold01.sca
+  xsl0104_lod1_albedo.dds
+  xsl0104_lod1_specteam.dds
+units/xsl0105/
+  xsl0105_lod1_albedo.dds
+  xsl0105_lod1_specteam.dds
+units/xsl0111/
+  xsl0111_areload.sca
+  xsl0111_lod1_albedo.dds
+  xsl0111_lod1_specteam.dds
+units/xsl0202/
+  xsl0202_adeath.sca
+  xsl0202_adeath02.sca
+  xsl0202_adeath03.sca
+  xsl0202_afold.sca
+  xsl0202_awalk.sca
+  xsl0202_lod1_albedo.dds
+  xsl0202_lod1_specteam.dds
+units/xsl0203/
+  xsl0203_adeath.sca
+  xsl0203_lod1_albedo.dds
+  xsl0203_lod1_specteam.dds
+units/xsl0205/
+  xsl0205_adeath.sca
+  xsl0205_lod1_albedo.dds
+  xsl0205_lod1_specteam.dds
+units/xsl0208/
+  xsl0208_lod1_albedo.dds
+  xsl0208_lod1_specteam.dds
+units/xsl0301/
+  xsl0301_afold.sca
+  xsl0301_albedo.dds
+  xsl0301_aunfold.sca
+  xsl0301_awalk01.sca
+  xsl0301_lod0.scm
+  xsl0301_lod1_specteam.dds
+  xsl0301_normalsts.dds
+  xsl0301_specteam.dds
+units/xsl0303/
+  xsl0303_lod1_albedo.dds
+  xsl0303_lod1_specteam.dds
+units/xsl0304/
+  xsl0304_adeath01.sca
+  xsl0304_adeath02.sca
+  xsl0304_adeath03.sca
+  xsl0304_afold.sca
+  xsl0304_attack01.sca
+  xsl0304_awalk01.sca
+  xsl0304_lod1_albedo.dds
+  xsl0304_lod1_specteam.dds
+units/xsl0305/
+  xsl0305_adeath.sca
+  xsl0305_lod1_albedo.dds
+  xsl0305_lod1_specteam.dds
+units/xsl0307/
+  xsl0307_lod1_albedo.dds
+  xsl0307_lod1_specteam.dds
+units/xsl0309/
+  xsl0309_lod1_albedo.dds
+  xsl0309_lod1_specteam.dds
+units/xsl0401/
+  xsl0401_activate.sca
+  xsl0401_adeath01.sca
+  xsl0401_adeath02.sca
+  xsl0401_awalk.sca
+units/xss0103/
+  xss0103_adeath01.sca
+  xss0103_adeath02.sca
+  xss0103_adeath03.sca
+  xss0103_lod1_albedo.dds
+  xss0103_lod1_specteam.dds
+units/xss0201/
+  xss0201_adeath01.sca
+  xss0201_adeath02.sca
+  xss0201_adeath03.sca
+  xss0201_lod1_albedo.dds
+  xss0201_lod1_specteam.dds
+units/xss0202/
+  xss0202_adeath01.sca
+  xss0202_adeath02.sca
+  xss0202_adeath03.sca
+  xss0202_lod1_albedo.dds
+  xss0202_lod1_specteam.dds
+units/xss0203/
+  xss0203_aopen.sca
+  xss0203_lod1_albedo.dds
+  xss0203_lod1_specteam.dds
+units/xss0302/
+  xss0302_adeath01.sca
+  xss0302_adeath02.sca
+  xss0302_adeath03.sca
+  xss0302_lod1_albedo.dds
+  xss0302_lod1_specteam.dds
+units/xss0303/
+  xss0303_adeath01.sca
+  xss0303_adeath02.sca
+  xss0303_adeath03.sca
+  xss0303_lod1_albedo.dds
+  xss0303_lod1_specteam.dds
+units/xss0304/
+  xss0304_aopen.sca
+  xss0304_lod1_albedo.dds
+  xss0304_lod1_specteam.dds

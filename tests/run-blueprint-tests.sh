@@ -37,7 +37,7 @@ if [ ! -d "$directoryWithUnitBlueprints" ]; then
 fi
 
 # Create the directory that will store the generated files
-mkdir "./tests/generated"
+mkdir -p "./tests/generated"
 
 # -----------------------------------------------------------------------------
 # Create the file that will store a reference to all unit blueprints
@@ -70,17 +70,21 @@ echo "Lua table written to $generateListOfUnitBlueprints"
 # -----------------------------------------------------------------------------
 # Run the tests
 
+# a Lua that is installed on the computer can have set where its packages are, and what it runs first
+unset LUA_PATH LUA_CPATH LUA_INIT
+
 had_error=0
 tests_complete=0
 
 run_test() {
     file="$1"
 
-    output="$(lua "$file" 2>&1 |
-        sed "s:/dev/fd/[0-9]\+:$file:g")"
+    # An interpreter that can't run is a failure too, sed would hide it
+    output="$(set -o pipefail; "${LUA:-lua}" "$file" 2>&1 |
+        sed "s:/dev/fd/[0-9]\+:$file:g")" || had_error=1
 
     if [[ $output != "" ]]; then
-        echo "$output" >/dev/fd/2
+        echo "$output" >&2
         if [[ "$output" == *"FAIL"* || "$output" == *"lua:"* ]]; then
             had_error=1
         fi
@@ -95,5 +99,3 @@ if [[ $had_error != 0 ]]; then
 else
     echo "Tests OK."
 fi
-
-echo "${lua--help}"
