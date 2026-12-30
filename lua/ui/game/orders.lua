@@ -1555,7 +1555,8 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
                 table.insert(availableOrders, order)
                 assistingUnitList[order] = { pod }
                 podUnits[order] = { pod }
-            elseif not slot.Pod then
+            elseif not slot.Pod and standardOrdersTable[order] then
+                -- a blueprint can remove the order with `OrderOverrides`
                 table.insert(availableOrders, order)
                 standardOrdersTable[order] = table.merged(standardOrdersTable[order], droneRebuildOrder)
                 if slot.Rebuilding then
