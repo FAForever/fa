@@ -847,6 +847,8 @@ end
 
 -- join an already existing lobby
 function JoinGame(address, asObserver, playerName, uid)
+    -- The host can leave before `ConnectionToHostEstablished` sets this. `uid` is nil when joining by address
+    hostID = uid
     lobbyComm:JoinGame(address, playerName, uid)
 end
 
@@ -6016,6 +6018,14 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
     end
 
     lobbyComm.PeerDisconnected = function(self,peerName,peerID)
+        -- The engine doesn't call `ConnectionFailed` when the server tells us that the host left.
+        -- It still uses the lobby after this callback, so only the button may destroy `lobbyComm`
+        if peerID == hostID then
+            if GUI.keepAliveThread then
+                KillThread(GUI.keepAliveThread)
+            end
+            GUI.connectionFailedDialog = UIUtil.ShowInfoDialog(GUI, Strings.HostLeft, "<LOC _OK>", ReturnToMenu)
+        end
 
          -- Search and Remove the peer disconnected
         for k, v in CurrentConnection do
