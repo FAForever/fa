@@ -442,7 +442,7 @@ class MarkdownTests(unittest.TestCase):
 
     def test_links(self):
         self.check(("![A](https://i.test/1)", "[image: A](<https://i.test/1>)"),
-                   ("![image](https://i.test/1)", "[image](<https://i.test/1>)"),
+                   ("![image](https://i.test/1)", "[image 1](<https://i.test/1>)"),
                    ('[a [b]](https://t.test/ "T")', "[a [b]](<https://t.test/>)"),
                    ("[![A](https://i.test/1)](https://t.test)", "[A](<https://t.test>)"),
                    ("[https://t.test](https://t.test)", "<https://t.test>"),
@@ -450,8 +450,10 @@ class MarkdownTests(unittest.TestCase):
 
     def test_images_and_videos_are_previewed(self):
         asset = "https://github.com/user-attachments/assets/1-2"
-        self.check((f"![A]({asset})", f"[image: A]({asset})"), (f"a\n{asset}\nb", f"a\n{asset}\nb"),
+        self.check((f"![A]({asset})", f"[image: A]({asset})"), (f"a\n{asset}\nb", f"a\n[video 1]({asset})\nb"),
                    ("![A](https://i.test/1.PNG?x)", "[image: A](https://i.test/1.PNG?x)"),
+                   (f"![image]({asset})\n![B]({asset})\n```\nc\n```\n{asset}\nhttps://i.test/1.png",
+                    f"[image 1]({asset})\n[image: B]({asset})\n```\nc\n```\n[video 3]({asset})\n[image 4](https://i.test/1.png)"),
                    ("(https://t.test/a), https://t.test/b.", "(<https://t.test/a>), <https://t.test/b>."),
                    ("https://t.test/a_(b)", "<https://t.test/a_(b)>"))
 
@@ -459,6 +461,9 @@ class MarkdownTests(unittest.TestCase):
         self.check(("(#12), a/b#3", "([#12](<https://github.com/o/r/issues/12>)), [a/b#3](<https://github.com/a/b/issues/3>)"),
                    ("@a-b, a@b.c, @x/team", "[@a-b](<https://github.com/a-b>), a@b.c, @x/team"),
                    ("[see #12 by @a](https://t.test)", "[see #12 by @a](<https://t.test>)"))
+
+    def test_space_below_code(self):
+        self.check(("a\n\n```\n\nb\n```\n\nc", "a\n\n```\n\nb\n```\nc"), ("a|b\n-|-\n\nc", "```\n| a   | b   |\n|-----|-----|\n```\nc"))
 
     def test_code_is_kept(self):
         self.check(("`#1 @a __b__ ||c|| <br>`", "`#1 @a __b__ ||c|| <br>`"),

@@ -25,6 +25,10 @@ MEDIA_RE = re.compile(r"https://github\.com/(user-attachments|[^/]+/[^/]+)/asset
 # narrow window, which makes a wider table unreadable
 MAX_TABLE = 40
 
+# Marks in the text while it is converted: the name of an image or video, and the
+# end of a code block
+MEDIA, CODE_END = "\1", "\2"
+
 # Set aside before anything else is converted
 CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
@@ -51,7 +55,7 @@ def link(text, url):
 def inline(line, repo):
     def replace(m):
         if m["image"]:
-            return link(f"image: {m['alt']}" if m["alt"] not in ("", "image", "Image") else "image", m["image"])
+            return link(f"{MEDIA}image: {m['alt']}" if m["alt"] not in ("", "image", "Image") else f"{MEDIA}image", m["image"])
         if m["link"]:
             # A linked image: Discord can't nest links
             text = re.sub(r"!\[([^\]]*)\](\([^)]*\))?", lambda i: i[1] or "image", m["text"])
@@ -60,7 +64,9 @@ def inline(line, repo):
             if m[0].startswith("<"):
                 return m[0]
             url = re.sub(r"[.,;:!?*_~'\")]+$", "", m[0]) if m[0].count("(") < m[0].count(")") else m[0].rstrip(".,;:!?*_~'\"")
-            return (url if MEDIA_RE.match(url) else f"<{url}>") + m[0][len(url):]
+            # GitHub shows the bare link of an uploaded video as a player
+            kind = "image" if re.search(r"\.(png|jpe?g|gif|webp)([?#]|$)", url, re.I) else "video"
+            return (link(MEDIA + kind, url) if MEDIA_RE.match(url) else f"<{url}>") + m[0][len(url):]
         if m["number"]:
             return f"[{m[0]}](<https://github.com/{m['repo'] or repo}/issues/{m['number']}>)"
         if m["user"]:
@@ -110,7 +116,7 @@ def table(rows, codes, repo):
         lines = ["| " + " | ".join(c.rjust(w) if r else c.ljust(w) for c, w, r in zip(row, widths, right)) + " |"
                  for row in shown]
         lines.insert(1, "|" + "|".join("-" * (w + 2) for w in widths) + "|")
-        return ["```", *lines, "```"]
+        return ["```", *lines, "```" + CODE_END]
     items = []
     for row in body:
         values = [f"{name}: {inline(cell, repo)}" if name else inline(cell, repo)
@@ -131,7 +137,7 @@ def convert_block(text, repo):
     def set_aside(m):
         codes.append(m[0])
         return f"\0{len(codes) - 1}\0"
-    lines = html(CODE_RE.sub(set_aside, text.replace("\0", ""))).split("\n")
+    lines = html(CODE_RE.sub(set_aside, text)).split("\n")
     i = 0
     while i < len(lines):
         line = lines[i].rstrip()
@@ -182,11 +188,11 @@ def convert_block(text, repo):
 def to_discord(text, repo):
     """`repo` is the owner/name that `#123` refers to"""
     out, block, fence = [], [], None
-    for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+    for line in re.sub("[\0\1\2]", "", text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         mark = FENCE_RE.match(line)
         if fence:
             closing = mark and mark[1][0] == fence[0] and len(mark[1]) >= len(fence) and not mark[2].strip()
-            out.append("```" if closing else line.replace("```", "'''"))
+            out.append("```" + CODE_END if closing else line.replace("```", "'''"))
             fence = None if closing else fence
         elif mark and "`" not in mark[2]:
             out += [convert_block("\n".join(block), repo)] if block else []
@@ -198,7 +204,17 @@ def to_discord(text, repo):
         out.append("```")
     if block:
         out.append(convert_block("\n".join(block), repo))
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(out))
+    # Discord already leaves space below a code block
+    text = re.sub(f"{CODE_END}\n\n", "\n", text).replace(CODE_END, "")
+    # The previews are below the message, so the ones without a name get a number
+    count = 0
+
+    def number(m):
+        nonlocal count
+        count += 1
+        return m[1] if m[2] else f"{m[1]} {count}"
+    return re.sub(f"{MEDIA}(image|video)(?=(: )?)", number, text).strip()
 
 
 def quote(text):
