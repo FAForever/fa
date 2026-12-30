@@ -227,6 +227,10 @@ function CreateTab(parent, id, onCheckFunc)
     -- Happens when people double click super fast to select units
     btn.OnDestroy = function(self)
         btn.disabledGroup.Depth:Set(1)
+        -- it is a child of the tab's parent, so it doesn't go with the tab, and it keeps the tab in memory
+        if not IsDestroyed(btn.disabledGroup) then
+            btn.disabledGroup:Destroy()
+        end
     end
     if onCheckFunc then
         btn.OnCheck = onCheckFunc
