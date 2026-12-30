@@ -1522,7 +1522,8 @@ function AddAbilityButtons(standardOrdersTable, availableOrders, units)
     end
 end
 
---- Adds the orders for the drones of the selected units, dead ones included
+--- Adds the orders that select the drones of the selected units, or the parents of selected drones. A single unit with
+--- `ConstructionPods` data also gets orders for its dead drones
 ---@param availableOrders CommandCap[]
 ---@param units UserUnit[]
 ---@param buttonFields UIAltOrderFields
@@ -1633,6 +1634,39 @@ local function AddExternalFactoryOrder(availableOrders, units, buttonFields)
         table.insert(availableOrders, 'ExFac')
         buttonFields['ExFac'] = { _unit = creators }
     end
+end
+
+--- Does nothing by itself. Mods wrap this function to add, change, or remove the order buttons of the selected units. It
+--- runs after the game has collected the orders, and before they get a slot and a button
+---
+--- - Add: put an `OrderInfo` in `standardOrdersTable`, and its name in `availableOrders`
+--- - Change: put a changed copy of the entry in `standardOrdersTable`. The entries are shared between selections
+--- - Remove: set the entry in `standardOrdersTable` to `nil`
+---
+--- The orders in `commonOrders`, such as `RULEUCC_Move`, already have their button and can't be changed here
+---
+--- ```lua
+--- -- hook/lua/ui/game/orders.lua
+--- local oldModifyAltOrders = ModifyAltOrders
+--- function ModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
+---     oldModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
+---     if not table.empty(EntityCategoryFilterDown(categories.COMMAND, units)) then
+---         standardOrdersTable.MyOrder = {
+---             helpText = 'overcharge', -- key in `/lua/ui/help/tooltips.lua`
+---             bitmapId = 'overcharge',
+---             preferredSlot = 10,
+---             behavior = function(self, modifiers) LOG('MyOrder clicked') end,
+---         }
+---         table.insert(availableOrders, 'MyOrder')
+---     end
+--- end
+--- ```
+---@see AddAbilityButtons  # for the orders in a unit's `Abilities`
+---@param standardOrdersTable table<string, OrderInfo>
+---@param availableOrders string[]
+---@param availableToggles string[]
+---@param units UserUnit[]  # empty when nothing is selected
+function ModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
 end
 
 --- Runs the behavior of the orders that have no button of their own, such as `RULEUCC_Pause`
@@ -1759,6 +1793,7 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
     local buttonFields = {}
     AddDroneOrders(availableOrders, units, buttonFields)
     AddExternalFactoryOrder(availableOrders, units, buttonFields)
+    ModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
 
     UpdateSpecialOrders(availableOrders, availableToggles)
     local slotForOrder = AssignAltOrderSlots(availableOrders, availableToggles)
