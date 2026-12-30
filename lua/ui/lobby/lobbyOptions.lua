@@ -17,7 +17,7 @@
 
 --- Additionally, extra options can be specified by the map in `mapname .. 'options.lua'`
 ---@class GameOptions
----@field AutoTeams 'none' | 'manual' | 'tvsb' | 'lvsr' | 'pvsi'
+---@field AutoTeams 'none' | 'manual' | 'tvsb' | 'lvsr' | 'pvsi' | 'pvsai'
 ---@field TeamLock 'locked' | 'unlocked'
 ---@field TeamSpawn 'fixed' | 'random' | 'balanced' | 'balanced_flex' | 'random_reveal' | 'balanced_reveal' | 'balanced_reveal_mirrored' | 'balanced_flex_reveal'
 ---@field TeamShareOverflow "enabled" | "disabled"
@@ -167,6 +167,11 @@ teamOptions =
                 text = "<LOC lobui_0600>Odd vs Even",
                 help = "<LOC lobui_0601>Odd numbered slots vs even numbered slots. Subject to map design, your mileage may vary",
                 key = 'pvsi',
+            },
+            {
+                text = "<LOC customlobby_0010>Players vs AI",
+                help = "<LOC customlobby_0011>All human players are teamed together against all AIs. Does not depend on start positions.",
+                key = 'pvsai',
             },
             {
                 text = "<LOC lobui_0604>Manual Select",

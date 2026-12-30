@@ -27,7 +27,7 @@ InputDialog = ClassUI(Popup) {
         LayoutHelpers.SetDimensions(dialogContent, 364, 140)
 
         if title then
-            local titleText = UIUtil.CreateText(dialogContent, title, 17, 'Arial', true)
+            local titleText = UIUtil.CreateText(dialogContent, title, 17, UIUtil.bodyFont, true)
             LayoutHelpers.AtHorizontalCenterIn(titleText, dialogContent)
             LayoutHelpers.AtTopIn(titleText, dialogContent, 10)
         end

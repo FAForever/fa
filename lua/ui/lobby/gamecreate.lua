@@ -132,20 +132,15 @@ function CreateUI(playerName, over, exitBehavior)
     end
 
     continueButton.OnClick = function(self)
-        local gameName = gameNameEdit:GetText()
-        if (not gameName) or (gameName == "") then
+        -- the lobby's naming rule (USER_STORIES.md § A), shared with the nickname check in gameselect
+        local CustomLobbyNames = import("/lua/ui/lobby/customlobby/customlobbynames.lua")
+        local problem = CustomLobbyNames.GameNameProblem(gameNameEdit:GetText())
+        if problem then
             if errorDialog then errorDialog:Destroy() end
-            errorDialog = UIUtil.ShowInfoDialog(parent, "<LOC GAMECREATE_0000>Please choose a valid game name", "<LOC _OK>")
+            errorDialog = UIUtil.ShowInfoDialog(parent, problem, "<LOC _OK>")
             return
         end
-
-        -- check game name for all spaces
-        local gnBegin, gnEnd = string.find(gameName, "%s+")
-        if gnBegin and (gnBegin == 1 and gnEnd == string.len(gameName)) then
-            if errorDialog then errorDialog:Destroy() end
-            errorDialog = UIUtil.ShowInfoDialog(parent, "<LOC GAMECREATE_0004>Please choose a name that does not contain only whitespace characters", "<LOC _OK>")
-            return
-        end
+        local gameName = CustomLobbyNames.Trim(gameNameEdit:GetText())
 
         local port = tonumber(portEdit:GetText()) or 0  -- default of port 0 will cause engine to choose
 

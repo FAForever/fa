@@ -112,8 +112,9 @@ Each mod has a `mod_info.lua` file which contains various bits of info:
         "61d2cb50-08ac-46ba-b261-3c3e3372aef0",     -- Ted's Dumb Mod
     }
 
-    -- Optional table which will map the required UID's to friendly names so the user of the mod can
-    -- determine what they are missing.
+    -- Table which maps the required UID's to the names of those mods, exactly as in their mod info.
+    -- Please fill it in: a UID stands for one version, so the name is what lets an updated version of
+    -- the required mod satisfy yours, and it tells the user what they are missing.
     requiresNames = {
         ["fec58b30-0036-4b9e-9995-fe2d6fe4c6e9"] = "Chris' Whacky Mod", -- v123
         ["18e391bc-67aa-49fb-8a5f-34efec2d1c2c"] = "Jeff's Cool Mod",
@@ -452,6 +453,7 @@ The ingame UI calls this module to get a list of ingame UI mods to apply directl
 
 
 local SetUtils = import("/lua/system/setutils.lua")
+local ModDependencies = import("/lua/system/moddependencies.lua")
 
 -- Table of all mods found on disk, indexed by id
 ---@type table<string, ModInfo>?
@@ -731,76 +733,12 @@ function GetCampaignMods(scenario)
     return r
 end
 
---- Given a UID of a mod, return a table containing:  
----  `requires`: set of installed UID's that this mod requires  
----  `missing`: set of UID's that this mod requires but aren't installed  
----  `conflicts`: set of installed UID's that this mod conflicts with (or conflict with this mod)
+--- Which installed mods the mod `uid` needs and which it can't run beside. A needed mod may be installed
+--- in another version, see `/lua/system/ModDependencies.lua`.
 ---@param uid string
----@return {requires: uidSet, missing: uidSet, conflicts: uidSet}
+---@return ModDependencies
 function GetDependencies(uid)
-    local allMods = AllMods()
-    local depRequires = {}
-    local depMissing = {}
-    local depConflicts = {}
-
-    local function RecurseDependencies(uid)
-        local mod = allMods[uid]
-
-        -- check if this mod lists known conflicts with other mods
-        if mod.conflicts then
-            for _, conflict in mod.conflicts do
-                if allMods[conflict] then
-                    depConflicts[conflict] = true
-                end
-            end
-        end
-
-        -- exclusive mods conflict with everything
-        if mod.exclusive then
-            for con in allMods do
-                depConflicts[con] = true
-            end
-        end
-
-        -- check if any other mods list this mod as a conflict
-        for id in allMods do
-            if id == uid then continue end
-            local otherMod = allMods[id]
-            if otherMod.conflicts then
-                for _, conflict in otherMod.conflicts do
-                    if uid == conflict then
-                        depConflicts[id] = true
-                        break -- don't need to continue as we're just looking for this mod
-                    end
-                end
-            end
-        end
-
-        -- check for all mods required by this mod, and then check those required dependencies
-        if mod.requires then
-            for _, required in mod.requires do
-                if allMods[required] then
-                    depRequires[required] = true
-                    RecurseDependencies(required)
-                else
-                    depMissing[required] = true
-                end
-            end
-        end
-    end
-
-    if allMods[uid] then
-        RecurseDependencies(uid)
-    end
-
-    if table.empty(depRequires) then depRequires = nil end
-    if table.empty(depMissing) then depMissing = nil end
-    if table.empty(depConflicts) then depConflicts = nil end
-    return {
-        requires = depRequires,
-        missing = depMissing,
-        conflicts = depConflicts,
-    }
+    return ModDependencies.Resolve(uid, AllMods())
 end
 
 --- Update `__active_mods` from `GetUiMods`

@@ -53,7 +53,7 @@ Checkbox = ClassUI(Group) {
         end
 
         label = LOC(label)
-        local textfield = UIUtil.CreateText(self, label, labelSize or 13, 'Arial', true)
+        local textfield = UIUtil.CreateText(self, label, labelSize or 13, UIUtil.bodyFont, true)
         textfield.Height:Set(checkBmp:Height())
         textfield:SetText(label)
 
