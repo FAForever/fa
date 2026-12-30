@@ -11,6 +11,7 @@ reference links, footnotes, and links relative to the repository.
 """
 
 import re
+import textwrap
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 BULLET_RE = re.compile(r"^( *)((?:[-*]|\d+[.)]) .*)$")
@@ -28,6 +29,7 @@ MAX_TABLE = 40
 # Marks in the text while it is converted: the name of an image or video, and the
 # end of a code block
 MEDIA, CODE_END = "\1", "\2"
+MEDIA_LINK_RE = re.compile(rf"\[{MEDIA}(?:image|video)(?:: ([^\]]*))?\]\((https?://[^)]+)\)")
 
 # Set aside before anything else is converted
 CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
@@ -185,8 +187,8 @@ def convert_block(text, repo):
     return restore("\n".join(out))
 
 
-def to_discord(text, repo):
-    """`repo` is the owner/name that `#123` refers to"""
+def convert(text, repo):
+    """The converted text, with the marks of images and videos"""
     out, block, fence = [], [], None
     for line in re.sub("[\0\1\2]", "", text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         mark = FENCE_RE.match(line)
@@ -206,7 +208,11 @@ def to_discord(text, repo):
         out.append(convert_block("\n".join(block), repo))
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(out))
     # Discord already leaves space below a code block
-    text = re.sub(f"{CODE_END}\n\n", "\n", text).replace(CODE_END, "")
+    return re.sub(f"{CODE_END}\n\n", "\n", text).replace(CODE_END, "").strip()
+
+
+def to_discord(text, repo):
+    """One text. `repo` is the owner/name that `#123` refers to"""
     # The previews are below the message, so the ones without a name get a number
     count = 0
 
@@ -214,7 +220,29 @@ def to_discord(text, repo):
         nonlocal count
         count += 1
         return m[1] if m[2] else f"{m[1]} {count}"
-    return re.sub(f"{MEDIA}(image|video)(?=(: )?)", number, text).strip()
+    return re.sub(f"{MEDIA}(image|video)(?=(: )?)", number, convert(text, repo))
+
+
+def to_blocks(text, repo):
+    """The text split at its images and videos, as strings and lists of (URL,
+    description). The images and videos of one line are together, below the line"""
+    blocks, lines = [], []
+
+    def add_text():
+        # Without the spaces before a list, like in convert_block
+        kept = textwrap.dedent("\n".join(lines)).strip()
+        lines.clear()
+        if kept:
+            blocks.append(kept)
+    for line in convert(text, repo).split("\n"):
+        media = [(m[2], m[1] or "") for m in MEDIA_LINK_RE.finditer(line)]
+        if not media or MEDIA_LINK_RE.sub("", line).strip(" >-*"):
+            lines.append(line.replace(MEDIA, ""))
+        if media:
+            add_text()
+            blocks.append(media)
+    add_text()
+    return blocks
 
 
 def quote(text):

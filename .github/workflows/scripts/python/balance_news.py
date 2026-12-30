@@ -68,7 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import staging  # noqa: E402  (shares the GitHub wrapper, schedules and git helpers)
-from discord_markdown import cut, quote, to_discord  # noqa: E402
+from discord_markdown import cut, quote, to_blocks, to_discord  # noqa: E402
 from staging import REPO, REPO_URL, STAGED_RE, encode, git_out, iso, next_cron, now, parse_time  # noqa: E402
 
 NEWS_LABELS = ("balance: needs review", "balance: community interest")
@@ -102,8 +102,36 @@ MERGED_NEWS_AGE = timedelta(days=7)
 NO_MENTIONS = {"parse": []}
 SUPPRESS_EMBEDS = 1 << 2
 
+# Discord's layout components, which a webhook can send without a bot. See
+# https://docs.discord.com/developers/components/reference
+IS_COMPONENTS = 1 << 15
+TEXT, GALLERY, SEPARATOR, CONTAINER = 10, 12, 14, 17
+MAX_COMPONENTS_TEXT = 4000
+MAX_COMPONENTS = 40
+MAX_GALLERY = 10
+MAX_DESCRIPTION = 1024
+
 
 #region Discord
+
+
+def text_block(content):
+    return {"type": TEXT, "content": content}
+
+
+def shown(message):
+    """The text of a message, which is either a string or has components"""
+    if isinstance(message, str):
+        return message
+    lines = []
+    for part in message["components"]:
+        if part["type"] == TEXT:
+            lines.append(part["content"])
+        elif part["type"] == GALLERY:
+            lines += [f"[media: {item['media']['url']}]" for item in part["items"]]
+        elif part["type"] == CONTAINER:
+            lines.append(shown(part))
+    return "\n".join(lines)
 
 
 class Discord:
@@ -141,17 +169,19 @@ class Discord:
             with open(summary, "a", encoding="utf-8") as f:
                 f.write(f"#### {self.name}: {what}\n\n```\n{content}\n```\n\n")
 
-    def post(self, content, thread_name=None, thread=None, previews=False):
-        """Returns (channel id, message id). A new forum post's channel is its thread.
-        `previews` shows the images and videos that the message links to"""
+    def post(self, content, thread_name=None, thread=None):
+        """Posts a text, or a message with components. Returns (channel id, message
+        id). A new forum post's channel is its thread"""
         if not self.live:
             self._print(f"new post{' in thread ' + thread if thread else ''}"
-                        f"{' titled ' + repr(thread_name) if thread_name else ''}", content)
+                        f"{' titled ' + repr(thread_name) if thread_name else ''}", shown(content))
             return None, None
-        body = {"content": content, "allowed_mentions": NO_MENTIONS, "flags": 0 if previews else SUPPRESS_EMBEDS}
+        body = {"content": content, "flags": SUPPRESS_EMBEDS} if isinstance(content, str) else {
+            **content, "flags": IS_COMPONENTS}
+        body["allowed_mentions"] = NO_MENTIONS
         if thread_name:
             body["thread_name"] = thread_name[:MAX_THREAD_NAME]
-        url = f"{self.url}?wait=true" + (f"&thread_id={thread}" if thread else "")
+        url = f"{self.url}?wait=true" + ("" if isinstance(content, str) else "&with_components=true") + (f"&thread_id={thread}" if thread else "")
         message = self._request("POST", url, body)
         return message["channel_id"], message["id"]
 
@@ -733,41 +763,71 @@ def release_news(gh, news, released, previous):
 #region Issues
 
 
-CLOSED = {"completed": "🟣 Closed as completed", "not_planned": "⚪ Closed as not planned",
-          "duplicate": "⚪ Closed as duplicate"}
+# In GitHub's colors
+CLOSED = {"completed": ("🟣 Closed as completed", 0x8957E5), "not_planned": ("⚪ Closed as not planned", 0x6E7681),
+          "duplicate": ("⚪ Closed as duplicate", 0x6E7681)}
+REOPENED = ("🟢 Reopened", 0x238636)
 
 
 def profile(user):
     return f"[@{user['login']}](<{user['html_url']}>)"
 
 
-def forum_message(head, text, url, tail):
-    """A message with GitHub text between its own lines"""
-    body = cut(to_discord(text, REPO), MAX_MESSAGE - len(head) - len(tail) - 2, f"[… more on GitHub](<{url}>)")
-    return "\n".join(p for p in (head, body, tail) if p)
+def forum_message(user, head, text, url, tail):
+    """A message with the name and picture of a GitHub user, and their text with
+    its images and videos in place"""
+    more = f"[… more on GitHub](<{url}>)"
+    parts, room = [], MAX_COMPONENTS_TEXT - len(head) - len(tail) - 2
+    blocks = to_blocks(text, REPO)
+    for i, block in enumerate(blocks):
+        # Leaves room for the head, `more`, the separator and the tail. A gallery
+        # with its items counts as one component
+        full = len(parts) >= MAX_COMPONENTS - 4
+        limit = room if i == len(blocks) - 1 else room - len(more)
+        if full or (isinstance(block, str) and len(block) > limit):
+            # A few words of a paragraph aren't worth showing
+            cuts = not full and room - len(more) > 200
+            parts.append(text_block(cut(block, min(room, len(block) - 1), more) if cuts else more))
+            break
+        if isinstance(block, str):
+            parts.append(text_block(block))
+            room -= len(block)
+        else:
+            parts.append({"type": GALLERY, "items": [
+                {"media": {"url": media}, **({"description": alt[:MAX_DESCRIPTION]} if alt else {})}
+                for media, alt in block[:MAX_GALLERY]]})
+    if parts and parts[0]["type"] == TEXT:
+        parts[0] = text_block(f"{head}\n{parts[0]['content']}")
+    else:
+        parts.insert(0, text_block(head))
+    # Discord refuses webhook names that contain these
+    name = re.sub("discord|clyde", lambda m: m[0][0] + "*" + m[0][2:], user["login"], flags=re.I)
+    return {"username": f"{name} (GitHub)", "avatar_url": user["avatar_url"],
+            "components": [*parts, {"type": SEPARATOR}, text_block(tail)]}
 
 
 def idea_message(issue):
     url = issue["html_url"]
-    return forum_message(f"[GitHub issue #{issue['number']}](<{url}>) by {profile(issue['user'])}", issue.get("body"), url,
-                         "-# Cross-posted from GitHub, whose users don't see replies here. "
+    return forum_message(issue["user"], f"[GitHub issue #{issue['number']}](<{url}>)", issue.get("body"), url,
+                         f"-# Cross-posted from GitHub: @{issue['user']['login']} doesn't see replies here. "
                          f"[Comment on the issue](<{url}>) to reach them.")
 
 
 def comment_message(comment):
     url = comment["html_url"]
-    return forum_message(f"💬 {profile(comment['user'])} [commented on GitHub](<{url}>):", comment["body"], url,
+    return forum_message(comment["user"], f"[Commented on GitHub](<{url}>)", comment["body"], url,
                          f"-# Cross-posted from GitHub: @{comment['user']['login']} doesn't see replies here. "
                          f"[Reply on the issue](<{url}>) to reach them.")
 
 
 def state_message(issue):
+    by = ""
+    what, color = REOPENED
     if issue["state"] == "closed":
-        by = issue.get("closed_by")
-        what = CLOSED.get(issue.get("state_reason"), "🟣 Closed") + (f" by {profile(by)}" if by else "")
-    else:
-        what = "🟢 Reopened"
-    return f"**{what}** · [GitHub issue #{issue['number']}](<{issue['html_url']}>)"
+        what, color = CLOSED.get(issue.get("state_reason"), ("🟣 Closed", 0x8957E5))
+        by = f" by {profile(issue['closed_by'])}" if issue.get("closed_by") else ""
+    return {"components": [{"type": CONTAINER, "accent_color": color, "components": [
+        text_block(f"### {what}\n[GitHub issue #{issue['number']}](<{issue['html_url']}>){by}")]}]}
 
 
 def sync_issue(gh, forum, number):
@@ -785,7 +845,7 @@ def sync_issue(gh, forum, number):
     if not data.get("thread"):
         if issue["state"] != "open":
             return "closed"
-        thread, _ = forum.post(idea_message(issue), thread_name=issue["title"], previews=True)
+        thread, _ = forum.post(idea_message(issue), thread_name=issue["title"])
         new = {"thread": thread, "state": "open", "comment": 0}
         state.save(new, forum_comment(new) if forum.live else "", forum.live)
         result.append("posted")
@@ -793,7 +853,7 @@ def sync_issue(gh, forum, number):
         # Also skips the comment of this workflow
         if comment["id"] <= data.get("comment", 0) or comment["user"]["type"] == "Bot":
             continue
-        forum.post(comment_message(comment), thread=data["thread"], previews=True)
+        forum.post(comment_message(comment), thread=data["thread"])
         state.save({"comment": comment["id"]}, forum_comment(data), forum.live)
         result.append(f"comment {comment['id']}")
     if issue["state"] != data.get("state"):

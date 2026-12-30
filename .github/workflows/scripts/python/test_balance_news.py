@@ -17,13 +17,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import balance_news as bn  # noqa: E402
 import staging  # noqa: E402
-from discord_markdown import cut, to_discord  # noqa: E402
+from discord_markdown import cut, to_blocks, to_discord  # noqa: E402
 
 REPO = staging.REPO
 T0 = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)  # a Monday
 CONFIG = staging.load_config()
 BETA, DEVELOP = (c["label"] for c in CONFIG)
 SNIPPET = "{% unit xsb2401 %}\nYolona Oss: Experimental Missile Launcher\n{% endunit %}\nCheaper Yolona (#7437).\n- Mass Cost: 1 -> 2"
+
+
+def check_message(message):
+    """The limits of Discord"""
+    if isinstance(message, str):
+        assert len(message) <= 2000, len(message)
+        return
+    assert "discord" not in message.get("username", "").lower() and len(message.get("username", "")) <= 80
+    parts = [p for part in message["components"] for p in (part, *part.get("components", []))]
+    assert 0 < len(parts) <= 40, len(parts)
+    texts = [p["content"] for p in parts if p["type"] == bn.TEXT]
+    assert all(texts) and sum(map(len, texts)) <= 4000, sum(map(len, texts))
+    assert all(1 <= len(p["items"]) <= 10 for p in parts if p["type"] == bn.GALLERY)
 
 
 class FakeDiscord(bn.Discord):
@@ -35,10 +48,10 @@ class FakeDiscord(bn.Discord):
     def live(self):
         return True
 
-    def post(self, content, thread_name=None, thread=None, previews=False):
-        assert len(content) <= bn.MAX_MESSAGE, len(content)
+    def post(self, content, thread_name=None, thread=None):
+        check_message(content)
         self.next_id += 1
-        self.posts.append({"content": content, "thread_name": thread_name, "thread": thread, "previews": previews,
+        self.posts.append({"content": bn.shown(content), "message": content, "thread_name": thread_name, "thread": thread,
                            "id": str(self.next_id)})
         channel = str(self.next_id) if thread_name else "900"
         return channel, str(self.next_id)
@@ -50,7 +63,8 @@ class FakeDiscord(bn.Discord):
 
 
 def user(login):
-    return {"login": login, "html_url": f"https://github.com/{login}", "type": "Bot" if login.endswith("[bot]") else "User"}
+    return {"login": login, "html_url": f"https://github.com/{login}", "avatar_url": f"https://avatars.test/{login}",
+            "type": "Bot" if login.endswith("[bot]") else "User"}
 
 
 class FakeGitHub:
@@ -484,7 +498,7 @@ class MarkdownTests(unittest.TestCase):
 class IssueTests(unittest.TestCase):
     def setUp(self):
         self.gh, self.forum = FakeGitHub(), FakeDiscord()
-        self.issue = self.gh.add_issue(5, body="x" * 5000, title="[Balance Idea]: Tight ASF formation")
+        self.issue = self.gh.add_issue(5, body="x" * 9000, title="[Balance Idea]: Tight ASF formation")
 
     def sync(self):
         return bn.sync_issue(self.gh, self.forum, 5)
@@ -493,13 +507,14 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(self.sync(), "posted")
         post = self.forum.posts[0]
         self.assertEqual(post["thread_name"], self.issue["title"])
-        self.assertTrue(post["content"].startswith(f"[GitHub issue #5](<{self.issue['html_url']}>) by [@author]"))
+        self.assertTrue(post["content"].startswith(f"[GitHub issue #5](<{self.issue['html_url']}>)\nxx"))
+        self.assertEqual((post["message"]["username"], post["message"]["avatar_url"]),
+                         ("author (GitHub)", "https://avatars.test/author"))
         self.assertIn("more on GitHub", post["content"])
-        self.assertTrue(post["previews"])
         self.assertEqual(self.sync(), "unchanged")
         self.issue.update(state="closed", state_reason="not_planned", closed_by=user("maintainer"))
         self.assertEqual(self.sync(), "closed")
-        self.assertIn("Closed as not planned by [@maintainer]", self.forum.posts[-1]["content"])
+        self.assertIn("Closed as not planned\n[GitHub issue #5](<https://github.com/FAForever/fa/issues/5>) by [@maintainer]", self.forum.posts[-1]["content"])
         self.assertEqual(self.forum.posts[-1]["thread"], data_of(self.gh, 5)["thread"])
         self.issue.update(state="open", state_reason="reopened")
         self.assertEqual(self.sync(), "open")
@@ -515,10 +530,34 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(self.sync(), "unchanged")
         first, before, reply, closed = [p["content"] for p in self.forum.posts]
         self.assertIn("Before the label", before)
-        self.assertIn("[@maintainer](<https://github.com/maintainer>) [commented on GitHub](<", reply)
+        self.assertIn("[Commented on GitHub](<", reply)
         self.assertIn("issues/7>)", reply)
         self.assertIn("@maintainer doesn't see replies here", reply)
         self.assertIn("Closed as completed", closed)
+
+    def test_images_and_videos_are_in_place(self):
+        asset = "https://github.com/user-attachments/assets/"
+        text = f"a\n![A]({asset}1)\n\n  - b ![image]({asset}2) ![B]({asset}3)\n{asset}4\n```\n{asset}5\n```"
+        self.assertEqual(to_blocks(text, "o/r"), [
+            "a", [(f"{asset}1", "A")], f"- b [image]({asset}2) [image: B]({asset}3)", [(f"{asset}2", ""), (f"{asset}3", "B")],
+            [(f"{asset}4", "")], f"```\n{asset}5\n```"])
+        self.issue["body"] = f"![A]({asset}1)\nb"
+        self.sync()
+        head, gallery, b, separator, tail = self.forum.posts[0]["message"]["components"]
+        self.assertEqual(gallery["items"], [{"media": {"url": f"{asset}1"}, "description": "A"}])
+        self.assertEqual((b["content"], separator["type"]), ("b", bn.SEPARATOR))
+
+    def test_long_posts_fit(self):
+        image = "![A](https://github.com/user-attachments/assets/1)\n"
+        # The fake checks the limits
+        for body in ("", image * 60, ("word " * 60 + "\n" + image) * 30, *("x" * n + "\n" + image + "y" * 500 for n in range(3600, 3850, 7)), image * 35 + "z" * 5000):
+            for login in ("author", "Discord-Clyde", "a" * 39):
+                self.gh.add_issue(7, body=body)["user"] = user(login)
+                self.gh.comments_of.pop(7, None)
+                bn.sync_issue(self.gh, self.forum, 7)
+                post = self.forum.posts[-1]
+                self.assertEqual("more on GitHub" in post["content"], len(body) > 1000)
+                self.assertIn("doesn't see replies here", post["content"])
 
     def test_other_issues_are_ignored(self):
         self.gh.add_issue(6, ["type: bug"])
@@ -636,7 +675,7 @@ class IssueSimulation(Simulation):
         texts = [p["content"] for p in self.news.posts]
         threads = [p for p in self.news.posts if p["thread_name"]]
         assert len(threads) - 1 <= self.crashes, "too many threads"
-        posted = [t.split("\n")[1] for t in texts if "commented on GitHub" in t]
+        posted = [t.split("\n")[1] for t in texts if "Commented on GitHub" in t]
         assert list(dict.fromkeys(posted)) == self.written, "comments are missing or out of order"
         assert len(posted) - len(self.written) <= self.crashes, "comments are repeated without a crash"
         states = [t for t in texts if "Closed as" in t or "Reopened" in t]
