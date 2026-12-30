@@ -6,7 +6,7 @@ Changelog = {
     Version = 3833,
     Title = "Hotfix",
     Description = {
-        "# Game version 3833 (1st of April 2026)",
+        "# Game version 3833 (April 1, 2026)",
         "",
         "Two files snuck into the patch that should not be there, leading to desyncs.",
         "",

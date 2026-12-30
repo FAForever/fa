@@ -5,7 +5,7 @@ local oldGetGuards = TConstructionUnit.GetGuards
 ---@field Pod string
 ---@field Parent? ConstructionPodUnit # Set by the `ConstructionPodComponent` of the unit that carries the drone
 ---@field guardCache table
----@field rebuildDrone boolean # If true, the parent should rebuild the pod. Caches script bit 1.
+---@field rebuildDrone boolean # Caches script bit 1, the rebuild toggle. Mods' units, which don't use the component, read it too
 TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     Parent = nil,
 

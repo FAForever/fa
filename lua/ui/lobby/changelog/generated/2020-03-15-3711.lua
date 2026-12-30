@@ -6,11 +6,11 @@ Changelog = {
     Version = 3711,
     Title = "Hotfix",
     Description = {
-        "# Patch 3711 (15 March, 2020)",
+        "# Game version 3711 (March 15, 2020)",
         "",
         "- Fix a bug allowing to generate resources for free",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2"
     }

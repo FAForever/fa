@@ -6,7 +6,7 @@ Changelog = {
     Version = 3708,
     Title = "Game Patch",
     Description = {
-        "# Patch 3708 (19 October, 2019)",
+        "# Game version 3708 (October 19, 2019)",
         "",
         "- Added new icons for E storages",
         "- Added missing categories for SACUs",
@@ -38,7 +38,7 @@ Changelog = {
         "- Removed energy from stone reclaim",
         "- Fixed satellite permanently blocking mavor shell against a specific spot",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2",
         "- eforgacs",

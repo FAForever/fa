@@ -6,7 +6,7 @@ Changelog = {
     Version = 3805,
     Title = "Hotfix",
     Description = {
-        "# Game Version 3805",
+        "# Game version 3805 (March 24, 2024)",
         "",
         "Fixes various issues that were introduced in the past game versions.",
         "",
@@ -14,7 +14,7 @@ Changelog = {
         "",
         "Jip",
         "",
-        "## Bug Fixes",
+        "## Bug fixes",
         "",
         "- (#6017) Fix a bug that prevents you from upgrading tech 2 mass extractors to tech 3 mass extractors",
         "",
@@ -22,6 +22,6 @@ Changelog = {
         "",
         "With thanks to the following people who contributed through coding:",
         "",
-        "Jip"
+        "- Jip"
     }
 }

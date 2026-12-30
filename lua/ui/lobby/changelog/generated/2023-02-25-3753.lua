@@ -6,7 +6,7 @@ Changelog = {
     Version = 3753,
     Title = "Hotfix",
     Description = {
-        "# Game version 3753 (25th of February, 2023)",
+        "# Game version 3753 (February 25, 2023)",
         "",
         "See the patch notes of 3751 for the full patch notes.",
         "",

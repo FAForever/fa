@@ -6,7 +6,7 @@ Changelog = {
     Version = 3661,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3661 (October 24th, 2016)",
+        "# Game version 3661 (October 24, 2016)",
         "",
         "- Reverted ping-related changes which caused desyncs. We will approach this again in future, but it will require some changes to a certain",
         "  popular mod as well. Stay tuned.",

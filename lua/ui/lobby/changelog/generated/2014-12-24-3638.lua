@@ -6,7 +6,7 @@ Changelog = {
     Version = 3638,
     Title = "Hotfix",
     Description = {
-        "# Patch 3638 (Dec 24, 2014)",
+        "# Game version 3638 (December 24, 2014)",
         "",
         "- Added christmas presents for reclaim",
         "- Big thanks to ozonex for this contribution!"

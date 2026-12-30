@@ -49,6 +49,7 @@ UnitBlueprint{
         MaxHealth = 4000,
     },
     Display = {
+        Abilities = { "<LOC ability_upgradable>Upgradeable" },
         AnimationUpgrade = "/units/zeb9501/zeb9501_aupgrade.sca",
         BlinkingLights = {
             { BLBone = 0,     BLOffsetX = -1.28, BLOffsetY = 0.9,   BLOffsetZ = 1.4,   BLScale = 1.5 },

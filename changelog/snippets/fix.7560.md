@@ -1,0 +1,1 @@
+- Fix the unit view not showing the missiles of modded units whose launcher is an upgrade (#7560).

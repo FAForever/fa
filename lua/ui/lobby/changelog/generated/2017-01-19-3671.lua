@@ -6,7 +6,7 @@ Changelog = {
     Version = 3671,
     Title = "Hotfix",
     Description = {
-        "# Patch 3671 (January 19th, 2017)",
+        "# Game version 3671 (January 19, 2017)",
         "",
         "- Fixed an unintentional bug with hosting games with an AI introduced with the rating bug fixes below"
     }

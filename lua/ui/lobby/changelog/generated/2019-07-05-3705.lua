@@ -6,7 +6,7 @@ Changelog = {
     Version = 3705,
     Title = "Game Patch",
     Description = {
-        "# Patch 3705 (5 July, 2019)",
+        "# Game version 3705 (July 5, 2019)",
         "",
         "- Fixed various desync Issues for replays",
         "- Improved In Game Cheat Menu \\[ALT\\]+\\[F2\\] to support 16 players",
@@ -28,7 +28,7 @@ Changelog = {
         "- Improved targeting of torpedo bomber and subs",
         "- Integration of the Supreme Props mod",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Uveso",
         "- Rackover",

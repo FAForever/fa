@@ -6,7 +6,7 @@ Changelog = {
     Version = 3834,
     Title = "Hotfix",
     Description = {
-        "# Game version 3834 (6th of April 2026)",
+        "# Game version 3834 (April 6, 2026)",
         "",
         "This patch reverts the April fools changes. With thanks to Deribus and M3RT1N for preparing the changes.",
         "",

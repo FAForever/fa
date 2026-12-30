@@ -6,9 +6,9 @@ Changelog = {
     Version = 3645,
     Title = "Hotfix",
     Description = {
-        "# Patch 3645 (August 5, 2015)",
+        "# Game version 3645 (August 5, 2015)",
         "",
-        "### Enhancements",
+        "## Enhancements",
         "",
         "- \"More unit info\" mod integrated and improved",
         "- Incompatible mods and old maps are now blacklisted"

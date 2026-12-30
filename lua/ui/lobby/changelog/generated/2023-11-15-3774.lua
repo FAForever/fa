@@ -6,7 +6,7 @@ Changelog = {
     Version = 3774,
     Title = "Hotfix",
     Description = {
-        "# Game version 3774 (15th of November, 2023)",
+        "# Game version 3774 (November 15, 2023)",
         "",
         "Please refer to the notes of versions 3771, 3772 and 3773 for the full patch notes.",
         "",

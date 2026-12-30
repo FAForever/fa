@@ -6,9 +6,9 @@ Changelog = {
     Version = 3663,
     Title = "Hotfix",
     Description = {
-        "# Patch 3663 (November 12th, 2016)",
+        "# Game version 3663 (November 12, 2016)",
         "",
-        "### Bugs",
+        "## Bugs",
         "",
         "- Fixed a small oversight which led to non-cloaked units getting the cloak FX in a power stall",
         "- Added cloak FX support for cloak fields (Mods only, FAF itself has no unit with this ability)"

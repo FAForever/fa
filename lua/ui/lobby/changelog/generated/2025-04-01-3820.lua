@@ -6,7 +6,7 @@ Changelog = {
     Version = 3820,
     Title = "Hotfix",
     Description = {
-        "# Game version 3820 (1st of April 2025)",
+        "# Game version 3820 (April 1, 2025)",
         "",
         "This hotfix fixes a free unit exploit and savegames failing to save. There are also some technical changes to UI and graphics.",
         "",

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3672,
     Title = "Hotfix",
     Description = {
-        "# Patch 3672 (January 24th, 2017)",
+        "# Game version 3672 (January 24, 2017)",
         "",
         "- Fixed non-default team balance option breaking the anti-rating-bug code"
     }

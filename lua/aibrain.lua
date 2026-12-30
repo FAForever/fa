@@ -14,7 +14,6 @@ local KillArmy = SimUtils.KillArmy
 local KillRecalledArmy = SimUtils.KillRecalledArmy
 local DisableAI = SimUtils.DisableAI
 local UpdateUnitCap = SimUtils.UpdateUnitCap
-local SimPingOnArmyDefeat = import("/lua/simping.lua").OnArmyDefeat
 local RecallOnArmyDefeat = import("/lua/sim/recall.lua").OnArmyDefeat
 local FakeTeleportUnits = import("/lua/scenarioframework.lua").FakeTeleportUnits
 
@@ -37,6 +36,11 @@ local AIChatBrainComponent = import("/lua/aibrains/components/ChatBrainComponent
 ---@class ScoutLocation
 ---@field Position Vector
 ---@field TaggedBy Unit
+
+---@class AIBrainStatTriggerCallback
+---@field Name string
+---@field CallbackFunction fun(object: AIBrain | Entity) # Called with `CallingObject`, or the brain without it
+---@field CallingObject? Entity
 
 ---@alias AIResult "defeat" | "draw" | "victor"
 ---@alias BrainState "Defeat" | "Draw" | "InProgress" | "Recalled" | "Victory"
@@ -61,6 +65,7 @@ local cachedPlatoonUnit = {}
 ---@field Civilian boolean
 ---@field Trash TrashBag
 ---@field UnitBuiltTriggerList table
+---@field TriggerList AIBrainStatTriggerCallback[] # Called by `OnStatsTrigger`
 ---@field PingCallbackList { CallbackFunction: fun(pingData: any), PingType: string }[]
 ---@field BrainType 'Human' | 'AI'
 ---@field CustomUnits { [string]: EntityId[] }
@@ -342,7 +347,8 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
         self.VOTable[key] = nil
     end,
 
-    --- Triggers based on an AiBrain
+    --- Runs the energy manager's triggers, then calls and removes the `TriggerList` callbacks with that name
+    ---@see moho.aibrain_methods.OnStatsTrigger # Engine callback
     ---@param self AIBrain
     ---@param triggerName string
     OnStatsTrigger = function(self, triggerName)
@@ -362,6 +368,7 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
         end
     end,
 
+    --- Removes the `TriggerList` callbacks with that name, but not the engine trigger
     ---@param self AIBrain
     ---@param triggerName string
     RemoveEconomyTrigger = function(self, triggerName)
@@ -450,7 +457,7 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
 
     ---@param self AIBrain
     OnTransportFull = function(self)
-        if not self.loadingTransport or self.loadingTransport.full then return end
+        if not self.loadingTransport or self.loadingTransport.transData.full then return end
 
         local cue
         self.loadingTransport.transData.full = true
@@ -473,7 +480,6 @@ AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerM
         self.Status = status
 
         UpdateUnitCap(self.Army)
-        SimPingOnArmyDefeat(self.Army)
         if status ~= "Recalled" then -- the recall logic takes care of itself
             RecallOnArmyDefeat(self.Army)
         end

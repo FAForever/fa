@@ -429,6 +429,7 @@ local function DiveOrderBehavior(self, modifiers)
             self._curHelpText = self._data.helpText
             if self.autoBuildEffect then
                 self.autoBuildEffect:Destroy()
+                self.autoBuildEffect = nil
             end
             self.autoModeIcon:SetAlpha(0)
             self._isAutoMode = false
@@ -720,6 +721,22 @@ local function DroneInit(self, selection)
 
 end
 
+--- Rebuilds a dead drone of the selected unit. A rebuild is an economy event that can't be paused, so clicking the
+--- button again does nothing
+---@see ConstructionPodComponent.RebuildPod
+local function DroneRebuildBehavior(self, modifiers)
+    if self:IsChecked() then
+        return
+    end
+    local data = self._podRebuild
+    SimCallback({ Func = 'RebuildConstructionPod', Args = { Unit = data.Parent, Pod = data.Name } })
+    self:SetCheck(true)
+end
+
+local function DroneRebuildInit(self, selection)
+    self:SetCheck(self._podRebuild.Rebuilding)
+end
+
 local function ExternalFactoryBehavior(self, modifiers)
     if modifiers.Left then
         SelectUnits(self._unit)
@@ -933,7 +950,7 @@ local function TacticalBtnText(button)
         return '?'
     else
         local info = currentSelection[1]:GetMissileInfo()
-        if info.nukeSiloStorageCount == 0 then
+        if info.tacticalSiloStorageCount == 0 then
             button.buttonText:SetColor('ffff7f00')
         else
             button.buttonText:SetColor('ffffffff')
@@ -1133,6 +1150,7 @@ end
 ---@field _cursor? string
 ---@field _unit? UserUnit[]
 ---@field _pod? UserUnit[]
+---@field _podRebuild? { Parent: EntityId, Name: string, Rebuilding: boolean }
 ---@field toggleModeIcon? Bitmap
 ---@field mixedModeIcon? Bitmap
 
@@ -1210,6 +1228,17 @@ local overrideFunctionTable = {
     AutoDeployBehavior = AutoDeployBehavior,
 }
 
+-- Replaces the button of a dead drone of a `ConstructionPodComponent` unit
+local droneRebuildOrder = {
+    bitmapId = 'dronerebuild',
+    helpText = 'drone_rebuild_paused',
+    behavior = DroneRebuildBehavior,
+    initialStateFunc = DroneRebuildInit,
+}
+
+-- The buttons of a `ConstructionPodComponent` unit's drones, whose names are sorted (`LeftPod`, `RightPod`)
+local droneOrders = { 'DroneL', 'DroneR' }
+
 --- Ends the hover of an order button: its tooltip and its glow
 ---@param checkbox UIOrderButton
 local function EndHover(checkbox)
@@ -1244,6 +1273,7 @@ local function SetOrder(checkbox, orderInfo)
     checkbox._cursor = nil
     checkbox._unit = nil
     checkbox._pod = nil
+    checkbox._podRebuild = nil
 
     if checkbox:IsChecked() then
         checkbox:SetCheck(false, true)
@@ -1497,9 +1527,44 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
 
     --- Pods
     local podUnits = {}
+    local podRebuilds = {}
     local podStagingPlatforms = EntityCategoryFilterDown(categories.PODSTAGINGPLATFORM, units)
     local pods = EntityCategoryFilterDown(categories.POD, units)
-    if not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
+    local parentId = table.getn(units) == 1 and units[1]:GetEntityId()
+    local podSlots = parentId and UnitData[parentId].ConstructionPods
+    local podNames = {}
+    if podSlots then
+        for name, slot in podSlots do
+            if slot.Enabled then
+                table.insert(podNames, name)
+            end
+        end
+        table.sort(podNames)
+    end
+    -- mods' units can inherit `ConstructionPodComponent` and still create their drones themselves, without a slot
+    if podNames[1] then
+        -- a `ConstructionPodComponent` unit shows its dead drones too
+        for i, name in podNames do
+            local order = droneOrders[i]
+            if not order then
+                break
+            end
+            local slot = podSlots[name]
+            local pod = slot.Pod and GetUnitById(slot.Pod)
+            if pod then
+                table.insert(availableOrders, order)
+                assistingUnitList[order] = { pod }
+                podUnits[order] = { pod }
+            elseif not slot.Pod then
+                table.insert(availableOrders, order)
+                standardOrdersTable[order] = table.merged(standardOrdersTable[order], droneRebuildOrder)
+                if slot.Rebuilding then
+                    standardOrdersTable[order].helpText = 'drone_rebuilding'
+                end
+                podRebuilds[order] = { Parent = parentId, Name = name, Rebuilding = slot.Rebuilding }
+            end
+        end
+    elseif not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
         local assistingUnits = {}
         if not table.empty(pods) then
             for _, pod in pods do
@@ -1655,6 +1720,10 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
 
             if podUnits[availOrder] then
                 orderCheckbox._pod = podUnits[availOrder]
+            end
+
+            if podRebuilds[availOrder] then
+                orderCheckbox._podRebuild = podRebuilds[availOrder]
             end
 
             if orderInfo.initialStateFunc then

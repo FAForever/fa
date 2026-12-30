@@ -6,7 +6,7 @@ Changelog = {
     Version = 3666,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3666 (December 21st, 2016)",
+        "# Game version 3666 (December 21, 2016)",
         "",
         "- The negative reaction of the community to the new Hotbuild bindings as defaults was severely underestimated. Attempting to reverse the",
         "  change."

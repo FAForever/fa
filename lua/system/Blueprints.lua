@@ -131,8 +131,9 @@ end
 ---@return PreGameData?
 local function LoadPreGameData()
     -- load in the prefs file
-    local file = DiskFindFiles("/preferences", "Game.prefs")[1]
-    if not file then
+    -- don't search for it: `DiskFindFiles` also finds copies in subfolders
+    local file = "/preferences/Game.prefs"
+    if not DiskGetFileInfo(file) then
         WARN('Blueprints.lua - Preferences file is not found. Skipping pre game data.')
         return nil
     end
@@ -698,19 +699,26 @@ function BeamBlueprint(bp)
 end
 
 function ExtractAllMeshBlueprints()
+    -- a blueprint can refer to the mesh of another one: all of them have to exist before we derive others from them
     for _, bp in original_blueprints.Unit do
         ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Prop do
+        ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Projectile do
+        ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Unit do
         ExtractWreckageBlueprint(bp)
         ExtractBuildMeshBlueprint(bp)
     end
 
     for _, bp in original_blueprints.Prop do
-        ExtractMeshBlueprint(bp)
         ExtractWreckageBlueprint(bp)
-    end
-
-    for _, bp in original_blueprints.Projectile do
-        ExtractMeshBlueprint(bp)
     end
 end
 

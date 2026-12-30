@@ -6,11 +6,11 @@ Changelog = {
     Version = 3698,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3698 (24 August, 2018)",
+        "# Game version 3698 (August 24, 2018)",
         "",
         "- Remove AI Takeover from ladder as it is intended to be an option for custom games",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- TheAdDad"
     }

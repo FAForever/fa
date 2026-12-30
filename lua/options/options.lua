@@ -642,7 +642,7 @@ options = {
                 default = "on",
                 set = function(key, value, startup)
                     if GetCurrentUIState() == 'game' then
-                        import("/lua/ui/game/hotkeys/capping.lua").RingArtilleryT3Exp = value == 'on'
+                        import("/lua/ui/game/hotkeys/capping.lua").RingArtilleryTech3Exp = value == 'on'
                     end
                 end,
                 custom = {

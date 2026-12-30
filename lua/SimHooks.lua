@@ -38,6 +38,8 @@ do
 end
 
 do
+    -- Engine patch allows ChangeUnitArmy to transfer COMMAND units: https://github.com/FAForever/FA-Binary-Patches/commit/fd7b0893d0efb72ed015b0736fee058576d0bcd7
+
     -- do not allow command units to be given
     local oldChangeUnitArmy = _G.ChangeUnitArmy
     _G.ChangeUnitArmy = function(unit, army, allowCommanders)
@@ -80,7 +82,7 @@ local UnitsCache = {}
 ---
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueAggressiveMove for units group variant
+---@see IssueAggressiveMove # Units group variant
 ---@param unit Unit
 ---@param target Unit | Vector | Prop | Blip
 ---@return SimCommand
@@ -93,7 +95,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueAttack for units group variant
+---@see IssueAttack # Units group variant
 ---@param unit Unit
 ---@param target Unit | Vector | Prop | Blip
 ---@return SimCommand
@@ -107,7 +109,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueBuildFactory for units group variant
+---@see IssueBuildFactory # Units group variant
 ---@see IssueToUnitBuildMobile to build a unit with engineers
 ---@param unit Unit
 ---@param blueprintID string
@@ -123,7 +125,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueBuildMobile for units group variant
+---@see IssueBuildMobile # Units group variant
 ---@see IssueToUnitBuildFactory to produce units in a factory
 ---@param unit Unit
 ---@param position Vector
@@ -138,7 +140,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueCapture for units group variant
+---@see IssueCapture # Units group variant
 ---@param unit Unit
 ---@param target Unit
 ---@return SimCommand
@@ -151,7 +153,7 @@ end
 ---
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueClearCommands for units group variant
+---@see IssueClearCommands # Units group variant
 ---@param unit Unit
 ---@return SimCommand
 function IssueToUnitClearCommands(unit)
@@ -164,7 +166,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueClearFactoryCommands for units group variant
+---@see IssueClearFactoryCommands # Units group variant
 ---@param factory Unit
 ---@return SimCommand
 function IssueToUnitClearFactoryCommands(factory)
@@ -176,8 +178,8 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueToUnitKillSelf for an alternative that does leave a wreckage
----@see IssueDestroySelf for units group variant
+---@see IssueToUnitKillSelf # Alternative that does leave a wreckage
+---@see IssueDestroySelf # Units group variant
 ---@param unit Unit
 ---@return SimCommand
 function IssueToUnitDestroySelf(unit)
@@ -189,7 +191,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueDive for units group variant
+---@see IssueDive # Units group variant
 ---@param unit Unit
 ---@return SimCommand
 function IssueToUnitDive(unit)
@@ -201,7 +203,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueFactoryAssist for units group variant
+---@see IssueFactoryAssist # Units group variant
 ---@param unit Unit
 ---@param target Unit
 ---@return SimCommand
@@ -214,7 +216,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueFactoryRallyPoint for units group variant
+---@see IssueFactoryRallyPoint # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -227,7 +229,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueFerry for units group variant
+---@see IssueFerry # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -240,7 +242,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueGuard for units group variant
+---@see IssueGuard # Units group variant
 ---@param unit Unit
 ---@param target Unit | Vector
 ---@return SimCommand
@@ -254,7 +256,7 @@ end
 --- This function is **not** compatible with the Steam version of the game.
 ---
 ---@see IssueToUnitDestroySelf # an alternative that does not leave a wreckage
----@see IssueKillSelf for units group variant
+---@see IssueKillSelf # Units group variant
 ---@param unit Unit
 ---@return SimCommand
 function IssueToUnitKillSelf(unit)
@@ -266,7 +268,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueMove for units group variant
+---@see IssueMove # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -279,7 +281,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueMoveOffFactory for units group variant
+---@see IssueMoveOffFactory # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -292,8 +294,8 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueToUnitTactical # for tactical missiles
----@see IssueNuke for units group variant
+---@see IssueToUnitTactical # For tactical missiles
+---@see IssueNuke # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -306,7 +308,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueOverCharge for units group variant
+---@see IssueOverCharge # Units group variant
 ---@param unit Unit
 ---@param target Unit
 ---@return SimCommand
@@ -319,7 +321,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssuePatrol for units group variant
+---@see IssuePatrol # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -334,7 +336,7 @@ end
 --- This function is **not** compatible with the Steam version of the game.
 ---
 ---@see Unit.SetPaused to pause a unit in the middle of a task.
----@see IssuePause for units group variant
+---@see IssuePause # Units group variant
 ---@param unit Unit
 function IssueToUnitPause(unit)
     UnitsCache[1] = unit
@@ -345,7 +347,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueReclaim for units group variant
+---@see IssueReclaim # Units group variant
 ---@param unit Unit
 ---@param target ReclaimObject
 ---@return SimCommand
@@ -358,7 +360,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueRepair for units group variant
+---@see IssueRepair # Units group variant
 ---@param unit Unit
 ---@param target Unit
 ---@return SimCommand
@@ -371,7 +373,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueSacrifice for units group variant
+---@see IssueSacrifice # Units group variant
 ---@param unit Unit
 ---@param target Unit
 ---@return SimCommand
@@ -385,7 +387,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueScript for units group variant
+---@see IssueScript # Units group variant
 ---@param unit Unit
 ---@param order Task
 ---@return ScriptTask
@@ -398,7 +400,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueSiloBuildNuke for units group variant
+---@see IssueSiloBuildNuke # Units group variant
 ---@param unit Unit
 ---@return SimCommand
 function IssueToUnitSiloBuildNuke(unit)
@@ -410,7 +412,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueSiloBuildTactical for units group variant
+---@see IssueSiloBuildTactical # Units group variant
 ---@param unit Unit
 ---@return SimCommand
 function IssueToUnitSiloBuildTactical(unit)
@@ -422,7 +424,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueStop for units group variant
+---@see IssueStop # Units group variant
 ---@param unit Unit
 function IssueToUnitStop(unit)
     UnitsCache[1] = unit
@@ -433,8 +435,8 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueToUnitNuke # for nuclear missiles
----@see IssueTactical for units group variant
+---@see IssueToUnitNuke # For nuclear missiles
+---@see IssueTactical # Units group variant
 ---@param unit Unit
 ---@param target Unit | Vector
 ---@return SimCommand
@@ -447,7 +449,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueTeleport for units group variant
+---@see IssueTeleport # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -457,7 +459,7 @@ function IssueToUnitTeleport(unit, position)
 end
 
 --- This function is **not** compatible with the Steam version of the game.
----@see IssueTeleportToBeacon for units group variant
+---@see IssueTeleportToBeacon # Units group variant
 ---@param unit Unit
 ---@param beacon unknown
 ---@return SimCommand
@@ -470,7 +472,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueTransportLoad for units group variant
+---@see IssueTransportLoad # Units group variant
 ---@param unit Unit
 ---@param transport Unit
 ---@return SimCommand
@@ -483,7 +485,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueTransportUnload for units group variant
+---@see IssueTransportUnload # Units group variant
 ---@param unit Unit
 ---@param position Vector
 ---@return SimCommand
@@ -496,7 +498,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueTransportUnloadSpecific for units group variant
+---@see IssueTransportUnloadSpecific # Units group variant
 ---@param unit Unit
 ---@param category EntityCategory
 ---@param position Vector
@@ -510,7 +512,7 @@ end
 --- 
 --- This function is **not** compatible with the Steam version of the game.
 ---
----@see IssueUpgrade for units group variant
+---@see IssueUpgrade # Units group variant
 ---@param unit Unit
 ---@param blueprintID string
 ---@return SimCommand
