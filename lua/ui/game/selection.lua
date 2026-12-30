@@ -244,6 +244,22 @@ function AddUnitToSelectionSet(name, unit)
     end
 end
 
+--- Fills the selection sets of a loaded game, called by the engine on its first beat
+---@param newSets table<string, UserUnit[]>
+function ResetSelectionSets(newSets)
+    selectionSets = {}
+    for name, units in newSets do
+        selectionSets[name] = ToHash(units, {})
+    end
+
+    -- perform selection set callbacks
+    for name, units in newSets do
+        for _, callback in selectionSetCallbacks do
+            callback(name, units, false)
+        end
+    end
+end
+
 --- Replaces the selection set with the provided units
 ---@param name string | number
 ---@param unitArray UserUnit[]
