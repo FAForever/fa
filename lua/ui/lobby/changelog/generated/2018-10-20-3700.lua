@@ -6,11 +6,11 @@ Changelog = {
     Version = 3700,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3700 (20 October, 2018)",
+        "# Game version 3700 (October 20, 2018)",
         "",
         "- Fixed bug that caused users to get stuck when trying to host/join a game",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2"
     }

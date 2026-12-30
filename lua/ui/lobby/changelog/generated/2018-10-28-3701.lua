@@ -6,7 +6,7 @@ Changelog = {
     Version = 3701,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3701 (28 October 2018)",
+        "# Game version 3701 (October 28, 2018)",
         "",
         "- Fixed bug that caused the Kennel structure to stay after being upgraded which resulted into having two buildings stacked upon each other",
         "- Changed Novax Sat fix in order to not potentially break mods",
@@ -16,7 +16,7 @@ Changelog = {
         "- Allow Users to open the Changelog by clicking on the patch number in the game lobby",
         "- Allow Users to open the changelog on github by adding a button to the changelog popup in the lobby",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2",
         "- Strogo",

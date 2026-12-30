@@ -6,7 +6,7 @@ Changelog = {
     Version = 3707,
     Title = "Hotfix",
     Description = {
-        "# Patch 3707 (14 July, 2019)",
+        "# Game version 3707 (July 14, 2019)",
         "",
         "- Revert exe change to stable 3704 exe"
     }

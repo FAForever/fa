@@ -6,7 +6,7 @@ Changelog = {
     Version = 3747,
     Title = "Hotfix",
     Description = {
-        "# Game version 3747 (15th of November, 2022)",
+        "# Game version 3747 (November 15, 2022)",
         "",
         "## Features",
         "",
@@ -15,7 +15,7 @@ Changelog = {
         "- (#4387) Add toggle to enable / disable always showing splash damage It is off by default, you can find the toggle in the game options ->",
         "  interface -> cursor features",
         "",
-        "- (#4393) Paint feature for observers Observers can now paint on the map and other observers can view each others paintings. Useful for",
+        "- (#4393) Paint feature for observers Observers can now paint on the map and other observers can view each other's paintings. Useful for",
         "  casting to communicate to your viewers and fellow casters.",
         "",
         "  Works by pressing the `ALT` key, can be adjusted in the game options.",

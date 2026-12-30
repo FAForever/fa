@@ -6,7 +6,7 @@ Changelog = {
     Version = 3832,
     Title = "Hotfix",
     Description = {
-        "# Game version 3832 (1st of April 2026)",
+        "# Game version 3832 (April 1, 2026)",
         "",
         "This hotfix most notably fixes the bug where a campaign mission no longer shows the 'Operation Complete/Failed' dialog. We also release some",
         "more bugfixes and balance changes that were made in the meantime as a bonus.",

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3712,
     Title = "Game Patch",
     Description = {
-        "# Patch 3712 (4 April, 2020)",
+        "# Game version 3712 (April 4, 2020)",
         "",
         "- Fixed wrong rating reward when someone quit the game before it ended",
         "- Fixed the black plane bug for maps",
@@ -36,7 +36,7 @@ Changelog = {
         "- Changed the display of the warning when trying to ctrl-k ACU in coop",
         "- Updated mod and map blacklist",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2",
         "- KionX",

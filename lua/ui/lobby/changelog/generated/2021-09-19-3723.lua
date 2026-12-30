@@ -6,11 +6,11 @@ Changelog = {
     Version = 3723,
     Title = "Hotfix",
     Description = {
-        "# Patch 3723 (19 September, 2021)",
+        "# Game version 3723 (September 19, 2021)",
         "",
         "- Fixed a bug preventing from spawning the wreck of some experimentals",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Jip"
     }

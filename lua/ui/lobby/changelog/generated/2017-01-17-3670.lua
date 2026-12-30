@@ -6,7 +6,7 @@ Changelog = {
     Version = 3670,
     Title = "Hotfix",
     Description = {
-        "# Patch 3670 (January 17th, 2017)",
+        "# Game version 3670 (January 17, 2017)",
         "",
         "- Fixed the game reporting incorrect army indexes to the server on game start, leading to incorrect rating calculations on game end"
     }

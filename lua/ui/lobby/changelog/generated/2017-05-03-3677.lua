@@ -6,11 +6,11 @@ Changelog = {
     Version = 3677,
     Title = "Hotfix",
     Description = {
-        "# Patch 3677 (3rd May, 2017)",
+        "# Game version 3677 (May 3, 2017)",
         "",
         "- Added code to log and potentially fix an issue with army index assignment which may be causing rating irregularities",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Duk3Luk3"
     }

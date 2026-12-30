@@ -6,7 +6,7 @@ Changelog = {
     Version = 3771,
     Title = "Game Patch",
     Description = {
-        "# Game version 3771 (29th of October, 2023)",
+        "# Game version 3771 (October 29, 2023)",
         "",
         "This patch introduces a number of significant changes that once again affect the game's balance. The balance team is fully aware of this and",
         "is actively making adjustments to adapt to these changes. If you want to experience the latest in balancing, be sure to select the FAF Beta",
@@ -124,7 +124,7 @@ Changelog = {
         "",
         "## Bug fixes",
         "",
-        "- (#48) Resolving the bug where projectiles hit the wrong unit:",
+        "- ([#48](https://github.com/FAForever/FA-Binary-Patches/pull/48)) Resolving the bug where projectiles hit the wrong unit:",
         "",
         "In the past, there was an issue where projectiles would occasionally strike the incorrect unit. This problem typically occurred when a",
         "projectile intersected with multiple units at the same time, resulting in it targeting the last unit it encountered. This bug was",

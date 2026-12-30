@@ -6,14 +6,14 @@ Changelog = {
     Version = 3656,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3656 (August 8, 2016)",
+        "# Game version 3656 (August 8, 2016)",
         "",
-        "### Server Compatibility",
+        "## Server Compatibility",
         "",
         "- Made teamkill reporting work alongside the server update V0.3",
         "- Change the format of unit statistics to enable server harvesting for achievements",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Crotalus",
         "- Downlord"

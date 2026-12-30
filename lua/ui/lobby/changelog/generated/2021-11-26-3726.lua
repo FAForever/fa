@@ -6,16 +6,16 @@ Changelog = {
     Version = 3726,
     Title = "Hotfix",
     Description = {
-        "# Hotfix 3726 (26th November, 2021)",
+        "# Game version 3726 (November 26, 2021)",
         "",
-        "### Bug",
+        "## Bug",
         "",
         "- (#3565) Reverts changes to the buff mechanic",
         "",
         "This introduced a minimal value to each buff, where as some buffs are negative such as adjacency bonuses. This change was intended for",
         "solely the Seraphim Regeneration field, where as it affected all buffs.",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Jip (#3565)"
     }
