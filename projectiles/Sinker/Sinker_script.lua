@@ -48,7 +48,9 @@ Sinker = ClassProjectile(Projectile) {
         local seafloor = GetTerrainHeight(pos[1], pos[3]) + GetTerrainTypeOffset(pos[1], pos[3])
         if pos[2] <= seafloor then
             self:Destroy()
-            ForkThread(self.callback)
+            if self.callback then
+                ForkThread(self.callback)
+            end
             return
         end
 

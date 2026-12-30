@@ -68,6 +68,7 @@ UEB0303 = ClassUnit(TSeaFactoryUnit) {
 
     StopArmsMoving = function(self)
         TSeaFactoryUnit.StopArmsMoving(self)
+        if not self.ArmSlider1 then return end
         self.ArmSlider1:SetGoal(0, 0, 0)
         self.ArmSlider2:SetGoal(0, 0, 0)
         self.ArmSlider3:SetGoal(0, 0, 0)

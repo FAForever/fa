@@ -119,11 +119,12 @@ XRB2309 = ClassUnit(CStructureUnit) {
     end,
 
     StartSinking = function(self, callback)
-        if not self.sinkingFromBuild and self.Bottom then
-            self.Trash:Add(ForkThread(callback,self))
-        elseif self.sinkingFromBuild then
-            self.sinkProjectile.callback = callback
-            return
+        -- the sinker is gone once it reached the ground, which can be a while before `sinkingFromBuild` is cleared
+        local sinker = self.sinkingFromBuild and self.sinkProjectile
+        if sinker and not IsDestroyed(sinker) then
+            sinker.callback = callback
+        elseif self.sinkingFromBuild or self.Bottom then
+            self.Trash:Add(ForkThread(callback, self))
         else
             CStructureUnit.StartSinking(self, callback)
         end

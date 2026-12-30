@@ -1,4 +1,4 @@
-NullShell = import("/lua/cybranprojectiles.lua").NullShell
+local NullShell = import("/lua/sim/defaultprojectiles.lua").NullShell
 
 --- Cybran EMP
 ---@class CIFEMP01 : NullShell
