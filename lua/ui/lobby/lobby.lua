@@ -5549,6 +5549,7 @@ local MessageHandlers = {
 
     -- This is insane.
     SystemMessage = {
+        Accept = IsFromHost,
         Handle = function(data)
             PrintSystemMessage(data.Id, data.Args)
         end
