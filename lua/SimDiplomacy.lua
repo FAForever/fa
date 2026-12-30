@@ -3,6 +3,11 @@ local ignoredList = {}
 local offers = {}
 
 function DiplomacyHandler(action)
+    -- prevent abuse: nobody can act for another army, and alliances can't change in a game with locked teams
+    if ScenarioInfo.TeamGame or not OkayToMessWithArmy(action.From) then
+        return
+    end
+
     if action.Action == 'offer' then
         if not offers[action.From] then offers[action.From] = {} end
         if table.find(offers[action.From], action.To) then
@@ -21,9 +26,7 @@ function DiplomacyHandler(action)
         end
     elseif action.Action == 'break' then
         if IsAlly(action.To, action.From) then
-            if OkayToMessWithArmy(action.From) then
-                SetAlliance(action.To, action.From, 'Enemy')
-            end
+            SetAlliance(action.To, action.From, 'Enemy')
         end
     elseif action.Action == 'never' then
         if not ignoredList[action.From] then ignoredList[action.From] = {} end
