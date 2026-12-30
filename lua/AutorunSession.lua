@@ -347,8 +347,17 @@ local function LaunchConfiguredSession(mapName)
         end)
     end
 
-    -- saved last, so that a config rejected above leaves the player's selection alone
+    -- saved last, so that a config rejected above leaves the player's preferences alone
     ModUtils.SetSelectedMods(mods)
+    -- blueprint loading reads the map's own blueprints from this folder, which the lobby records.
+    -- Writing can fail when several instances share the preferences file
+    local ok, message = pcall(function()
+        SetPreference('PreGameData.CurrentMapDir', Dirname(mapName))
+        SavePreferences()
+    end)
+    if not ok then
+        WARN("Unable to record the map folder, its blueprints may not load: " .. tostring(message))
+    end
     LaunchSinglePlayerSession(sessionInfo)
     sessionStarted = true
 end
