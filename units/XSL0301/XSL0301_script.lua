@@ -102,9 +102,7 @@ XSL0301 = ClassUnit(CommandUnit) {
     ---@param self XSL0301
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy or 0) + (bpEcon.ProductionPerSecondEnergy or 0))
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass or 0) + (bpEcon.ProductionPerSecondMass or 0))
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
 
         local deathNuke = self:GetWeaponByLabel("DeathWeapon") --[[@as SCUDeathWeapon]]
         deathNuke:AddDamageMod(bp.DeathWeaponDamageAdd)
@@ -113,9 +111,7 @@ XSL0301 = ClassUnit(CommandUnit) {
     ---@param self XSL0301
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
 
         local deathNuke = self:GetWeaponByLabel("DeathWeapon") --[[@as SCUDeathWeapon]]
         local baseBp = self.Blueprint.Enhancements["ResourceAllocation"]
