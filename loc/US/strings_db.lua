@@ -7699,7 +7699,7 @@ tooltipui0696 = "Rehost"
 tooltipui0800 = "Pin Minimap Window"
 tooltipui0801 = "Locks the position and layout of the minimap window"
 tooltipui0802 = "Rebuild Drone"
-tooltipui0803 = "Rebuild this drone, whose auto-rebuild is off"
+tooltipui0803 = "Rebuild this drone"
 tooltipui0804 = "Rebuilding Drone"
 tooltipui0805 = "This drone is being rebuilt"
 

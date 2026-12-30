@@ -7699,7 +7699,7 @@ tooltipui0696 = "다시 방 만들기"
 tooltipui0800 = "미니맵 창 고정"
 tooltipui0801 = "미니맵 창의 위치와 배치를 고정합니다"
 tooltipui0802 = "드론 재건"
-tooltipui0803 = "자동 재건이 꺼진 이 드론을 재건합니다"
+tooltipui0803 = "이 드론을 재건합니다"
 tooltipui0804 = "드론 재건 중"
 tooltipui0805 = "이 드론을 재건하는 중입니다"
 
