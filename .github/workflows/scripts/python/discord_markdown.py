@@ -27,8 +27,9 @@ MEDIA_RE = re.compile(r"https://github\.com/(user-attachments|[^/]+/[^/]+)/asset
 MAX_TABLE = 40
 
 # Marks in the text while it is converted: the name of an image or video, and the
-# end of a code block
-MEDIA, CODE_END = "\1", "\2"
+# end of a code block. TABLE is the line before and after a wide table, ROW the
+# line between its rows
+MEDIA, CODE_END, TABLE, ROW = "\1", "\2", "\3", "\4"
 MEDIA_LINK_RE = re.compile(rf"\[{MEDIA}(?:image|video)(?:: ([^\]]*))?\]\((https?://[^)]+)\)")
 
 # Set aside before anything else is converted
@@ -108,7 +109,7 @@ def plain(text):
 
 def table(rows, codes, repo):
     """Discord has no tables. A narrow one becomes a code block with aligned
-    columns, a wider one a list that names the column of each value"""
+    columns. Of a wider one, each row becomes a text with a line for each column"""
     head, rule, *body = [table_cells(row) for row in rows]
     body = [(row + [""] * len(head))[:len(head)] for row in body]
     shown = [[plain(codes(cell)) for cell in row] for row in (head, *body)]
@@ -123,8 +124,8 @@ def table(rows, codes, repo):
     for row in body:
         values = [f"{name}: {inline(cell, repo)}" if name else inline(cell, repo)
                   for name, cell in zip(head[1:], row[1:]) if cell]
-        items.append("- " + " · ".join([f"**{plain(codes(row[0])) or '–'}**", *values]))
-    return items
+        items += [ROW, f"**{plain(codes(row[0])) or '–'}**", *values]
+    return [TABLE, *items[1:], TABLE] if items else []
 
 
 def convert_block(text, repo):
@@ -188,9 +189,10 @@ def convert_block(text, repo):
 
 
 def convert(text, repo):
-    """The converted text, with the marks of images and videos"""
+    """The converted text, with the marks of images, videos, and wide tables.
+    `repo` is the owner/name that `#123` refers to"""
     out, block, fence = [], [], None
-    for line in re.sub("[\0\1\2]", "", text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+    for line in re.sub("[\0-\4]", "", text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         mark = FENCE_RE.match(line)
         if fence:
             closing = mark and mark[1][0] == fence[0] and len(mark[1]) >= len(fence) and not mark[2].strip()
@@ -211,22 +213,11 @@ def convert(text, repo):
     return re.sub(f"{CODE_END}\n\n", "\n", text).replace(CODE_END, "").strip()
 
 
-def to_discord(text, repo):
-    """One text. `repo` is the owner/name that `#123` refers to"""
-    # The previews are below the message, so the ones without a name get a number
-    count = 0
-
-    def number(m):
-        nonlocal count
-        count += 1
-        return m[1] if m[2] else f"{m[1]} {count}"
-    return re.sub(f"{MEDIA}(image|video)(?=(: )?)", number, convert(text, repo))
-
-
 def to_blocks(text, repo):
-    """The text split at its images and videos, as strings and lists of (URL,
-    description). The images and videos of one line are together, below the line"""
-    blocks, lines = [], []
+    """The text split at its images, videos, and wide tables: strings, lists of
+    (URL, description), and tuples with the text of each table row. The images and
+    videos of one line are together, below the line"""
+    blocks, lines, table_lines = [], [], None
 
     def add_text():
         # Without the spaces before a list, like in convert_block
@@ -235,6 +226,18 @@ def to_blocks(text, repo):
         if kept:
             blocks.append(kept)
     for line in convert(text, repo).split("\n"):
+        if line == TABLE:
+            if table_lines is None:
+                add_text()
+                table_lines = []
+            else:
+                rows = "\n".join(table_lines).replace(MEDIA, "").split(f"\n{ROW}\n")
+                blocks.append(tuple(rows))
+                table_lines = None
+            continue
+        if table_lines is not None:
+            table_lines.append(line)
+            continue
         media = [(m[2], m[1] or "") for m in MEDIA_LINK_RE.finditer(line)]
         if not media or MEDIA_LINK_RE.sub("", line).strip(" >-*"):
             lines.append(line.replace(MEDIA, ""))
@@ -243,12 +246,6 @@ def to_blocks(text, repo):
             blocks.append(media)
     add_text()
     return blocks
-
-
-def quote(text):
-    """Every line needs `> ` with the space, or Discord shows the character and
-    ends the quote"""
-    return "\n".join(f"> {re.sub(r'^> ', '', line)}" for line in text.split("\n"))
 
 
 def cut(text, limit, more):

@@ -6,7 +6,7 @@ Change news: a pull request with a balance label is announced in the balance
 news channel when it is merged or labeled for testing on FAF Beta or FAF
 Develop. The announcement quotes its balance changelog snippet and says which
 deployment it is expected in. Later changes (new commits, a new title, another
-testing label) are collected and posted as a one-line update that links back to
+testing label) are collected and posted as a short update that links to
 the announcement once the pull request has been quiet for a day. The
 announcement itself is edited to the latest snippet. Merging or closing the
 pull request is posted right away. Removing all testing labels stops the
@@ -68,14 +68,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import staging  # noqa: E402  (shares the GitHub wrapper, schedules and git helpers)
-from discord_markdown import cut, quote, to_blocks, to_discord  # noqa: E402
+from discord_markdown import cut, to_blocks  # noqa: E402
 from staging import REPO, REPO_URL, STAGED_RE, encode, git_out, iso, next_cron, now, parse_time  # noqa: E402
 
 NEWS_LABELS = ("balance: needs review", "balance: community interest")
 IDEA_LABEL = "balance: community interest"
 QUIET = timedelta(hours=float(os.environ.get("BALANCE_NEWS_QUIET_HOURS", "24")))
 GUILD = os.environ.get("DISCORD_GUILD_ID", "197033481883222026")
-MAX_MESSAGE = 2000
 MAX_THREAD_NAME = 100
 CHANGELOG_URL = "https://faforever.github.io/fa/changelog/"
 
@@ -98,9 +97,8 @@ MAX_COMMITS = 7
 # relabeling or editing an old one isn't news
 MERGED_NEWS_AGE = timedelta(days=7)
 
-# Discord: don't ping anyone named in a title, and don't unfurl GitHub links
+# Discord: don't ping anyone named in a title
 NO_MENTIONS = {"parse": []}
-SUPPRESS_EMBEDS = 1 << 2
 
 # Discord's layout components, which a webhook can send without a bot. See
 # https://docs.discord.com/developers/components/reference
@@ -111,6 +109,11 @@ MAX_COMPONENTS = 40
 MAX_GALLERY = 10
 MAX_DESCRIPTION = 1024
 
+# The colors at the edge of the news, as RGB. Testing and deployments have the color
+# of the version's testing label, merged and closed the ones of GitHub
+TESTING_COLORS = {"Testing: FAF Beta": 0xFBCA04, "Testing: FAF Develop": 0x0E8A16}
+MERGED_COLOR, CLOSED_COLOR, RELEASE_COLOR, OTHER_COLOR = 0x8957E5, 0xDA3633, 0x1F6FEB, 0x6E7681
+
 
 #region Discord
 
@@ -119,10 +122,59 @@ def text_block(content):
     return {"type": TEXT, "content": content}
 
 
+def box(color, parts):
+    return {"type": CONTAINER, "components": parts, **({} if color is None else {"accent_color": color})}
+
+
+def count(parts):
+    """How many components they are to Discord. It counts a gallery as one"""
+    return sum(1 + len(part.get("components", [])) for part in parts)
+
+
+def layout(blocks, room, most, more, in_box=False):
+    """The blocks of `to_blocks` as at most `most` components with at most `room`
+    characters. When they don't fit, the last one is the text `more`. A box can't
+    contain a box, so there a table is only separated by lines"""
+    parts, line = [], {"type": SEPARATOR}
+    for i, block in enumerate(blocks):
+        limit = room if i == len(blocks) - 1 else room - len(more)
+        # One is kept for `more`
+        left = most - count(parts) - 1
+        if left < (3 if isinstance(block, tuple) else 1):
+            return [*parts, text_block(more)]
+        if isinstance(block, list):
+            parts.append({"type": GALLERY, "items": [
+                {"media": {"url": media}, **({"description": alt[:MAX_DESCRIPTION]} if alt else {})}
+                for media, alt in block[:MAX_GALLERY]]})
+            continue
+        if isinstance(block, str):
+            if len(block) > limit:
+                # A few words of a paragraph aren't worth showing
+                cuts = room - len(more) > 200
+                return [*parts, text_block(cut(block, min(room, len(block) - 1), more) if cuts else more)]
+            parts.append(text_block(block))
+            room -= len(block)
+            continue
+        rows, fits = list(block), len("\n\n".join(block)) <= limit
+        while not fits and rows and len("\n\n".join(rows)) > room - len(more):
+            rows.pop()
+        if rows:
+            text = "\n\n".join(rows)
+            room -= len(text)
+            # Lines between the rows, unless there are too many of them
+            texts = [text_block(row) for row in rows] if 2 * len(rows) + 1 <= left else [text_block(text)]
+            table = [part for row in texts for part in (line, row)][1:]
+            if in_box:
+                parts += [*([line] if parts and parts[-1] != line else []), *table, line]
+            else:
+                parts.append(box(None, table))
+        if not fits:
+            return [*parts, text_block(more)]
+    return parts
+
+
 def shown(message):
-    """The text of a message, which is either a string or has components"""
-    if isinstance(message, str):
-        return message
+    """The text of a message"""
     lines = []
     for part in message["components"]:
         if part["type"] == TEXT:
@@ -169,30 +221,28 @@ class Discord:
             with open(summary, "a", encoding="utf-8") as f:
                 f.write(f"#### {self.name}: {what}\n\n```\n{content}\n```\n\n")
 
-    def post(self, content, thread_name=None, thread=None):
-        """Posts a text, or a message with components. Returns (channel id, message
-        id). A new forum post's channel is its thread"""
+    def post(self, message, thread_name=None, thread=None):
+        """Returns (channel id, message id). A new forum post's channel is its thread"""
         if not self.live:
             self._print(f"new post{' in thread ' + thread if thread else ''}"
-                        f"{' titled ' + repr(thread_name) if thread_name else ''}", shown(content))
+                        f"{' titled ' + repr(thread_name) if thread_name else ''}", shown(message))
             return None, None
-        body = {"content": content, "flags": SUPPRESS_EMBEDS} if isinstance(content, str) else {
-            **content, "flags": IS_COMPONENTS}
-        body["allowed_mentions"] = NO_MENTIONS
+        body = {**message, "flags": IS_COMPONENTS, "allowed_mentions": NO_MENTIONS}
         if thread_name:
             body["thread_name"] = thread_name[:MAX_THREAD_NAME]
-        url = f"{self.url}?wait=true" + ("" if isinstance(content, str) else "&with_components=true") + (f"&thread_id={thread}" if thread else "")
-        message = self._request("POST", url, body)
-        return message["channel_id"], message["id"]
+        url = f"{self.url}?wait=true&with_components=true" + (f"&thread_id={thread}" if thread else "")
+        posted = self._request("POST", url, body)
+        return posted["channel_id"], posted["id"]
 
-    def edit(self, message, content, thread=None):
+    def edit(self, message_id, message):
         """Returns whether the message still exists for this webhook"""
         if not self.live:
-            self._print(f"edit of {message}", content)
+            self._print(f"edit of {message_id}", shown(message))
             return True
-        url = f"{self.url}/messages/{message}" + (f"?thread_id={thread}" if thread else "")
         try:
-            self._request("PATCH", url, {"content": content, "allowed_mentions": NO_MENTIONS})
+            # Without the content of a message from before this used components
+            self._request("PATCH", f"{self.url}/messages/{message_id}?with_components=true", {
+                "content": None, **message, "flags": IS_COMPONENTS, "allowed_mentions": NO_MENTIONS})
         except RuntimeError as error:
             # Deleted by a moderator, or posted by a webhook that was replaced
             if "failed: 404" not in str(error):
@@ -267,30 +317,26 @@ def forum_comment(data):
 #region Messages
 
 
-def render_snippet(text):
-    """A changelog snippet as a Discord quote. Unit tags become the unit's name
-    in bold with its blueprint id"""
-    text = UNIT_RE.sub(lambda m: f"**{' '.join(m[2].split())}** ({m[1]})", text)
-    text = TAG_RE.sub("", text).strip()
-    return quote(to_discord(text, REPO))
+def snippet_blocks(text):
+    """A changelog snippet for `layout`. Unit tags become the unit's name in bold
+    with its blueprint id"""
+    def unit(m):
+        # The tag can be inside bold text
+        bold = "" if m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()].count("**") % 2 else "**"
+        return f"{bold}{' '.join(m[2].split())}{bold} ({m[1]})"
+    text = UNIT_RE.sub(unit, text or "")
+    return to_blocks(TAG_RE.sub("", text), REPO)
 
 
-def fit(head, quote, tail, more_url):
-    """Joins the parts of a message, cutting the quote by whole lines so that the
-    message fits Discord's limit"""
-    parts = [p for p in (head, quote, tail) if p]
-    message = "\n".join(parts)
-    if len(message) <= MAX_MESSAGE:
-        return message
-    cut = f"> … [full snippet](<{more_url}>)"
-    budget = MAX_MESSAGE - len(head) - len(tail) - len(cut) - 3
-    lines, used = [], 0
-    for line in quote.splitlines():
-        if used + len(line) + 1 > budget:
-            break
-        lines.append(line)
-        used += len(line) + 1
-    return "\n".join(p for p in (head, "\n".join(lines + [cut]), tail) if p)
+def news_message(color, head, snippet, tail, more_url):
+    """A box with the head, the changelog snippet, and the tail"""
+    parts = layout(snippet_blocks(snippet), MAX_COMPONENTS_TEXT - len(head) - len(tail), MAX_COMPONENTS - 5,
+                   f"[… full changelog](<{more_url}>)", in_box=True)
+    line = {"type": SEPARATOR}
+    if parts and parts[-1] == line:
+        parts.pop()
+    return {"components": [box(color, [text_block(head), *([line, *parts] if parts else []),
+                                       *([line, text_block(tail)] if tail else [])])]}
 
 
 def next_deployment(cfg, after):
@@ -300,39 +346,44 @@ def next_deployment(cfg, after):
 
 
 def expected(config, status, testing, at):
-    if status == "merged":
-        times = sorted((next_deployment(c, at), c["name"]) for c in config)
-        targets = ", ".join(f"{name} on {stamp(t)}" for t, name in times)
-        return f"Merged: in {targets}, and live with the next release"
     if status == "closed":
-        return "Closed without merging"
-    by_label = {c["label"]: c for c in config}
-    targets = [f"{by_label[l]['name']} on {stamp(next_deployment(by_label[l], at))}" for l in testing if l in by_label]
-    return f"Testing: expected in {', '.join(targets)}" if targets else "Not labeled for testing"
+        return "**Closed without merging**"
+    times = sorted((next_deployment(c, at), c["name"]) for c in config if status == "merged" or c["label"] in testing)
+    versions = [f"in {name} from {stamp(t)}" for t, name in times]
+    if status == "merged":
+        return f"**Merged.** Playable {', '.join(versions)}, and in the live game with the next release"
+    return f"**Testing.** Playable {' and '.join(versions)}" if versions else "**Not in testing**"
+
+
+def color_of(status, testing):
+    if status != "open":
+        return MERGED_COLOR if status == "merged" else CLOSED_COLOR
+    # FAF Beta is first: it's closer to the live game
+    return next((color for label, color in TESTING_COLORS.items() if label in testing), OTHER_COLOR)
 
 
 def pr_url(number):
     return f"{REPO_URL}/pull/{number}"
 
 
+def pr_name(pr):
+    return f"**{pr['title']}** ([#{pr['number']}](<{pr_url(pr['number'])}>))"
+
+
 def announcement(pr, config, status, testing, snippet, at, updated=None):
-    head = f"**{pr['title']}** ([#{pr['number']}](<{pr_url(pr['number'])}>))\n{expected(config, status, testing, at)}"
-    tail = f"-# Last updated {stamp(updated, 'R')}" if updated else ""
-    return fit(head, render_snippet(snippet) if snippet else "", tail, f"{pr_url(pr['number'])}/files")
+    return news_message(color_of(status, testing), f"{pr_name(pr)}\n{expected(config, status, testing, at)}", snippet,
+                        f"-# Last updated {stamp(updated, 'R')}" if updated else "", f"{pr_url(pr['number'])}/files")
 
 
-UPDATE_WORDS = {"commits": "new commits", "title": "new title", "testing": "testing labels changed",
-                "snippet": "changelog snippet changed"}
-
-
-def update_line(pr, data, config, status, testing, reasons, at):
-    link = jump(data["channel"], data["message"])
-    if status in ("merged", "closed"):
-        what = expected(config, status, testing, at)
-    else:
-        changed = ", ".join(UPDATE_WORDS[r] for r in sorted(reasons)) or "updated"
-        what = f"Updated ({changed}). {expected(config, status, testing, at)}"
-    return f"**{pr['title']}** ([#{pr['number']}](<{pr_url(pr['number'])}>)) · {what} · [announcement]({link})"
+def update_message(pr, data, config, status, testing, reasons, at):
+    """Starts with the link to the announcement, which Discord shows as a button
+    with the channel's name"""
+    words = {"snippet": "new changelog", "commits": f"[new commits](<{pr_url(pr['number'])}/commits>)",
+             "title": "new title", "testing": "new testing versions"}
+    changed = ", ".join(word for reason, word in words.items() if reason in reasons)
+    lines = [f"{jump(data['channel'], data['message'])} {pr_name(pr)}", *([f"Updated: {changed}"] if changed else []),
+             expected(config, status, testing, at)]
+    return {"components": [box(color_of(status, testing), [text_block("\n".join(lines))])]}
 
 
 #endregion
@@ -373,7 +424,7 @@ def post_update(news, pr, data, config, status, testing, snippet, reasons, since
     """Edits the announcement and posts the update that links to it. When the
     announcement is gone, posts it again instead. Returns the state to save"""
     if news.edit(data["message"], announcement(pr, config, status, testing, snippet, since, updated=at)):
-        news.post(update_line(pr, data, config, status, testing, reasons, since))
+        news.post(update_message(pr, data, config, status, testing, reasons, since))
         return {}
     channel, message = news.post(announcement(pr, config, status, testing, snippet, since))
     return {"channel": channel, "message": message}
@@ -613,7 +664,7 @@ def announce_staging(gh, news, cfg, at=None):
     snippets = pushed_snippets(commits)
     changes = f"{REPO_URL}/compare/{git_out('rev-parse', commits[0]['sha'] + '^')}...{newest}"
     tail = f"[All changes](<{changes}>)" if len(commits) > 1 else ""
-    channel, message = news.post(fit(head, render_snippet(snippets) if snippets else "", tail, changes))
+    channel, message = news.post(news_message(TESTING_COLORS[cfg["label"]], head, snippets, tail, changes))
     if news.live:
         gh.api(f"repos/{REPO}/commits/{newest}/comments", "POST",
                {"body": f"{MARKER}\n📣 Announced for `{cfg['branch']}` in the balance news channel on Discord: "
@@ -647,6 +698,11 @@ def available(sha):
     """Only for a full commit hash: the workflows pass another text when they
     couldn't look up the previous deployment, which could be the name of a tag"""
     return bool(re.fullmatch(r"[0-9a-f]{40}", sha)) and staging.commit_available(sha)
+
+
+def announced_at(data):
+    """The link to the announcement at the start of a row"""
+    return f"{jump(data['channel'], data['message'])} " if data.get("message") else ""
 
 
 def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
@@ -684,8 +740,7 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
         if not any(label in labels_of(pr) for label in NEWS_LABELS):
             continue
         data = State(gh, number).load().data
-        link = f" · [announcement]({jump(data['channel'], data['message'])})" if data.get("message") else ""
-        rows.append(f"- {kind}: {pr['title']} ([#{number}](<{pr_url(number)}>)){link}")
+        rows.append(f"- {announced_at(data)}{kind}: {pr['title']} ([#{number}](<{pr_url(number)}>))")
 
     exclude = [previous if have_previous else None, "origin/develop"]
     for commit in manual_commits(staging_sha, exclude):
@@ -698,21 +753,23 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
     head = (f"**{cfg['name']} is being updated** {stamp(at)}, {ROLLOUT}. "
             "Balance changes since the last deployment:")
     tail = f"[Full changelog](<{CHANGELOG_URL}{name}>)"
-    post_rows(news, head, rows, tail)
+    post_rows(news, TESTING_COLORS[cfg["label"]], head, rows, tail)
     return rows
 
 
-def post_rows(news, head, rows, tail):
+def post_rows(news, color, head, rows, tail):
     """Posts a list, split over several messages where it exceeds Discord's limit"""
-    messages, current = [], head
+    room = MAX_COMPONENTS_TEXT - len(head) - len(tail)
+    lists = [[]]
     for row in rows:
-        if len(current) + len(row) + len(tail) + 2 > MAX_MESSAGE:
-            messages.append(current)
-            current = ""
-        current = f"{current}\n{row}" if current else row
-    messages.append(f"{current}\n{tail}")
-    for message in messages:
-        news.post(message)
+        if lists[-1] and len("\n".join([*lists[-1], row])) > room:
+            lists.append([])
+        lists[-1].append(row)
+    line = {"type": SEPARATOR}
+    for i, part in enumerate(lists):
+        news.post({"components": [box(color, [
+            *([text_block(head), line] if i == 0 else []), text_block("\n".join(part)),
+            *([line, text_block(tail)] if i == len(lists) - 1 else [])])]})
 
 
 def release_commits(new, old):
@@ -748,12 +805,11 @@ def release_news(gh, news, released, previous):
             rows.append(f"- {title} ([`{sha[:7]}`](<{commit_url(sha)}>))")
             continue
         data = State(gh, number).load().data
-        link = f" · [announcement]({jump(data['channel'], data['message'])})" if data.get("message") else ""
-        rows.append(f"- {title} ([#{number}](<{pr_url(number)}>)){link}")
+        rows.append(f"- {announced_at(data)}{title} ([#{number}](<{pr_url(number)}>))")
     if not rows:
         return []
     version = VERSION_RE.search(git_out("show", f"{released}:lua/version.lua"))[1]
-    post_rows(news, f"**Game version {version} is being released**, {ROLLOUT}. Balance changes:", rows,
+    post_rows(news, RELEASE_COLOR, f"**Game version {version} is being released**, {ROLLOUT}. Balance changes:", rows,
               f"[Patch notes](<{CHANGELOG_URL}{version}#balance>)")
     return rows
 
@@ -776,26 +832,9 @@ def profile(user):
 def forum_message(user, head, text, url, tail):
     """A message with the name and picture of a GitHub user, and their text with
     its images and videos in place"""
-    more = f"[… more on GitHub](<{url}>)"
-    parts, room = [], MAX_COMPONENTS_TEXT - len(head) - len(tail) - 2
-    blocks = to_blocks(text, REPO)
-    for i, block in enumerate(blocks):
-        # Leaves room for the head, `more`, the separator and the tail. A gallery
-        # with its items counts as one component
-        full = len(parts) >= MAX_COMPONENTS - 4
-        limit = room if i == len(blocks) - 1 else room - len(more)
-        if full or (isinstance(block, str) and len(block) > limit):
-            # A few words of a paragraph aren't worth showing
-            cuts = not full and room - len(more) > 200
-            parts.append(text_block(cut(block, min(room, len(block) - 1), more) if cuts else more))
-            break
-        if isinstance(block, str):
-            parts.append(text_block(block))
-            room -= len(block)
-        else:
-            parts.append({"type": GALLERY, "items": [
-                {"media": {"url": media}, **({"description": alt[:MAX_DESCRIPTION]} if alt else {})}
-                for media, alt in block[:MAX_GALLERY]]})
+    # Without the head, the line, and the tail
+    parts = layout(to_blocks(text, REPO), MAX_COMPONENTS_TEXT - len(head) - len(tail) - 1, MAX_COMPONENTS - 3,
+                   f"[… more on GitHub](<{url}>)")
     if parts and parts[0]["type"] == TEXT:
         parts[0] = text_block(f"{head}\n{parts[0]['content']}")
     else:
@@ -826,8 +865,8 @@ def state_message(issue):
     if issue["state"] == "closed":
         what, color = CLOSED.get(issue.get("state_reason"), ("🟣 Closed", 0x8957E5))
         by = f" by {profile(issue['closed_by'])}" if issue.get("closed_by") else ""
-    return {"components": [{"type": CONTAINER, "accent_color": color, "components": [
-        text_block(f"### {what}\n[GitHub issue #{issue['number']}](<{issue['html_url']}>){by}")]}]}
+    return {"components": [box(color, [
+        text_block(f"### {what}\n[GitHub issue #{issue['number']}](<{issue['html_url']}>){by}")])]}
 
 
 def sync_issue(gh, forum, number):
