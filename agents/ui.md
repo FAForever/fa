@@ -251,6 +251,8 @@ local WindowTextures = {
 
 Real example: `WindowTextures` in [ChatInterface.lua](../lua/ui/game/chat/ChatInterface.lua).
 
+[classic-ui.md](../docs/development/classic-ui.md) describes the textures, factories, and styles of the game's own panels. Read it before you give a new panel its look.
+
 **Do not** use string paths or `UIFile` for skinnable assets. They don't follow a later skin change, and a `UIFile` call at module scope keeps the skin that was current when the file was first imported. Switching to `SkinnableFile` is usually a one-line fix.
 
 ---
