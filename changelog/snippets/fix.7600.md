@@ -1,0 +1,1 @@
+- Fix a destroyed base in missions losing nearly all of its units at once instead of in groups (#7600).

@@ -496,7 +496,6 @@ function CreateDialog(selectBehavior, exitBehavior, over, singlePlayer, defaultS
     LayoutHelpers.LeftOf(selectButton, cancelButton, 72)
     dialogContent.selectButton = selectButton
 
-    local doNotRepeatMap
     local randomMapButton = UIUtil.CreateButtonWithDropshadow(dialogContent, '/BUTTON/medium/', "<LOC lobui_0501>Random Map")
     LayoutHelpers.AtHorizontalCenterIn(randomMapButton, dialogContent)
     LayoutHelpers.AtVerticalCenterIn(randomMapButton, selectButton)
@@ -504,31 +503,18 @@ function CreateDialog(selectBehavior, exitBehavior, over, singlePlayer, defaultS
     dialogContent.randomMapButton = randomMapButton
 
     randomMapButton.OnClick = function(self, modifiers)
+        local mapCount = mapList:GetItemCount()
+        -- the filters may leave nothing else than the selected map
+        if mapCount < 2 then
+            return
+        end
+
         local randomMapIndex
         repeat
-            randomMapIndex = math.random(0, mapList:GetItemCount() - 1)
+            randomMapIndex = math.random(0, mapCount - 1)
         until randomMapIndex ~= mapList:GetSelection()
 
         mapList:OnClick(randomMapIndex)
-    end
-    function randomAutoMap(official)
-        local nummapa
-        nummapa = math.random(1, randMapList)
-        if randMapList >= 2 and nummapa == doNotRepeatMap then
-            repeat
-                nummapa = math.random(1, randMapList)
-            until nummapa ~= doNotRepeatMap
-        end
-        doNotRepeatMap = nummapa
-        local scen = scenarios[scenarioKeymap[nummapa]]
-        if official then
-            if not CheckMapIsOfficial(scen) then
-                return randomAutoMap(true)
-            end
-        end
-        selectedScenario = scen
-        selectBehavior(selectedScenario, changedOptions, restrictedCategories)
-        ResetFilters()
     end
 
     local restrictedUnitsButton = UIUtil.CreateButtonWithDropshadow(dialogContent, '/BUTTON/medium/', "<LOC sel_map_0006>Unit Manager")
@@ -1079,7 +1065,7 @@ function PopulateMapList()
             end
             -- Name filter needs special treatment
             if nameFilter and nameFilter:GetText() ~= "" then
-                passedFiltering = passedFiltering and string.lower(sceninfo.name):find(string.lower(nameFilter:GetText()))
+                passedFiltering = passedFiltering and string.lower(sceninfo.name):find(string.lower(nameFilter:GetText()), 1, true)
             end
         end
 
@@ -1118,10 +1104,24 @@ function GUI_OldMap(over)
     local dialogContent = Group(GUI)
     LayoutHelpers.SetDimensions(dialogContent, 1000, 100)
 
-    local ChangelogData = import("/lua/ui/lobby/changelogdata.lua")
     local OldMapPopup = Popup(GUI, dialogContent)
+
+    -- the popup's Escape handler pops itself before calling this, so `OnClosed` must not pop it again
+    local escapeHandlerPopped = false
+    OldMapPopup.OnEscapePressed = function(self)
+        escapeHandlerPopped = true
+        self:Close()
+    end
+
     OldMapPopup.OnClosed = function()
-        Prefs.SetToCurrentProfile('LobbyChangelog', ChangelogData.last_version)
+        -- this replaces `Popup.OnClosed`, so pop the Escape handler that it would pop on the OK and shadow-click closes
+        if not escapeHandlerPopped then
+            import("/lua/ui/dialogs/eschandler.lua").PopEscapeHandler()
+        end
+
+        -- mark the changelog of this version as seen, like closing the changelog dialog does
+        local version = import("/lua/version.lua").GetVersionData()
+        Prefs.SetToCurrentProfile('LobbyChangelog', tonumber(version))
     end
 
     -- Title --

@@ -78,7 +78,7 @@ UEB1101 = ClassUnit(TEnergyCreationUnit) {
     IdleOpenState = State {
         Main = function(self)
             self.Effect1 = CreateAttachedEmitter(self, 'Exhaust01', self.Army, '/effects/emitters/economy_electricity_01_emit.bp')
-            self.Trash:Add(self.Effecct1)
+            self.Trash:Add(self.Effect1)
         end,
     },
 

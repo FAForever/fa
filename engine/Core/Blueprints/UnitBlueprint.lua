@@ -33,7 +33,7 @@
 ---@alias UnitId BlueprintId
 
 
--- read more here: https://wiki.faforever.com/en/Blueprints
+-- read more here: https://wiki.faforever.com/Development/Modding/Blueprints
 
 ---@class UnitBlueprint: EntityBlueprint
 --- Table keyed with a `ScriptTask`'s `TaskName` that determines the properties of the order button for that ability.
@@ -241,6 +241,20 @@
 ---@field LiftFactor number
 --- maximum airspeed
 ---@field MaxAirspeed number
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `2.5` for this field and `0.05` for the relative one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to `0` instead.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+---
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
+---@field RandomElevationDeltaMaxAbsolute? number
 --- minimum combat airspeed
 ---@field MinAirspeed? number
 --- time to predict ahead for moving targets
@@ -251,6 +265,40 @@
 ---@field RandomMaxChangeCombatStateTime? number
 --- random min time to switch combat state in seconds for winged aircraft. Defaults to 3
 ---@field RandomMinChangeCombatStateTime? number
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `0.05` for this field and `2.5` for the absolute one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to no variation instead.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
+---@field RandomElevationDeltaMaxRelative? number
+--- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMaxRise` is set, neither is used
+---@field RandomElevationMin? number
+--- Distance to upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMin` is set, neither is used
+---@field RandomElevationMaxRise? number
 --- distance from target at which to start turning to align with it
 ---@field StartTurnDistance number
 --- Length of time in seconds allowed for sustained turn before we re-try a different approach. Defaults to 10
@@ -808,7 +856,7 @@
 ---@field TeleportMassMod? number
 --- Multiplied by the resulting total energy cost of the teleport to get its required time.
 --- Treated as `0.01` when absent.
----@see TeleportDelay For an additional flat delay that also delays teleport FX showing at the destination.
+---@see UnitBlueprintGeneral.TeleportDelay # For an additional flat delay that also delays teleport FX showing at the destination
 ---@field TeleportTimeMod? number
 --- Whether to use the new distance-based teleport cost calculation method, or revert to the old unit cost based method.
 ---@field UseVariableTeleportCosts? boolean
@@ -994,13 +1042,14 @@
 --- if the unit always self-destructs immediately, skipping any countdown sequence
 ---@field InstantDeathOnSelfDestruct? boolean
 ---@field OrderOverrides table<CommandCap, OrderInfo>
---- indicates unit has it's own avatar button in the quick select interface,
---- and it's sorting priority
----@field QuickSelectPriority integer
+--- When positive, the unit gets its own avatar button in the quick select interface. `GetArmyAvatars`
+--- lists it, sorted by ascending value, and `GetIdleEngineers` leaves it out. Only the ACUs set it, to 1
+---@see GetArmyAvatars # Returns the units with a positive priority
+---@field QuickSelectPriority? integer
 --- how long to wait before rolling the unit off the factory
 ---@field RolloffDelay? number
---- Determines if a unit will be selected in a drag selection, only the highest priority units will
---- get selected (1 is highest).
+--- Determines if a unit will be selected in a box selection without shift: only the highest priority units will
+--- get selected (1 is highest). Box selection with shift ignores it. See `categories.SELECTABLE`
 ---@field SelectionPriority integer
 ---@field TarmacDecal? any unused
 ---@field TarmacGlowDecal? any unused
@@ -1009,7 +1058,7 @@
 --- Extra time taken to teleport before other teleport time calculations. Defaults to 0 seconds.
 --- If `UseVariableTeleportCosts` is false, then this also delays teleport FX appearing at the destination.
 --- If `UseVariableTeleportCosts` is true, then destination FX appear after 0.4x the total teleport time.
----@see TeleportTimeMod For an energy-scaling teleport time that does not delay teleport FX at the destination.
+---@see UnitBlueprintEconomy.TeleportTimeMod # For an energy-scaling teleport time that does not delay teleport FX at the destination
 ---@field TeleportDelay? number
 --- if present, adds a flat energy cost to the "teleport" ability. Defaults to 150000 energy. Only applies when `UseVariableTeleportCosts` is true.
 ---@field TeleportFlatEnergyCost? number
@@ -1136,6 +1185,8 @@
 ---@field ComputeRollOffPoint? boolean
 ---@field DragCoefficient number unused
 --- preferred height above (negative for below) land or water surface
+---@see UnitBlueprintAir.RandomElevationMin # Randomized air unit elevation lower bound
+---@see UnitBlueprintAir.RandomElevationMaxRise # Randomized air unit elevation distance to upper bound
 ---@field Elevation number
 --- if true, terrain under building's skirt will be flattened
 ---@field FlattenSkirt boolean

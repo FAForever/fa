@@ -172,6 +172,7 @@ UnitBlueprint{
     Weapon = {
         {
             AboveWaterTargetsOnly = true,
+            AimsStraightOnDisable = true,
             ArtilleryShieldBlocks = true,
             Audio = {
                 Fire = Sound { Bank = 'XSL_Weapon', Cue = 'XSL0304_Suthanus_Artillery', LodCutoff = 'Weapon_LodCutoff' },
@@ -239,7 +240,7 @@ UnitBlueprint{
             WeaponCategory = "Artillery",
             WeaponRepackTimeout = 0,
             WeaponUnpackAnimation = "/units/XSL0304/XSL0304_attack01.sca",
-            WeaponUnpackAnimationRate = 0.44,
+            WeaponUnpackAnimationDuration = 2.3,
             WeaponUnpackLocksMotion = true,
             WeaponUnpacks = true,
         },

@@ -1,0 +1,1 @@
+- Fix AI engineers stopping with an error when they look for a place to build (#7538).

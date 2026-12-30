@@ -73,6 +73,8 @@ function CreateProfile(name)
     SetPreference("profile.profiles", profiles)
     -- set default video options in to new profile, but don't actually cause any functions to get set
     SetToCurrentProfile('options', { primary_adapter = primaryAdapter, secondary_adapter = secondaryAdapter })
+    -- fill in the defaults of the other options, as the options screen and a restart would
+    import("/lua/options/optionslogic.lua").GetCurrent()
     SavePreferences()
     return true
 end
@@ -88,7 +90,15 @@ end
 ---@return any
 function GetFromCurrentProfile(fieldName)
     local current = GetPreference('profile.current')
-    if not current then return nil end
+    if not current then
+        -- without a profile (a replay on a new install), options read as their defaults
+        if fieldName == 'options' then
+            return import("/lua/options/optionslogic.lua").GetDefaults()
+        elseif string.sub(fieldName, 1, 8) == 'options.' then
+            return import("/lua/options/optionslogic.lua").GetDefault(string.sub(fieldName, 9))
+        end
+        return nil
+    end
     return GetPreference('profile.profiles.' .. current .. '.' .. fieldName)
 end
 

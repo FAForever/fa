@@ -52,8 +52,14 @@ AIPlatoonAdaptiveSilo = Class(AIPlatoon) {
                 end
             end
 
+            local unit = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
+
             -- determine unit type
-            local categoriesHashed = units[1].Blueprint.CategoriesHash
+            local categoriesHashed = unit.Blueprint.CategoriesHash
             for k, category in UnitTypeOrder do
                 if categoriesHashed[category] then
                     self.BuilderType = category

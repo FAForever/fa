@@ -1,0 +1,1 @@
+- Fix units staying invisible when a factory finishes them right away, and structures staying invisible after an instant upgrade, for example with the console command `AI_InstaBuild` (#7585).

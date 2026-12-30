@@ -1,0 +1,1 @@
+- Remove the code that should have deleted the map markers of a defeated player. It never worked, and the ally who takes over needs these markers (#7553).

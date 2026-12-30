@@ -10,7 +10,6 @@
 
 local TStructureUnit = import("/lua/terranunits.lua").TStructureUnit
 local TAMInterceptorWeapon = import("/lua/terranweapons.lua").TAMInterceptorWeapon
-local nukeFiredOnGotTarget = false
 
 ---@class UEB4302 : TStructureUnit
 UEB4302 = ClassUnit(TStructureUnit) {
@@ -22,17 +21,17 @@ UEB4302 = ClassUnit(TStructureUnit) {
                     --only say we've fired if the parent fire conditions are met
                     if (bp.WeaponUnpackLockMotion != true or (bp.WeaponUnpackLocksMotion == true and not self.unit:IsUnitState('Moving'))) then
                         if (bp.CountedProjectile == false) or self:CanFire() then
-                             nukeFiredOnGotTarget = true
+                             self.NukeFiredOnGotTarget = true
                         end
                     end
                     TAMInterceptorWeapon.IdleState.OnGotTarget(self)
                 end,
                 -- uses OnGotTarget, so we shouldn't do this.
                 OnFire = function(self)
-                    if not nukeFiredOnGotTarget then
+                    if not self.NukeFiredOnGotTarget then
                         TAMInterceptorWeapon.IdleState.OnFire(self)
                     end
-                    nukeFiredOnGotTarget = false
+                    self.NukeFiredOnGotTarget = false
                     
                     self:ForkThread(function()
                         self.unit:SetBusy(true)

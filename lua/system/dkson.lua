@@ -36,7 +36,7 @@
 local pairs, type, tostring, tonumber, getmetatable, setmetatable, rawset =
 pairs, type, tostring, tonumber, getmetatable, setmetatable, rawset
 local error, require, pcall = error, require, pcall
-local floor, huge, mod = math.floor, math.huge, math.mod
+local floor, mod = math.floor, math.mod
 local strrep, gsub, strsub, strbyte, strchar, strfind, strlen, strformat =
 string.rep, string.gsub, string.sub, string.byte, string.char,
 string.find, string.len, string.format
@@ -161,7 +161,12 @@ end
 updatedecpoint()
 
 local function num2str (num)
-    return replace(fsub(tostring(num), numfilter, ""), decpoint, ".0")
+    local str = fsub(tostring(num), numfilter, "")
+    -- JSON has no infinite numbers: "1.#INF" and "-inf" end without a digit
+    if not strfind(str, "%d$") then
+        return "0"
+    end
+    return replace(str, decpoint, ".")
 end
 
 local function str2num (str)

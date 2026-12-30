@@ -1,0 +1,35 @@
+# Runs the tests of the balance news script when it or the staging script it builds on changes.
+
+name: Balance news tests
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/scripts/python/balance_news.py
+      - .github/workflows/scripts/python/test_balance_news.py
+      - .github/workflows/scripts/python/staging.py
+      - .github/workflows/scripts/staging-labels.json
+      - .github/workflows/balance-news-tests.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test balance_news.py
+    runs-on: ubuntu-latest
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+
+      - name: Run tests
+        working-directory: .github/workflows/scripts/python
+        run: |
+          git config --global user.email "test@example.com"
+          git config --global user.name "Test"
+          python3 -m unittest -v test_balance_news

@@ -12,7 +12,11 @@ local Control = import("/lua/maui/control.lua").Control
 local ScaleNumber = import("/lua/maui/layouthelpers.lua").ScaleNumber
 local LazyVarCreate = import("/lua/lazyvar.lua").Create
 
+local EngineSetText = moho.text_methods.SetText
+
 ---@class Text : moho.text_methods, Control, InternalObject
+---@field _fontFamily? Lazy<string> # the family `SetFont` set last, to tell a font bound to a LazyVar from a copy of its value
+---@field _colorRequest? Lazy<Color> # the colour `SetColor` set last, for the same reason
 Text = ClassUI(moho.text_methods, Control) {
 
     __init = function(self, parent, debugname)
@@ -50,12 +54,37 @@ Text = ClassUI(moho.text_methods, Control) {
         self:SetNewClipToWidth(clipToWidth)
     end,
 
-    -- lazy var support
+    --- Sets the text. Setting the text the control already shows does nothing: the engine would measure it again,
+    --- which marks the control's `TextAdvance` and everything laid out from it.
+    ---@param self Text
+    ---@param text string | number
+    SetText = function(self, text)
+        if text ~= nil and self:GetText() == tostring(text) then
+            return
+        end
+        EngineSetText(self, text)
+    end,
+
+    --- Sets the font, which may be a LazyVar such as `UIUtil.bodyFont` (lazy var support). Setting the font the
+    --- control already has does nothing, as with `SetText`.
+    ---@param self Text
+    ---@param family Lazy<string>
+    ---@param pointsize number
     SetFont = function(self, family, pointsize)
-        if self._font then
+        local font = self._font
+        if font then
+            local size = ScaleNumber(pointsize)
+            -- a family given as a LazyVar is compared by identity: its value may be the same while the control is
+            -- not bound to it. A plain function may read anything, so it is evaluated again each time.
+            local kind = type(family)
+            if kind ~= 'function' and rawequal(self._fontFamily, family) and font._pointsize() == size and
+                (kind == 'table' or font._family() == family) then
+                return
+            end
+            self._fontFamily = family
             self._lockFontChanges = true
-            self._font._pointsize:Set(ScaleNumber(pointsize))
-            self._font._family:Set(family)
+            font._pointsize:Set(size)
+            font._family:Set(family)
             self._lockFontChanges = false
             self:_internalSetFont()
         end
@@ -84,8 +113,15 @@ Text = ClassUI(moho.text_methods, Control) {
         end
     end,
 
+    --- Sets the text colour. Setting a colour name or value the control already has does nothing, as with `SetText`.
+    ---@param self Text
+    ---@param color Lazy<Color>
     SetColor = function(self, color)
         if self._color then
+            if type(color) == 'string' and self._colorRequest == color and self._color() == color then
+                return
+            end
+            self._colorRequest = color
             self._color:Set(color)
         end
     end,
@@ -108,7 +144,7 @@ Text = ClassUI(moho.text_methods, Control) {
 }
 
 -- Given line widths, break text in to strings that will fit each line, based completely on characters
--- and ignoring spaces (ie words may be broken up in the middle)
+-- and ignoring spaces (ie words may be broken up in the middle). Line feeds start a new line
 function FitText(text, lineWidth, advanceFunction)
     local lineWidthFunc
     if type(lineWidth) == 'number' then
@@ -123,8 +159,12 @@ function FitText(text, lineWidth, advanceFunction)
     local curLine = 1
     local textLen = STR_Utf8Len(text)
     local lineStartChar = 1
-    if textLen > 1 then
-        for ch = 2, textLen do
+    for ch = 1, textLen do
+        if STR_Utf8SubString(text, ch, 1) == "\n" then
+            result[curLine] = STR_Utf8SubString(text, lineStartChar, ch - lineStartChar)
+            curLine = curLine + 1
+            lineStartChar = ch + 1
+        elseif ch > lineStartChar then
             local sub = STR_Utf8SubString(text, lineStartChar, (ch + 1) - lineStartChar)
             if math.ceil(advanceFunction(sub)) >= lineWidthFunc(curLine) then
                 result[curLine] = STR_Utf8SubString(text, lineStartChar, ch - lineStartChar)
@@ -132,10 +172,10 @@ function FitText(text, lineWidth, advanceFunction)
                 lineStartChar = ch
             end
         end
-        if lineStartChar < textLen then
-            result[curLine] = STR_Utf8SubString(text, lineStartChar, textLen + 1 - lineStartChar)
-        end
-    else
+    end
+    if lineStartChar <= textLen then
+        result[curLine] = STR_Utf8SubString(text, lineStartChar, textLen + 1 - lineStartChar)
+    elseif curLine == 1 then
         result[1] = text
     end
 

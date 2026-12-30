@@ -53,7 +53,7 @@
 ---@alias Color string `EnumColor` or hexcode like `'RrGgBb'`, or `'AaRrGgBb'` with transparency
 ---@alias Bone string | number
 ---@alias Army string | integer
----@alias Language "cn" | "cz" | "de" | "es" | "fr" | "it" | "pl" | "ru" | "tw" | "tzm" | "us"
+---@alias Language "cn" | "cz" | "de" | "es" | "fr" | "it" | "ko" | "pl" | "ru" | "tw" | "tzm" | "us"
 
 -- note that these object span both the sim and user states
 ---@alias GoalObject moho.manipulator_methods | EconomyEvent | Camera
@@ -81,6 +81,10 @@
 ---| 3 # FILE_ACTION_MODIFIED - The file was modified. This can be a change in the time stamp or attributes.
 ---| 4 # FILE_ACTION_RENAMED_OLD_NAME - The file was renamed and this is the old name.
 ---| 5 # FILE_ACTION_RENAMED_NEW_NAME - The file was renamed and this is the new name.
+
+--- Global table for disk change callbacks
+---@type fun(name: FileName, why: FileAction)[]
+__diskwatch = nil
 
 ---@unknown
 function AITarget()
@@ -271,7 +275,9 @@ end
 function IsAlly(army1, army2)
 end
 
---- Checks if the C-side of an object is destroyed / de-allocated
+--- Checks if the C-side of an object is destroyed / de-allocated. Sim entities are deallocated at
+--- the end of the tick they're destroyed in, so this stays false until then
+---@see moho.entity_methods.BeenDestroyed # True as soon as `Destroy()` is called
 ---@param entity? Destroyable
 ---@return boolean
 function IsDestroyed(entity)
@@ -601,7 +607,8 @@ function WaitFor(manipulator)
 end
 
 --- Runs another script file. The environment table, if given,
---- will be used for the script's global variables.
+--- will be used for the script's global variables. Without it, the script
+--- runs in `_G`, also when a module calls this.
 ---@param script FileName
 ---@param env? table
 function doscript(script, env)

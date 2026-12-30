@@ -81,7 +81,7 @@ SConstructionUnit = ClassUnit(ConstructionUnit) {
         end
 
         local buildArmManipulator = self.BuildArm2Manipulator
-        if buildArmManipulator then
+        if not buildArmManipulator then
             return
         end
 

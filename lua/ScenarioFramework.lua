@@ -294,7 +294,7 @@ function GiveUnitToArmy(unit, army, triggerOnGiven)
     end
     IgnoreRestrictions(false)
 
-    if triggerOnGiven then
+    if triggerOnGiven and newUnit then
         unit:OnGiven(newUnit)
     end
 
@@ -741,7 +741,9 @@ local function playDialogue()
                     local text = dialogue.text
                     local vid = dialogue.vid
                     if not vid and bank and cue then
-                        SyncVoice({Cue = cue, Bank = bank})
+                        -- not `SyncVoice`: the UI queues dialogue lines behind its transmission movies
+                        Sync.DialogueVoice = Sync.DialogueVoice or {}
+                        table.insert(Sync.DialogueVoice, {Cue = cue, Bank = bank, Duration = delay or 5})
                         if not delay then
                             WaitSeconds(5)
                         end
@@ -1808,12 +1810,13 @@ end
 --- Kills units, spread out for up to 12 seconds in 6 tick intervals
 ---@param units Unit[]
 function KillBaseInAreaThread(units)
-    local waitNum = math.floor(table.getn(units) / 20)
+    local count = table.getn(units)
+    local waitNum = count >= 20 and math.ceil(count / 20) or 0
     for num, unit in units do
         if not unit.Dead then
             unit:Kill()
         end
-        if waitNum > 0 and num >= waitNum and math.mod(waitNum, num) == 0 then
+        if waitNum > 0 and num >= waitNum and math.mod(num, waitNum) == 0 then
             WaitTicks(6)
         end
     end
