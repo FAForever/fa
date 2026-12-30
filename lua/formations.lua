@@ -1232,8 +1232,12 @@ function BlockBuilderAir(unitsList, airBlock, spacing)
         local largeUnitPositions = GetLargeAirPositions(unitsList, airBlock)
         for _, data in largeUnitPositions do
             local currSlot = airBlock[data.row][data.col]
+            local inserted = false
             for _, type in currSlot do
                 for _, group in type do
+                    if inserted then
+                        break
+                    end
                     for fs, groupData in unitsList[group] do
                         local size = unitsList.FootprintSizes[fs]
                         if groupData.Count > 0 and size == data.size then
@@ -1243,6 +1247,7 @@ function BlockBuilderAir(unitsList, airBlock, spacing)
                                 unitsList[group][fs] = nil
                             end
                             unitsList.UnitTotal = unitsList.UnitTotal - 1
+                            inserted = true
                             break
                         end
                     end
