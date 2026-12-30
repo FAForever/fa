@@ -7,6 +7,12 @@
 -- **  Copyright © 2006 Gas Powered Games, Inc.  All rights reserved.
 -- ****************************************************************************
 
+---@class TooltipInfo
+---@field title UnlocalizedString # Title text of the tooltip.
+---@field description UnlocalizedString # Body text of the tooltip.
+---@field keyID? string # Which key action to display the current keybind for in the title text of the tooltip.
+
+---@type table<string, TooltipInfo>
 Tooltips = {
     -- *******************
     -- ** Orders Strings
@@ -38,7 +44,7 @@ Tooltips = {
     },
     assist = {
         title = "<LOC tooltipui0008>Assist",
-        description = "",
+        description = "Right-click to distribute assist orders of mobile shields, scouts and stealth generators across selection.",
         keyID = "guard",
     },
     mode_hold = {
@@ -852,6 +858,27 @@ Tooltips = {
         title = "<LOC OPTIONS_FRAMETIME_TITLE>Minimum frametime",
         description = "<LOC OPTIONS_FRAMETIME_DESCRIPTION>Allows you to manipulate the minimum frametime. Incompatible with vertical sync, which is automatically disabled when you move the slider and apply the settings. May introduce image tearing. Option exists to give players a way to try to match the refresh rate of modern monitors. Note that the framerate is often CPU limited and not GPU limited, especially during visually intense fights. A list of values that map to common refresh rates: \r\n\r\n  - 16 = 60hz\r\n  - 10 = 100hz\r\n  - 8 = 120hz\r\n  - 7 = 144hz\r\n  - 6 = 165hz",
     },
+    -- faf-re engine only: these options are added to the tabs only when GetEngineInfo exists (lua/options/options.lua).
+    options_graphics_api = {
+        title = "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API",
+        description = "<LOC OPTIONS_GRAPHICS_API_DESCRIPTION>The renderer the game draws with. Automatic uses the newest one this PC can start. Takes effect after a restart; if the chosen renderer cannot start, the game uses Direct3D 9.",
+    },
+    options_replay_keyframe_budget = {
+        title = "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_TITLE>Replay keyframe cache (MB)",
+        description = "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_DESCRIPTION>Disk space a replay may use for its saved positions, in the replay_keyframes folder next to the game, or in faf_replay_keyframes in the system's temporary folder when the game's folder can't be written. Over this, the oldest are thinned out, and moving far back takes longer. Cleared when the next replay starts.",
+    },
+    options_replay_keyframe_spacing = {
+        title = "<LOC OPTIONS_REPLAY_KEYFRAME_SPACING_TITLE>Replay keyframe spacing (seconds)",
+        description = "<LOC OPTIONS_REPLAY_KEYFRAME_SPACING_DESCRIPTION>Game time between a replay's saved positions. Closer ones make moves shorter and use more of the cache. The background preparation takes a new value from the next replay.",
+    },
+    options_replay_keyframe_prepare = {
+        title = "<LOC OPTIONS_REPLAY_KEYFRAME_PREPARE_TITLE>Replay background preparation",
+        description = "<LOC OPTIONS_REPLAY_KEYFRAME_PREPARE_DESCRIPTION>A hidden low-priority copy of the game saves positions ahead of a replay you watch, so a first jump forward can load one. Off saves CPU, and jumps forward play through the game instead.",
+    },
+    options_interface_text = {
+        title = "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text",
+        description = "<LOC OPTIONS_INTERFACE_TEXT_DESCRIPTION>MSDF fonts is a modern scalable font renderer built on multi-channel signed distance fields: text stays sharp at any size and interface scale. Original draws text with the Windows glyphs, as the original game does.",
+    },
     options_selectedlanguage = {
         title = "<LOC OPTIONS_0007>Language selection",
         description = "<LOC OPTIONS_0008>Select original or custom languages. Also changes voices if available. (needs game restart)",
@@ -1088,6 +1115,10 @@ Tooltips = {
     options_cursor_splash_damage = {
         title = "<LOC OPTIONS_0301>Splash Damage Indicator",
         description = "<LOC OPTIONS_0302>Shows a splash damage indicator when an attack command is possible, usually when you attempt to ground-fire with a unit with splash damage, like a bomber.\r\n\r\nDoes not interfere with how the attack command is processed, this is merely a visual change.",
+    },
+    options_launch_ignore_selection = {
+        title = "<LOC LAUNCH_IGNORE_SELECTION_TITLE>Launch commands ignore units",
+        description = "<LOC LAUNCH_IGNORE_SELECTION_DESCRIPTION>Determines whether tactical missile and nuke launch commands ignore the units under the cursor and target the ground instead.\r\n\r\nTargeting a unit directly allows hitting units whose hitbox is above the ground, such as the Megalith, makes the impact point consistent, and lets queued launches follow the target as it moves between reloads.",
     },
     options_cursor_depth_scanning = {
         title = "<LOC WATER_DEPTH_ASSISTANCE_TITLE>Water depth indication",
@@ -1337,10 +1368,12 @@ Tooltips = {
     options_Pause = {
         title = "<LOC tooltipui0066>Pause",
         description = "",
+        keyID = 'pause'
     },
     options_Play = {
         title = "<LOC tooltipui0098>Play",
         description = "",
+        keyID = 'pause'
     },
 
     -- **********************
@@ -1429,10 +1462,12 @@ Tooltips = {
     construction_infinite = {
         title = "<LOC tooltipui0443>Infinite Build",
         description = "<LOC tooltipui0444>Toggle the infinite construction of the current queue",
+        keyID = "toggle_repeat_build",
     },
     construction_pause = {
         title = "<LOC tooltipui0445>Pause Construction",
         description = "<LOC tooltipui0446>[Pause/Unpause] the current construction order",
+        keyID = "pause_unit",
     },
 
 
@@ -1667,7 +1702,7 @@ Tooltips = {
     },
     mfd_defense = {
         title = "<LOC tooltipui0078>Player Colors",
-        description = "<LOC tooltipui0636>Toggle unit coloring between player and allegiance colors:\nYour Units\nAllied Units\nNeutral Units\nEnemy Units",
+        description = "<LOC tooltipui0636>Toggle unit coloring between player and allegiance colors (Right click to customize team colors and options):\nYour Units\nAllied Units\nNeutral Units\nEnemy Units",
         keyID = "tog_defense",
     },
     mfd_economy = {

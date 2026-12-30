@@ -1,0 +1,1 @@
+- Fix a script error and duplicate death effects when unfinished aircraft hit water or terrain after being killed (#7488).

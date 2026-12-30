@@ -51,7 +51,7 @@ function CDRRunAway(aiBrain, cdr)
                     plat:Stop()
                     if VDist2(cdrPos[1], cdrPos[3], runSpot[1], runSpot[3]) >= 10 then
                         if canTeleport then
-                            IssueTeleport({cdr}, runSpot)
+                            IssueToUnitTeleport(cdr, runSpot)
                         else
                             plat:MoveToLocation(runSpot, false)
                         end
@@ -191,7 +191,7 @@ function CDROverCharge(aiBrain, cdr)
                     if aiBrain:GetEconomyStored('ENERGY') >= weapon.EnergyRequired and target and not target.Dead then
                         overCharging = true
                         IssueToUnitClearCommands(cdr)
-                        IssueOverCharge({cdr}, target)
+                        IssueToUnitOverCharge(cdr, target)
                     elseif target and not target.Dead then -- Commander attacks even if not enough energy for overcharge
                         IssueToUnitClearCommands(cdr)
                         IssueToUnitMove(cdr, targetPos)
@@ -254,7 +254,7 @@ end
 ---@param aiBrain AIBrain
 ---@param cdr CommandUnit
 function CDRReturnHome(aiBrain, cdr)
-    -- This is a reference... so it will autoupdate
+    -- the engine only updates this table when somebody asks for the position again
     local cdrPos = cdr:GetPosition()
     local distSqAway = 1600
     local loc = cdr.CDRHome
@@ -268,10 +268,11 @@ function CDRReturnHome(aiBrain, cdr)
             if not aiBrain:PlatoonExists(plat) then
                 return
             end
-            IssueStop({cdr})
+            IssueToUnitStop(cdr)
             IssueToUnitMove(cdr, loc)
             cdr.GoingHome = true
             WaitSeconds(7)
+            cdrPos = cdr:GetPosition()
         until cdr.Dead or VDist2Sq(cdrPos[1], cdrPos[3], loc[1], loc[3]) <= distSqAway
 
         cdr.Combat = false
@@ -406,8 +407,12 @@ end
 ---@param self Platoon
 function AirUnitRefit(self)
     for k, v in self:GetPlatoonUnits() do
-        if not v.Dead and not v.RefitThread then
-            v.RefitThreat = v:ForkThread(AirUnitRefitThread, self:GetPlan(), self.PlatoonData)
+        if not v.Dead then
+            -- a new platoon brings its own plan, hence the thread of the previous platoon has to end
+            if v.RefitThread then
+                KillThread(v.RefitThread)
+            end
+            v.RefitThread = v:ForkThread(AirUnitRefitThread, self:GetPlan(), self.PlatoonData)
         end
     end
 end
@@ -451,9 +456,9 @@ function AirUnitRefitThread(unit, plan, data)
                     if closest then
                         local plat = aiBrain:MakePlatoon('', '')
                         aiBrain:AssignUnitToPlatoon(plat, unit, 'Attack', 'None')
-                        IssueStop({unit})
+                        IssueToUnitStop(unit)
                         IssueToUnitClearCommands(unit)
-                        IssueTransportLoad({unit}, closest)
+                        IssueToUnitTransportLoad(unit, closest)
                         if EntityCategoryContains(categories.AIRSTAGINGPLATFORM, closest) and not closest.AirStaging then
                             closest.AirStaging = closest:ForkThread(AirStagingThread)
                             closest.Refueling = {}
@@ -475,36 +480,35 @@ end
 function AirStagingThread(unit)
     local aiBrain = unit:GetAIBrain()
     while not unit.Dead do
-        local ready = true
-        local numUnits = 0
-        for _, v in unit.Refueling do
-            if not v.Dead and (v:GetFuelRatio() < 0.9 or v:GetHealthPercent() < 0.9) then
-                ready = false
-            elseif not v.Dead then
-                numUnits = numUnits + 1
+        local stuck, ready = false, true
+        for k, v in unit.Refueling do
+            if v.Dead then
+                unit.Refueling[k] = nil
+            elseif v:IsUnitState('Attached') then
+                if v:GetFuelRatio() < 0.9 or v:GetHealthPercent() < 0.9 then
+                    ready = false
+                elseif not v:IsUnitState('Refueling') then
+                    -- a mobile platform got an order, which ends the refueling without undocking the unit
+                    stuck = true
+                end
+
+            -- a unit takes off by itself once it is refueled and repaired. If the order to land got lost then it is
+            -- idle too, and its refit thread sends it back when it has to
+            elseif v:IsIdleState() then
+                unit.Refueling[k] = nil
+                v.Loading = false
+
+                local plat = aiBrain:MakePlatoon('', v.PlanName or 'HuntAI')
+                if v.PlatoonData then
+                    plat.PlatoonData = v.PlatoonData
+                end
+                aiBrain:AssignUnitToPlatoon(plat, v, 'Attack', 'GrowthFormation')
             end
         end
-        if ready and numUnits > 0 then
-            local pos = unit:GetPosition()
+
+        if stuck and ready then
             IssueToUnitClearCommands(unit)
-            IssueTransportUnload({unit}, {pos[1] + 5, pos[2], pos[3] + 5})
-            WaitSeconds(2)
-            for _, v in unit.Refueling do
-                if not v.Dead then
-                    v.Loading = false
-                    local plat
-                    if not v.PlanName then
-                        plat = aiBrain:MakePlatoon('', 'HuntAI')
-                    else
-                        plat = aiBrain:MakePlatoon('', v.PlanName)
-                    end
-                    if v.PlatoonData then
-                        plat.PlatoonData = {}
-                        plat.PlatoonData = v.PlatoonData
-                    end
-                    aiBrain:AssignUnitToPlatoon(plat, v, 'Attack', 'GrowthFormation')
-                end
-            end
+            IssueToUnitTransportUnload(unit, unit:GetPosition())
         end
         WaitSeconds(10)
     end
@@ -761,7 +765,7 @@ function BehemothBehavior(self)
 
         if targetUnit then
             IssueToUnitClearCommands(experimental)
-            IssueAttack({experimental}, targetUnit)
+            IssueToUnitAttack(experimental, targetUnit)
         end
 
         -- Walk to and kill target loop
@@ -769,7 +773,7 @@ function BehemothBehavior(self)
             local nearCommander = CommanderOverrideCheck(self)
             if nearCommander and nearCommander ~= targetUnit then
                 IssueToUnitClearCommands(experimental)
-                IssueAttack({experimental}, nearCommander)
+                IssueToUnitAttack(experimental, nearCommander)
                 targetUnit = nearCommander
             end
 
@@ -786,7 +790,7 @@ function BehemothBehavior(self)
             -- Kill shields loop
             while closestBlockingShield do
                 IssueToUnitClearCommands(experimental)
-                IssueAttack({experimental}, closestBlockingShield)
+                IssueToUnitAttack(experimental, closestBlockingShield)
 
                 -- Wait for shield to die loop
                 while not closestBlockingShield.Dead and not experimental.Dead do
@@ -893,7 +897,7 @@ function FatBoyBehavior(self)
             if useMove then
                 IssueToUnitMove(experimental, targetUnit:GetPosition())
             else
-                IssueAttack({experimental}, targetUnit)
+                IssueToUnitAttack(experimental, targetUnit)
             end
 
             -- Wait to get in range
@@ -973,7 +977,7 @@ function FatBoyBuildCheck(self)
     if unitBeingBuilt and not unitBeingBuilt.Dead then
         aiBrain:AssignUnitToPlatoon(experimental.NewPlatoon, unitBeingBuilt, 'Attack', 'NoFormation')
         IssueToUnitClearCommands(unitBeingBuilt)
-        IssueGuard({unitBeingBuilt}, experimental)
+        IssueToUnitGuard(unitBeingBuilt, experimental)
     end
 end
 
@@ -1032,16 +1036,21 @@ TempestBehavior = function(self)
         return
     end
 
+    local army = aiBrain:GetArmyIndex()
     unit.BuiltUnitCount = 0
     self.Patrolling = false
     while aiBrain:PlatoonExists(self) and not unit.Dead do
         local position = unit:GetPosition()
+        local testHeading = unit:GetHeading()
         local numStrucs = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE - (categories.MASSEXTRACTION + categories.WALL), position, 65, 'Enemy')
         local numNaval = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.NAVAL) * (categories.EXPERIMENTAL + categories.TECH3 + categories.TECH2), position, 65, 'Enemy')
-        while unit.BuiltUnitCount < 8 and (numStrucs > 5 or numNaval > 10) do
+        -- at the unit cap it can't build, and would stand still in front of the enemy
+        while not unit.Dead and unit.BuiltUnitCount < 8 and (numStrucs > 5 or numNaval > 10)
+            and GetArmyUnitCap(army) - GetArmyUnitCostTotal(army) >= 10 do
             self.Patrolling = false
             self.BreakOff = true
             local numAir = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.AIR) * (categories.EXPERIMENTAL + categories.TECH3), position, 65, 'Enemy')
+            local numLand = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.LAND) * (categories.EXPERIMENTAL + categories.TECH3), position, 65, 'Enemy')
             local numDef = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE * (categories.DEFENSE + categories.STRATEGIC), position, 75, 'Enemy')
             local unitToBuild = false
             if numDef > numNaval and numDef > numAir then
@@ -1059,7 +1068,7 @@ TempestBehavior = function(self)
             end
 
             if unitToBuild then
-                IssueStop({unit})
+                IssueToUnitStop(unit)
                 IssueToUnitClearCommands(unit)
                 aiBrain:BuildUnit(unit, unitToBuild, 1)
             end
@@ -1079,14 +1088,16 @@ TempestBehavior = function(self)
             until not building
 
             if unitBeingBuilt and not unitBeingBuilt.Dead then
-                local testHeading = false
-                testHeading = unit:GetHeading()
                 unit.BuiltUnitCount = unit.BuiltUnitCount + 1
+                unitBeingBuilt.Tempest = unit
                 ScenarioFramework.CreateUnitDestroyedTrigger(TempestUnitDeath, unitBeingBuilt)
                 aiBrain:AssignUnitToPlatoon(self, unitBeingBuilt, 'Attack', 'GrowthFormation')
                 IssueToUnitClearCommands(unitBeingBuilt)
-                unitBeingBuilt:ForkThread(TempestBuiltUnitMoveOut, position, testHeading)
+                unitBeingBuilt:ForkThread(TempestBuiltUnitMoveOut, self, position, testHeading)
             end
+
+            -- the Tempest rolls the unit off for 21 ticks, and does not register a new one before that
+            WaitTicks(25)
             self.BreakOff = false
             numStrucs = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE - (categories.MASSEXTRACTION + categories.WALL), position, 65, 'Enemy')
             numNaval = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.NAVAL) * (categories.EXPERIMENTAL + categories.TECH3 + categories.TECH2), position, 65, 'Enemy')
@@ -1107,7 +1118,7 @@ end
 ---@param unit Unit
 function TempestUnitDeath(unit)
     if unit.Tempest and not unit.Tempest.Dead and unit.Tempest.BuiltUnitCount then
-        unit.Tempest.BuildUnitCount = unit.Tempest.BuildUnitCount - 1
+        unit.Tempest.BuiltUnitCount = unit.Tempest.BuiltUnitCount - 1
     end
 end
 
@@ -1116,7 +1127,8 @@ end
 ---@param position Vector
 ---@param heading number
 function TempestBuiltUnitMoveOut(unit, platoon, position, heading)
-    if heading >= 270 or heading <= 90 then
+    -- the heading is in radians, 0 is towards +z
+    if math.cos(heading) >= 0 then
         position =  {position[1], position[2], position[3] + 20}
     else
         position = {position[1], position[2], position[3] - 20}
@@ -1161,7 +1173,7 @@ CzarBehavior = function(self)
             if targetUnit and VDist3(targetUnit:GetPosition(), experimental:GetPosition()) > 50 then
                 IssueToUnitMove(experimental, targetUnit:GetPosition())
             else
-                IssueAttack({experimental}, experimental:GetPosition())
+                IssueToUnitAttack(experimental, experimental:GetPosition())
                 WaitTicks(5)
 
                 IssueToUnitMove(experimental, targetUnit:GetPosition())
@@ -1175,7 +1187,7 @@ CzarBehavior = function(self)
                 IssueToUnitClearCommands(experimental)
                 WaitTicks(5)
 
-                IssueAttack({experimental}, experimental:GetPosition())
+                IssueToUnitAttack(experimental, experimental:GetPosition())
                 WaitTicks(5)
 
                 IssueToUnitMove(experimental, nearCommander:GetPosition())
@@ -1214,7 +1226,7 @@ AhwassaBehavior = function(self)
     while not experimental.Dead do
         if targetLocation and targetLocation ~= oldTargetLocation then
             IssueToUnitClearCommands(experimental)
-            IssueAttack({experimental}, targetLocation)
+            IssueToUnitAttack(experimental, targetLocation)
             WaitSeconds(25)
         end
         WaitSeconds(1)
@@ -1245,7 +1257,7 @@ TickBehavior = function(self)
     while not experimental.Dead do
         if targetLocation and targetLocation ~= oldTargetLocation then
             IssueToUnitClearCommands(experimental)
-            IssueAggressiveMove({experimental}, targetLocation)
+            IssueToUnitAggressiveMove(experimental, targetLocation)
             WaitSeconds(25)
         end
         WaitSeconds(1)
@@ -1259,7 +1271,7 @@ end
 -- Good for AoE type attacks
 ---@param aiBrain AIBrain           # aiBrain for experimental
 ---@param experimental Unit         # the unit itself
----@return nil                      # position of best place to attack, nil if nothing found
+---@return Vector?                  # position of best place to attack, nil if nothing found
 GetHighestThreatClusterLocation = function(aiBrain, experimental)
     if not aiBrain or not experimental then
         return nil
@@ -1271,7 +1283,7 @@ GetHighestThreatClusterLocation = function(aiBrain, experimental)
     for _, threat in threatTable do
         if threat[3] > 0 then
             local unitsAtLocation = aiBrain:GetUnitsAroundPoint(ParseEntityCategory('COMMAND'), {threat[1], 0, threat[2]}, ScenarioInfo.size[1] / 16, 'Enemy')
-            local validUnit = false
+            local validUnit
             for _, unit in unitsAtLocation do
                 if not unit.Dead then
                     validUnit = unit
@@ -1350,7 +1362,7 @@ end
 function CDRFinishUnit(cdr)
     if cdr.UnitBeingBuiltBehavior and (not cdr.UnitBeingBuiltBehavior:BeenDestroyed()) then
         IssueToUnitClearCommands(cdr)
-        IssueRepair({cdr}, cdr.UnitBeingBuiltBehavior)
+        IssueToUnitRepair(cdr, cdr.UnitBeingBuiltBehavior)
         repeat
             WaitSeconds(1)
             if cdr.GoingHome or cdr:IsUnitState("Attacking") or cdr.Fighting then
@@ -1377,10 +1389,11 @@ function CDRHideBehavior(aiBrain, cdr)
         cdr.GoingHome = false
         cdr.Fighting = false
         cdr.Upgrading = false
-        
-        local category = false
+
+        ---@type EntityCategory
+        local category
         local runShield = false
-        local runPos = false
+        local runPos
         local nmaShield = aiBrain:GetNumUnitsAroundPoint(categories.SHIELD * categories.STRUCTURE, cdr:GetPosition(), 100, 'Ally')
         local nmaPD = aiBrain:GetNumUnitsAroundPoint(categories.DIRECTFIRE * categories.DEFENSE, cdr:GetPosition(), 100, 'Ally')
         local nmaAA = aiBrain:GetNumUnitsAroundPoint(categories.ANTIAIR * categories.DEFENSE, cdr:GetPosition(), 100, 'Ally')
@@ -1415,10 +1428,10 @@ end
 ---@param dest Vector
 ---@param aggro any
 ---@param pathDist any
----@return boolean
+---@return PlatoonCommand?
 ExpPathToLocation = function(aiBrain, platoon, layer, dest, aggro, pathDist)
     local NavUtils = import("/lua/sim/navutils.lua")
-    local cmd = false
+    local cmd
     local platoonUnits = platoon:GetPlatoonUnits()
     platoon.PlatoonSurfaceThreat = platoon:GetPlatoonThreat('Surface', categories.ALLUNITS)
     local path, reason = NavUtils.PathToWithThreatThreshold(layer, platoon:GetPlatoonPosition(), dest, aiBrain, NavUtils.ThreatFunctions.AntiSurface, platoon.PlatoonSurfaceThreat * 10, aiBrain.IMAPConfig.Rings)
@@ -1447,7 +1460,7 @@ end
 ---@param platoon Platoon
 ---@return boolean
 function InWaterCheck(platoon)
-    local t4Pos = platoon:GetPlatoonPosition()
+    local t4Pos = platoon:GetPlatoonPosition() ---@cast t4Pos -nil
     local inWater = GetTerrainHeight(t4Pos[1], t4Pos[3]) < GetSurfaceHeight(t4Pos[1], t4Pos[3])
 
     return inWater

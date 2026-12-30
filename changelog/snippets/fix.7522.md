@@ -1,0 +1,1 @@
+- Fix transports switching on the shields of units that had them off before the flight (#7522).

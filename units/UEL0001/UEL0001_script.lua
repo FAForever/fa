@@ -24,18 +24,22 @@ local TIFCruiseMissileLauncher = TerranWeaponFile.TIFCruiseMissileLauncher
 local TDFOverchargeWeapon = TerranWeaponFile.TDFOverchargeWeapon
 local EffectUtil = import("/lua/effectutilities.lua")
 local Buff = import("/lua/sim/buff.lua")
+local ConstructionPodComponent = import("/lua/sim/units/components/ConstructionPodComponent.lua").ConstructionPodComponent
 
-local podBpEco = __blueprints['uea0001']--[[@as UnitBlueprint]].Economy
+-- weapons that fire from the gun barrel, and from the Zephyr Amplifier barrel once it is built
+local GunLabels = { 'RightZephyr', 'OverCharge', 'AutoOverCharge' }
 
----@class UEL0001 : ACUUnit
----@field LeftPod TConstructionPodUnit
----@field HasLeftPod boolean
----@field RebuildThread? thread # Rebuilds left pod
----@field RightPod TConstructionPodUnit
----@field HasRightPod boolean
----@field RebuildThread2? thread # Rebuilds right pod
+---@class UEL0001 : ACUUnit, ConstructionPodUnit
+---@field LeftPod? TConstructionPodUnit
+---@field RightPod? TConstructionPodUnit
 ---@field MissileHatchSlider moho.SlideManipulator
-UEL0001 = ClassUnit(ACUUnit) {
+UEL0001 = ClassUnit(ACUUnit, ConstructionPodComponent) {
+    ---@type table<string, ConstructionPodDefinition>
+    PodDefinitions = {
+        LeftPod = { UnitId = 'uea0001', Bone = 'AttachSpecial02', QueueRebuild = true },
+        RightPod = { UnitId = 'uea0001', Bone = 'AttachSpecial01', QueueRebuild = true },
+    },
+
     Weapons = {
         DeathWeapon = ClassWeapon(ACUDeathWeapon) {},
         RightZephyr = ClassWeapon(TDFZephyrCannonWeapon) {},
@@ -138,8 +142,6 @@ UEL0001 = ClassUnit(ACUUnit) {
         self:HideBone('Left_Upgrade', true)
         self:HideBone('Back_Upgrade_B01', true)
         self:SetupBuildBones()
-        self.HasLeftPod = false
-        self.HasRightPod = false
         -- Restrict what enhancements will enable later
         self:AddBuildRestriction(categories.UEF * (categories.BUILTBYTIER2COMMANDER + categories.BUILTBYTIER3COMMANDER))
 
@@ -228,87 +230,14 @@ UEL0001 = ClassUnit(ACUUnit) {
     end,
 
     ---@param self UEL0001
-    ---@param PodNumber integer
-    RebuildPod = function(self, PodNumber)
-        if PodNumber == 1 then
-            -- Force pod rebuilds to queue up
-            if self.RebuildingPod2 ~= nil then
-                WaitFor(self.RebuildingPod2)
-            end
-            if self.HasLeftPod == true then
-                self.RebuildingPod = CreateEconomyEvent(self, podBpEco.BuildCostEnergy, podBpEco.BuildCostMass, podBpEco.BuildTime / self:GetBuildRate(), self.SetWorkProgress)
-                self:RequestRefreshUI()
-                WaitFor(self.RebuildingPod)
-                self:SetWorkProgress(0.0)
-                RemoveEconomyEvent(self, self.RebuildingPod)
-                self.RebuildingPod = nil
-                local location = self:GetPosition('AttachSpecial02')
-                ---@type UEA0001
-                ---@diagnostic disable-next-line: assign-type-mismatch
-                local pod = CreateUnitHPR('UEA0001', self.Army, location[1], location[2], location[3], 0, 0, 0)
-                pod:SetParent(self, 'LeftPod')
-                pod:SetCreator(self)
-                self.Trash:Add(pod)
-                self.LeftPod = pod
-            end
-        elseif PodNumber == 2 then
-            -- Force pod rebuilds to queue up
-            if self.RebuildingPod ~= nil then
-                WaitFor(self.RebuildingPod)
-            end
-            if self.HasRightPod == true then
-                self.RebuildingPod2 = CreateEconomyEvent(self, podBpEco.BuildCostEnergy, podBpEco.BuildCostMass, podBpEco.BuildTime / self:GetBuildRate(), self.SetWorkProgress)
-                self:RequestRefreshUI()
-                WaitFor(self.RebuildingPod2)
-                self:SetWorkProgress(0.0)
-                RemoveEconomyEvent(self, self.RebuildingPod2)
-                self.RebuildingPod2 = nil
-                local location = self:GetPosition('AttachSpecial01')
-                ---@type UEA0001
-                ---@diagnostic disable-next-line: assign-type-mismatch
-                local pod = CreateUnitHPR('UEA0001', self.Army, location[1], location[2], location[3], 0, 0, 0)
-                pod:SetParent(self, 'RightPod')
-                pod:SetCreator(self)
-                self.Trash:Add(pod)
-                self.RightPod = pod
-            end
+    ---@param name string
+    ---@param rebuildDrone? boolean
+    NotifyOfPodDeath = function(self, name, rebuildDrone)
+        ConstructionPodComponent.NotifyOfPodDeath(self, name, rebuildDrone)
+        -- the drone's enhancement stays only while the drone is rebuilt
+        if not rebuildDrone and not self.Dead and self:GetPodSlot(name).Enabled then
+            self:CreateEnhancement(name .. 'Remove')
         end
-        self:RequestRefreshUI()
-    end,
-
-    ---@param self UEL0001
-    ---@param pod string
-    ---@param rebuildDrone boolean
-    NotifyOfPodDeath = function(self, pod, rebuildDrone)
-        if rebuildDrone == true then
-            if pod == 'LeftPod' then
-                if self.HasLeftPod == true then
-                    self.RebuildThread = self:ForkThread(self.RebuildPod, 1)
-                end
-            elseif pod == 'RightPod' then
-                if self.HasRightPod == true then
-                    self.RebuildThread2 = self:ForkThread(self.RebuildPod, 2)
-                end
-            end
-        else
-            self:CreateEnhancement(pod .. 'Remove')
-        end
-    end,
-
-    ---Calling this function will pull any pods without explicit orders to our current task
-    ---@param self UEL0001
-    RefreshPodFocus = function(self)
-        for _, pod in self:GetPods() do
-            if not pod.Dead and pod:GetCommandQueue()[1].commandType == 29 then
-                IssueToUnitClearCommands(pod)
-            end
-        end
-    end,
-
-    ---@param self UEL0001
-    ---@return Unit[]? pods
-    GetPods = function(self)
-        return {self.LeftPod, self.RightPod}
     end,
 
     ---@param self UEL0001
@@ -335,75 +264,28 @@ UEL0001 = ClassUnit(ACUUnit) {
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementLeftPod = function(self, bp)
-        local location = self:GetPosition('AttachSpecial02')
-        ---@type UEA0001
-        ---@diagnostic disable-next-line: assign-type-mismatch
-        local pod = CreateUnitHPR('UEA0001', self.Army, location[1], location[2], location[3], 0, 0, 0)
-        pod:SetParent(self, 'LeftPod')
-        pod:SetCreator(self)
-        self.Trash:Add(pod)
-        self.HasLeftPod = true
-        self.LeftPod = pod
+        self:AddPod('LeftPod')
     end,
 
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementLeftPodRemove = function(self, bp)
-        if self.HasLeftPod == true then
-            self.HasLeftPod = false
-            if self.LeftPod and not self.LeftPod.Dead then
-                self.LeftPod:Kill()
-                self.LeftPod = nil
-            end
-            if self.RebuildingPod ~= nil then
-                RemoveEconomyEvent(self, self.RebuildingPod)
-                self.RebuildingPod = nil
-            end
-        end
-        KillThread(self.RebuildThread)
+        self:RemovePod('LeftPod')
     end,
 
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementRightPod = function(self, bp)
-        local location = self:GetPosition('AttachSpecial01')
-        ---@type UEA0001
-        ---@diagnostic disable-next-line: assign-type-mismatch
-        local pod = CreateUnitHPR('UEA0001', self.Army, location[1], location[2], location[3], 0, 0, 0)
-        pod:SetParent(self, 'RightPod')
-        pod:SetCreator(self)
-        self.Trash:Add(pod)
-        self.HasRightPod = true
-        self.RightPod = pod
+        -- This enhancement replaces the left drone enhancement in its slot, so it has both drones
+        self:AddPod('LeftPod')
+        self:AddPod('RightPod')
     end,
 
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementRightPodRemove = function(self, bp)
-        if self.HasLeftPod == true then
-            self.HasLeftPod = false
-            if self.LeftPod and not self.LeftPod.Dead then
-                self.LeftPod:Kill()
-                self.LeftPod = nil
-            end
-            if self.RebuildingPod ~= nil then
-                RemoveEconomyEvent(self, self.RebuildingPod)
-                self.RebuildingPod = nil
-            end
-        end
-        if self.HasRightPod == true then
-            self.HasRightPod = false
-            if self.RightPod and not self.RightPod.Dead then
-                self.RightPod:Kill()
-                self.RightPod = nil
-            end
-            if self.RebuildingPod2 ~= nil then
-                RemoveEconomyEvent(self, self.RebuildingPod2)
-                self.RebuildingPod2 = nil
-            end
-        end
-        KillThread(self.RebuildThread)
-        KillThread(self.RebuildThread2)
+        self:RemovePod('LeftPod')
+        self:RemovePod('RightPod')
     end,
 
     -- Teleport Upgrade
@@ -598,16 +480,65 @@ UEL0001 = ClassUnit(ACUUnit) {
 
     -- Gun Upgrade
 
+    --- Re-assigns `Blueprint` and `AimControl` of the gun, OverCharge and AutoOverCharge to copies
+    --- that aim and fire from `bone`. Pass `nil` to return to the muzzle of the blueprint.
+    ---@param self UEL0001
+    ---@param bone? Bone
+    ChangeGunMuzzleBone = function(self, bone)
+        for _, label in GunLabels do
+            local weapon = self:GetWeaponByLabel(label)
+            ---@cast weapon -nil
+
+            -- re-assign this weapon's blueprint to a version with the new aim muzzle bone and rack
+            -- muzzle bone, so that visual effects and projectile creation use the new bone. The gun
+            -- has a single rack and aims and fires from the same muzzle
+            local bp = weapon:GetBlueprint()
+            if bone then
+                bp = table.copy(bp)
+                bp.TurretBoneMuzzle = bone
+                local rack = table.copy(bp.RackBones[1])
+                rack.MuzzleBones = { bone }
+                bp.RackBones = { rack }
+            end
+            weapon.Blueprint = bp
+
+            -- these weapons use `UseFiringSolutionInsteadOfAimBone`: projectiles launch along the
+            -- firing solution of the aim controller, which the engine computes from the muzzle bone
+            -- the controller was created with. It can not be changed, so the controller is re-created
+            local aimControl = weapon.AimControl
+            local heading, pitch = aimControl:GetHeadingPitch()
+            aimControl:Destroy()
+            weapon:SetupTurret(bp)
+            aimControl = weapon.AimControl
+            aimControl:SetHeadingPitch(heading, pitch)
+
+            local enabled = weapon.AimControlEnabled ~= false
+            aimControl:SetEnabled(enabled)
+            if label ~= 'RightZephyr' then
+                -- matches `OverchargeWeapon.OnEnableWeapon` and `OverchargeWeapon.OnDisableWeapon`
+                if enabled then
+                    aimControl:SetPrecedence(20)
+                else
+                    aimControl:SetPrecedence(0)
+                end
+            end
+        end
+    end,
+
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementHeavyAntiMatterCannon = function(self, bp)
         local wep = self:GetWeaponByLabel('RightZephyr')
+        ---@cast wep -nil
         wep:AddDamageMod(bp.ZephyrDamageMod)
         wep:ChangeMaxRadius(bp.NewMaxRadius or 44)
         local oc = self:GetWeaponByLabel('OverCharge')
+        ---@cast oc -nil
         oc:ChangeMaxRadius(bp.NewMaxRadius or 44)
         local aoc = self:GetWeaponByLabel('AutoOverCharge')
+        ---@cast aoc -nil
         aoc:ChangeMaxRadius(bp.NewMaxRadius or 44)
+        self:ChangeGunMuzzleBone(bp.NewMuzzleBone)
     end,
 
     ---@param self UEL0001
@@ -616,13 +547,18 @@ UEL0001 = ClassUnit(ACUUnit) {
         local bp = self.Blueprint.Enhancements['HeavyAntiMatterCannon']
         if not bp then return end
         local wep = self:GetWeaponByLabel('RightZephyr')
+        ---@cast wep -nil
         wep:AddDamageMod(-bp.ZephyrDamageMod)
         local bpDisrupt = self.Blueprint.Weapon[1].MaxRadius
+        ---@cast bpDisrupt -nil
         wep:ChangeMaxRadius(bpDisrupt or 22)
         local oc = self:GetWeaponByLabel('OverCharge')
+        ---@cast oc -nil
         oc:ChangeMaxRadius(bpDisrupt or 22)
         local aoc = self:GetWeaponByLabel('AutoOverCharge')
+        ---@cast aoc -nil
         aoc:ChangeMaxRadius(bpDisrupt or 22)
+        self:ChangeGunMuzzleBone(nil)
     end,
 
     -- RAS
@@ -630,19 +566,15 @@ UEL0001 = ClassUnit(ACUUnit) {
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
         if not bp then return end
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
 
     end,
 
     ---@param self UEL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     -- Tactical Missile Launcher

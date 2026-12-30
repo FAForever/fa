@@ -6,7 +6,7 @@ Changelog = {
     Version = 3667,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3667 (December 22nd, 2016)",
+        "# Game version 3667 (December 22, 2016)",
         "",
         "- Fixed a typo which was setting the default labels to show onscreen to 10 rather than 1000"
     }

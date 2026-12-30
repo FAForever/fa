@@ -1,0 +1,1 @@
+- Add Russian for the option titles and tooltips that still showed in English with the game set to Russian, and give the painting section header and the observing duration of paintings their own text keys, so they no longer show the labels of the commands section and the other duration slider once translated (#7485).

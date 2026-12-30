@@ -6,7 +6,7 @@ Changelog = {
     Version = 3765,
     Title = "Game Patch",
     Description = {
-        "# Game version 3765 (2nd of September, 2023)",
+        "# Game version 3765 (September 2, 2023)",
         "",
         "The third developer's iteration contains more new features than any release in the past two years. It opens up new ways for players to",
         "approach the game.",

@@ -1,4 +1,5 @@
 local Prefs = import("/lua/user/prefs.lua")
+local gameMainSetIgnoreSelection = import("/lua/ui/game/gamemain.lua").SetIgnoreSelection
 
 ---@alias SelectionSetDoubleTapBehavior
 --- | 'none'                        # When you double tap it will have no effect
@@ -45,15 +46,20 @@ function IsHidden()
 end
 
 function Hidden(callback)
-    local CM = import("/lua/ui/game/commandmode.lua")
-    local current_command = CM.GetCommandMode()
-    local old_selection = GetSelectedUnits() or {}
+    local commandMode = import("/lua/ui/game/commandmode.lua")
 
+    commandMode.CacheAndClearCommandMode()
     hidden_select = true
-    callback()
-    SelectUnits(old_selection)
-    CM.StartCommandMode(current_command[1], current_command[2])
+    gameMainSetIgnoreSelection(true)
+    local oldSelection = GetSelectedUnits()
+    local ok, msg = pcall(callback)
+    SelectUnits(oldSelection)
     hidden_select = false
+    gameMainSetIgnoreSelection(false)
+    commandMode.RestoreCommandMode(true)
+    if not ok then
+        error(msg)
+    end
 end
 
 --- Registers a callback that is called when a selection is set (flag set to false) and when it is used (flag set to true)
@@ -144,7 +150,8 @@ local function DoubleTapBehavior(name, units)
     -- time window in which we consider it to be a double tab
     local curTime = GetSystemTimeSeconds()
     local diffTime = curTime - lastSelectionTime
-    if diffTime > 0.001 * Prefs.GetFromCurrentProfile('options.selection_sets_double_tap_decay') then
+    -- a profile that never saved the option has none: use its default from options.lua
+    if diffTime > 0.001 * (Prefs.GetFromCurrentProfile('options.selection_sets_double_tap_decay') or 1000) then
         lastSelectionName = nil
     end
     lastSelectionTime = curTime
@@ -359,7 +366,7 @@ function AppendSetToSelection(name)
 
         -- select them together
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -383,7 +390,7 @@ function AppendSelectionToSet(name)
 
         -- turn that into the new selection set
         AddSelectionSet(name, aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -408,7 +415,7 @@ function CombineSelectionAndSet(name)
         -- turn that into the new selection set and select it
         AddSelectionSet(name, aSelectedUnits)
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -532,7 +539,7 @@ local function GetPrincipleComponents(units)
     return minor, major, cx, cz
 end
 
----@type UserUnit[][]
+---@type table<UserUnit, boolean>[][]
 local Grid = {
     { { {} }, { {} }, { {} }, { {} }, { {} }, { {} }, { {} } },
     { { {} }, { {} }, { {} }, { {} }, { {} }, { {} }, { {} } },

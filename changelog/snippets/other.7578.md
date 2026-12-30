@@ -1,0 +1,1 @@
+- Fix the event `OnUnitStopRepair` of AI brains naming the repairing unit instead of the repaired one (#7578).

@@ -15,7 +15,7 @@
 -- local _c_CreateEntity = _c_CreateEntity
 
 --- TODO
----@alias EntitySpec number
+---@alias EntitySpec table
 
 ---@class Entity : moho.entity_methods, InternalObject
 Entity = Class(moho.entity_methods) {
@@ -23,7 +23,8 @@ Entity = Class(moho.entity_methods) {
     --- Called during class initialisation
     -- @param self The entity itself
     -- @param spec The specifications of the entity
-    -- -  if 'spec.Owner' is set to a unit then the visibility of the entity matches that of the unit
+    -- -  'spec.Owner' (an entity or a 0-based army index) or 'spec.Army' (1-based) only sets the army of the entity.
+    --    Without either, it has no army
     ---@param self Entity
     ---@param spec EntitySpec
     __init = function(self, spec)
@@ -38,7 +39,7 @@ Entity = Class(moho.entity_methods) {
 
     -- kept for backwards compatibility with mods
     ---@param self Entity
-    ---@param spec EntitySpec
+    ---@param spec? EntitySpec
     OnCreate = function(self, spec) end,
 
     ---@param self Entity

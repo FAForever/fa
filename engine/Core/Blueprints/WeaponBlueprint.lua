@@ -17,10 +17,11 @@
 ---| "Teleport"
 
 
--- read more here: https://wiki.faforever.com/en/Blueprints
+-- read more here: https://wiki.faforever.com/Development/Modding/Blueprints#weapon
 
 ---@class WeaponBlueprint: Blueprint
 --- During blueprint loading, which Label to look for when merging into a weapon blueprint.
+--- If the original weapon has multiple weapons with that label, they are all merged into.
 ---@field MergeLabel? string
 --- During blueprint loading, if `MergeLabel` is not found, which index the weapon should be added at.  
 --- For example, index 1 controls the unit's weapon AI. Defaults to adding to the end of the `Weapon` table.
@@ -42,6 +43,8 @@
 ---@field AnimationChargeRate? number
 --- animation played by the weapon's Rack Salvo Reload Sequence
 ---@field AnimationReload? FileName
+--- Seconds the reload animation takes, rounded to whole ticks (at least one). Overrides `AnimationReloadRate`
+---@field AnimationReloadDuration? number
 --- How fast the reload animation runs
 ---@field AnimationReloadRate? number
 --- if an anti-artillery shield will block this projectile
@@ -107,6 +110,9 @@
 --- Name of the weapon. Used for lobby restrictions and for debugging:
 --- `dbg weapons` in the console shows the weapon names.
 ---@field DisplayName string
+--- if true, the impact deals only `InitialDamage` and no DoT pulse is consumed at impact:
+--- all `DoTPulses` are dealt over `DoTTime`. Projectile weapons only, ignored by beams.
+---@field DoTDelayFirstPulse? boolean
 --- number of times the Damage over Time damage will be dealt
 ---@field DoTPulses number
 --- duration that the Damage over Time will last in seconds
@@ -369,10 +375,16 @@
 ---@field UseFiringSolutionInsteadOfAimBone? boolean
 --- the kind of weapon this is
 ---@field WeaponCategory WeaponCategory
+--- Seconds the pack animation takes, rounded to whole ticks (at least one). Overrides
+--- `WeaponUnpackAnimationDuration` and `WeaponUnpackAnimationRate` for packing
+---@field WeaponPackAnimationDuration? number
 --- amount of time after the unit has lost its target that it will wait before repacking the weapon
 ---@field WeaponRepackTimeout? number
 --- path of the unpack animation
 ---@field WeaponUnpackAnimation? FileName
+--- Seconds the unpack animation takes, rounded to whole ticks (at least one). Overrides
+--- `WeaponUnpackAnimationRate`, and the pack rate when `WeaponPackAnimationDuration` is absent
+---@field WeaponUnpackAnimationDuration? number
 --- how fast the unpack animation runs
 ---@field WeaponUnpackAnimationRate? number
 --- The animation precedence for the unpack manipulator. Treated as `0` if absent.

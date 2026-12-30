@@ -42,10 +42,18 @@
 ---@field x1 number
 ---@field y1 number
 
+---@class PointVector
+---@field px number
+---@field py number
+---@field pz number
+---@field vx number
+---@field vy number
+---@field vz number
+
 ---@alias Color string `EnumColor` or hexcode like `'RrGgBb'`, or `'AaRrGgBb'` with transparency
 ---@alias Bone string | number
 ---@alias Army string | integer
----@alias Language "cn" | "cz" | "de" | "es" | "fr" | "it" | "pl" | "ru" | "tw" | "tzm" | "us"
+---@alias Language "cn" | "cz" | "de" | "es" | "fr" | "it" | "ko" | "pl" | "ru" | "tw" | "tzm" | "us"
 
 -- note that these object span both the sim and user states
 ---@alias GoalObject moho.manipulator_methods | EconomyEvent | Camera
@@ -65,6 +73,18 @@
 ---@field hour integer
 ---@field minute integer
 ---@field second integer
+
+--- `Action` from [FILE_NOTIFY_INFORMATION structure (winnt.h)](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information)
+---@alias FileAction
+---| 1 # FILE_ACTION_ADDED - The file was added to the directory.
+---| 2 # FILE_ACTION_REMOVED - The file was removed from the directory.
+---| 3 # FILE_ACTION_MODIFIED - The file was modified. This can be a change in the time stamp or attributes.
+---| 4 # FILE_ACTION_RENAMED_OLD_NAME - The file was renamed and this is the old name.
+---| 5 # FILE_ACTION_RENAMED_NEW_NAME - The file was renamed and this is the new name.
+
+--- Global table for disk change callbacks
+---@type fun(name: FileName, why: FileAction)[]
+__diskwatch = nil
 
 ---@unknown
 function AITarget()
@@ -255,7 +275,9 @@ end
 function IsAlly(army1, army2)
 end
 
---- Checks if the C-side of an object is destroyed / de-allocated
+--- Checks if the C-side of an object is destroyed / de-allocated. Sim entities are deallocated at
+--- the end of the tick they're destroyed in, so this stays false until then
+---@see moho.entity_methods.BeenDestroyed # True as soon as `Destroy()` is called
 ---@param entity? Destroyable
 ---@return boolean
 function IsDestroyed(entity)
@@ -329,15 +351,14 @@ function ParseEntityCategory(cat)
 end
 
 --- Creates a point vector
----@alternative Not used, better off allocating a separate position and vector
+---@deprecated Not used, better off allocating a separate position and vector
 ---@param px number
 ---@param py number
 ---@param pz number
 ---@param vx number
 ---@param vy number
 ---@param vz number
----@return Vector position
----@return Vector velocity
+---@return PointVector
 function PointVector(px, py, pz, vx, vy, vz)
 end
 
@@ -401,7 +422,7 @@ function RegisterUnitBlueprint(spec)
 end
 
 --- Resumes the thread after suspending it, does nothing if the thread wasn't suspended
----@see # Counterpart of SuspendCurrentThread
+---@see SuspendCurrentThread # Counterpart of SuspendCurrentThread
 ---@param thread thread
 function ResumeThread(thread)
 end
@@ -465,7 +486,9 @@ end
 function Sound(sound)
 end
 
---- Define the footprint types for pathfinding, only works in `blueprints.lua`
+--- Defines the footprint specs for pathfinding. Only has an effect during rule init.
+---
+--- Specs with a duplicate `Name` are skipped with a warning
 ---@param specs FootprintSpec[]
 function SpecFootprints(specs)
 end
@@ -584,7 +607,8 @@ function WaitFor(manipulator)
 end
 
 --- Runs another script file. The environment table, if given,
---- will be used for the script's global variables.
+--- will be used for the script's global variables. Without it, the script
+--- runs in `_G`, also when a module calls this.
 ---@param script FileName
 ---@param env? table
 function doscript(script, env)

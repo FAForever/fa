@@ -6,7 +6,7 @@ Changelog = {
     Version = 3669,
     Title = "Hotfix",
     Description = {
-        "# Patch 3669 (January 17th, 2017)",
+        "# Game version 3669 (January 17, 2017)",
         "",
         "- Reverted that last one for a bit to fix an idiot bug"
     }

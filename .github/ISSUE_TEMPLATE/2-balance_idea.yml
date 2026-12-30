@@ -1,7 +1,7 @@
 name: Balance Idea
 description: Proposing a Balance Idea
 title: "[Balance Idea]: "
-labels: ["area: balance idea"]
+labels: ["balance: community interest"]
 
 body:
   - type: markdown

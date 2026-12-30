@@ -117,8 +117,12 @@ local MathAtan = math.atan
 ---@class CommandModeDataBuildAnchored : CommandModeDataBase
 ---@field name string # blueprint id of the unit being built
 
----@class CommandModeDataOrderScript : CommandModeDataOrder
----@field TaskName string
+--- Command mode data of a script order given with a target. `VerifyScriptCommand` turns it into the order's parameters
+---@see VerifyScriptCommand
+---@class CommandModeDataOrderScript : CommandModeDataOrder, ScriptTaskParams
+---@field name 'RULEUCC_Script'
+---@field AbilityName? string # Name of the ability button that started the command mode
+---@field UserVerifyScript? string # Module whose `VerifyScriptCommand(data, result)` validates the order instead of authorizing every selected unit
 
 ---@alias CommandModeData CommandModeDataOrder | CommandModeDataOrderScript | CommandModeDataBuild | CommandModeDataBuildAnchored | false
 
@@ -193,8 +197,15 @@ function StartCommandMode(newCommandMode, data)
 end
 
 --- Called when the command mode ends and deconstructs all the data.
----@param isCancel boolean # set when we're at the end of (a sequence of) order(s), is usually always true. False when the mode is ended with right click, except for "ping" mode.
+---@param isCancel? boolean # set when we're at the end of (a sequence of) order(s), is usually always true.
 function EndCommandMode(isCancel)
+    -- isCancel = false when:
+    -- - the mode is ended with right click, except for "ping" mode.
+    -- - new mode with same name is started by console command
+    -- - when the selection changes
+    -- - unit is removed from extra select list
+    -- - lua calls it with false
+
     if ignoreSelection then
         return
     end
@@ -204,10 +215,7 @@ function EndCommandMode(isCancel)
         -- add information to modeData for end behavior
         modeData.isCancel = isCancel or false
 
-        -- ???
-        if modeData.isCancel then
-            ClearBuildTemplates()
-        end
+        ClearBuildTemplates()
 
         -- regain selection if we were cheating in units
         if modeData.cheat and modeData.selection then

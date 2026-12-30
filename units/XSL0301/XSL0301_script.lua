@@ -143,6 +143,9 @@ XSL0301 = ClassUnit(CommandUnit) {
     ---@param bp UnitBlueprintEnhancement unused
     ProcessEnhancementOvercharge = function(self, bp)
         self:AddCommandCap('RULEUCC_Overcharge')
+        -- Shows the range rings, the weapons stay disabled until overcharge is used
+        self:SetWeaponEnabledByLabel('OverCharge', false)
+        self:SetWeaponEnabledByLabel('AutoOverCharge', false)
         self:GetWeaponByLabel('OverCharge').NeedsUpgrade = false
         self:GetWeaponByLabel('AutoOverCharge').NeedsUpgrade = false
         if self.Brain.Human then
@@ -233,9 +236,9 @@ XSL0301 = ClassUnit(CommandUnit) {
         local wep = self:GetWeaponByLabel('LightChronatronCannon')
         wep:ChangeMaxRadius(bp.NewMaxRadius or 35)
         local wep = self:GetWeaponByLabel('OverCharge')
-        wep:ChangeMaxRadius(35)
+        wep:ChangeMaxRadius(bp.NewMaxRadius or 35)
         local aoc = self:GetWeaponByLabel('AutoOverCharge')
-        aoc:ChangeMaxRadius(35)
+        aoc:ChangeMaxRadius(bp.NewMaxRadius or 35)
     end,
 
     ---@param self XSL0301

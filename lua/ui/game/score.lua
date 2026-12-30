@@ -243,8 +243,6 @@ local function ResourceClickProcessing(self, event, uiGroup, resType)
                            Mass = Value.Mass, Energy = Value.Energy, }} )
             scoreData.resources.storage['stored'..resType] = scoreData.resources.storage['stored'..resType] + SentValue
             uiGroup[string.lower(resType)..'_in']:SetText(fmtnum(scoreData.resources.storage['stored'..resType]))
-            SessionSendChatMessage(FindClients(), { from = ScoresCache[GetFocusArmy()].name, to = 'allies', Chat = true,
-                text = 'Sent '..resType..' '..fmtnum(SentValue)..' to '..ScoresCache[armyID].name })
         elseif event.Modifiers.Ctrl then
             if GetFocusArmy() == armyID then
                 SessionSendChatMessage(FindClients(), { from = ScoresCache[GetFocusArmy()].name,
@@ -362,8 +360,6 @@ function SetupPlayerLines()
                     local SelUnits = GetSelectedUnits()
                     if (not SelUnits) or ((table.getn(SelUnits) == 1) and EntityCategoryContains(categories.COMMAND, SelUnits[1])) then return end
                     SimCallback( { Func = "GiveUnitsToPlayer", Args = { From = GetFocusArmy(), To = group.armyID }, }, true)
-                    SessionSendChatMessage(FindClients(), { from = ScoresCache[GetFocusArmy()].name,
-                        to = 'allies', Chat = true, text = 'Sent units to '..ScoresCache[group.armyID].name })
                 elseif event.Modifiers.Ctrl then
                     SessionSendChatMessage(FindClients(), { from = ScoresCache[GetFocusArmy()].name,
                         to = 'allies', Chat = true, text = ScoresCache[group.armyID].name..' give me Engineer' })
@@ -618,6 +614,18 @@ local prevArmy = -2
 local prevPlayableWidth = sessionInfo.PlayableAreaWidth
 local prevPlayableHeight = sessionInfo.PlayableAreaHeight
 
+--- Adds the observer row to the panel, above the map name. The row stays in the panel from then on, and is hidden and shown with it
+local function AddObserverLine()
+    observerLine.listed = true
+    table.insert(controls.armyLines, table.getsize(controls.armyLines), observerLine)
+    scoreMini.LayoutArmyLines()
+    controls.armyGroup.Height:Set(armyGroupHeight())
+
+    -- a control draws by its own hidden flag, so on a hidden panel the row would show alone
+    observerLine.OnHide = nil
+    observerLine:SetHidden(controls.bg:IsHidden())
+end
+
 function _OnBeat()
     local s = string.format("%s (%+d / %+d)", GetGameTime(), gameSpeed, GetSimRate())
     if sessionInfo.Options.Quality then
@@ -739,16 +747,8 @@ function _OnBeat()
             observerLine.name:SetColor('ffffffff')
             observerLine.name:SetFont(UIUtil.bodyFont, 12)
         end
-        if observerLine:IsHidden() and ((curFA < 1) or (sessionInfo.Options.CheatsEnabled == 'true')) then
-            table.insert(controls.armyLines, table.getsize(controls.armyLines), observerLine)
-            scoreMini.LayoutArmyLines()
-            controls.armyGroup.Height:Set(armyGroupHeight())
-            observerLine.OnHide = nil
-            observerLine:Show()
-            if observerLine.speedText then
-                observerLine.speedText:Show()
-                observerLine.speedSlider:Show()
-            end
+        if not observerLine.listed and ((curFA < 1) or (sessionInfo.Options.CheatsEnabled == 'true')) then
+            AddObserverLine()
         end
         prevArmy = curFA
     end
@@ -916,5 +916,7 @@ function ArmyAnnounce(army, text)
     end
     if armyLine then
         import("/lua/ui/game/announcement.lua").CreateAnnouncement(LOC(text), armyLine)
+        return true
     end
+    return false
 end

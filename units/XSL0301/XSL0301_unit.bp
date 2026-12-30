@@ -597,9 +597,9 @@ UnitBlueprint{
     SelectionSizeZ = 0.5,
     SelectionThickness = 0.7,
     SelectionYOffset = 0,
-    SizeX = 1.2,
+    SizeX = 1.1,
     SizeY = 2.2,
-    SizeZ = 1.2,
+    SizeZ = 1.1,
     StrategicIconName = "icon_subcommander",
     StrategicIconSortPriority = 1,
     Transport = {
@@ -630,6 +630,7 @@ UnitBlueprint{
                 Water = "Land|Water|Seabed",
             },
             FiringTolerance = 2,
+            IgnoreIfDisabled = true, -- hands attack orders to the overcharge that disabled this weapon
             Label = "LightChronatronCannon",
             MaxRadius = 25,
             MinRadius = 1,
@@ -699,6 +700,7 @@ UnitBlueprint{
                 Water = "Land|Water|Seabed",
             },
             FiringTolerance = 2,
+            IgnoreIfDisabled = true,
             Label = "OverCharge",
             ManualFire = true,
             MaxRadius = 25,

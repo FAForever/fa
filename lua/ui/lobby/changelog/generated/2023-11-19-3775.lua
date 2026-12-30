@@ -6,7 +6,7 @@ Changelog = {
     Version = 3775,
     Title = "Game Patch",
     Description = {
-        "# Game version 3775 (19th of November, 2023)",
+        "# Game version 3775 (November 19, 2023)",
         "",
         "Another day, another patch!",
         "",

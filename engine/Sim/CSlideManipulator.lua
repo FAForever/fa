@@ -3,33 +3,36 @@
 ---@class moho.SlideManipulator : moho.manipulator_methods
 local CSlideManipulator = {}
 
----
+--- Returns whether the manipulator has been destroyed, like `IsDestroyed`.
+--- `Destroy()` deletes it at once. When its entity is destroyed, it is deleted with the entity
+--- at the end of the tick, so this stays false until then
 ---@return boolean
 function CSlideManipulator:BeenDestroyed()
 end
 
----
---  CSlideManipulator:SetAcceleration(acc)
+---@param acc number
+---@return self
 function CSlideManipulator:SetAcceleration(acc)
 end
 
----
---  CSlideManipulator:SetDeceleration(dec)
+---@param dec number
 function CSlideManipulator:SetDeceleration(dec)
 end
 
----
---  CSlideManipulator:SetGoal(goal_x, goal_y, goal_z)
-function CSlideManipulator:SetGoal(goal_x,  goal_y,  goal_z)
+---@param x number
+---@param y number
+---@param z number
+---@return self
+function CSlideManipulator:SetGoal(x, y, z)
 end
 
----
---  CSlideManipulator:SetSpeed(speed)
+---@param speed number
+---@return self
 function CSlideManipulator:SetSpeed(speed)
 end
 
----
---  CSlideManipulator:SetWorldUnits(bool)
+---@param bool boolean
+---@return self
 function CSlideManipulator:SetWorldUnits(bool)
 end
 

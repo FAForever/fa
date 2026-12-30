@@ -1,0 +1,1 @@
+- Fix the chat's scrollbar ignoring the mouse (#7497).

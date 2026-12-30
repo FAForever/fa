@@ -6,14 +6,14 @@ Changelog = {
     Version = 3754,
     Title = "Hotfix",
     Description = {
-        "# Game version 3754 (5th of March, 2023)",
+        "# Game version 3754 (March 5, 2023)",
         "",
         "See the patch notes of 3751 for the full patch notes.",
         "",
         "We would like to remind people that we're always open to feedback. Specifically for the changes surrounding the factories we made a few",
         "topics for you to give feedback on the various line ups. You can find them here:",
         "",
-        "- https://forum.faforever.com/topic/5790/redesign-of-all-hq-and-support-factories",
+        "- [Redesign of all HQ and support factories](https://forum.faforever.com/topic/5790/redesign-of-all-hq-and-support-factories)",
         "",
         "If you can't click on that link then navigate to `General Discussion -> Suggestions` on the forums. The overview topic is pinned at the top.",
         "",
@@ -104,7 +104,12 @@ Changelog = {
         "",
         "## Contributors",
         "",
-        "RabidPope (#4719) Relentor (#4674) Rowey (#4752) Jip (#4745, #4756, #4743, #4757, #4759, #4761, #4763, #4762, #4778, #4777, #4776, #4768,",
-        "#4780, #4782, #4719) Wotan (#4745) SlinkingAnt (#4755, #4783) 4z0t (#4771, #4758)"
+        "- RabidPope (#4719)",
+        "- Relentor (#4674)",
+        "- Rowey (#4752)",
+        "- Jip (#4745, #4756, #4743, #4757, #4759, #4761, #4763, #4762, #4778, #4777, #4776, #4768, #4780, #4782, #4719)",
+        "- Wotan (#4745)",
+        "- SlinkingAnt (#4755, #4783)",
+        "- 4z0t (#4771, #4758)"
     }
 }

@@ -10,6 +10,7 @@ local UnitStartBeingBuiltEffects = Unit.StartBeingBuiltEffects
 local UnitStopBeingBuiltEffects = Unit.StopBeingBuiltEffects
 local UnitDoTakeDamage = Unit.DoTakeDamage
 local UnitCreateWreckage = Unit.CreateWreckage
+local UnitOnSiloBuildStart = Unit.OnSiloBuildStart
 
 local BlinkingLightsUnitComponent = import("/lua/sim/units/components/blinkinglightsunitcomponent.lua").BlinkingLightsUnitComponent
 
@@ -56,7 +57,6 @@ local GetTarmac = import("/lua/tarmacs.lua").GetTarmacType
 ---@field Orientation number
 ---@field CurrentBP UnitBlueprintTarmac
 ---@field Lifetime number
----@field OwnedByEntity EntityId
 
 -- compute once and store as upvalue for performance
 -- Enemy units that are searched for when rotating structures
@@ -74,6 +74,7 @@ local StructureUnitRotateStaticArty = categories.ARTILLERY * (categories.TECH2 +
 ---@field OnBeingBuiltEffectsBag TrashBag
 ---@field AdjacencyBeamsBag TrashBag
 ---@field BuildEffectsBag TrashBag
+---@field SiloBlocksProgress? number # Progress kept by `RestartSiloBuild` until the engine starts the missile again
 StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
     LandBuiltHiddenBones = {'Floatation'},
     MinConsumptionPerSecondEnergy = 1,
@@ -146,7 +147,7 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
             if self.TarmacBag then
                 self:CreateTarmac(true, true, true, self.TarmacBag.Orientation, self.TarmacBag.CurrentBP)
             else
-                self:CreateTarmac(true, true, true, false, false)
+                self:CreateTarmac(true, true, true)
             end
         end
     end,
@@ -314,7 +315,7 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
 
         -- tarmac is made once seraphim animation is complete
         if self.Blueprint.General.FactionName == "Seraphim" then
-            self:CreateTarmac(true, true, true, false, false)
+            self:CreateTarmac(true, true, true)
         end
 
         self:PlayActiveAnimation()
@@ -397,9 +398,8 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         -- hold up one tick to allow upgrades to pass the tarmac bag
         WaitTicks(1)
 
-        -- upgrades pass the tarmac bag, in which case we take ownership and do nothing
+        -- upgrades pass the tarmac bag, in which case we do nothing
         if self:HasTarmac() then
-            self.TarmacBag.OwnedByEntity = self.EntityId
             return
         end
 
@@ -468,7 +468,6 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         -- create a new bag
         self.TarmacBag = {
             Decals = TrashBag(),
-            OwnedByEntity = self.EntityId,
             Orientation = orientation,
             CurrentBP = tarmac,
             Lifetime = cutoffOthers,
@@ -555,11 +554,6 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
             return
         end
 
-        -- not our responsibility to clean up
-        if not bag.OwnedByEntity == self.EntityId then
-            return
-        end
-
         -- ok, clean the bag
         bag.Decals:Destroy()
     end,
@@ -630,7 +624,15 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
                 for k, guard in guards do
                     if table.getn(guard:GetCommandQueue()) == 1 then
                         IssueToUnitClearCommands(guard)
-                        IssueGuard({guard}, self)
+                        IssueToUnitGuard(guard, self)
+                    end
+                end
+
+                -- The same happens to units that repair the structure without guarding it, such as engineers that just helped to
+                -- construct it: the engine compares the health of the shield, but the focus of the structure is the upgrade by now
+                for _, repairer in self.Repairers do
+                    if not repairer.Dead and repairer:GetFocusUnit() == self and not repairer:GetGuardedUnit() then
+                        repairer:RepairUpgradeInstead(self, unitBeingBuilt)
                     end
                 end
             end
@@ -680,7 +682,10 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
     ---@param self StructureUnit unused
     ---@param unitBeingBuilt Unit
     StartUpgradeEffects = function(self, unitBeingBuilt)
-        unitBeingBuilt:HideBone(0, true)
+        -- with `AI_Instabuild` the upgrade is finished before the thread that calls this starts
+        if unitBeingBuilt:GetFractionComplete() < 1 then
+            unitBeingBuilt:HideBone(0, true)
+        end
     end,
 
     ---@param self StructureUnit unused
@@ -878,24 +883,69 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
     ---@param self StructureUnit
     ---@param adjacentUnit StructureUnit
     OnReceiveAdjacencyBuffTo = function(self, adjacentUnit)
-        -- edge case for missile construction: the buff doesn't apply to the missile under construction
-        if self.Blueprint.CategoriesHash["SILO"] then
-            if self:IsUnitState('SiloBuildingAmmo') then
-                local autoModeEnabled = self.AutoModeEnabled or false
-                local progress = self:GetWorkProgress()
-                if progress < 0.99 then
-                    self:StopSiloBuild()
-                    if EntityCategoryContains(categories.STRATEGIC, self) then
-                        IssueSiloBuildNuke({ self })
-                    else
-                        IssueSiloBuildTactical({ self })
-                    end
+        self:RestartSiloBuild()
+    end,
 
-                    self:GiveNukeSiloBlocks(progress)
-                    self:SetAutoMode(autoModeEnabled)
+    ---@param self StructureUnit
+    ---@param weapon Weapon
+    OnSiloBuildStart = function(self, weapon)
+        UnitOnSiloBuildStart(self, weapon)
+
+        -- `Unit.OnSiloBuildStart` sets work progress to 0, and the engine only writes the
+        -- progress restored by `RestartSiloBuild` back to work progress on the next silo tick.
+        -- Use the kept progress until then, or a restart or unit transfer in that tick reads 0.
+        local progress = self.SiloBlocksProgress
+        if progress then
+            self:SetWorkProgress(progress)
+            self.SiloBlocksProgress = nil
+        end
+    end,
+
+    --- Restarts the missile under construction so that the engine recalculates its cost with the
+    --- current adjacency buffs, keeping the progress made so far.
+    ---
+    --- Can't handle a silo with both a nuke and a tactical missile weapon: `GiveNukeSiloBlocks`
+    --- takes the build time of the first silo weapon, and the engine patch behind it sets the
+    --- block count of whichever missile is under construction without a missile type.
+    ---@param self StructureUnit
+    RestartSiloBuild = function(self)
+        -- The engine doesn't check the silo build command caps for orders issued in the sim,
+        -- and losing them doesn't stop a build, so the silo build state is the only gate needed
+        if not self:IsUnitState('SiloBuildingAmmo') then
+            return
+        end
+
+        local progress = self:GetWorkProgress()
+        if progress >= 0.99 then
+            return
+        end
+
+        local autoModeEnabled = self.AutoModeEnabled or false
+        local isNuke
+        local siloWeapon = self.SiloWeapon
+        if siloWeapon then
+            isNuke = siloWeapon.Blueprint.NukeWeapon
+        else
+            -- Find the silo weapon the way the engine does: a weapon with `CountedProjectile`
+            -- fills the nuke or tactical silo depending on `NukeWeapon`, and the last one wins
+            for _, weaponBp in self.Blueprint.Weapon do
+                if weaponBp.CountedProjectile then
+                    isNuke = weaponBp.NukeWeapon
                 end
             end
         end
+
+        self:StopSiloBuild()
+        if isNuke then
+            IssueToUnitSiloBuildNuke(self)
+        else
+            IssueToUnitSiloBuildTactical(self)
+        end
+
+        self:GiveNukeSiloBlocks(progress)
+        -- `OnSiloBuildStart` restores this when the engine starts the queued missile
+        self.SiloBlocksProgress = progress
+        self:SetAutoMode(autoModeEnabled)
     end,
 
     -- Removes all appropriate buffs from all adjacent units
@@ -922,19 +972,7 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
     ---@param self StructureUnit
     ---@param adjacentUnit StructureUnit
     OnLostAdjacencyBuffTo = function(self, adjacentUnit)
-        -- edge case for missile construction: the buff doesn't apply to the missile under construction
-        if self.Blueprint.CategoriesHash["SILO"] then
-            if self:IsUnitState('SiloBuildingAmmo') then
-                local autoModeEnabled = self.AutoModeEnabled or false
-                local progress = self:GetWorkProgress()
-                if progress < 0.99 then
-                    self:StopSiloBuild()
-                    IssueSiloBuildTactical({ self })
-                    self:GiveNukeSiloBlocks(progress)
-                    self:SetAutoMode(autoModeEnabled)
-                end
-            end
-        end
+        self:RestartSiloBuild()
     end,
 
     -- Add/Remove Adjacency Effects
@@ -979,12 +1017,10 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
             self:PlayUnitSound('UpgradeStart')
             self:DisableDefaultToggleCaps()
 
-            -- give ownership of tarmac bag
+            -- pass the tarmac bag
             local unitBuilding = self.UnitBeingBuilt
             if self.TarmacBag then
-                local tarmacBag = self.TarmacBag
-                tarmacBag.OwnedByEntity = unitBuilding.EntityId
-                unitBuilding.TarmacBag = tarmacBag
+                unitBuilding.TarmacBag = self.TarmacBag
             end
 
             local animation = self:GetUpgradeAnimation(self.UnitBeingBuilt)
@@ -1022,10 +1058,6 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
         OnFailedToBuild = function(self)
             UnitOnFailedToBuild(self)
             self:EnableDefaultToggleCaps()
-
-            if self.TarmacBag then
-                self.TarmacBag.OwnedByEntity = self.EntityId
-            end
 
             if self.AnimatorUpgradeManip then
                 self.AnimatorUpgradeManip:Destroy()

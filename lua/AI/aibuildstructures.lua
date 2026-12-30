@@ -161,6 +161,7 @@ function AIExecuteBuildStructure(aiBrain, builder, buildingType, closeToBuilder,
         end
         -- get the actual tech level from the builder
         local BC = builder:GetBlueprint().CategoriesHash
+        local HasTech
         if BC.TECH1 or BC.COMMAND then
             HasTech = 1
         elseif BC.TECH2 then
@@ -827,7 +828,7 @@ function AIMaintainBuildList(aiBrain, builder, buildingTemplate, brainBaseTempla
                         for m,location in type do
                             if m > 1 then
                                 if aiBrain:CanBuildStructureAt(v.StructureCategory, BuildToNormalLocation(location)) then
-                                    IssueStop({builder})
+                                    IssueToUnitStop(builder)
                                     IssueToUnitClearCommands(builder)
                                     aiBrain:BuildStructure(builder, v.StructureCategory, location, false)
                                     return true
@@ -837,7 +838,7 @@ function AIMaintainBuildList(aiBrain, builder, buildingTemplate, brainBaseTempla
                     end
                 end
             elseif aiBrain:FindPlaceToBuild(v.StructureType, v.StructureCategory,  brainBaseTemplate.Template, false, v.CloseToBuilder) then
-                IssueStop({builder})
+                IssueToUnitStop(builder)
                 IssueToUnitClearCommands(builder)
                 if AIExecuteBuildStructure(aiBrain, builder, v.StructureType , v.CloseToBuilder, false, buildingTemplate, brainBaseTemplate.Template) then
                     return true

@@ -6,7 +6,6 @@
 --* Copyright © 2005 Gas Powered Games, Inc.  All rights reserved.
 --*****************************************************************************
 
-local utils = import("/lua/system/utils.lua")
 local UIUtil = import("/lua/ui/uiutil.lua")
 local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
 local Group = import("/lua/maui/group.lua").Group
@@ -347,6 +346,11 @@ function CreateUI(isReplay)
     import("/lua/keymap/hotkeylabels.lua").init()
     import("/lua/ui/notify/customiser.lua").init(isReplay, import("/lua/ui/game/borders.lua").GetMapGroup())
     import("/lua/ui/game/reclaim.lua").SetMapSize()
+
+    -- faf-re engine only: a timeline bar to move a replay to any time. GetEngineInfo exists only in faf-re.
+    if isReplay and rawget(_G, 'GetEngineInfo') then
+        import("/lua/ui/game/replay_timeline.lua").Create()
+    end
 end
 
 --- Find out the max Hz capability of the adapter so we don't render unnecessary frames, reducing the load on the render thread.
@@ -368,7 +372,7 @@ function AdjustFrameRate()
     if type(primaryAdapter) == 'string' then
         if primaryAdapter ~= 'windowed' then
             -- the value for the option is formatted as `width,height,fps`
-            local data = utils.StringSplit(primaryAdapter, ',')
+            local data = string.split(primaryAdapter, ',')
             local hz = tonumber(data[3])
             if hz then
                 fps = hz
@@ -378,7 +382,7 @@ function AdjustFrameRate()
             -- can't use `Prefs` because `options_overrides` isn't stored in a profile
             local allAdapterOptions = GetPreference('options_overrides.primary_adapter.custom.states')
             for _, option in allAdapterOptions do
-                local data = utils.StringSplit(option.key, ',')
+                local data = string.split(option.key, ',')
                 local hz = tonumber(data[3])
                 if hz and hz > fps then
                     fps = hz
@@ -618,10 +622,6 @@ function OnSelectionChanged(oldSelection, newSelection, added, removed)
         return
     end
 
-    if import("/lua/ui/game/selection.lua").IsHidden() then
-        return
-    end
-
     -- populate observable and send out a notification
     cachedSelection.oldSelection = oldSelection
     cachedSelection.newSelection = newSelection
@@ -837,8 +837,14 @@ function RemoveBeatFunction(fn, key)
     end
 end
 
--- Calls function callbacks that were added previously, whenever the sim beat occurs
 local last = 0
+
+--- Called by the engine whenever the sim beat occurs.
+--- 
+--- Sim beats occur whenever the sim has something to sync:
+--- - tick advance
+--- - sim callbacks issued
+--- - queued ticks after sim is paused
 function OnBeat()
     local rate = GetSimRate()
     local throttle = false
@@ -870,6 +876,11 @@ function GetGameParent()
 end
 
 function HideGameUI(state)
+    -- a cinematic may start while the player has hidden the interface, without a state it toggles
+    if state == 'on' and gameUIHidden then
+        return
+    end
+
     if gameParent then
         if gameUIHidden or state == 'off' then
             gameUIHidden = false

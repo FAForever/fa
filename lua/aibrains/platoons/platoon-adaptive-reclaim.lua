@@ -84,6 +84,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
 
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local searchLoop = 0
             local reclaimTargetX, reclaimTargetZ
             local engPos = eng:GetPosition()
@@ -216,6 +220,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
 
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local cache = { 0, 0, 0 }
 
             if not brain.GridPresence then
@@ -250,7 +258,7 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                 end
 
 
-                IssueMove({ eng }, waypoint)
+                IssueToUnitMove(eng, waypoint)
                 local engStuckCount = 0
                 local Lastdist
                 local dist = VDist3Sq(eng:GetPosition(), destination)
@@ -272,7 +280,7 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                             if reclaimAction then
                                 WaitTicks(45)
                                 -- Statemachine switch to evaluating next action to take
-                                IssueMove({ eng }, waypoint)
+                                IssueToUnitMove(eng, waypoint)
                             end
                         end
                         if not IsDestroyed(eng) then
@@ -326,8 +334,12 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
 
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
-            IssueClearCommands({ eng })
+            IssueToUnitClearCommands(eng)
             local factionIndex = brain:GetFactionIndex()
             local buildingTmplFile = import('/lua/buildingtemplates.lua')
             local buildingTmpl = buildingTmplFile[('BuildingTemplates')][factionIndex]
@@ -336,14 +348,14 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                 AIUtils.EngineerTryReclaimCaptureArea(brain, eng, massMarker.Position, 2)
                 AIUtils.EngineerTryRepair(brain, eng, whatToBuild, massMarker.Position)
                 if massMarker.BorderWarning then
-                    IssueBuildMobile({ eng }, massMarker.Position, whatToBuild, {})
+                    IssueToUnitBuildMobile(eng, massMarker.Position, whatToBuild, {})
                 else
                     brain:BuildStructure(eng, whatToBuild, { massMarker.Position[1], massMarker.Position[3], 0 }, false)
                 end
             end
             while eng and not eng.Dead and
                 (0 < table.getn(eng:GetCommandQueue()) or eng:IsUnitState('Building') or eng:IsUnitState("Moving")) do
-                coroutine.yield(20)
+                WaitTicks(20)
             end
             self.MassPointTable = nil
             self:ChangeState(self.Searching)
@@ -360,6 +372,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
         Main = function(self)
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
 
             local engPos = eng:GetPosition()
@@ -372,8 +388,8 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                     if VDist2Sq(engPos[1], engPos[3], enemyUnitPos[1], enemyUnitPos[3]) < 144 then
                         if unit and not IsDestroyed(unit) and unit:GetFractionComplete() == 1 then
                             if VDist2Sq(engPos[1], engPos[3], enemyUnitPos[1], enemyUnitPos[3]) < 156 then
-                                IssueClearCommands({ eng })
-                                IssueReclaim({ eng }, unit)
+                                IssueToUnitClearCommands(eng)
+                                IssueToUnitReclaim(eng, unit)
                                 action = true
                                 break
                             end
@@ -383,16 +399,16 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                     if VDist2Sq(engPos[1], engPos[3], enemyUnitPos[1], enemyUnitPos[3]) < 81 then
                         if unit and not IsDestroyed(unit) and unit:GetFractionComplete() == 1 then
                             if VDist2Sq(engPos[1], engPos[3], enemyUnitPos[1], enemyUnitPos[3]) < 156 then
-                                IssueClearCommands({ eng })
-                                IssueReclaim({ eng }, unit)
+                                IssueToUnitClearCommands(eng)
+                                IssueToUnitReclaim(eng, unit)
                                 action = true
                                 break
                             end
                         end
                     else
-                        IssueClearCommands({ eng })
-                        IssueMove({ eng }, AIUtils.ShiftPosition(enemyUnitPos, engPos, 50, false))
-                        coroutine.yield(60)
+                        IssueToUnitClearCommands(eng)
+                        IssueToUnitMove(eng, AIUtils.ShiftPosition(enemyUnitPos, engPos, 50, false))
+                        WaitTicks(60)
                         action = true
                     end
                 end
@@ -411,6 +427,10 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
         Main = function(self)
             local units, unitCount = self:GetPlatoonUnits()
             local eng = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not eng then
+                return
+            end
             local brain = self:GetBrain()
             local reclaimGridInstance = brain.GridReclaim
             local reclaimTargetX = self.CellAssigned[1]
@@ -418,9 +438,9 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
             local reclaimPos = self.LocationToReclaim
             local action = false
             local time = 0
-            IssueClearCommands({ eng })
+            IssueToUnitClearCommands(eng)
             while time < 30 do
-                IssueAggressiveMove({ eng }, reclaimPos)
+                IssueToUnitAggressiveMove(eng, reclaimPos)
                 time = time + 1
                 WaitTicks(50)
                 local engPos = eng:GetPosition()
@@ -429,7 +449,7 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                     local actionTaken = AIUtils.EngAvoidLocalDanger(brain, eng)
                     if actionTaken then
                         -- Statemachine switch to evaluating next action to take
-                        IssueAggressiveMove({ eng }, reclaimPos)
+                        IssueToUnitAggressiveMove(eng, reclaimPos)
                     end
                 end
                 if reclaimGridInstance.Cells[reclaimTargetX][reclaimTargetZ].TotalMass < 10 or
@@ -441,7 +461,7 @@ AIPlatoonAdaptiveReclaimBehavior = Class(AIPlatoon) {
                     for _, v in reclaimGridInstance.Cells[reclaimTargetX][reclaimTargetZ].Reclaim do
                         if IsProp(v) and v.MaxMassReclaim > 0 then
                             reclaimPos = v:GetPosition()
-                            IssueClearCommands({ eng })
+                            IssueToUnitClearCommands(eng)
                             break
                         end
                     end
@@ -508,8 +528,8 @@ AssignToUnitsMachine = function(data, platoon, units)
                         end
                     end
                     if not eng.Dead then
-                        IssueStop({ eng })
-                        IssueClearCommands({ eng })
+                        IssueToUnitStop(eng)
+                        IssueToUnitClearCommands(eng)
                     end
                 end
             end

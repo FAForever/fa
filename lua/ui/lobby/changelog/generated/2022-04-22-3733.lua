@@ -6,13 +6,13 @@ Changelog = {
     Version = 3733,
     Title = "Hotfix",
     Description = {
-        "# Game version 3733 (22nd of April, 2022)",
+        "# Game version 3733 (April 22, 2022)",
         "",
-        "### Bug fixes",
+        "## Bug fixes",
         "",
         "- Fix missing parameter in matchmaking (#3800)",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Jip (#3800)"
     }

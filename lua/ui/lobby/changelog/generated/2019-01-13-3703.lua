@@ -6,7 +6,7 @@ Changelog = {
     Version = 3703,
     Title = "Hotfix",
     Description = {
-        "# Hotfix Patch 3703 (13 January 2019)",
+        "# Game version 3703 (January 13, 2019)",
         "",
         "- Fixed a bug in lobby related to obsolete maps",
         "- Switched the position of the github and close button on the changelog screen",
@@ -14,7 +14,7 @@ Changelog = {
         "- Fixed a bug causing weapons to miss the Salem while on land",
         "- Other miscellaneous bug fixes",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2",
         "- Strogo",

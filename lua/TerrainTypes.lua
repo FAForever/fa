@@ -105,6 +105,7 @@
 --]]
 
 ---@alias TerrainStyle
+---| "Default"
 ---| "Desert"
 ---| "Evergreen"
 ---| "Geothermal"
@@ -145,6 +146,8 @@
 
 local EmitterBasePath = '/effects/emitters/'
 
+-- The first `"Default"` terrain type is a fallback for effects loopup
+---@diagnostic disable: missing-fields
 
 --- Terrain type definitions
 ---@type TerrainType[]
@@ -1684,6 +1687,7 @@ TerrainTypes = {
                 ThauTerrainMuzzle = { EmitterBasePath .. 'seraphim_tau_cannon_muzzle_flash_09_emit.bp', },
             },
         },
+        Treads = 'Default',
     },
     {
         Name = 'Snowy02',
@@ -1740,6 +1744,7 @@ TerrainTypes = {
                 ThauTerrainMuzzle = { EmitterBasePath .. 'seraphim_tau_cannon_muzzle_flash_09_emit.bp', },
             },
         },
+        Treads = 'Default',
     },
     {
         Name = 'Snowy03',
@@ -1796,6 +1801,7 @@ TerrainTypes = {
                 ThauTerrainMuzzle = { EmitterBasePath .. 'seraphim_tau_cannon_muzzle_flash_09_emit.bp', },
             },
         },
+        Treads = 'Default',
     },
     {
         Name = 'Water01',

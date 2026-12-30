@@ -1,4 +1,6 @@
 ---@declare-global
+
+---@diagnostic disable: lowercase-global
 -- ==========================================================================================
 -- * File       : lua/system/utils.lua
 -- * Authors    : Gas Powered Games, FAF Community, HUSSAR
@@ -13,6 +15,7 @@ local unpack = unpack
 local next = next
 local getmetatable = getmetatable
 local rawget = rawget
+local rawequal = rawequal
 local setmetatable = setmetatable
 
 -- local Random = Random
@@ -104,16 +107,41 @@ function table.copy(t)
     return r
 end
 
---- table.find(t,val) returns the key for val if it is in t table.
---- Otherwise, return nil
-function table.find(t,val)
-    if not t then return end -- prevents looping over nil table
+---Returns the key of the first occurrence of `what` in this table, or `nil` if there are none.
+---@generic K, V
+---@param t table<K, V>?
+---@param what V
+---@return K? key
+function table.find(t, what)
+    if not t then return end
     for k,v in t do
-        if v == val then
-            return k
-        end
+        if v == what then return k end
     end
-    -- return nil by falling off the end
+end
+
+---Returns the key of the first element in the table that causes `fn` to return `true`, or `nil` if there are none.
+---@generic K, V
+---@param t table<K, V>
+---@param fn fun(value: V): boolean?
+---@return K? key
+function table.findCustom(t, fn)
+    if not t then return end
+    for k, v in t do
+        if fn(v) then return k end
+    end
+end
+
+---Returns `true` if the table contains the given `value`.
+---@generic K, V
+---@param t table<K, V>
+---@param value V
+---@return boolean
+function table.has(t, value)
+    if not t then return false end
+    for k, v in t do
+        if v == value then return true end
+    end
+    return false
 end
 
 --- table.subset(t1,t2) returns true iff every key/value pair in t1 is also in t2
@@ -582,6 +610,105 @@ function table.filter(t, fn)
     return r
 end
 
+---@class TableDiffEntry
+---@field path any[] # Keys leading from the roots to the differing values, outermost first. Empty when the roots themselves differ
+---@field left any # Value in the first table, or `nil` when the key is absent there
+---@field right any # Value in the second table, or `nil` when the key is absent there
+
+---@class TableDiffNode
+---@field left table
+---@field right table
+---@field parent? TableDiffNode
+---@field key any # Key in the parent
+---@field depth number # Length of the path, 0 for the roots
+
+---@param node TableDiffNode
+---@param key any
+---@return any[]
+local function TableDiffPath(node, key)
+    local path = {}
+    path[node.depth + 1] = key
+    while node.parent do
+        path[node.depth] = node.key
+        node = node.parent
+    end
+    return path
+end
+
+--- Returns every value that differs between two tables, in no particular order. Use `reprdiff` for a sorted, readable version
+---
+--- - Nested tables are compared by content and may contain cycles. Metatables are ignored
+--- - A pair of tables that can be reached by several paths is compared once, and reported under a shortest path
+--- - Array elements are compared by index, so removing one from the middle shifts the elements after it
+--- - Arguments that aren't tables are compared directly
+---
+--- ```lua
+--- local diff = table.diff({ a = 1, b = { c = 2 } }, { a = 1, b = { c = 3 }, d = false })
+--- -- diff = {
+--- --     { path = { "b", "c" }, left = 2, right = 3 },
+--- --     { path = { "d" }, right = false },
+--- -- }
+--- table.empty(table.diff({ 1, { 2 } }, { 1, { 2 } })) -- true
+--- ```
+---@param t1 any
+---@param t2 any
+---@return TableDiffEntry[]
+function table.diff(t1, t2)
+    if rawequal(t1, t2) then
+        return {}
+    end
+    if type(t1) ~= 'table' or type(t2) ~= 'table' then
+        return { { path = {}, left = t1, right = t2 } }
+    end
+
+    ---@type TableDiffEntry[]
+    local entries = {}
+    local entryCount = 0
+
+    -- Breadth-first, so that shared tables are reached by their shortest path
+    ---@type TableDiffNode[]
+    local queue = { { left = t1, right = t2, depth = 0 } }
+    local queueCount = 1
+    local head = 1
+
+    ---@type table<table, table<table, true>>
+    local seen = { [t1] = { [t2] = true } }
+
+    while head <= queueCount do
+        local node = queue[head]
+        local left, right = node.left, node.right
+        head = head + 1
+
+        for k, l in next, left do
+            local r = rawget(right, k)
+            if type(l) == 'table' and type(r) == 'table' then
+                local seenRight = seen[l]
+                if not seenRight then
+                    seenRight = {}
+                    seen[l] = seenRight
+                end
+                if not rawequal(l, r) and not seenRight[r] then
+                    seenRight[r] = true
+                    queueCount = queueCount + 1
+                    queue[queueCount] = { left = l, right = r, parent = node, key = k, depth = node.depth + 1 }
+                end
+            elseif not rawequal(l, r) then
+                entryCount = entryCount + 1
+                entries[entryCount] = { path = TableDiffPath(node, k), left = l, right = r }
+            end
+        end
+
+        for k, r in next, right do
+            if rawget(left, k) == nil then
+                entryCount = entryCount + 1
+                entries[entryCount] = { path = TableDiffPath(node, k), right = r }
+            end
+        end
+    end
+
+    return entries
+end
+
 --- Returns total count of values that match function `fn`
 ---@generic K, V
 ---@param t table<K, V>
@@ -646,13 +773,15 @@ end)
 -- gfind was renamed to gmatch in Lua 5.1. added gmatch for additional compatibility
 rawset(string, 'gmatch', string.gfind)
 
-StringJoin = table.concat
+--- Concatenates a list of strings into one, separated by `sep`. Alias of `table.concat`.
+---@type fun(list: string[], sep?: string): string
+string.join = table.concat
 
 --- "explode" a string into a series of tokens, using a separator character `sep`
 ---@param str string
 ---@param sep? string Defaults to `:`
 ---@return string[]
-function StringSplit(str, sep)
+function string.split(str, sep)
     sep = sep or ":"
     local fields = {}
     local pattern = string.format("([^%s]+)", sep)
@@ -663,13 +792,13 @@ end
 
 --- Extracts a string between two specified strings
 ---
---- e.g. `StringExtract('/path/name_end.lua', '/', '_end', true)` --> name
+--- e.g. `string.extractBetween('/path/name_end.lua', '/', '_end', true)` --> name
 ---@param str string
 ---@param from string
 ---@param to string
 ---@param fromEnd? boolean Defaults to `false`
 ---@return string?
-function StringExtract(str, from, to, fromEnd)
+function string.extractBetween(str, from, to, fromEnd)
     local pattern = from .. '(.*)' .. to
     if fromEnd then pattern = '.*' .. pattern end
     local _, _, m = str:find(pattern)
@@ -677,10 +806,10 @@ function StringExtract(str, from, to, fromEnd)
 end
 
 --- Adds comma as thousands separator in specified value
---- e.g. StringComma(10000) --> 10,000
+--- e.g. string.commaFormat(10000) --> 10,000
 ---@param value number
 ---@return string
-function StringComma(value)
+function string.commaFormat(value)
     local str = value or 0 ---@type number | string
     while true do
       local k
@@ -697,38 +826,44 @@ end
 ---@param str string
 ---@param symbol string? # Defaults to `" "`
 ---@return string
-function StringPrepend(str, symbol)
+function string.prepend(str, symbol)
     if not symbol then symbol = ' ' end
     return symbol .. str
 end
 
 --- Splits a string with camel case to a string with separate words
---- e.g. StringSplitCamel('SupportCommanderUnit') -> 'Support Commander Unit'
+--- e.g. string.splitCamelCase('SupportCommanderUnit') -> 'Support Commander Unit'
 ---@param str string
 ---@return string
-function StringSplitCamel(str)
+function string.splitCamelCase(str)
     local first = str:sub(1, 1)
-    local split = first .. str:sub(2):gsub("[A-Z]", StringPrepend)
+    local split = first .. str:sub(2):gsub("[A-Z]", string.prepend)
     return (split:gsub("^.", string.upper))
 end
 
---- Reverses order of letters for specified string
---- e.g. StringReverse('abc123') --> 321cba
----@param str string
----@return string
-function StringReverse(str)
-    local tbl =  {}
-    ---@diagnostic disable-next-line: discard-returns
-    str:gsub(".", function(c) table.insert(tbl,c) end)
-    tbl = table.reverse(tbl)
-    return table.concat(tbl)
+
+if not rawget(string, 'reverse') then
+    -- The Moho engine's Lua runtime is Lua 5.0, which predates `string.reverse` (a Lua 5.1
+    -- addition) -- see engine/Library.lua where it is explicitly annotated as absent. This
+    -- polyfill should be defined in the engine for performance if that ever changes.
+
+    --- Reverses order of letters for specified string
+    --- e.g. string.reverse('abc123') --> 321cba
+    ---@param str string
+    ---@return string
+    function string.reverse(str)
+        local tbl = {}
+        str:gsub(".", function(c) table.insert(tbl,c) end)
+        tbl = table.reverse(tbl)
+        return table.concat(tbl)
+    end
 end
 
 --- Capitalizes each word in specified string
---- e.g. StringCapitalize('hello supreme commander') --> Hello Supreme Commander
+--- e.g. string.capitalize('hello supreme commander') --> Hello Supreme Commander
 ---@param str string
 ---@return string
-function StringCapitalize(str)
+function string.capitalize(str)
     return string.gsub(" "..str, "%W%l", string.upper):sub(2)
 end
 
@@ -736,19 +871,25 @@ end
 ---@param str string
 ---@param startString string
 ---@return boolean
-function StringStarts(str, startString)
+function string.startsWith(str, startString)
    return str:sub(1, startString:len()) == startString
 end
-
-StringStartsWith = StringStarts
 
 ---Check if a given string ends with specified string
 ---@param str string
 ---@param endString string
 ---@return boolean
-function StringEnds(str, endString)
+function string.endsWith(str, endString)
    return endString == '' or str:sub(-endString:len()) == endString
 end
+
+local name = type('')
+local mmt = {
+    __newindex = function(_, key, _)
+        error(("Attempt to set attribute '%s' on %s"):format(tostring(key), name), 2)
+    end,
+}
+setmetatable(getmetatable(''), mmt)
 
 --- Sorts two variables based on their numeric value or alpha order (strings)
 function Sort(itemA, itemB)
@@ -814,7 +955,7 @@ function GetCommandLineArgTable(option)
     local result = {}
     if args then
         for _, arg in args do
-            local pair = StringSplit(arg, ":")
+            local pair = string.split(arg, ":")
             local name, value = pair[1], pair[2]
             result[name] = value
         end
@@ -1144,3 +1285,31 @@ function vector_metatable.__mul(a, b)
         a1 * b2 - a2 * b1
     )
 end
+
+-- ==========================================================================================
+-- * Deprecated aliases - kept for backwards compatibility with code that hasn't been
+-- * updated to use the string library equivalents yet.
+-- ==========================================================================================
+
+---@deprecated Use `string.join` instead.
+StringJoin = string.join
+---@deprecated Use `string.split` instead.
+StringSplit = string.split
+---@deprecated Use `string.extractBetween` instead.
+StringExtract = string.extractBetween
+---@deprecated Use `string.commaFormat` instead.
+StringComma = string.commaFormat
+---@deprecated Use `string.prepend` instead.
+StringPrepend = string.prepend
+---@deprecated Use `string.splitCamelCase` instead.
+StringSplitCamel = string.splitCamelCase
+---@deprecated Use `string.reverse` instead.
+StringReverse = string.reverse
+---@deprecated Use `string.capitalize` instead.
+StringCapitalize = string.capitalize
+---@deprecated Use `string.startsWith` instead.
+StringStarts = string.startsWith
+---@deprecated Use `string.startsWith` instead.
+StringStartsWith = string.startsWith
+---@deprecated Use `string.endsWith` instead.
+StringEnds = string.endsWith

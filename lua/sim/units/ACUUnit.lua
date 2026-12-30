@@ -175,30 +175,30 @@ ACUUnit = ClassUnit(CommandUnit) {
         aiBrain:GiveResource('MASS', bp.Economy.StorageMass)
     end,
 
+    --- Turns the installed upgrade weapons off or back on, without changing what `self.WeaponEnabled` records.
+    --- Manually fired weapons such as missile launchers are left alone: they only fire when ordered to, and an
+    --- order that stops a build looks for an enabled weapon in the same tick
     ---@param self ACUUnit
-    BuildDisable = function(self)
-        while self:IsUnitState('Building') or self:IsUnitState('Enhancing') or self:IsUnitState('Upgrading') or
-            self:IsUnitState('Repairing') or self:IsUnitState('Reclaiming') do
-            WaitSeconds(0.5)
-        end
-
+    ---@param enable boolean
+    SetUpgradeWeaponsEnabled = function(self, enable)
         for label, enabled in self.WeaponEnabled do
-            if enabled then
-                self:SetWeaponEnabledByLabel(label, true, true)
+            if enabled and not self.WeaponInstances[label].Blueprint.ManualFire then
+                self:SetWeaponEnabledByLabel(label, enable, true)
             end
         end
     end,
 
-    -- Store weapon status on upgrade. Ignore default and OC, which are dealt with elsewhere
+    --- Store weapon status on upgrade. Ignore default and OC, which are dealt with elsewhere
+    ---
+    --- Unless lockOut specified, updates the 'Permanent record' of whether a weapon is enabled. With it specified,
+    --- the changing of the weapon on/off state is more... temporary. For example, when building something.
     ---@param self ACUUnit
     ---@param label string
     ---@param enable boolean
-    ---@param lockOut boolean? # If enabled, weapon's state won't be remembered for later restoration in `self.WeaponEnabled`
+    ---@param lockOut? boolean # If enabled, weapon's state won't be remembered for later restoration in `self.WeaponEnabled`
     SetWeaponEnabledByLabel = function(self, label, enable, lockOut)
         CommandUnit.SetWeaponEnabledByLabel(self, label, enable)
 
-        -- Unless lockOut specified, updates the 'Permanent record' of whether a weapon is enabled. With it specified,
-        -- the changing of the weapon on/off state is more... temporary. For example, when building something.
         if label ~= self.rightGunLabel and label ~= 'OverCharge' and label ~= 'AutoOverCharge' and not lockOut then
             self.WeaponEnabled[label] = enable
         end
@@ -210,17 +210,17 @@ ACUUnit = ClassUnit(CommandUnit) {
     OnStartBuild = function(self, unitBeingBuilt, order)
         CommandUnit.OnStartBuild(self, unitBeingBuilt, order)
 
-        -- Disable any active upgrade weapons
-        local fork = false
-        for label, enabled in self.WeaponEnabled do
-            if enabled then
-                self:SetWeaponEnabledByLabel(label, false, true)
-                fork = true
-            end
-        end
+        -- Upgrade weapons don't fire while building
+        self:SetUpgradeWeaponsEnabled(false)
+    end,
 
-        if fork then
-            self:ForkThread(self.BuildDisable)
-        end
+    --- The engine runs this whenever a build or repair that started ends, whether it finished, was
+    --- cancelled, or lost its target, unless the unit died
+    ---@param self ACUUnit
+    ---@param unitBeingBuilt Unit
+    ---@param order string
+    OnStopBuild = function(self, unitBeingBuilt, order)
+        CommandUnit.OnStopBuild(self, unitBeingBuilt, order)
+        self:SetUpgradeWeaponsEnabled(true)
     end,
 }

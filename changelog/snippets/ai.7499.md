@@ -1,0 +1,1 @@
+- The income multiplier of an AIx now also applies to the resource allocation upgrades of ACUs and SACUs (#7499).

@@ -23,8 +23,7 @@ local Debug = false
 ---@field Badge? ChatFactionBadge      # only present on player entries
 ---@field Target UIChatRecipient
 
--------------------------------------------------------------------------------
--- Popup recipient picker. Lists "All", "Allies", and one entry per
+--#region Popup recipient picker. Lists "All", "Allies", and one entry per
 -- connected non-local human player (`GetSessionClients` excludes bots and
 -- disconnected players). Each open rebuilds from fresh session state.
 
@@ -40,6 +39,7 @@ local Debug = false
 ---@field TBG     Bitmap
 ---@field BBG     Bitmap
 ---@field DebugBG? Bitmap                # semi-transparent overlay shown when `Debug` is true
+---@overload fun(parent: Control): UIChatListInterface
 ChatListInterface = ClassUI(Group) {
 
     ---@param self UIChatListInterface
@@ -169,9 +169,12 @@ ChatListInterface = ClassUI(Group) {
             totalHeight = totalHeight + entry.Text.Height()
         end
 
+        -- The texts are measured in screen pixels: pass functions, since the
+        -- Layouter scales plain numbers.
+        local paddedWidth = maxWidth + LayoutHelpers.ScaleNumber(40)
         Layouter(self)
-            :Width(maxWidth + 40)
-            :Height(totalHeight)
+            :Width(function() return paddedWidth end)
+            :Height(function() return totalHeight end)
             :End()
 
         -- Left indent reserves room for the faction badge on player rows.
@@ -256,3 +259,4 @@ ChatListInterface = ClassUI(Group) {
         self._OnClosed = callback
     end,
 }
+--#endregion
