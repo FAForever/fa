@@ -5299,7 +5299,11 @@ local MessageHandlers = {
     },
 
     CPUBenchmark = {
-        Accept = FromSubjectOrHost,
+        Accept = function(data)
+            -- a player sends their own result, only the host sends those of everybody
+            return IsFromHost(data)
+                or (type(data.Result) == 'number' and data.PlayerName and FromSubjectOrHost(data))
+        end,
         Handle = function(data)
             local newInfo = false
             if data.PlayerName and CPU_Benchmarks[data.PlayerName] ~= data.Result then
