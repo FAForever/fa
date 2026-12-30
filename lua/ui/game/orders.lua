@@ -1530,18 +1530,21 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
     local podRebuilds = {}
     local podStagingPlatforms = EntityCategoryFilterDown(categories.PODSTAGINGPLATFORM, units)
     local pods = EntityCategoryFilterDown(categories.POD, units)
-    local podSlots = table.getn(units) == 1 and UnitData[units[1]:GetEntityId()].ConstructionPods
+    local parentId = table.getn(units) == 1 and units[1]:GetEntityId()
+    local podSlots = parentId and UnitData[parentId].ConstructionPods
+    local podNames = {}
     if podSlots then
-        -- a `ConstructionPodComponent` unit shows its dead drones too
-        local parentId = units[1]:GetEntityId()
-        local names = {}
         for name, slot in podSlots do
             if slot.Enabled then
-                table.insert(names, name)
+                table.insert(podNames, name)
             end
         end
-        table.sort(names)
-        for i, name in names do
+        table.sort(podNames)
+    end
+    -- mods' units can inherit `ConstructionPodComponent` and still create their drones themselves, without a slot
+    if podNames[1] then
+        -- a `ConstructionPodComponent` unit shows its dead drones too
+        for i, name in podNames do
             local order = droneOrders[i]
             if not order then
                 break
