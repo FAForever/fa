@@ -335,6 +335,10 @@
 --- will fire. The weapon will only fire when a target enters the maxradius. This is a multiplier of
 --- the weapon's `MaxRadius`.
 ---@field TrackingRadius? number
+--- damage of each pulse of `ADFTractorClaw` to the unit it holds, used instead of `Damage`. Defaults to 729
+---@field TractorDamage? number
+--- ticks between two damage pulses of `ADFTractorClaw` to the unit it holds. Defaults to 10
+---@field TractorDamageInterval? number
 --- the second muzzle bone for a turret, used for arms on bots as weapons
 ---@field TurretBoneDualMuzzle? Bone
 --- the second pitch bone for a turret, used for arms on bots as weapons
