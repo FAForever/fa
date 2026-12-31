@@ -1,1 +1,1 @@
-- Fix modified clients being able to form alliances in the name of other players, and to change alliances in games with locked teams (#7620).
+- Fix modified clients being able to form alliances in the name of other players (#7620).

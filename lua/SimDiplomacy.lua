@@ -3,8 +3,15 @@ local ignoredList = {}
 local offers = {}
 
 function DiplomacyHandler(action)
-    -- prevent abuse: nobody can act for another army, and alliances can't change in a game with locked teams
-    if ScenarioInfo.TeamGame or not OkayToMessWithArmy(action.From) then
+    -- The engine rounds army indices down, so a request from army 1.5 would pass the check below and break the
+    -- interface of the player who receives it
+    if not (ArmyBrains[action.From] and ArmyBrains[action.To]) then
+        return
+    end
+
+    -- prevent abuse: nobody can act for another army. Requests with locked teams are allowed on purpose,
+    -- the Phantom mods use them
+    if not OkayToMessWithArmy(action.From) then
         return
     end
 
