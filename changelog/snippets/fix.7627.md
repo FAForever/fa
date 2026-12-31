@@ -1,0 +1,1 @@
+- Fix the lobby staying open without any message after the host leaves (#7627).
