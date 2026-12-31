@@ -94,6 +94,7 @@ local function HoverScanningThread()
     })
 
     Trash:Add(MeshOnTerrain)
+    Trash:Add(MeshCylinder)
 
     -- allocate intermediate bits
     for k = 1, MeshesInbetweenCount do

@@ -1,0 +1,1 @@
+- Fix the wrecks placed on a map missing when their unit is restricted in the lobby (#7605).

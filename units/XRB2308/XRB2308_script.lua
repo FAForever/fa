@@ -36,7 +36,7 @@ XRB2308 = ClassUnit(CStructureUnit) {
         end
 
         if not self:IsIdleState() then
-            self.Trash:Add(ForkThread(self.CreateNewHarmsWithDelay, armySelf, pos, spottedByArmy, fireState,self))
+            self.Trash:Add(ForkThread(self.CreateNewHarmsWithDelay, self, armySelf, pos, spottedByArmy, fireState))
         else
             self:Destroy()
             local newHARMS = CreateUnitHPR('XRB2309', armySelf, pos[1], pos[2], pos[3], 0, 0, 0)
@@ -57,7 +57,7 @@ XRB2308 = ClassUnit(CStructureUnit) {
             newHARMS.SpottedByArmy = spottedByArmy
             newHARMS:SetFireState(fireState)
             if target then
-                IssueAttack({ newHARMS }, target)
+                IssueToUnitAttack(newHARMS, target)
             end
         end
     end,

@@ -69,19 +69,23 @@ TPodTowerUnit = ClassUnit(TStructureUnit) {
         -- Iterate through pod data and set up callbacks for transfer of pods.
         -- We never get the handle to the new tower, so we set up a new unit capture trigger to do the same thing
         -- not the most efficient thing ever but it makes for never having to update the capture codepath here
-        for k, v in self.PodData do
-            if v.Active then
-                v.Active = false
+        for podName, podData in self.PodData do
+            if podData.Active then
+                -- the new tower needs the data of an active pod, and the callback can't use the variables of the loop:
+                -- those are gone when it runs
+                local newPodData = table.copy(podData)
+
+                -- we lose the pod, don't kill it when we're destroyed
+                podData.Active = false
 
                 -- store off the pod name so we can give to new unit
-                local podName = k
-                local newPod = import("/lua/scenarioframework.lua").GiveUnitToArmy(v.PodHandle, captor.Army)
+                local newPod = import("/lua/scenarioframework.lua").GiveUnitToArmy(podData.PodHandle, captor.Army)
                 newPod.PodName = podName
 
                 -- create a callback for when the unit is flipped.  set creator for the new pod to the new tower
                 self:AddUnitCallback(
                     function(newUnit, captor)
-                        newUnit:PodTransfer(newPod, v)
+                        newUnit:PodTransfer(newPod, newPodData)
                     end,
                     'OnCapturedNewUnit'
                 )
@@ -194,7 +198,7 @@ TPodTowerUnit = ClassUnit(TStructureUnit) {
             self.OpenAnim:PlayAnim(bp.Display.AnimationOpen, false):SetRate(2.0)
             -- wait 5 ticks and stop the animation so that the doors stay open
             ForkThread(function()
-                coroutine.yield(5)
+                WaitTicks(5)
                 self.OpenAnim:SetRate(0)
             end)
         end
@@ -224,7 +228,7 @@ TPodTowerUnit = ClassUnit(TStructureUnit) {
     FinishedBeingBuilt = State {
         Main = function(self)
             -- Wait one tick to make sure this wasn't captured and we don't create an extra pod
-            coroutine.yield(1)
+            WaitTicks(1)
 
             self:InitializeTower()
 
@@ -263,7 +267,7 @@ TPodTowerUnit = ClassUnit(TStructureUnit) {
                         ChangeState(self, self.RebuildingPodState)
                     end
                 end
-                coroutine.yield(1)
+                WaitTicks(1)
             end
         end,
 

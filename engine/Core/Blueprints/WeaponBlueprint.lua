@@ -17,10 +17,11 @@
 ---| "Teleport"
 
 
--- read more here: https://wiki.faforever.com/en/Blueprints
+-- read more here: https://wiki.faforever.com/Development/Modding/Blueprints#weapon
 
 ---@class WeaponBlueprint: Blueprint
 --- During blueprint loading, which Label to look for when merging into a weapon blueprint.
+--- If the original weapon has multiple weapons with that label, they are all merged into.
 ---@field MergeLabel? string
 --- During blueprint loading, if `MergeLabel` is not found, which index the weapon should be added at.  
 --- For example, index 1 controls the unit's weapon AI. Defaults to adding to the end of the `Weapon` table.
@@ -36,8 +37,16 @@
 ---@field AimsStraightOnDisable boolean
 --- always recheck for better target regardless of whether you already have one or not
 ---@field AlwaysRecheckTarget boolean
+--- animation played by the weapon's Rack Salvo Charge Sequence
+---@field AnimationCharge? FileName
+--- How fast the charge animation runs
+---@field AnimationChargeRate? number
 --- animation played by the weapon's Rack Salvo Reload Sequence
 ---@field AnimationReload? FileName
+--- Seconds the reload animation takes, rounded to whole ticks (at least one). Overrides `AnimationReloadRate`
+---@field AnimationReloadDuration? number
+--- How fast the reload animation runs
+---@field AnimationReloadRate? number
 --- if an anti-artillery shield will block this projectile
 ---@field ArtilleryShieldBlocks? boolean
 --- information about the audio files used by the weapon
@@ -101,6 +110,9 @@
 --- Name of the weapon. Used for lobby restrictions and for debugging:
 --- `dbg weapons` in the console shows the weapon names.
 ---@field DisplayName string
+--- if true, the impact deals only `InitialDamage` and no DoT pulse is consumed at impact:
+--- all `DoTPulses` are dealt over `DoTTime`. Projectile weapons only, ignored by beams.
+---@field DoTDelayFirstPulse? boolean
 --- number of times the Damage over Time damage will be dealt
 ---@field DoTPulses number
 --- duration that the Damage over Time will last in seconds
@@ -213,7 +225,8 @@
 --- sets `AlwaysRecheckTarget = false` and prevents automatic target resetting
 --- so that bombers don't retarget halfway through a bombing run
 ---@field NeedToComputeBombDrop? boolean
---- if the unit is set as "busy" while the weapon charges
+--- Controls whether the unit is set as "busy" while the weapon charges/reloads/fires. Set to `true` to allow
+--- other weapons to fire/unit actions to occur while this weapon is working.
 ---@field NotExclusive? boolean
 ---@field NoPause any unused
 --- The damage that the inner ring of the nuke does in each segment. The outer damage will also end
@@ -280,7 +293,9 @@
 ---@field RateOfFire number
 --- if this weapon will find new target on miss events
 ---@field ReTargetOnMiss? boolean
---- if `true`, will set the orange work progress bar to display the reload progress of this weapon
+--- if `true`, will set the orange work progress bar to display the reload progress of this weapon.
+--- Should not be used for units with silo weapons, as the work progress of the reload will transfer
+--- as silo build progress after unit transfer.
 ---@field RenderFireClock? boolean
 --- used by the XSL0402 (Othuy "lighting storm") to define the time to re-aquire a new target before going
 --- through the next lighting strike process
@@ -360,10 +375,16 @@
 ---@field UseFiringSolutionInsteadOfAimBone? boolean
 --- the kind of weapon this is
 ---@field WeaponCategory WeaponCategory
+--- Seconds the pack animation takes, rounded to whole ticks (at least one). Overrides
+--- `WeaponUnpackAnimationDuration` and `WeaponUnpackAnimationRate` for packing
+---@field WeaponPackAnimationDuration? number
 --- amount of time after the unit has lost its target that it will wait before repacking the weapon
 ---@field WeaponRepackTimeout? number
 --- path of the unpack animation
 ---@field WeaponUnpackAnimation? FileName
+--- Seconds the unpack animation takes, rounded to whole ticks (at least one). Overrides
+--- `WeaponUnpackAnimationRate`, and the pack rate when `WeaponPackAnimationDuration` is absent
+---@field WeaponUnpackAnimationDuration? number
 --- how fast the unpack animation runs
 ---@field WeaponUnpackAnimationRate? number
 --- The animation precedence for the unpack manipulator. Treated as `0` if absent.
@@ -373,6 +394,8 @@
 --- as a moble artillery unit or when a unit is required to be stationary during an unpack / repack
 --- sequence.
 ---@field WeaponUnpackLocksMotion? boolean
+--- Deprecated. Use `WeaponUnpackLocksMotion` instead.
+---@field WeaponUnpackLockMotion? boolean
 --- time the unit will take to unpack the weapon
 ---@field WeaponUnpackTimeout? number
 --- if the weapon must unpack before it's ready to fire

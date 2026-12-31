@@ -11,6 +11,10 @@ local Prop = import("/lua/sim/prop.lua").Prop
 local CreateProp = CreateProp
 
 ---@class Wreckage : Prop
+--- Blueprint ID of the unit, or its `Wreckage.IdHook`. Read by the engine when a mobile builder starts a structure: if the
+--- nearest `OBSTRUCTSBUILDING` prop to the builder in the footprint has an `AssociatedBP` in the structure's
+--- `Economy.RebuildBonusIds`, ignoring case, and sits exactly at the build position, the engine calls `GetRebuildBonus`
+---@field AssociatedBP BlueprintId
 Wreckage = Class(Prop) {
 
     IsWreckage = true,
@@ -62,7 +66,7 @@ Wreckage = Class(Prop) {
     ---@return Wreckage
     Clone = function(self)
         local clone = CreateWreckage(
-            __blueprints[self.AssociatedBP],
+            __blueprints[self.AssociatedBP] --[[@as UnitBlueprint]],
             self.CachePosition,
             self:GetOrientation(),
             self.MaxMassReclaim,
@@ -98,7 +102,7 @@ Wreckage = Class(Prop) {
         if not rebuilders[1] then return end
         local pos = self:GetPosition()
         for _, u in rebuilders do
-            IssueBuildMobile({u}, pos, bpid, {})
+            IssueToUnitBuildMobile(u, pos, bpid, {})
         end
         if assisters[1] then
             IssueGuard(assisters, pos)
@@ -116,7 +120,7 @@ Wreckage = Class(Prop) {
 ---@param deathHitBox? table
 ---@return Wreckage
 function CreateWreckage(bp, position, orientation, mass, energy, timeMult, deathHitBox)
-    local prop = CreateProp(position, bp.Wreckage.Blueprint)
+    local prop = CreateProp(position, bp.Wreckage.Blueprint) --[[@as Wreckage]]
     prop:SetOrientation(orientation, true)
     prop:SetScale(bp.Display.UniformScale)
 
@@ -162,7 +166,7 @@ function CreateWreckage(bp, position, orientation, mass, energy, timeMult, death
         prop:SetMesh(bp.Display.MeshBlueprintWrecked, true)
     end
 
-    -- This field cannot be renamed or the magical native code that detects rebuild bonuses breaks.
+    -- The engine reads this field by name for rebuild bonuses
     prop.AssociatedBP = bp.Wreckage.IdHook or bp.BlueprintId
 
     return prop

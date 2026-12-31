@@ -3,6 +3,18 @@ local ignoredList = {}
 local offers = {}
 
 function DiplomacyHandler(action)
+    -- The engine rounds army indices down, so a request from army 1.5 would pass the check below and break the
+    -- interface of the player who receives it
+    if not (ArmyBrains[action.From] and ArmyBrains[action.To]) then
+        return
+    end
+
+    -- prevent abuse: nobody can act for another army. Requests with locked teams are allowed on purpose,
+    -- the Phantom mods use them
+    if not OkayToMessWithArmy(action.From) then
+        return
+    end
+
     if action.Action == 'offer' then
         if not offers[action.From] then offers[action.From] = {} end
         if table.find(offers[action.From], action.To) then
@@ -21,9 +33,7 @@ function DiplomacyHandler(action)
         end
     elseif action.Action == 'break' then
         if IsAlly(action.To, action.From) then
-            if OkayToMessWithArmy(action.From) then
-                SetAlliance(action.To, action.From, 'Enemy')
-            end
+            SetAlliance(action.To, action.From, 'Enemy')
         end
     elseif action.Action == 'never' then
         if not ignoredList[action.From] then ignoredList[action.From] = {} end

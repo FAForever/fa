@@ -37,10 +37,12 @@ UAL0001 = ClassUnit(ACUUnit) {
         AutoOverCharge = ClassWeapon(ADFOverchargeWeapon) {},
     },
 
+    ---@param self UAL0001
     __init = function(self)
         ACUUnit.__init(self, 'RightDisruptor')
     end,
 
+    ---@param self UAL0001
     OnCreate = function(self)
         ACUUnit.OnCreate(self)
         self:SetCapturable(false)
@@ -56,6 +58,7 @@ UAL0001 = ClassUnit(ACUUnit) {
         self:AddBuildRestriction(categories.AEON * (categories.BUILTBYTIER2COMMANDER + categories.BUILTBYTIER3COMMANDER))
     end,
 
+    ---@param self UAL0001
     OnStopBeingBuilt = function(self, builder, layer)
         ACUUnit.OnStopBeingBuilt(self, builder, layer)
         self:SetWeaponEnabledByLabel('RightDisruptor', true)
@@ -63,6 +66,9 @@ UAL0001 = ClassUnit(ACUUnit) {
         self:ForkThread(self.GiveInitialResources)
     end,
 
+    ---@param self UAL0001
+    ---@param unitBeingBuilt Unit
+    ---@param order BuildOrderType
     CreateBuildEffects = function(self, unitBeingBuilt, order)
         EffectUtil.CreateAeonCommanderBuildingEffects(self, unitBeingBuilt, self.BuildEffectBones, self.BuildEffectsBag)
     end,
@@ -75,34 +81,26 @@ UAL0001 = ClassUnit(ACUUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
         if not bp then return end
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
     end,
 
     ---@param self UAL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     ---@param self UAL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationAdvanced = function(self, bp)
         if not bp then return end
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
     end,
 
     ---@param self UAL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationAdvancedRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     ---@param self UAL0001

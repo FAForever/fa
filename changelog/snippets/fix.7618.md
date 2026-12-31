@@ -1,0 +1,1 @@
+- Fix an outdated copy of `Game.prefs` in a subfolder of the preferences folder being read instead of your real one. That could leave out units that a map adds, which desynced the game from the start, and ignore your strategic icon mods (#7618).

@@ -22,6 +22,7 @@
 
 local DebugComponent = import("/lua/shared/components/DebugComponent.lua").DebugComponent
 local SyncGameResult = import("/lua/simsyncutils.lua").SyncGameResult
+local SimUtils = import("/lua/simutils.lua")
 
 -- upvalue for performance
 local TableGetn = table.getn
@@ -43,8 +44,10 @@ AbstractVictoryCondition = Class(DebugComponent) {
     --- An attempt to end the game. The monitoring thread continues to catch draws. It will take this many seconds to declare victory and start the end game procedure.
     DelayBeforeVictory = 5,
 
-    --- Once the game is guaranteed to end, it will take this many seconds to end the game.
-    DelayBeforeGameEnds = 1,
+    --- Once the game is guaranteed to end, it will take this many seconds to end the game. This needs
+    --- to be three or more seconds for campaign/coop to end gracefully. It takes three seconds for 
+    --- an operation (campaign/coop) to end via `ScenarioFramework.EndOperation`.
+    DelayBeforeGameEnds = 3,
 
     ---@param self AbstractVictoryCondition
     __init = function(self)
@@ -71,10 +74,10 @@ AbstractVictoryCondition = Class(DebugComponent) {
     ---@return boolean
     UnitIsEligible = function(self, unit)
 
-        -- this can happen occasionally, note that we explicitly do **not** use the `.Dead` property! The
-        -- use of that property depends on the execution order in Lua. It is deterministic, but it will
-        -- generate strange results when for example two ACUs die in the same tick. Using `.Dead` will
-        -- re-introduce the 'draw bug' that bugged the community for years.
+        -- `GetListOfUnits` doesn't filter by state, so killed units count until the engine deletes them.
+        -- Note that we explicitly do **not** use the `.Dead` property! Its value depends on the execution
+        -- order in Lua. It is deterministic, but it gives strange results when for example two ACUs die in
+        -- the same tick. Using `.Dead` will re-introduce the 'draw bug' that bugged the community for years
 
         if IsDestroyed(unit) then
             return false
@@ -279,6 +282,8 @@ AbstractVictoryCondition = Class(DebugComponent) {
             KillThread(self.ProcessGameStateThreadInstance)
             self.ProcessGameStateThreadInstance = nil
         end
+
+        SimUtils.GameIsEnding = true
 
         self.Trash:Add(ForkThread(self.EndGameThread, self))
     end,

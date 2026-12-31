@@ -13,11 +13,13 @@
 ---@field Args table
 
 local SimUtils = import("/lua/simutils.lua")
+local ChatUtils = import("/lua/chatutils.lua")
 local SimPing = import("/lua/simping.lua")
 local SimTriggers = import("/lua/scenariotriggers.lua")
 local SUtils = import("/lua/ai/sorianutilities.lua")
 local ScenarioFramework = import("/lua/scenarioframework.lua")
 local UnitQueueDataToCommand = import("/lua/sim/commands/shared.lua").UnitQueueDataToCommand
+local FilterOutInvalidTargets = import("/lua/shared/commands/distribute-assisters.lua").FilterOutInvalidTargets
 
 -- upvalue table operations for performance
 local TableInsert = table.insert
@@ -111,7 +113,7 @@ end
 ---@param data table<string, boolean>
 Callbacks.SetStatByCallback = function(data, units)
     for stat, value in data do
-        if not type(value) == 'boolean' then
+        if type(value) ~= 'boolean' then
             WARN('SetStatByCallback: received non boolean value ' ..
                 tostring(value) .. ' for stat ' .. tostring(stat) .. '!')
             continue
@@ -137,8 +139,24 @@ Callbacks.AutoOvercharge = function(data, units)
     end
 end
 
+--- Rebuilds a dead drone of a `ConstructionPodComponent` unit, even if the drone's auto-rebuild is off
+---@see ConstructionPodComponent.RebuildPod
+---@param data { Unit: EntityId, Pod: string }
+Callbacks.RebuildConstructionPod = function(data, units)
+    local id = data.Unit
+    local name = data.Pod
+    if type(id) ~= 'string' then
+        return
+    end
+    local unit = SecureUnits(id)[1] --[[@as ConstructionPodUnit?]]
+    if unit and not unit.Dead and unit.PodDefinitions[name] then
+        unit:RebuildPod(name, true)
+    end
+end
+
 Callbacks.PersistFerry = function(data, units)
-    local transports = EntityCategoryFilterDown(CategoriesTransportation, SecureUnits(units))
+    units = SecureUnits(units)
+    local transports = EntityCategoryFilterDown(CategoriesTransportation, units)
     if TableEmpty(transports) then return end
     local start = data.route[1]
 
@@ -162,6 +180,8 @@ Callbacks.GiveUnitsToPlayer = SimUtils.GiveUnitsToPlayer
 
 Callbacks.GiveResourcesToPlayer = SimUtils.GiveResourcesToPlayer
 
+Callbacks.SendChatMessage = ChatUtils.SendChatMessage
+
 Callbacks.SetResourceSharing = SimUtils.SetResourceSharing
 
 Callbacks.RequestAlliedVictory = SimUtils.RequestAlliedVictory
@@ -170,16 +190,61 @@ Callbacks.SetOfferDraw = SimUtils.SetOfferDraw
 
 Callbacks.SetRecallVote = import("/lua/sim/recall.lua").SetRecallVote
 
-Callbacks.SpawnPing = SimPing.SpawnPing
+--- Whether the sender of the callback is an ally of the army that a ping belongs to, or that army itself
+---@param data SyncPingData
+---@return boolean
+local function IsPingOfAlly(data)
+    local sourceArmy = GetCurrentCommandSourceArmy()
+    return sourceArmy and IsAlly(sourceArmy, data.Owner + 1) or false
+end
 
---Nuke Ping
-Callbacks.SpawnSpecialPing = SimPing.SpawnSpecialPing
+-- `OkayToMessWithArmy` refuses defeated and merged armies, whose players can still ping
+---@param data SyncPingData
+Callbacks.SpawnPing = function(data)
+    local sourceArmy = GetCurrentCommandSourceArmy()
+    if sourceArmy and data.Owner == sourceArmy - 1 then
+        SimPing.SpawnPing(data)
+    end
+end
 
-Callbacks.UpdateMarker = SimPing.UpdateMarker
+-- Allies can change the markers of each other. A renewal has no owner, it only updates the interface
+---@param data SyncPingData
+Callbacks.UpdateMarker = function(data)
+    if data.Action == 'renew' or IsPingOfAlly(data) then
+        SimPing.UpdateMarker(data)
+    end
+end
 
 Callbacks.FactionSelection = ScenarioFramework.OnFactionSelect
 
-Callbacks.ToggleSelfDestruct = import("/lua/selfdestruct.lua").ToggleSelfDestruct
+---@param data ToggleSelfDestructData
+---@param units Unit[]
+Callbacks.ToggleSelfDestruct = function(data, units)
+    -- prevent malformed input
+    if (not units) or (table.getn(units) == 0) then
+        return
+    end
+
+    -- prevent abuse
+    if (not data) or (not data.owner) or (not OkayToMessWithArmy(data.owner)) then
+        return
+    end
+
+    -- moderation rule: if you self destruct with one or more ACUs in the selection when playing full
+    -- share, then you only self destruct the ACUs. This does not make it impossible to abuse, but it
+    -- does introduce a simple guardrail.
+    if ScenarioInfo.Options.Share == "FullShare" then
+        local commandUnits = EntityCategoryFilterDown(categories.COMMAND, SecureUnits(units))
+        if table.getn(commandUnits) > 0 then
+            import("/lua/selfdestruct.lua").ToggleSelfDestruct(data, commandUnits)
+            return
+        end
+    end
+
+    -- otherwise just pass it through as usual
+    import("/lua/selfdestruct.lua").ToggleSelfDestruct(data, units)
+end
+
 
 Callbacks.MarkerOnScreen = import("/lua/simcameramarkers.lua").MarkerOnScreen
 
@@ -254,13 +319,16 @@ Callbacks.PingGroupClick = import("/lua/simpinggroup.lua").OnClickCallback
 ---@param target? Unit
 ---@return boolean
 function IsInvalidAssist(unit, target)
-    if target and target.EntityId == unit.EntityId then
-        return true
-    elseif not target or not target:GetGuardedUnit() then
-        return false
-    else
-        return IsInvalidAssist(unit, target:GetGuardedUnit())
+    local visited = {}
+    while target do
+        -- a cycle further down the chain that doesn't include the unit is invalid too, and would never end
+        if target.EntityId == unit.EntityId or visited[target.EntityId] then
+            return true
+        end
+        visited[target.EntityId] = true
+        target = target:GetGuardedUnit()
     end
+    return false
 end
 
 --- Detect and fix a simulation freeze by clearing the command queue of all factories that take part in a cycle
@@ -284,7 +352,10 @@ end
 ---@param units Unit[]
 Callbacks.AttackMove = function(data, units)
     -- exclude structures as they can't move and there is no sim command to issue attack move rally points for factories
-    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, units)
+    local allNonStructures = EntityCategoryFilterDown(categories.ALLUNITS - categories.STRUCTURE, SecureUnits(units))
+    if TableEmpty(allNonStructures) then
+        return
+    end
 
     -- Verify that the user manually clicked to issue the command, and use that position.
     -- assume all units in the selection were given the same order, so we only need to check one unit
@@ -308,7 +379,8 @@ Callbacks.FlagShield = function(data, units)
     local target = GetEntityById(data.target)
     if units and target then
         for k, u in units do
-            if IsEntity(u) and u.PointerEnabled == true then
+            if not IsDestroyed(u) and u.PointerEnabled == true then
+                ---@cast u UAL0307 | UEL0307 | URL0306 | XSL0307
                 u.PointerEnabled = false --turn the pointer flag off
                 u:DisablePointer() --turn the pointer off
             end
@@ -497,10 +569,38 @@ Callbacks.SelectHighestEngineerAndAssist = function(data, selection)
         if not target or not target.Army then return end
         if not OkayToMessWithArmy(target.Army) then return end
 
-        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, selection)
+        local noACU = EntityCategoryFilterDown(categories.ALLUNITS - categories.COMMAND, SecureUnits(selection))
         IssueClearCommands(noACU)
         IssueGuard(noACU, target)
     end
+end
+
+---@param data DistributeAssistersData
+Callbacks.DistributeAssisters = function(data)
+    local assisters = SecureUnits(data.AssisterIds)
+    local targets = SecureUnits(data.TargetIds)
+
+    if not assisters[1] or not targets[1] then
+        return
+    end
+    targets = FilterOutInvalidTargets(targets) --[[@as Unit[] ]]
+
+    local sourceAssister = assisters[1]
+    IssueToUnitClearCommands(sourceAssister)
+    for i = 1, TableGetn(targets) do
+        local target = targets[i]
+        local targetCats = target.Blueprint.CategoriesHash
+        local parent = target:GetParent()
+        if not target.Dead
+            and not target:IsUnitState('UnSelectable')
+            and not target:IsUnitState('Attached')
+            and not (parent and parent:GetBlueprint().CategoriesHash['CARRIER'])
+        then
+            IssueToUnitGuard(sourceAssister, targets[i])
+        end
+    end
+
+    import("/lua/sim/commands/distribute-queue.lua").DistributeOrders(assisters, sourceAssister, true, false)
 end
 
 do
@@ -665,6 +765,27 @@ do
         if table.empty(engineers) then
             if (GetFocusArmy() == GetCurrentCommandSourceArmy()) then
                 print("Unable to interrupt path finding")
+            end
+
+            return
+        end
+
+        -- Patrolling engineers reclaim from as far as their guard scan radius once their path is interrupted
+        local candidates = engineers
+        local candidateCount = TableGetn(candidates)
+        engineers = {}
+        local engineerCount = 0
+        for k = 1, candidateCount do
+            local engineer = candidates[k]
+            if not engineer:IsUnitState('Patrolling') then
+                engineerCount = engineerCount + 1
+                engineers[engineerCount] = engineer
+            end
+        end
+
+        if engineerCount == 0 then
+            if (GetFocusArmy() == GetCurrentCommandSourceArmy()) then
+                print("Unable to interrupt path finding of units on patrol or attack move")
             end
 
             return
@@ -1022,7 +1143,8 @@ Callbacks.CheatSpawnUnit = function(data)
             local unit = CreateUnitHPR(data.bpId, data.army, pos[1], pos[2], pos[3], 0, data.yaw, 0)
             local unitbp = __blueprints[data.bpId]
             if data.CreateTarmac and unit.CreateTarmac and unitbp.Display and unitbp.Display.Tarmacs then
-                unit:CreateTarmac(true, true, true, false, false)
+                ---@cast unit StructureUnit
+                unit:CreateTarmac(true, true, true)
             end
             if data.UnitIconCameraMode then
                 local size = math.max(

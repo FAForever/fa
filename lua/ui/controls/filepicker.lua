@@ -142,10 +142,11 @@ function IsFilenameInvalid(filename)
 end
 
 ---@class FilePicker : Group
+---@overload fun(parent: Control, fileType: SpecialFileType, onlyShowMine: any, selectAction: any, debugName: any): FilePicker
 FilePicker = ClassUI(Group) {
     ---@param self FilePicker
     ---@param parent Control
-    ---@param fileType filetype
+    ---@param fileType SpecialFileType
     ---@param onlyShowMine any
     ---@param selectAction any
     ---@param debugName any
@@ -217,7 +218,7 @@ FilePicker = ClassUI(Group) {
                         self._filelistObjects[index].baseColor = 'ff000000'
                     end
                     self._filelistObjects[index]:SetSolidColor(self._filelistObjects[index].baseColor)
-                    self._filelistObjects[index].Height:Set(20)
+                    LayoutHelpers.SetHeight(self._filelistObjects[index], 20)
                     self._filelistObjects[index].Width:Set(function() return self._filelist.Width() - 5 end)
                     self._filelistObjects[index].Depth:Set(function() return self._filelist.Depth() + 10 end)
                     self._filelistObjects[index].selected = false

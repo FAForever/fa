@@ -29,6 +29,7 @@ local NavDatastructures = import("/lua/sim/navdatastructures.lua")
 -- upvalue scope for performance
 local TableGetn = table.getn
 
+local MathMax = math.max
 local MathSqrt = math.sqrt
 
 -------------------------------------------------------------------------------
@@ -370,6 +371,9 @@ local function FindSections(grid, position, distance, cache)
     -- allows us to skip the square root
     local distanceSquared = distance * distance
 
+    -- proportion of the area of a tree
+    local thresholdAreaProportion = 0.05
+
     while current > 0 do
         local section = stack[current]
         current = current - 1
@@ -382,9 +386,11 @@ local function FindSections(grid, position, distance, cache)
                 -- flag the neighbor as seen
                 neighbor.HeapIdentifier = seenIdentifier
 
-                -- store the neighbor in the cache
-                cache[head] = neighbor
-                head = head + 1
+                -- store the neighbor in the cache, a small section only connects others and is no place to go to
+                if neighbor.Area > thresholdAreaProportion then
+                    cache[head] = neighbor
+                    head = head + 1
+                end
 
                 -- flag the neighbor as the next place to search
                 local neighborCenter = neighbor.Center
@@ -524,8 +530,8 @@ local function SectionsToPositions(grid, label, origin, destination, sections, c
         sectionLast = sectionNext
     end
 
-    -- add in the destination
-    local count = count - 1
+    -- add in the destination, which is the only position when the origin is in the same section
+    local count = MathMax(count - 1, 1)
     positions[count] = destination
 
     -- basic path smoothing
@@ -587,8 +593,8 @@ local function LeavesToPositions(grid, label, origin, destination, leaves, count
         leafLast = leafNext
     end
 
-    -- add in the destination
-    local count = count - 1
+    -- add in the destination, which is the only position when the origin is in the same leaf
+    local count = MathMax(count - 1, 1)
     positions[count] = destination
 
     return positions, count, distance
@@ -725,7 +731,12 @@ function DetailedPathTo(layer, origin, destination, thresholdLeafSize, multiplie
     local originLeaf = FindLeaf(grid, origin)                --[[@as NavLeaf]]
     local destinationLeaf = FindLeaf(grid, destination)      --[[@as NavLeaf]]
 
-    -- 0th iteration of search
+    -- 0th iteration of search, the origin comes last because it can be the destination too
+    destinationLeaf.HeapFrom = nil
+    destinationLeaf.HeapAcquiredCosts = 0
+    destinationLeaf.HeapTotalCosts = 0
+    destinationLeaf.HeapIdentifier = 0
+
     originLeaf.HeapFrom = nil
     originLeaf.HeapAcquiredCosts = 0
     originLeaf.HeapTotalCosts = DistanceToLeaf(originLeaf, destinationLeaf)
@@ -734,11 +745,6 @@ function DetailedPathTo(layer, origin, destination, thresholdLeafSize, multiplie
     -- start using the navigational heap
     PathToHeap:Clear()
     PathToHeap:Insert(originLeaf)
-
-    destinationLeaf.HeapFrom = nil
-    destinationLeaf.HeapAcquiredCosts = 0
-    destinationLeaf.HeapTotalCosts = 0
-    destinationLeaf.HeapIdentifier = 0
 
      -- search iterations
      while not PathToHeap:IsEmpty() do
@@ -805,7 +811,12 @@ function PathTo(layer, origin, destination)
     local originSection = FindSection(grid, origin)             --[[@as NavSection]]
     local destinationSection = FindSection(grid, destination)   --[[@as NavSection]]
 
-    -- 0th iteration of search
+    -- 0th iteration of search, the origin comes last because it can be the destination too
+    destinationSection.HeapFrom = nil
+    destinationSection.HeapAcquiredCosts = 0
+    destinationSection.HeapTotalCosts = 0
+    destinationSection.HeapIdentifier = 0
+
     originSection.HeapFrom = nil
     originSection.HeapAcquiredCosts = 0
     originSection.HeapTotalCosts = DistanceToSection(originSection, destinationSection)
@@ -814,11 +825,6 @@ function PathTo(layer, origin, destination)
     -- start using the navigational heap
     PathToHeap:Clear()
     PathToHeap:Insert(originSection)
-
-    destinationSection.HeapFrom = nil
-    destinationSection.HeapAcquiredCosts = 0
-    destinationSection.HeapTotalCosts = 0
-    destinationSection.HeapIdentifier = 0
 
     -- search iterations
     while not PathToHeap:IsEmpty() do
@@ -846,7 +852,7 @@ function PathTo(layer, origin, destination)
     end
 
     -- check if we found a path
-    if not destinationSection.HeapIdentifier == seenIdentifier then
+    if destinationSection.HeapIdentifier ~= seenIdentifier and destinationSection ~= originSection then
         return nil, 'SystemError'
     end
 
@@ -895,7 +901,12 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
     local originSection = FindSection(grid, origin)             --[[@as NavSection]]
     local destinationSection = FindSection(grid, destination)   --[[@as NavSection]]
 
-    -- 0th iteration of search
+    -- 0th iteration of search, the origin comes last because it can be the destination too
+    destinationSection.HeapFrom = nil
+    destinationSection.HeapAcquiredCosts = 0
+    destinationSection.HeapTotalCosts = 0
+    destinationSection.HeapIdentifier = 0
+
     originSection.HeapFrom = nil
     originSection.HeapAcquiredCosts = 0
     originSection.HeapTotalCosts = DistanceToSection(originSection, destinationSection)
@@ -904,11 +915,6 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
     -- start using the navigational heap
     PathToHeap:Clear()
     PathToHeap:Insert(originSection)
-
-    destinationSection.HeapFrom = nil
-    destinationSection.HeapAcquiredCosts = 0
-    destinationSection.HeapTotalCosts = 0
-    destinationSection.HeapIdentifier = 0
 
     local tHead = 1
     ---@type BrainPositionThreat[]
@@ -948,7 +954,7 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
     end
 
     -- check if we found a path
-    if not destinationSection.HeapFrom then
+    if not destinationSection.HeapFrom and destinationSection ~= originSection then
         return nil, 'TooMuchThreat', nil, threats, tHead - 1
     end
 
@@ -960,6 +966,51 @@ function PathToWithThreatThreshold(layer, origin, destination, aibrain, threatFu
 
     -- return all the goodies!!
     return positions, positionCount, distance, threats, tHead - 1
+end
+
+--- Retrieves the leaf at the given world coordinates.
+--- 
+--- Note that in no circumstances you should edit the table that is returned!
+---@param layer NavLayers
+---@param x number
+---@param z number
+---@return NavLeaf?
+---@return 'NotGenerated' | 'InvalidLayer' | 'OutsideMap' | 'Unpathable' | nil
+function GetLeafXZ(layer, x, z)
+    -- check if generated
+    if not NavGenerator.IsGenerated() then
+        return nil, 'NotGenerated'
+    end
+
+    -- check layer argument
+    local grid = FindGrid(layer)
+    if not grid then
+        return nil, 'InvalidLayer'
+    end
+
+    -- check position argument
+    local leaf = grid:FindLeafXZ(x, z)
+    if not leaf then
+        return nil, 'OutsideMap'
+    end
+
+    -- check if leaf is pathable
+    if leaf.Label == -1 then
+        return nil, 'Unpathable'
+    end
+
+    return leaf, nil
+end
+
+--- Retrieves the leaf at the given world position.
+--- 
+--- Note that in no circumstances you should edit the table that is returned!
+---@param layer NavLayers
+---@param position Vector
+---@return NavLeaf?
+---@return 'NotGenerated' | 'InvalidLayer' | 'OutsideMap' | 'Unpathable' | nil
+function GetLeaf(layer, position)
+    return GetLeafXZ(layer, position[1], position[3])
 end
 
 --- Returns a label that indicates to what sub-graph it belongs to. Unlike `GetTerrainLabel` this function will try to find the nearest valid neighbor
@@ -1105,11 +1156,20 @@ function GetPositionsInRadius(layer, position, distance, thresholdSize, cache)
     cache = cache or { }
 
     -- transform sections into positions
+    local seen = { }
     for k = 1, count do
         local sectionCenter = sections[k].Center
 
         -- see if the section exists in the layer/grid that we're interested in
-        if FindSection(grid, sectionCenter) then
+        local leaf = FindLeaf(grid, sectionCenter)
+        if FindSection(grid, sectionCenter) and not seen[leaf] then
+            seen[leaf] = true
+
+            -- an unpathable center passes too when it is next to a pathable leaf, use that leaf instead
+            if grid:FindLeafXZ(sectionCenter[1], sectionCenter[3]) ~= leaf then
+                sectionCenter = { leaf.px, GetSurfaceHeight(leaf.px, leaf.pz), leaf.pz }
+            end
+
             cache[head] = sectionCenter
             head = head + 1
         end
@@ -1256,6 +1316,11 @@ function DirectionsFrom(layer, origin, distance, threshold, cache)
     -- clear up remainder of the cache
     for k = head, TableGetn(cache) do
         cache[k] = nil
+    end
+
+    -- the section of the origin can be surrounded by unpathable terrain
+    if head == 1 then
+        return nil, 'NoResults'
     end
 
     return cache, head - 1

@@ -83,7 +83,7 @@ function FindBuildingSkirts(cx, cz, skirtSize, cx1, cz1, cx2, cz2)
         local sx, sz = 0.5 * blueprint.Physics.SkirtSizeX, 0.5 * blueprint.Physics.SkirtSizeZ
         cx1[k] = px - sx
         cz1[k] = pz - sz
-        cx2[k] = px + sz
+        cx2[k] = px + sx
         cz2[k] = pz + sz
         buildingSkirtCount = buildingSkirtCount + 1
     end

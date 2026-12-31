@@ -5,6 +5,8 @@
 -- *              using their IDs, CATEGORIES, TECH labels, FACTION affinity, etc.
 -- ==========================================================================================
 
+local BlueprintUtils = import("/lua/shared/blueprintutils.lua")
+
 -- Holds info about a blueprint that is being loaded
 local bpInfo = { ID = nil , Source = nil, Note = ''}
 local bpIndex = 1
@@ -493,15 +495,9 @@ end
 -- Get specs for a weapon with projectiles
 function GetWeaponProjectile(bp, weapon)
 
-    -- note we cannot use global __blueprints variable here because it is created on SIM side 
-    -- when the game is being loaded so we using local blueprints variable created in this file
-    local split = 1
-    local projPhysics = blueprints[weapon.ProjectileId].Physics
-    while projPhysics do
-        split = split * (projPhysics.Fragments or 1)
-        projPhysics = blueprints[projPhysics.FragmentId].Physics
-    end
-    weapon.Multi = split
+    -- note we cannot use global __blueprints variable here because it is created on SIM side
+    -- when the game is being loaded so we use the projectiles cached in this file
+    weapon.Multi = BlueprintUtils.GetProjectileFragmentMultiplier(weapon.ProjectileId, projectiles.All)
 
     -- NOTE that weapon.ProjectilesPerOnFire is not used at all in FA game
     if weapon.MuzzleSalvoSize > 1 then
@@ -574,6 +570,10 @@ end
 
 -- Gets specs for a weapon
 function GetWeaponSpecs(bp, weapon)
+    -- same firing cycle as the unit view, see `BlueprintUtils.GetWeaponFiringCycle`. The unit view
+    -- shows no DPS for manual fire weapons, such as strategic missile launchers, so those are
+    -- limited by how fast the unit builds their missiles instead
+    local dps = BlueprintUtils.GetWeaponDPS(weapon, projectiles.All, weapon.ManualFire and bp or nil)
     weapon = GetWeaponDefaults(bp, weapon)
 
     if weapon.DoTPulses then
@@ -586,10 +586,13 @@ function GetWeaponSpecs(bp, weapon)
         weapon = GetWeaponProjectile(bp, weapon)
     end
 
+    -- rounded like the unit view, halves to even
+    weapon.DPS = MATH_IRound(dps)
+
     return weapon
 end
 
--- Gets weapons stats in given blueprint, more accurate than in-game unitviewDetails.lua
+-- Gets weapons stats in given blueprint, with the same DPS as the in-game unit view
 function GetWeaponsStats(bp)
     local weapons = {}
 
@@ -707,11 +710,11 @@ function GetUnitsCategories(bp, showAll)
             end
             -- Ensures name of enhancements are nicely formatted
             if cached.Enhancements[category] then
-                category = 'UPGRADE ' .. StringSplitCamel(category)
+                category = 'UPGRADE ' .. string.splitCamelCase(category)
             end
             if not CategoriesHidden[category] and
-               not StringStarts(category, 'BUILTBY') and
-               not StringStarts(category, 'DUMMY') then
+               not string.startsWith(category, 'BUILTBY') and
+               not string.startsWith(category, 'DUMMY') then
                 -- Ensures all categories have the same case
                 ret[string.upper(category)] = true
             end
@@ -1056,7 +1059,7 @@ local function CacheEnhancement(key, bp, name, enh)
     enh.Key = key
     enh.Faction = bp.Faction
     enh.Source = bp.Source
-    enh.SourceID = StringExtract(bp.Source, '/', '_unit.bp', true)
+    enh.SourceID = string.extractBetween(bp.Source, '/', '_unit.bp', true)
 
     enh.Name = enh.Name or name
     enh.Type = 'UPGRADE'
@@ -1154,7 +1157,7 @@ local function CacheUnit(bp)
             -- and other enhancements have different stats and icons
             -- depending on faction or whether they are for ACU or SCU
             -- so store each enhancement with unique key:
-            local id = StringExtract(bp.Source, '/', '_unit.bp', true)
+            local id = string.extractBetween(bp.Source, '/', '_unit.bp', true)
             local key = bp.Faction ..'_' .. id .. '_' .. name
 
             CacheEnhancement(key, bp, name, enh)
@@ -1245,7 +1248,7 @@ function GetBlueprints(activeMods, skipGameFiles, taskNotifier)
 
         -- Loading units second so that they can use projectiles
         dir = {'/units'}
-        bps = LoadBlueprints('*_unit.bp', dir, activeMods, skipGameFiles, true, true, taskNotifier)
+        bps = LoadBlueprints('*_unit.bp', dir, activeMods, skipGameFiles, true, true, taskNotifier, projectiles.All)
         for _, bp in bps.Unit do
             if not string.find(bp.Source,'proj_') then
                 CacheUnit(bp)

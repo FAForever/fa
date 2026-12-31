@@ -29,6 +29,7 @@ local DebugWeaponComponent = import("/lua/sim/weapons/components/debugweaponcomp
 ---@field CollideFriendly boolean       # weaponBlueprint.CollideFriendly or false
 ---@field DoTTime number                # weaponBlueprint.DoTTime
 ---@field DoTPulses number              # weaponBlueprint.DoTPulses
+---@field DoTDelayFirstPulse boolean      # weaponBlueprint.DoTDelayFirstPulse
 ---@field MetaImpactAmount any          # weaponBlueprint.MetaImpactAmount
 ---@field MetaImpactRadius any          # weaponBlueprint.MetaImpactRadius
 ---@field ArtilleryShieldBlocks boolean # weaponBlueprint.ArtilleryShieldBlocks
@@ -55,7 +56,7 @@ local function ParsePriorities()
             end
             for _, priority in priorities do
                 if not finalPriorities[priority] then
-                    if StringFind(priority, '%(', 1, true) then
+                    if StringFind(priority, '(', 1, true) then
                         finalPriorities[priority] = ParseEntityCategoryProperly(priority)
                     else
                         finalPriorities[priority] = ParseEntityCategory(priority)
@@ -71,6 +72,7 @@ local WeaponMethods = moho.weapon_methods
 
 ---@class Weapon : moho.weapon_methods, InternalObject, DebugWeaponComponent
 ---@field AimControl? moho.AimManipulator
+---@field AimControlEnabled? boolean # last value passed to `AimManipulatorSetEnabled`, as the aim controller can not be queried for it
 ---@field AimLeft? moho.AimManipulator
 ---@field AimRight? moho.AimManipulator
 ---@field Army Army
@@ -93,6 +95,7 @@ local WeaponMethods = moho.weapon_methods
 ---@field unit Unit
 ---@field MaxRadius? number
 ---@field MinRadius? number
+---@field RangeHidden? boolean # True while the engine's maximum radius is 0 because the upgrade that enables the weapon is missing
 ---@field onTransport boolean # True if the parent unit has been loaded on to a transport unit.
 Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
 
@@ -304,6 +307,7 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
     ---@param self Weapon
     ---@param enabled boolean
     AimManipulatorSetEnabled = function(self, enabled)
+        self.AimControlEnabled = enabled
         local aimControl = self.AimControl
         if aimControl then
             aimControl:SetEnabled(enabled)
@@ -490,6 +494,7 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
             CollideFriendly = weaponBlueprint.CollideFriendly or false,
             DoTTime = weaponBlueprint.DoTTime,
             DoTPulses = weaponBlueprint.DoTPulses,
+            DoTDelayFirstPulse = weaponBlueprint.DoTDelayFirstPulse,
             MetaImpactAmount = weaponBlueprint.MetaImpactAmount,
             MetaImpactRadius = weaponBlueprint.MetaImpactRadius,
             ArtilleryShieldBlocks = weaponBlueprint.ArtilleryShieldBlocks,
@@ -539,9 +544,12 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
 
     ---@param self Weapon
     ---@param bone Bone
-    ---@return Projectile
+    ---@return Projectile? # nil when the weapon has no projectile blueprint (the engine does an instant hit instead)
     CreateProjectileForWeapon = function(self, bone)
         local proj = self:CreateProjectile(bone)
+        if not proj then
+            return nil
+        end
 
         -- used for the retargeting feature
         proj.CreatedByWeapon = self
@@ -553,16 +561,24 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
         end
 
         local damageTable = self:GetDamageTable()
-        if proj and not proj:BeenDestroyed() then
+        if not proj:BeenDestroyed() then
             proj:PassMetaDamage(damageTable)
             local bp = self.Blueprint
 
             if bp.NukeOuterRingDamage and bp.NukeOuterRingRadius and bp.NukeOuterRingTicks and bp.NukeOuterRingTotalTime and
                 bp.NukeInnerRingDamage and bp.NukeInnerRingRadius and bp.NukeInnerRingTicks and bp.NukeInnerRingTotalTime then
                 proj.InnerRing = NukeDamage()
-                proj.InnerRing:OnCreate(bp.NukeInnerRingDamage, bp.NukeInnerRingRadius, bp.NukeInnerRingTicks, bp.NukeInnerRingTotalTime)
+                proj.InnerRing:OnCreate(bp.NukeInnerRingDamage + self.DamageMod,
+                    bp.NukeInnerRingRadius + self.DamageRadiusMod,
+                    bp.NukeInnerRingTicks,
+                    bp.NukeInnerRingTotalTime
+                )
                 proj.OuterRing = NukeDamage()
-                proj.OuterRing:OnCreate(bp.NukeOuterRingDamage, bp.NukeOuterRingRadius, bp.NukeOuterRingTicks, bp.NukeOuterRingTotalTime)
+                proj.OuterRing:OnCreate(bp.NukeOuterRingDamage + self.DamageMod,
+                    bp.NukeOuterRingRadius + self.DamageRadiusMod,
+                    bp.NukeOuterRingTicks,
+                    bp.NukeOuterRingTotalTime
+                )
 
                 -- Need to store these three for later, in case the missile lands after the launcher dies
                 proj.Launcher = self.unit
@@ -760,33 +776,32 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
         return self.onTransport
     end,
 
-    --- This is the function to set a weapon enabled.
-    --- If the weapon is enhabled by an enhancement, this will check to see if the unit has the
-    --- enhancement before allowing it to try to be enabled or disabled.
+    --- Enables or disables the weapon. A weapon whose `EnabledByEnhancement` upgrade is missing can't be enabled,
+    --- and disabling it hides its range ring until it is enabled with the upgrade
     ---@param self Weapon
     ---@param enable boolean
     SetWeaponEnabled = function(self, enable)
-        if not IsDestroyed(self) then
-            if not enable then
-                self:SetEnabled(enable)
-                return
-            end
-            local enabledByEnh = self.Blueprint.EnabledByEnhancement
-            if enabledByEnh then
-                local enhancements = SimUnitEnhancements[self.unit.EntityId]
-                if enhancements then
-                    for _, enh in enhancements do
-                        if enh == enabledByEnh then
-                            self:SetEnabled(enable)
-                            return
-                        end
-                    end
-                end
-                -- enhancement needed, but doesn't have it; don't allow weapon to be enabled
-                return
-            end
-            self:SetEnabled(enable)
+        if IsDestroyed(self) then
+            return
         end
+
+        local enhancement = self.Blueprint.EnabledByEnhancement
+        if enhancement and not self.unit:HasEnhancement(enhancement) then
+            if not enable then
+                -- The engine also draws the rings of disabled weapons. Keep the minimum radius: the inner ring uses the
+                -- lowest one of all weapons with the same `RangeCategory`, so 0 would hide the ring of an installed upgrade
+                self.RangeHidden = true
+                WeaponMethods.ChangeMaxRadius(self, 0)
+                self:SetEnabled(enable)
+            end
+            return
+        end
+
+        if self.RangeHidden then
+            self.RangeHidden = false
+            WeaponMethods.ChangeMaxRadius(self, self:GetMaxRadius())
+        end
+        self:SetEnabled(enable)
     end,
 
     ---@param self Weapon
@@ -834,8 +849,10 @@ Weapon = ClassWeapon(WeaponMethods, DebugWeaponComponent) {
     ---@param self Weapon
     ---@param radius number
     ChangeMaxRadius = function(self, radius)
-        WeaponMethods.ChangeMaxRadius(self, radius)
         self.MaxRadius = radius
+        if not self.RangeHidden then
+            WeaponMethods.ChangeMaxRadius(self, radius)
+        end
     end,
 
     ---@param self Weapon

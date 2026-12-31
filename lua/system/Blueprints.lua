@@ -77,6 +77,12 @@ local loadersPerBpId = {}
 local trackDependencies
 local reloadingBlueprint
 
+--- The projectiles of the last load, for the threat values and weapon stats of units that are
+--- reloaded without their projectiles. A new table each load, so that the tables of a load are
+--- never changed by a later one
+---@type table<string, ProjectileBlueprint>
+local loadedProjectiles
+
 doscript("/lua/system/blueprints-ai.lua")
 doscript("/lua/system/blueprints-lod.lua")
 doscript("/lua/system/blueprints-projectiles.lua")
@@ -125,8 +131,9 @@ end
 ---@return PreGameData?
 local function LoadPreGameData()
     -- load in the prefs file
-    local file = DiskFindFiles("/preferences", "Game.prefs")[1]
-    if not file then
+    -- don't search for it: `DiskFindFiles` also finds copies in subfolders
+    local file = "/preferences/Game.prefs"
+    if not DiskGetFileInfo(file) then
         WARN('Blueprints.lua - Preferences file is not found. Skipping pre game data.')
         return nil
     end
@@ -263,6 +270,7 @@ local function NewSafeEnv()
         reprs = reprs,
         reprsl = reprsl,
         repru = repru,
+        reprdiff = reprdiff,
 
         -- utility functions
         iscallable = iscallable,
@@ -420,7 +428,7 @@ local function StoreBlueprint(group, bp)
     local source
     local loadOrderTable = loadersPerBpId[id]
     local n
-    local orderNumber
+    local curSourceLoadOrderIndex
     if trackDependencies then
         source = GetSource()
         if not loadOrderTable then
@@ -436,11 +444,13 @@ local function StoreBlueprint(group, bp)
         -- prevent recursion
         reloadingBlueprint = false
         -- when we're reloading a single bp file, reload the precursor bps
-        orderNumber = loadOrderTable[source]
-        for i = 1, orderNumber - 1 do
-            local file = loadOrderTable[i]
-            LOG('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependency from ' .. file)
-            safecall('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependency from ' .. file, doscript, file)
+        curSourceLoadOrderIndex = loadOrderTable[source]
+        if curSourceLoadOrderIndex then
+            for i = 1, curSourceLoadOrderIndex - 1 do
+                local file = loadOrderTable[i]
+                LOG('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependency from ' .. file)
+                safecall('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependency from ' .. file, doscript, file)
+            end
         end
         reloadingBlueprint = true
         LOG('Blueprints Reloading: storing ' .. tostring(id) .. ' changes from ' .. source)
@@ -458,11 +468,13 @@ local function StoreBlueprint(group, bp)
         -- prevent recursion
         reloadingBlueprint = false
         -- when we're reloading a single bp file, reload the dependent bps
-        n = TableGetn(loadOrderTable)
-        for i = loadOrderTable[source] + 1, n do
-            local file = loadOrderTable[i]
-            LOG('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependent from ' .. file)
-            safecall('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependent from ' .. file, doscript, file)
+        if curSourceLoadOrderIndex then
+            n = TableGetn(loadOrderTable)
+            for i = curSourceLoadOrderIndex + 1, n do
+                local file = loadOrderTable[i]
+                LOG('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependent from ' .. file)
+                safecall('Blueprints Reloading: reloading ' .. tostring(id) .. ' dependent from ' .. file, doscript, file)
+            end
         end
         reloadingBlueprint = true
     end
@@ -687,19 +699,26 @@ function BeamBlueprint(bp)
 end
 
 function ExtractAllMeshBlueprints()
+    -- a blueprint can refer to the mesh of another one: all of them have to exist before we derive others from them
     for _, bp in original_blueprints.Unit do
         ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Prop do
+        ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Projectile do
+        ExtractMeshBlueprint(bp)
+    end
+
+    for _, bp in original_blueprints.Unit do
         ExtractWreckageBlueprint(bp)
         ExtractBuildMeshBlueprint(bp)
     end
 
     for _, bp in original_blueprints.Prop do
-        ExtractMeshBlueprint(bp)
         ExtractWreckageBlueprint(bp)
-    end
-
-    for _, bp in original_blueprints.Projectile do
-        ExtractMeshBlueprint(bp)
     end
 end
 
@@ -934,6 +953,7 @@ function PreModBlueprints(all_bps)
                 local insertPos = bpWeapon.AddIndex
                 MergeWeaponByLabel(bp, mergeLabel, insertPos, bpWeapon)
             end
+            bp.ModWeapon = nil
         end
 
         BlueprintLoaderUpdateProgress()
@@ -1001,33 +1021,50 @@ function MergeWeaponByLabel(baseBp, label, insertPos, newBp)
         return
     end
 
+    local firstDummyIndex
+    local merged = false
     for i, w in weaponTable do
         if w.Label == label then
             weaponTable[i] = BlueprintMerged(w, newBp)
-            return
+            merged = true
         end
+        if w.DummyWeapon then
+            firstDummyIndex = i
+        end
+    end
+    if merged then
+        return
     end
 
+    local finalInsertIndex = firstDummyIndex or TableGetn(weaponTable) + 1
     if insertPos then
-        local size = table.getn(weaponTable)
-        if insertPos > size + 1 then
-            WARN("Tried to insert a weapon bp in a position beyond the end of the Weapon array! Inserting at the end instead.")
-            TableInsert(weaponTable, newBp)
+        if firstDummyIndex and insertPos > firstDummyIndex then
+            WARN(string.format("Tried to insert weapon with label `%s` for unit %s at a position %d beyond the first dummy weapon of the Weapon array! Inserting before the dummy weapon at: %d"
+                , tostring(newBp.Label)
+                , baseBp.BlueprintId
+                , insertPos
+                , firstDummyIndex
+            ))
+        elseif insertPos > finalInsertIndex then
+            WARN(string.format("Tried to insert weapon with label `%s` for unit %s at a position %d beyond the end of the Weapon array! Inserting at the end instead."
+                , tostring(newBp.Label)
+                , baseBp.BlueprintId
+                , insertPos
+            ))
         else
-            TableInsert(weaponTable, insertPos, newBp)
+            finalInsertIndex = insertPos
         end
-    else
-        TableInsert(weaponTable, newBp)
     end
+    TableInsert(weaponTable, finalInsertIndex, newBp)
 end
 
 --#endregion
 
 local NewDummies = {}
 
-local function GetFoot(bp, axe) return math.ceil(bp.Footprint and bp.Footprint[axe] or bp[axe] or 1) end
-local function GetSkirt(bp, axe) return math.max((bp.Physics and bp.Physics['Skirt'..axe] or 1), GetFoot(bp, axe)) end
-local function GetOffset(bp, axe) return (bp.Physics and bp.Physics['SkirtOffset'..axe] or 0) end
+local function GetFoot(bp, axis) return math.ceil(bp.Footprint and bp.Footprint[axis] or bp[axis] or 1) end
+local function GetSkirt(bp, axis) return math.max((bp.Physics and bp.Physics['Skirt'..axis] or 1), GetFoot(bp, axis)) end
+local function GetOffset(bp, axis) return (bp.Physics and bp.Physics['SkirtOffset'..axis] or 0) end
 
 local function ReduceFoot(val)
     local modded = math.mod(val, 2)
@@ -1100,7 +1137,9 @@ end
 
 
 ---@param all_bps BlueprintsTable
-function PostModBlueprints(all_bps)
+---@param all_bps BlueprintsTable
+---@param projectiles? table<string, ProjectileBlueprint> # projectiles that units may use but that this load doesn't include; defaults to the projectiles of the last load
+function PostModBlueprints(all_bps, projectiles)
     -- Brute51: Modified code for ship wrecks and added code for SCU presets.
     -- removed the pairs() function call in the for loops for better efficiency and because it is not necessary.
     local preset_bps = {}
@@ -1143,9 +1182,21 @@ function PostModBlueprints(all_bps)
     FindCustomStrategicIcons(all_bps)
     BlueprintLoaderUpdateProgress()
 
+    -- a reload or a partial load only has some blueprints, so also look up the projectiles that
+    -- the caller passes or that were loaded before, with the projectiles of this load first
+    local lookup = {}
+    for id, projectile in projectiles or loadedProjectiles or {} do
+        lookup[id] = projectile
+    end
+    for id, projectile in all_bps.Projectile do
+        lookup[id] = projectile
+    end
+    projectiles = lookup
+    loadedProjectiles = lookup
+
     -- dynamically compute the unit threat values that are used by the AI to make sense
     -- of a units capabilities
-    SetThreatValuesOfUnits(all_bps.Unit)
+    SetThreatValuesOfUnits(all_bps.Unit, projectiles)
     BlueprintLoaderUpdateProgress()
 
     ProcessWeapons(all_bps, all_bps.Unit)
@@ -1157,7 +1208,7 @@ function PostModBlueprints(all_bps)
 
     -- post process units and projectiles for easier access to information and sanitizing some fields
     PostProcessProjectiles(all_bps.Projectile)
-    PostProcessUnits(all_bps, all_bps.Unit)
+    PostProcessUnits(all_bps, all_bps.Unit, projectiles)
     PostProcessProps(all_bps.Prop)
 end
 
@@ -1173,7 +1224,8 @@ end
 ---@param skipExtraction? boolean    skip extraction of meshes
 ---@param skipRegistration? boolean  skip registration of blueprints
 ---@param taskNotifier? TaskNotifier notifier that is updating UI when loading blueprints
-function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtraction, skipRegistration, taskNotifier)
+---@param projectiles? table<string, ProjectileBlueprint> projectiles that the loaded units may use but that this load doesn't include, for their threat values and weapon stats. Pass it when loading units without their projectiles, or mods without the game files; defaults to the projectiles of the last load
+function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtraction, skipRegistration, taskNotifier, projectiles)
     local task = 'Blueprints Loading... '
     local progress = nil
     local total = nil
@@ -1262,7 +1314,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     PreModBlueprints(original_blueprints)
     ModBlueprints(original_blueprints)
     RunModBlueprintFunctions(original_blueprints)
-    PostModBlueprints(original_blueprints)
+    PostModBlueprints(original_blueprints, projectiles)
 
     stats.UnitsTotal = table.getsize(original_blueprints.Unit)
     stats.UnitsPreset = stats.UnitsTotal - stats.UnitsOrg - stats.UnitsMod

@@ -39,8 +39,8 @@ UnitBlueprint{
         AnimationDeath = {
             {
                 Animation = "/units/xsb0304/xsb0304_ADeath.sca",
-                AnimationRateMax = 1,
-                AnimationRateMin = 1,
+                AnimationRateMax = 2.7,
+                AnimationRateMin = 2.7,
                 Weight = 1,
             },
         },
@@ -127,6 +127,14 @@ UnitBlueprint{
     LifeBarOffset = 2.65,
     LifeBarSize = 5.5,
     Physics = {
+        BuildOnLayerCaps = {
+            LAYER_Air = false,
+            LAYER_Land = true,
+            LAYER_Orbit = false,
+            LAYER_Seabed = false,
+            LAYER_Sub = false,
+            LAYER_Water = false,
+        },
         DragCoefficient = 0.2,
         FlattenSkirt = true,
         MeshExtentsX = 7.5,

@@ -33,7 +33,7 @@
 ---@alias UnitId BlueprintId
 
 
--- read more here: https://wiki.faforever.com/en/Blueprints
+-- read more here: https://wiki.faforever.com/Development/Modding/Blueprints
 
 ---@class UnitBlueprint: EntityBlueprint
 --- Table keyed with a `ScriptTask`'s `TaskName` that determines the properties of the order button for that ability.
@@ -100,7 +100,8 @@
 ---@field Physics UnitBlueprintPhysics
 ---@field Transport? UnitBlueprintTransport
 ---@field Veteran? UnitBlueprintVeterancy
----@field Weapon? WeaponBlueprint[]
+--- The weapon in the first index controls unit AI. Weapons with `DummyWeapon = true` must be at the end of the table.
+---@field Weapon? WeaponBlueprint[] 
 ---@field ModWeapon? WeaponBlueprint[] # Used during blueprint loading to mod `Weapon` table
 ---@field Wreckage? UnitBlueprintWreckage
 ---
@@ -240,6 +241,20 @@
 ---@field LiftFactor number
 --- maximum airspeed
 ---@field MaxAirspeed number
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- RandomElevationDeltaMaxAbsolute`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `2.5` for this field and `0.05` for the relative one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to `0` instead.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+---
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
+---@field RandomElevationDeltaMaxAbsolute? number
 --- minimum combat airspeed
 ---@field MinAirspeed? number
 --- time to predict ahead for moving targets
@@ -250,6 +265,40 @@
 ---@field RandomMaxChangeCombatStateTime? number
 --- random min time to switch combat state in seconds for winged aircraft. Defaults to 3
 ---@field RandomMinChangeCombatStateTime? number
+--- Sets random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation)
+--- to be between `elevation +/- elevation * RandomElevationDeltaMaxRelative`. `0` disables the variation.
+---
+--- If [`UnitBlueprintAir.RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute) is also defined,
+--- the smaller of the two deltas is used. If only one of them is defined, only that one is used.
+--- If neither is defined, both use their defaults: `0.05` for this field and `2.5` for the absolute one.
+--- `TRANSPORTATION` units that aren't `GROUNDATTACK` default to no variation instead.
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- Replaced in blueprint postprocessing by [`UnitBlueprintAir.RandomElevationMin`](lua://UnitBlueprintAir.RandomElevationMin)
+---@see UnitBlueprintAir.RandomElevationMin
+--- and [`UnitBlueprintAir.RandomElevationMaxRise`](lua://UnitBlueprintAir.RandomElevationMaxRise)
+---@see UnitBlueprintAir.RandomElevationMaxRise
+---@field RandomElevationDeltaMaxRelative? number
+--- Lower bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMaxRise` is set, neither is used
+---@field RandomElevationMin? number
+--- Distance to upper bound for random variation of [`UnitBlueprintPhysics.Elevation`](lua://UnitBlueprintPhysics.Elevation).
+---@see UnitBlueprintPhysics.Elevation
+---
+--- Calculated in blueprint postprocessing from [`RandomElevationDeltaMaxRelative`](lua://UnitBlueprintAir.RandomElevationDeltaMaxRelative)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxRelative
+--- and [`RandomElevationDeltaMaxAbsolute`](lua://UnitBlueprintAir.RandomElevationDeltaMaxAbsolute)
+---@see UnitBlueprintAir.RandomElevationDeltaMaxAbsolute
+---
+--- If only one of this and `RandomElevationMin` is set, neither is used
+---@field RandomElevationMaxRise? number
 --- distance from target at which to start turning to align with it
 ---@field StartTurnDistance number
 --- Length of time in seconds allowed for sustained turn before we re-try a different approach. Defaults to 10
@@ -262,6 +311,9 @@
 ---@field TurnSpeed? number
 --- if the unit uses wings for forward flight
 ---@field Winged? boolean
+--- if the unit gives vision after it dies and before it impacts the ground or water
+--- Defaults to true for `SCOUT` category air units
+---@field EnableVisionWhileFalling? boolean
 
 
 ---@class UnitBlueprintAdjacency
@@ -462,6 +514,19 @@
 --- If this shield is one that unequivocally protects all attached units.
 --- Should not be defined with `AntiArtilleryShield`, `PersonalBubble`, or `PersonalShield`.
 ---@field TransportShield? boolean
+--- How much HP/s is restored per unit of buildpower assisting the shield. 
+--- Overrides `RegenAssistMult` during blueprint loading.
+---@field RegenPerBuildRate? number
+--- The energy cost per second per unit of buildpower assisting the shield.
+--- Must be present alongside `AssistCostMassPerBuildRate` to have an effect.
+--- If both shield and unit HP are damaged, the costs/effects are split equally between HP repair cost
+--- and shield assist cost.
+---@field AssistCostEnergyPerBuildRate? number
+--- The mass cost per second per unit of buildpower assisting the shield.
+--- Must be present alongside `AssistCostEnergyPerBuildRate` to have an effect.
+--- If both shield and unit HP are damaged, the costs/effects are split equally between HP repair cost
+--- and shield assist cost.
+---@field AssistCostMassPerBuildRate? number
 
 ---@class UnitBlueprintBlinkingLightsData
 ---@field BLBone Bone
@@ -791,7 +856,7 @@
 ---@field TeleportMassMod? number
 --- Multiplied by the resulting total energy cost of the teleport to get its required time.
 --- Treated as `0.01` when absent.
----@see TeleportDelay For an additional flat delay that also delays teleport FX showing at the destination.
+---@see UnitBlueprintGeneral.TeleportDelay # For an additional flat delay that also delays teleport FX showing at the destination
 ---@field TeleportTimeMod? number
 --- Whether to use the new distance-based teleport cost calculation method, or revert to the old unit cost based method.
 ---@field UseVariableTeleportCosts? boolean
@@ -806,6 +871,7 @@
 ---@field SelectionMeshScaleY? number
 ---@field SelectionMeshScaleZ? number
 ---@field UniformScale? number
+---@field UISelection? SoundHandle
 
 ---@class UnitBlueprintEnhancements : table<Enhancement, UnitBlueprintEnhancement>
 ---@field Slots table<EnhancementSlot, {name: UnlocalizedString, x: number, y: number}>
@@ -826,7 +892,7 @@
 ---@field Enhancements Enhancement[]
 ---@field BaseBlueprintId UnitId
 
----@class UnitBlueprintEnhancement
+---@class UnitBlueprintEnhancement : UnitBlueprintDefenseShield
 --- Cost of the enhancement in energy
 ---@field BuildCostEnergy number
 --- Cost of the enhancement in mass
@@ -855,6 +921,8 @@
 ---@field ZephyrDamageMod number
 --- New Max Radius of the unit
 ---@field NewMaxRadius number
+--- Muzzle bone the gun fires from once the enhancement shows a different barrel
+---@field NewMuzzleBone? Bone
 --- New Rate of Fire of the unit. This is How fast the Gun shoots
 ---@field NewRateOfFire number
 --- New Damage Radius of the unit
@@ -974,13 +1042,14 @@
 --- if the unit always self-destructs immediately, skipping any countdown sequence
 ---@field InstantDeathOnSelfDestruct? boolean
 ---@field OrderOverrides table<CommandCap, OrderInfo>
---- indicates unit has it's own avatar button in the quick select interface,
---- and it's sorting priority
----@field QuickSelectPriority integer
+--- When positive, the unit gets its own avatar button in the quick select interface. `GetArmyAvatars`
+--- lists it, sorted by ascending value, and `GetIdleEngineers` leaves it out. Only the ACUs set it, to 1
+---@see GetArmyAvatars # Returns the units with a positive priority
+---@field QuickSelectPriority? integer
 --- how long to wait before rolling the unit off the factory
 ---@field RolloffDelay? number
---- Determines if a unit will be selected in a drag selection, only the highest priority units will
---- get selected (1 is highest).
+--- Determines if a unit will be selected in a box selection without shift: only the highest priority units will
+--- get selected (1 is highest). Box selection with shift ignores it. See `categories.SELECTABLE`
 ---@field SelectionPriority integer
 ---@field TarmacDecal? any unused
 ---@field TarmacGlowDecal? any unused
@@ -989,7 +1058,7 @@
 --- Extra time taken to teleport before other teleport time calculations. Defaults to 0 seconds.
 --- If `UseVariableTeleportCosts` is false, then this also delays teleport FX appearing at the destination.
 --- If `UseVariableTeleportCosts` is true, then destination FX appear after 0.4x the total teleport time.
----@see TeleportTimeMod For an energy-scaling teleport time that does not delay teleport FX at the destination.
+---@see UnitBlueprintEconomy.TeleportTimeMod # For an energy-scaling teleport time that does not delay teleport FX at the destination
 ---@field TeleportDelay? number
 --- if present, adds a flat energy cost to the "teleport" ability. Defaults to 150000 energy. Only applies when `UseVariableTeleportCosts` is true.
 ---@field TeleportFlatEnergyCost? number
@@ -1079,11 +1148,11 @@
 ---@field SpoofRadius { Max: number, Min: number }
 --- used by XSL0101 (Selen) to define how it needs to sit still while its cloak is enabled for it to work
 ---@field StealthWaitTime? number
---- how far the unit can see above water and land
+--- how far the unit can see above water and land. Defaults to 10
 ---@field VisionRadius number
 --- used by XSA0101 (Seraphim T1 air scout) to set its vision radius when it crashes
 ---@field VisionRadiusOnDeath? number
---- how far the unit can see underwater
+--- how far the unit can see underwater. Defaults to 10
 ---@field WaterVisionRadius number
 
 ---@class UnitBlueprintInterface
@@ -1116,10 +1185,11 @@
 ---@field ComputeRollOffPoint? boolean
 ---@field DragCoefficient number unused
 --- preferred height above (negative for below) land or water surface
+---@see UnitBlueprintAir.RandomElevationMin # Randomized air unit elevation lower bound
+---@see UnitBlueprintAir.RandomElevationMaxRise # Randomized air unit elevation distance to upper bound
 ---@field Elevation number
 --- if true, terrain under building's skirt will be flattened
 ---@field FlattenSkirt boolean
----@field Footprint FootprintBlueprint
 --- unit fuels up at this rate per second. Required for air staging to undock automatically.
 ---@field FuelRechargeRate number
 --- unit has fuel for this number of seconds. Required for air staging to undock automatically.
@@ -1154,7 +1224,9 @@
 --- Used by some build animations to scale their effects
 ---@field MeshExtentsZ number
 ---@field MinSpeedPercent number
---- method of locomotion
+--- method of locomotion.
+---
+--- Set by engine to `RULEUMT_None` if MaxSpeed = 0.
 ---@field MotionType UnitMotionType
 --- The occupy rectangles of the unit that will override the footprint. Every 4 numbers in the
 --- array define a occupation rectangle for the override (offsetX, offsetZ, sizeX, sizeZ).
@@ -1182,9 +1254,9 @@
 ---@field SkirtOffsetX number
 --- offset of top edge of skirt from left edge of footprint
 ---@field SkirtOffsetZ number
---- unit construction pad Size X for building
+--- unit construction pad Size X for building. Must be at least as large as the unit's footprint.
 ---@field SkirtSizeX number
---- unit construction pad Size Z for building
+--- unit construction pad Size Z for building. Must be at least as large as the unit's footprint.
 ---@field SkirtSizeZ number
 --- Stands upright regardless of terrain
 ---@field StandUpright boolean

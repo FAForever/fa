@@ -5,6 +5,7 @@ local MarkerUtils = import("/lua/sim/markerutilities.lua")
 -- upvalue scope for performance
 local Random = Random
 local IsDestroyed = IsDestroyed
+local WaitTicks = WaitTicks
 
 local TableGetn = table.getn
 local TableEmpty = table.empty
@@ -51,8 +52,14 @@ AIPlatoonAdaptiveSilo = Class(AIPlatoon) {
                 end
             end
 
+            local unit = units[1]
+            -- the last unit can leave the platoon in the tick in which the state starts
+            if not unit then
+                return
+            end
+
             -- determine unit type
-            local categoriesHashed = units[1].Blueprint.CategoriesHash
+            local categoriesHashed = unit.Blueprint.CategoriesHash
             for k, category in UnitTypeOrder do
                 if categoriesHashed[category] then
                     self.BuilderType = category
@@ -196,7 +203,7 @@ AIPlatoonAdaptiveSilo = Class(AIPlatoon) {
                                 self:ChangeState(self.Idling)
                             end
                         end
-                        coroutine.yield(1)
+                        WaitTicks(1)
                     end
                 end
                 if target then
@@ -274,7 +281,7 @@ AssignToUnitsMachine = function(data, platoon, units)
                 silo.terraincallbackset = true
             end
             silo:SetAutoMode(true)
-            IssueClearCommands({silo})
+            IssueToUnitClearCommands(silo)
         end
 
         -- TODO: to be removed until we have a better system to populate the platoons

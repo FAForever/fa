@@ -9,11 +9,11 @@ nav_order: 3
 
 In this repository we can deploy to three different environments:
 
-- `deploy/faf` - the `FAF` game type. This is the default release branch and is used by matchmaker
-- `deploy/fafbeta` - the `FAF Beta Balance` game type. This branch only contains balance changes and bug fixes.
-- `deploy/fafdevelop` - the `FAF Develop` game type. This branch contains all current changes that are in development.
+- `deploy/faf` - the `FAF` game type. This is the default release branch and is used by the matchmaker
+- `deploy/fafbeta` - the `FAF Beta` game type. This branch is for experimental changes that should not be part of `FAF Develop` for whatever reason.
+- `deploy/fafdevelop` - the `FAF Develop` game type. This branch contains all current changes that are meant to be included in the next game patch.
 
-All three branches originate from the `develop` branch, which is the default branch of the remote on Github. Pushing commits towards any of the deployment branches is sufficient to trigger a deployment to the given game type.
+All three branches originate from the `develop` branch, which is the default branch of the remote on GitHub.
 
 ## Deployment procedures for the FAF game type
 
@@ -34,47 +34,36 @@ The workflow requires an approval of another maintainer. Once approved, wait for
 You can continue the deployment steps, but you can not finalize it until the server administrator got back to you that it is set. This may take an arbitrary amount of time so make sure this is done at least a week in advance.
 
 ### Preparation of Lua changes
+Most of the preparation steps are automated to reduce the likelihood of errors.
 
-- (0) Checkout on the [develop](https://github.com/FAForever/fa/tree/develop) branch and pull in the latest version. Make sure that there are no other open changes.
-- (1) Create a new branch that originates from [develop](https://github.com/FAForever/fa/tree/develop). We'll refer to this branch as the `changelog branch`.
-- (2) Generate the changelog using the [Changelog generation workflow](https://github.com/FAForever/fa/actions/workflows/docs-changelog.yaml) with the develop branch as target.
-- (3) Once the workflow is completed, navigate to the summary section and download the artifact that is created by the workflow.
-- (4) Save the generated changelog to a new file in the format `yyyy-mm-dd-game-version.md` in `docs/_posts`. As an example for a file name: `2024-08-03-3811.md`.
-- (5) Verify and update the content of the changelog is complete.
-- - (5.1) Add the front matter (what is in between `---`) at the top, for example:
+- (1) Push everything that you want to release from [develop](https://github.com/FAForever/fa/tree/develop) to the [staging/faf](https://github.com/FAForever/fa/tree/staging/faf) branch.
+- (2) Generate the necessary file changes and a changelog file using the [Prepare release workflow](https://github.com/FAForever/fa/actions/workflows/prepare-release.yaml). Add the correct date of the release.
+- (3) Once the workflow is completed, navigate to the pull request that has been created.
+- (4) Review the changelog and update the following:
 
-```markdown
----
-layout: post
-title: Game version 3811
-permalink: changelog/3811
----
-```
+- - (4.1) Add an introduction at the top of the changelog.
+- - (4.2) Add the contributors at the bottom.
+- - (4.3) If it is not one of the quarterly patches, change the title from `Game patch` to `Hotfix`
+- - (4.4) The changelog has the notes of the engine version that `FAF Develop` uses. If this patch has an earlier engine version, or none from scfa-re, remove the notes of the later versions and their links in the `Engine` section. The changelog of the next patch then includes them again.
 
-- - (5.2) Add an introduction at the top of the changelog.
-- - (5.3) Add the contributors at the bottom.
+- (5) Commit these changes to the changelog branch.
+- (6) Allow some time for the other maintainers to review the changelog.
 
-- (6) commit this file to the changelog branch.
-- (7) Delete the current snippets.
-- (8) Update the game version in [mod_info.lua](https://github.com/FAForever/fa/blob/develop/mod_info.lua) and [version.lua](https://github.com/FAForever/fa/blob/develop/lua/version.lua).
-- (9) Update the latest version in [changelogData.lua](https://github.com/FAForever/fa/blob/develop/lua/ui/lobby/changelogData.lua) (at the top of the file) and add a short version of the patchnotes there. Add an explanation that players can use the in-game button to github to read the detailed changes.
-- (10) Push the changes to GitHub. Create a pull request on GitHub to allow other maintainers to review the changelog. Make sure the pull request points to [develop](https://github.com/FAForever/fa/tree/develop).
+At this point you need to wait until the changelog branch is merged.
 
-At this point you need to wait until the `changelog branch` is merged.
+- (7) Create a [release on GitHub](https://github.com/FAForever/fa/releases) that targets the [develop](https://github.com/FAForever/fa/tree/develop) branch.
+- - (7.1) Set the tag with the game version.
+- - (7.2) Match the format of the title with that of previous releases.
+- - (7.3) Paste a link to our changelog website.
+- - (7.4) Create the release.
 
-- (11) Create a [release on GitHub](https://github.com/FAForever/fa/releases) that targets the [develop](https://github.com/FAForever/fa/tree/develop) branch.
-- - (11.1) Set the tag with the game version.
-- - (11.2) Match the format of the title with that of previous releases.
-- - (11.3) Copy and paste the changelog into the description. Make sure to remove the title as a release has its own title.
-- - (11.4) Create the release.
-
-The github release will be where most players will read about the changes, so while not technically necessary for the deployment, it should be prepared before the actual deployment happens.
+This step is not technically necessary for the deployment, but it keeps the information on github in sync with our website.
 
 ### Deployment - final steps
 
-- (1) Push everything that you want to release from [develop](https://github.com/FAForever/fa/tree/develop) to the [staging/faf](https://github.com/FAForever/fa/tree/staging/faf) branch.
+Update the [staging/faf](https://github.com/FAForever/fa/tree/staging/faf) branch once more to include the committed changelog branch.
 
-- (2) Use the [Deploy to FAF Workflow](https://github.com/FAForever/fa/actions/workflows/deploy-faf.yaml) to perform the deployment.
+Use the [Deploy to FAF Workflow](https://github.com/FAForever/fa/actions/workflows/deploy-faf.yaml) to perform the deployment.
 
 The workflow requires an approval of another maintainer. Once approved, wait for the workflow to finish.
 You can then review the status of the deployment by the server in the [production environment](https://github.com/FAForever/fa/deployments/production). Once that returns green the deployment succeeded and you can inform the community of the deployment. Congratulations!
@@ -86,7 +75,7 @@ This section applies to both the FAF Beta Balance and the FAF Develop game types
 - `develop` -> force push -> `staging/fafbeta` -> [workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/deploy-fafbeta.yaml) -> `deploy/fafbeta`
 - `develop` -> force push -> `staging/fafdevelop` -> [workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/deploy-fafdevelop.yaml) -> `deploy/fafdevelop`
 
-You can also choose to force push another branch onto the staging area. This allows you to deploy a different branch than `develop`. This is useful to test experimental changes, without polluting `develop` and without changing the pull request status.
+You can also choose to force push another branch onto the staging area. This allows you to deploy a different branch than `develop`. This is useful to test experimental changes, without polluting `develop` and without changing the pull request status. A manual force push does not include the pull requests that are [labeled for testing](#testing-pull-requests-with-labels), they are only included again by the next run of the staging workflow. If the branch that you push belongs to a labeled pull request, its status comment reports it as deployed.
 
 ## Deployment workflows
 
@@ -109,8 +98,58 @@ Staging branches make it easier to:
 
 - **Test individual changes or commits**: Force push the `develop` branch to a staging branch, proceed to cherry-pick the desired changes and then trigger the deployment workflow.
 - **Test experimental changes from a pull request**: Force push the branch to a staging branch, then trigger the deployment workflow.
+- **Take a staged pull request out**: Use `git revert <commit>` on its commit on the staging branch, or `git revert -m 1 <commit>` when it is a merge commit, and keep the `This reverts commit` line in the message. The status comment then reports the pull request as left out.
 
-Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.cronhub.io/) in the workflow files.
+Staging branches are periodically updated automatically to keep them aligned with ongoing development. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
+
+#### Testing pull requests with labels
+
+Pull requests can be included in a development game type without merging them into `develop` by adding a label:
+
+- `Testing: FAF Beta`: included in `staging/fafbeta`
+- `Testing: FAF Develop`: included in `staging/fafdevelop`
+
+The labels are defined in [staging-labels.json](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/staging-labels.json). Each run of the staging workflow merges all open pull requests with the label on top of `develop`, in order of their number. Deployment is not immediate: the game types keep their files for a month or a week so that replays remain playable. All times are in UTC:
+
+- FAF Beta Balance: staged on the 1st of every month at 22:00 and deployed at 23:00
+- FAF Develop: staged every Thursday at 20:00 and deployed at 21:00
+
+GitHub starts scheduled workflows late, often by many hours, and each workflow on its own. The status comments show when a run is due. A time that has passed stays due until its run finishes, which the comments read from the run history of the workflow.
+
+What is staged is what gets deployed. After the staging workflow ran, a pull request can no longer be added to, changed in, or removed from the deployment that follows, unless you run the staging workflow again or [change the staging branch by hand](#staging). Until then, the status comment shows what the staging branch has and, when it differs, what the deployment after it includes. A change by hand shows after the next check.
+
+Pull requests are squash merged. Pull requests that share commits with another labeled pull request are merged with a merge commit instead, see the conflicts below. The deployment workflow runs the tests on the staging branch, including the labeled pull requests, before it deploys.
+
+**Approval**: adding the label approves the commit that the pull request is at in that moment, when the member who adds it has write access. Later commits are only included when the author of the pull request has write access to this repository. For other authors, the status comment shows a checkbox to approve the latest commit, which only works for members with write access. This prevents unreviewed changes from reaching players. If the approved commit no longer exists, for example because the branch was force pushed, the pull request is left out until the latest commit is approved.
+
+**Status comments**: the [check workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/check-staging-labels.yaml) keeps a status comment on each labeled pull request up to date. It runs when a label is added or removed, when a labeled pull request receives commits or changes its base branch, when the approval checkbox is ticked, and when `develop` changes. The staging and deployment workflows update it too. The comment shows:
+
+- the deployment: ✅ what is live and since when, 🌐 not deployed yet, or ❌ why the last deployment failed or left the pull request out
+- the queue: 🕒 when the next scheduled deployment is due and which commit it includes, or ❌ why it is not included
+- the actionable items: ✅ when there is nothing to do, ⚠️ with approvals, merge conflicts and invalid changelog snippets otherwise. A merge conflict shows the conflicting lines and how to resolve it
+
+The comment is reposted with a mention to notify:
+
+- whoever added the label, once the check finished
+- whoever pushed, when the push causes a merge conflict or adds an invalid changelog snippet
+- whoever approved last, when new commits need approval
+- the author and whoever approved last, when a change to `develop` or another pull request causes a merge conflict, or when the pull request is left out of a deployment because of a merge conflict
+- the author and whoever approved last, when someone else removes the label or changes the base branch away from `develop`
+
+When the label is removed or the pull request is merged, the comment shows which commits were deployed, when, and for how long in total. A pull request that is deployed when its label is removed stays deployed until the next deployment. One that is already staged is still deployed once, except that a merged pull request counts as part of `develop` from then on. Merging a pull request into `develop` removes its label. Adding the label again continues the history. Only pull requests that target `develop` are staged: one that is retargeted to another branch counts as removed until it targets `develop` again.
+
+**Failed runs**: when GitHub does not answer a request about one pull request, the others are still updated and the run ends as failed. When a staging run can not read whether the commits of a pull request are approved, it leaves that pull request out. When only the status comment can not be written, the pull request is still staged. Run the failed job again: events are recorded with the time that they happened, so running an old job again never undoes a later approval or removal. Run a failed `Report to labeled pull requests` job again before the next deployment; a report that a later deployment replaced does not record its deployment. Later runs also correct the comments of pull requests whose removal was not recorded.
+
+The comments are written with the `GITHUB_TOKEN` and show as `github-actions[bot]`. The times of the next stage run and deployment are read from the schedules of the workflows that [staging-labels.json](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/staging-labels.json) names, and the game type name from the label.
+
+**Conflicts**: pull requests that do not merge cleanly are left out and reported in the status comment, the run summary and as a warning on the workflow run. Changes are picked up until the staging workflow runs, the status comment shows when that is due.
+
+- A conflict with `develop`: merge `develop` into the pull request and resolve the conflicts.
+- A conflict with another labeled pull request: the pull request with the higher number is left out. Merge the other pull request into yours and resolve the conflicts, or remove the label from one of them. Pull requests that share commits are merged with a merge commit so that your resolution applies.
+
+**Changelog snippets**: a pull request is left out while it adds a [changelog snippet](https://faforever.github.io/fa/development/changelog#format-of-a-snippet) that the changelog workflow rejects, such as the `category.<number>.md` template that is added when the pull request is opened. One invalid snippet would otherwise fail the deployment of all labeled pull requests. The files that each pull request adds or changes in the `changelog` folder are checked with the same script and in the same way as the changelog workflow, so new rules in that script apply here too.
+
+**Repository settings**: the check workflow runs on `pull_request_target` and `issue_comment`. From 2 December 2026, GitHub blocks `pull_request_target` in public repositories unless an Actions policy (Settings → Actions → Policies) allows it. The policy must target `.github/workflows/check-staging-labels.yaml` and allow the events `pull_request_target`, `push` and `issue_comment`, without an actor restriction. Without it, adding a label or ticking the approval checkbox records nothing. `issue_comment` only runs workflows from the default branch, so the checkbox can only be tested once the workflow is on `develop`, for example on a fork.
 
 ### Deployment
 
@@ -126,11 +165,26 @@ Each deployment workflow picks up commits from a staging branch, post-processes 
 - FAF Beta Balance: `staging/fafbeta` -> `staging/fafbeta`
 - FAF Develop: `staging/fafdevelop` -> `staging/fafdevelop`
 
-The deployment workflows for FAF Beta Balance and FAF Develop are triggered periodically. You can review the schedule by evaluating the [cron expression](https://crontab.cronhub.io/) in the workflow files.
+The deployment workflows for FAF Beta Balance and FAF Develop are triggered periodically. You can review the schedule by evaluating the [cron expression](https://crontab.guru/) in the workflow files.
 
 The [FAForever API](https://github.com/FAForever/faf-java-api/blob/develop/src/main/java/com/faforever/api/deployment/GitHubDeploymentService.java) registers the push to a deployment branch via webhook. The server creates and updates a [deployment status](https://github.com/FAForever/fa/deployments). During this process, the server retrieves and processes the relevant game files. If successful, the new game version becomes available within approximately 5 to 10 minutes.
 
 These workflows exist to apply some post processing of blueprints and various Lua modules. Not all of the post processing is implemented yet.
+
+### Balance news
+
+The [balance news workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/balance-news.yaml) and the deployment workflows post balance changes to Discord. The [script](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/python/balance_news.py) describes what is posted when.
+
+**Repository settings**: the workflow needs its own Actions policy (Settings → Actions → Policies), because an Actions policy limits a workflow to the events it lists. The policy must target `.github/workflows/balance-news.yaml` and allow the events `pull_request_target`, `issues`, `schedule`, and `workflow_dispatch`, without an actor restriction. Without it, GitHub blocks `pull_request_target` and no pull request is announced. The Discord webhooks are secrets of the `balance-news` environment, whose deployment branches must be limited to `develop`.
+
+## Related deployments
+
+A push to `deploy/faf` will also automatically trigger deployments of the unit databases to keep their info up-to-date:
+
+- [Unit DB](https://github.com/FAForever/fa/blob/develop/.github/workflows/unitdb-update.yaml)
+- [Spooky DB](https://github.com/FAForever/fa/blob/develop/.github/workflows/spookydb-update.yaml)
+- [ETFreeman DB](https://github.com/FAForever/fa/blob/develop/.github/workflows/etfreeman-db-update.yaml)
+
 
 # FAQ
 

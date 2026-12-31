@@ -1,0 +1,1 @@
+- Fix a Lua error when a Cybran builder needs a new build bot while its army is already over the unit cap (#7470, #7471).

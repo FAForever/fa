@@ -9,6 +9,7 @@
 local UIUtil = import("/lua/ui/uiutil.lua")
 local Prefs = import("/lua/user/prefs.lua")
 
+---@type Popup | false
 local quickDialog = false
 
 -- Terminate the game in a vaguely graceful fashion. This may or may not reduce the amount of times
@@ -40,13 +41,26 @@ function PushEscapeHandler(handler)
     table.insert(escapeHandlers, handler)
 end
 
---- Remove the current escape handler and restore the previous one pushed.
-function PopEscapeHandler()
+--- Removes the current escape handler and restores the previous one pushed.
+--- If a specific handler is passed, removes that specific handler from the stack regardless of its position
+---@param handler? function
+function PopEscapeHandler(handler)
     if table.empty(escapeHandlers) then
         LOG("Error popping escape handler, stack is empty")
         LOG(repr(debug.traceback()))
         return
     end
+
+    if handler then
+        for i = table.getn(escapeHandlers), 1, -1 do
+            if escapeHandlers[i] == handler then
+                table.remove(escapeHandlers, i)
+                return
+            end
+        end
+        return
+    end
+
     table.remove(escapeHandlers)
 end
 
@@ -72,12 +86,18 @@ function HandleEsc(quit_game)
             return
         end
         GetCursor():Show()
+        local text3, fn3
+        if SessionIsActive() and SessionCanRestart() then
+            text3= "Restart Session"
+            fn3 = function () RestartSession() end
+        end
         quickDialog = UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0000>Are you sure you'd like to quit?",
             "<LOC _Yes>", function() SafeQuit() end,
             "<LOC _No>", function() quickDialog:Destroy() quickDialog = false end,
-            nil, nil,
+            text3, fn3,
             true,
-            {escapeButton = 2, enterButton = 1, worldCover = true})
+            {escapeButton = 2, enterButton = 1}
+        )
     end
 
     if quit_game then
@@ -92,6 +112,3 @@ function HandleEsc(quit_game)
         SelectUnits(nil)
     end
 end
-
--- kept for mod backwards compatibility
-local Utils = import("/lua/system/utils.lua")

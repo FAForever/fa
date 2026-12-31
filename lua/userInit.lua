@@ -88,7 +88,10 @@ Prefetcher = CreatePrefetchSet()
 
 local FileCache = {}
 local oldDiskGetFileInfo = DiskGetFileInfo
+---@param file FileName
+---@return FileInfo | false
 function DiskGetFileInfo(file)
+    if type(file) ~= 'string' then error('string expected but got ' .. type(file), 2) end
     if FileCache[file] == nil then
         FileCache[file] = oldDiskGetFileInfo(file) or false
     end
@@ -97,7 +100,7 @@ end
 
 local oldEntityCategoryFilterOut = EntityCategoryFilterOut
 function EntityCategoryFilterOut(categories, units)
-    return oldEntityCategoryFilterOut(categories, units or {})
+    return oldEntityCategoryFilterOut(categories, units or EmptyTable)
 end
 
 function PrintText(textData)
@@ -113,6 +116,20 @@ end
 local replayID = import("/lua/ui/uiutil.lua").GetReplayId()
 if replayID then
     LOG("REPLAY ID: " .. replayID)
+end
+
+do
+    -- Set experimental network variables tuned for ICE adapter (#7364), before the moderation hook below disables these commands
+
+    local _, GameType, _ = import('/lua/version.lua').GetVersionData()
+    if GameType == "FAF Develop" or GameType == "unknown" then
+        ConExecute("net_MaxSendRate 1048576")
+        ConExecute("net_MaxBacklog 262144")
+        ConExecute("net_AckDelay 5")
+        ConExecute("net_SendDelay 2")
+        ConExecute("net_MinResendDelay 30")
+        ConExecute("net_ResendDelayBias 10")
+    end
 end
 
 do
@@ -347,6 +364,10 @@ do
     ---@type { [1]: UserUnit }
     local UnitsCache = {}
 
+    --- Pause or unpause the given unit
+    ---@see SetPaused # Variant for a list of units
+    ---@see moho.unit_methods.OnPaused # Called in the sim when the unit pauses
+    ---@see moho.unit_methods.OnUnpaused # Called in the sim when the unit unpauses
     ---@param unit UserUnit
     ---@param pause boolean
     _G.SetPausedOfUnit = function(unit, pause)
@@ -354,6 +375,8 @@ do
         return SetPaused(UnitsCache, pause)
     end
 
+    --- Returns whether the unit is paused
+    ---@see GetIsPaused # Variant for a list of units
     ---@param unit UserUnit
     ---@return boolean
     _G.GetIsPausedOfUnit = function(unit)
@@ -361,15 +384,20 @@ do
         return GetIsPaused(UnitsCache)
     end
 
+    --- Retrieves the orders, toggles, and buildable categories of the given unit
+    ---@see GetUnitCommandData # Variant for a list of units
+    ---@see GetUnitCommandFromCommandCap # Convert the orders to unit commands
     ---@param unit UserUnit
-    ---@return string[] orders
-    ---@return CommandCap[] availableToggles
+    ---@return EngineCommandCap[] orders
+    ---@return EngineToggleCap[] availableToggles
     ---@return EntityCategory buildableCategories
     _G.GetUnitCommandDataOfUnit = function(unit)
         UnitsCache[1] = unit
         return GetUnitCommandData(UnitsCache)
     end
 
+    --- Issue a factory build or upgrade command to the given units
+    ---@see IssueBlueprintCommand # Variant for the selection
     ---@param units UserUnit[]
     ---@param command UserUnitBlueprintCommand
     ---@param blueprintid UnitId
@@ -390,6 +418,8 @@ do
         commandMode.RestoreCommandMode(true)
     end
 
+    --- Issue a factory build or upgrade command to the given unit
+    ---@see IssueBlueprintCommand # Variant for the selection
     ---@param unit UserUnit
     ---@param command UserUnitBlueprintCommand
     ---@param blueprintid UnitId
@@ -401,6 +431,7 @@ do
     end
 
     --- Issue a command to a given unit
+    ---@see IssueUnitCommand # Variant for a list of units
     ---@param unit UserUnit
     ---@param command UserUnitCommand # Will crash the game if not a valid command.
     ---@param luaParams? table | string | number | boolean # Will crash the game if the table contains non-serializable types.

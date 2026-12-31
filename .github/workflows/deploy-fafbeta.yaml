@@ -33,20 +33,71 @@ on:
     - cron: "0 23 1 * *"
 
 jobs:
-  test:
-    uses: ./.github/workflows/test.yaml
-  update:
-    name: Update FAF Beta Balance
-    needs: [test]
+  # Resolves the staging branch once, so that a stage run during this workflow
+  # does not change what is tested, deployed and reported
+  refs:
+    name: Resolve staging/fafbeta
     runs-on: ubuntu-latest
+    outputs:
+      staging: ${{ steps.refs.outputs.staging }}
+      previous: ${{ steps.refs.outputs.previous }}
+      previous_unknown: ${{ steps.refs.outputs.previous_unknown }}
     steps:
-      # https://github.com/actions/checkout/tree/v4/
+      - name: Resolve references
+        id: refs
+        run: |
+          remote="https://github.com/${{ github.repository }}"
+          staging=$(git ls-remote "$remote" refs/heads/staging/fafbeta | cut -f1)
+          # A failed lookup doesn't stop the deployment, but isn't the same as no previous deployment
+          previous=$(set -o pipefail; git ls-remote "$remote" refs/heads/deploy/fafbeta | cut -f1) \
+            || echo "previous_unknown=true" >> "$GITHUB_OUTPUT"
+          test -n "$staging"
+          echo "staging=$staging" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+  # Test what is deployed, the staging branch includes labeled pull requests
+  test:
+    needs: [refs]
+    uses: ./.github/workflows/tests.yaml
+    with:
+      ref: ${{ needs.refs.outputs.staging }}
+
+  changelog:
+    name: Create changelog of FAF Beta
+    needs: [refs]
+    uses: ./.github/workflows/docs-generate-changelog.yaml
+    with:
+      branch: staging/fafbeta
+      ref: ${{ needs.refs.outputs.staging }}
+
+  changelog-lua:
+    name: Convert changelog to Lua
+    needs: [refs, changelog]
+    uses: ./.github/workflows/docs-convert-changelog.yaml
+    with:
+      branch: staging/fafbeta
+      ref: ${{ needs.refs.outputs.staging }}
+      additional-changelog: fafbeta
+
+  deploy:
+    name: Update FAF Beta Balance
+    needs: [refs, test, changelog-lua]
+    runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.push.outputs.deployed }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
       - name: Checkout FA repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ssh-key: ${{ secrets.SSH_FAFOREVER_MACHINE_USER }}
-          repository: FAForever/fa
-          ref: staging/fafbeta
+          ref: ${{ needs.refs.outputs.staging }}
+
+      - name: Setup Git configuration
+        run: |
+          # Configure git
+          git config user.email "github@faforever.com"
+          git config user.name "FAForever Machine User"
 
       # Allows us to better understand the game version and the specific commit hash when we receive a log
       - name: Update version references
@@ -59,7 +110,6 @@ jobs:
           cat lua/version.lua
 
       # Disable debugging statements
-      #
       # You can overwrite these adjustments by setting up a `Debug` folder
       - name: Overwrite debug references
         run: |
@@ -68,18 +118,114 @@ jobs:
           # debugging
           cat lua/shared/components/DebugComponent.lua
 
-      # Create a commit with the changes of the workflow in it
-      - name: Create a commit
+      - name: Commit the changes
+        run: |
+          git stage .
+          git commit -m "Post-process deployment"
+
+      - name: Delete old lua changelogs
+        run: rm -f lua/ui/lobby/changelog/generated/*
+
+      - name: Retrieve generated lua changelog
+        uses: actions/download-artifact@v7
+        with:
+          name: lua_changelog
+          path: lua/ui/lobby/changelog/generated
+
+      - name: Commit lua changelog
+        run: |
+          # Check if there are any changes
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No changes to deploy"
+            exit 0
+          fi
+          git stage lua/ui/lobby/changelog/generated
+          git commit -m "Add changelog"
+
+      # Update the deploy/fafbeta branch, we force push here because
+      # we're not interested in fixing conflicts
+      - name: Update deploy/fafbeta
+        id: push
+        run: |
+          git push origin HEAD:deploy/fafbeta --force
+          echo "deployed=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Updates the status comments of the pull requests that were staged, also
+  # when the tests or the deployment failed. Once the deployment is pushed, the
+  # report also runs when another deployment cancels this workflow: the report
+  # of that one only knows what this one deployed, not what was live before
+  report:
+    name: Report to labeled pull requests
+    needs: [refs, test, changelog-lua, deploy]
+    if: ${{ always() && needs.refs.result == 'success' && (!cancelled() || needs.deploy.outputs.deployed) }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Whether the scheduled stage and deploy runs have finished
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Setup Git configuration
         run: |
           # Configure git
           git config user.email "github@faforever.com"
           git config user.name "FAForever Machine User"
 
-          git add .
-          git commit -m "Post-process deployment"
-
-      # Update the deploy/fafbeta branch, we force push here because
-      # we're not interested in fixing conflicts
-      - name: Update deploy/fafbeta
+      - name: Report deployment
+        env:
+          RESULT: ${{ needs.test.result == 'failure' && 'tests' || (needs.deploy.outputs.deployed && 'success' || 'failed') }}
+          STAGING: ${{ needs.refs.outputs.staging }}
+          DEPLOYED: ${{ needs.deploy.outputs.deployed }}
+          PREVIOUS: ${{ needs.refs.outputs.previous }}
+          MANUAL_BY: ${{ github.event_name == 'workflow_dispatch' && github.actor || '' }}
         run: |
-          git push origin HEAD:deploy/fafbeta --force
+          # The staging commit may no longer be on any branch
+          git fetch --quiet origin "$STAGING"
+          python3 .github/workflows/scripts/python/staging.py deploy staging/fafbeta --result "$RESULT" --staging "$STAGING" --deployed "$DEPLOYED" --previous "$PREVIOUS" --manual-by "$MANUAL_BY"
+
+  # Posts the balance pull requests that this deployment added, updated, or dropped to the Discord
+  # balance news channel, see `balance-news.yaml`
+  news:
+    name: Post balance news
+    environment:
+      name: balance-news
+      deployment: false
+    needs: [refs, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DISCORD_BALANCE_NEWS_WEBHOOK: ${{ secrets.DISCORD_BALANCE_NEWS_WEBHOOK }}
+    steps:
+      # https://github.com/actions/checkout/tree/v6/
+      - name: Checkout FA repository
+        uses: actions/checkout@v6
+        with:
+          ref: develop
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Post deployment news
+        env:
+          STAGING: ${{ needs.refs.outputs.staging }}
+          # Fails this job instead of reporting everything as new
+          PREVIOUS: ${{ needs.refs.outputs.previous_unknown && 'unknown' || needs.refs.outputs.previous }}
+        run: |
+          # The staging and previously deployed commits may no longer be on any branch
+          git fetch --quiet origin "$STAGING"
+          if [ -n "$PREVIOUS" ]; then git fetch --quiet origin "$PREVIOUS" || true; fi
+          python3 .github/workflows/scripts/python/balance_news.py deployment staging/fafbeta --staging "$STAGING" --previous "$PREVIOUS"

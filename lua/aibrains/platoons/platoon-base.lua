@@ -27,7 +27,7 @@ AIPlatoon = Class(moho.platoon_methods) {
     PlatoonName = 'PlatoonBase',
     StateName = 'Unknown',
 
-    ---@see `AIBrain:MakePlatoon`
+    ---@see AIBrain.MakePlatoon
     ---@param self AIPlatoon
     ---@param plan string
     OnCreate = function(self, plan)
@@ -42,6 +42,13 @@ AIPlatoon = Class(moho.platoon_methods) {
             self.BuilderHandle:RemoveHandle(self)
         end
         self.Trash:Destroy()
+
+        -- the thread of the current state is not in the trash bag. It would go on to give orders to units that left the
+        -- platoon. When it waits for transports it ends by itself, after it has returned them to their pool
+        if self.__mainthread and not self.UsingTransport then
+            self.__mainthread:Destroy()
+            self.__mainthread = nil
+        end
     end,
 
     ---@param self AIPlatoon
@@ -402,7 +409,8 @@ AIPlatoon = Class(moho.platoon_methods) {
     end,
 
     --- Called as a unit (with carrier capabilities) of this platoon has a change in storage
-    ---@see `OnAddToStorage` and `OnRemoveFromStorage` for the unit in question
+    ---@see AIPlatoon.OnAddToStorage
+    ---@see AIPlatoon.OnRemoveFromStorage
     ---@param self AIPlatoon
     ---@param carrier Unit
     ---@param loading boolean
@@ -530,8 +538,8 @@ AIPlatoon = Class(moho.platoon_methods) {
                     unit:SetCustomName('EngineerDisbanded')
                 end
                 if not unit.Dead then
-                    IssueStop({ unit })
-                    IssueClearCommands({ unit })
+                    IssueToUnitStop(unit)
+                    IssueToUnitClearCommands(unit)
                 end
             end
         end

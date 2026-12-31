@@ -1,0 +1,1 @@
+- Fix control groups being lost when loading a saved game (#7624).

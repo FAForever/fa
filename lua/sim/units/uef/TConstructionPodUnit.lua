@@ -3,19 +3,15 @@ local oldGetGuards = TConstructionUnit.GetGuards
 
 ---@class TConstructionPodUnit : TConstructionUnit
 ---@field Pod string
----@field Parent? UEL0301 | UEL0001 # Only these two units set the parent properly
+---@field Parent? ConstructionPodUnit # Set by the `ConstructionPodComponent` of the unit that carries the drone
 ---@field guardCache table
----@field guardDummy Unit
----@field rebuildDrone boolean # If true, the parent should rebuild the pod. Caches script bit 1.
+---@field rebuildDrone boolean # Caches script bit 1, the rebuild toggle. Mods' units, which don't use the component, read it too
 TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     Parent = nil,
 
     ---@param self TConstructionPodUnit
     OnCreate = function(self)
         TConstructionUnit.OnCreate(self)
-        self.guardDummy = CreateUnitHPR('ZXA0003', self:GetArmy(), 0,0,0,0,0,0)
-        self.guardDummy:AttachTo(self, -1)
-        self.Trash:Add(self.guardDummy)
     end,
 
     ---@param self TConstructionPodUnit
@@ -40,24 +36,13 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     ---@param transport Unit
     ---@param bone number
     OnAttachedToTransport = function(self, transport, bone)
-        local guards = self:GetGuards()
-        IssueClearCommands(guards)
-        IssueGuard(guards, self.guardDummy)
+        -- Removing the state allows guards to keep assisting the drone
+        self:SetUnitState("Attached", false)
         TConstructionUnit.OnAttachedToTransport(self, transport, bone)
     end,
 
     ---@param self TConstructionPodUnit
-    ---@param transport Unit
-    ---@param bone number
-    OnDetachedFromTransport = function(self, transport, bone)
-        TConstructionUnit.OnDetachedFromTransport(self, transport, bone)
-        local guards = self.guardDummy:GetGuards()
-        IssueClearCommands(guards)
-        IssueGuard(guards, self)
-    end,
-
-    ---@param self TConstructionPodUnit
-    ---@param parent UEL0301 | UEL0001 # Only these two implement the function `NotifyOfPodDeath`
+    ---@param parent ConstructionPodUnit
     ---@param podName string
     SetParent = function(self, parent, podName)
         self.Parent = parent
@@ -95,7 +80,7 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     ---@param target Unit|Prop
     OnStopReclaim = function(self, target)
         TConstructionUnit.OnStopReclaim(self, target)
-        -- Check if we finished our reclaim task and clear our cached commaand if so
+        -- Check if we finished our reclaim task and clear our cached command if so
         if self.guardCache and table.empty(target) then
             self.guardCache = nil
         end
@@ -191,6 +176,18 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
             self.Parent = nil
         end
         TConstructionUnit.OnKilled(self, instigator, type, overkillRatio)
+    end,
+
+    ---@param self TConstructionPodUnit
+    OnDestroy = function(self)
+        TConstructionUnit.OnDestroy(self)
+        -- a reclaimed drone is destroyed without `OnKilled`. It isn't rebuilt by itself, but the orders panel must show
+        -- its rebuild button
+        local parent = self.Parent
+        if parent.PodSlots then
+            parent:GetPodSlot(self.Pod).AutoRebuild = self.rebuildDrone
+            parent:SyncPods()
+        end
     end,
 
     CreateWreckage = function (self, overkillRatio)

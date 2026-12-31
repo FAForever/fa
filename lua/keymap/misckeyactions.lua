@@ -8,7 +8,7 @@ local lockZoomEnable = false
 function lockZoom()
     if lockZoomEnable then
         local options = Prefs.GetFromCurrentProfile('options')
-        value = options.wheel_sensitivity
+        local value = options.wheel_sensitivity
         ConExecute("cam_ZoomAmount " .. tostring(value / 100))
 
         lockZoomEnable = false
@@ -51,7 +51,9 @@ function ToggleRepeatBuild()
     for _, v in selection do
         v:ProcessInfo('SetRepeatQueue', isRepeatBuild)
         if EntityCategoryContains(categories.EXTERNALFACTORY + categories.EXTERNALFACTORYUNIT, v) then
-            v:GetCreator():ProcessInfo('SetRepeatQueue', isRepeatBuild)
+            if v:GetFractionComplete() == 1 then
+                v:GetCreator():ProcessInfo('SetRepeatQueue', isRepeatBuild)
+            end
         end
     end
 end
@@ -241,7 +243,7 @@ function AddNearestIdleEngineersSeq()
     local currentSelection = GetSelectedUnits() or {}
 
     -- Check if current selection contains only idle engineers
-    local idleEngineers = allIdleEngineers
+    local idleEngineers = table.copy(allIdleEngineers)
     for _, unit in currentSelection do
         local key = table.find(idleEngineers, unit)
         if key then
@@ -495,6 +497,8 @@ function SelectAllUpgradingExtractors()
         if next(upgrading) then
             SelectionUtils.EnableSelectionSound(true)
             SelectUnits(upgrading)
+        else
+            SelectUnits(oldSelection)
         end
     else
         SelectUnits(oldSelection)
@@ -691,5 +695,19 @@ SelectCommander = function(zoomTo)
         end
     elseif zoomTo then
         UIZoomTo(selectedUnits, 0)
+    end
+end
+
+function RestartSessionOrReplay()
+    if SessionIsReplay() then
+        local ok = LaunchReplaySession(GetFrontEndData('replay_filename'))
+        if not ok then
+            local filename = tostring(GetFrontEndData('replay_filename'))
+            local msg = string.format('Issue starting replay "%s"', filename)
+            print(msg)
+            WARN(msg)
+        end
+    elseif SessionIsActive() and SessionCanRestart() then
+        RestartSession()
     end
 end

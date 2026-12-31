@@ -238,12 +238,11 @@ local orderToCursorCallback = {
 ---@field Trash TrashBag
 ---@field PaintingCanvas UIPaintingCanvas
 ---@field SelectionTolerance? number
+---@field LaunchIgnoreSelection? boolean # If launch commands currently ignore the units under the cursor
 ---@field Markers table<integer, table<number, PingGroup>>
 ---@field PingVis? boolean # If markers are visible
 ---@overload fun(parentControl: Control, cameraName: string, depth: number, isMiniMap: boolean, trackCamera: boolean?): WorldView
 WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldViewCameraComponent) {
-
-    PingThreads = {},
 
     ---@param self WorldView
     ---@param parentControl Control
@@ -253,6 +252,9 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
     ---@param trackCamera boolean?
     __post_init = function(self, parentControl, cameraName, depth, isMiniMap, trackCamera)
         WorldViewShapeComponent.__post_init(self)
+
+        --- Threads of the pings that this view shows
+        self.PingThreads = {}
 
         --- Contains cursor textures
         self.Cursor = { }
@@ -662,6 +664,40 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
         end
     end,
 
+    --- Returns whether launch commands (tactical missiles and nukes) should ignore the units under the cursor
+    ---@param self WorldView
+    ---@return boolean
+    ShouldLaunchIgnoreSelection = function(self)
+        local option = Prefs.GetFieldFromCurrentProfile('options').launch_ignore_selection
+        if option == 'never' then
+            return false
+        elseif option == 'unless_ctrl' then
+            return not IsKeyDown(KeyCodeCtrl)
+        elseif option == 'with_ctrl' then
+            return IsKeyDown(KeyCodeCtrl)
+        end
+        return true
+    end,
+
+    --- Toggles the ignore mode for launch commands. Ignoring units under the cursor makes the
+    --- missile target the ground, while targeting a unit tracks its position across reloads and
+    --- can hit units whose hitbox is above the ground
+    ---@param self WorldView
+    ---@param enabled boolean
+    ---@param changed boolean
+    UpdateLaunchIgnoreMode = function(self, enabled, changed)
+        if enabled then
+            local ignore = self:ShouldLaunchIgnoreSelection()
+            if changed or ignore ~= self.LaunchIgnoreSelection then
+                self:EnableIgnoreMode(ignore)
+                self.LaunchIgnoreSelection = ignore
+            end
+        else
+            self:EnableIgnoreMode(false)
+            self.LaunchIgnoreSelection = nil
+        end
+    end,
+
     --- Called when the order `RULEUCC_Tactical` is being applied
     ---@param self WorldView
     ---@param identifier 'RULEUCC_Tactical'
@@ -673,12 +709,10 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                 local cursor = self.Cursor
                 cursor[1], cursor[2], cursor[3], cursor[4], cursor[5] = UIUtil.GetCursor(identifier)
                 self:ApplyCursor()
-
-                self:EnableIgnoreMode(true)
             end
-        else
-            self:EnableIgnoreMode(false)
         end
+
+        self:UpdateLaunchIgnoreMode(enabled, changed)
 
         self:OnCursorDecals(identifier, enabled, changed, TacticalDecalFunc)
     end,
@@ -694,12 +728,10 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                 local cursor = self.Cursor
                 cursor[1], cursor[2], cursor[3], cursor[4], cursor[5] = UIUtil.GetCursor(identifier)
                 self:ApplyCursor()
-
-                self:EnableIgnoreMode(true)
             end
-        else
-            self:EnableIgnoreMode(false)
         end
+
+        self:UpdateLaunchIgnoreMode(enabled, changed)
 
         self:OnCursorDecals(identifier, enabled, changed, NukeDecalFunc)
     end,
@@ -1155,6 +1187,8 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                             marker.drag.OnMove = function(dragself, x, y)
                                 PingGroup.Left:Set(function() return  (x - (PingGroup.Width()/2)) end)
                                 PingGroup.Top:Set(function() return  (y - (PingGroup.Marker.Height()/2)) end)
+                                -- the next frame update sets the projected position again
+                                PingGroup.ProjectedX = nil
                                 moved = true
                                 dragself.x = x
                                 dragself.y = y
@@ -1171,16 +1205,19 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                                             local var = v
                                             if var != v then
                                                 PingGroup.NewPosition = false
+                                                self:RestoreMarkerHitTest(PingGroup)
                                                 return
                                             end
                                         end
                                         Ping.UpdateMarker(data)
                                     end)
+                                else
+                                    self:RestoreMarkerHitTest(PingGroup)
                                 end
                             end
                             marker.drag.OnCancel = function(dragself)
                                 PingGroup:SetNeedsFrameUpdate(true)
-                                PingGroup.Marker:EnableHitTest()
+                                self:RestoreMarkerHitTest(PingGroup)
                             end
                             PostDragger(self:GetRootFrame(), event.KeyCode, marker.drag)
                             return true
@@ -1227,31 +1264,59 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                 PingGroup.Left:Set(function() return PingGroup.coords.x - PingGroup.Height() / 2 end)
                 PingGroup.Top:Set(function() return PingGroup.coords.y - PingGroup.Width() / 2 end)
                 PingGroup:SetNeedsFrameUpdate(true)
+
+                -- The marker follows its location's projection every frame. Its position functions are made once and
+                -- set again only when the projection moved, and Hide/Show run only on a control whose state differs:
+                -- setting new functions and calling Hide/Show on every marker every frame made each marker's whole
+                -- group lay out again and run its OnHide callbacks every frame, about 0.3 ms a frame with 12 markers
+                local function PingLeft() return self.Left() + (PingGroup.coords.x - PingGroup.Height() / 2) end
+                local function PingTop() return self.Top() + (PingGroup.coords.y - PingGroup.Width() / 2) end
+                local function SetShown(control, shown)
+                    if control:IsHidden() == shown then
+                        if shown then
+                            control:Show()
+                        else
+                            control:Hide()
+                        end
+                    end
+                end
+
                 PingGroup.OnFrame = function(pinggrp, deltaTime)
-                    pinggrp.coords = self:Project(Vector(PingGroup.data.Location[1], PingGroup.data.Location[2], PingGroup.data.Location[3]))
-                    PingGroup.Left:Set(function() return self.Left() + (PingGroup.coords.x - PingGroup.Height() / 2) end)
-                    PingGroup.Top:Set(function() return self.Top() + (PingGroup.coords.y - PingGroup.Width() / 2) end)
+                    local location = PingGroup.data.Location
+                    if pinggrp.WorldLocation ~= location then
+                        pinggrp.WorldLocation = location
+                        pinggrp.WorldVector = Vector(location[1], location[2], location[3])
+                    end
+                    local coords = self:Project(pinggrp.WorldVector)
+                    pinggrp.coords = coords
+                    if coords.x ~= pinggrp.ProjectedX or coords.y ~= pinggrp.ProjectedY then
+                        pinggrp.ProjectedX = coords.x
+                        pinggrp.ProjectedY = coords.y
+                        PingGroup.Left:Set(PingLeft)
+                        PingGroup.Top:Set(PingTop)
+                    end
                     if pinggrp.NewPosition then
-                        pinggrp:Hide()
-                        pinggrp.Marker:Hide()
-                        pinggrp.Name:Hide()
+                        SetShown(pinggrp, false)
+                        SetShown(pinggrp.Marker, false)
+                        SetShown(pinggrp.Name, false)
                     else
                         if pinggrp.Top() < self.Top() or pinggrp.Left() < self.Left() or pinggrp.Right() > self.Right() or pinggrp.Bottom() > self.Bottom() then
-                            pinggrp:Hide()
-                            pinggrp.Name:Hide()
-                            pinggrp.Marker:Hide()
+                            SetShown(pinggrp, false)
+                            SetShown(pinggrp.Name, false)
+                            SetShown(pinggrp.Marker, false)
                         else
                             if self.PingVis then
-                                pinggrp:Show()
+                                SetShown(pinggrp, true)
                             end
-                            pinggrp.Name:Show()
-                            pinggrp.Marker:Show()
+                            SetShown(pinggrp.Name, true)
+                            SetShown(pinggrp.Marker, true)
                         end
                     end
                 end
                 PingGroup:Hide()
                 PingGroup:DisableHitTest()
                 PingGroup.Marker:DisableHitTest()
+                self:RestoreMarkerHitTest(PingGroup)
                 self.Markers[pingData.Owner][pingData.ID] = PingGroup
             end
         end
@@ -1278,11 +1343,20 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
             elseif pingData.Action == 'move' then
                 marker.data.Location = pingData.Location
                 marker.NewPosition = false
-                marker.Marker:EnableHitTest()
+                self:RestoreMarkerHitTest(marker)
             elseif pingData.Action == 'rename' then
                 marker.Name:SetText(pingData.Name)
                 marker.data.Name = pingData.Name
             end
+        end
+    end,
+
+    --- Markers only take clicks while the command graph is shown, see also `ShowPings`
+    ---@param self WorldView
+    ---@param marker Group
+    RestoreMarkerHitTest = function(self, marker)
+        if self.PingVis then
+            marker.Marker:EnableHitTest()
         end
     end,
 

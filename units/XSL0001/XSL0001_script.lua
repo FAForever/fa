@@ -60,6 +60,7 @@ XSL0001 = ClassUnit(ACUUnit) {
         self:HideBone('Back_Upgrade', true)
         self:HideBone('Right_Upgrade', true)
         self:HideBone('Left_Upgrade', true)
+        self:HideBone('Left_Upgrade_Amplifier', true)
         self:AddBuildRestriction(categories.SERAPHIM *
             (categories.BUILTBYTIER2COMMANDER + categories.BUILTBYTIER3COMMANDER))
     end,
@@ -286,35 +287,27 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param self XSL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
         if not bp then return end
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
     end,
 
     ---@param self XSL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     ---@param self XSL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationAdvanced = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
         if not bp then return end
-        self:SetProductionPerSecondEnergy((bp.ProductionPerSecondEnergy + bpEcon.ProductionPerSecondEnergy) or 0)
-        self:SetProductionPerSecondMass((bp.ProductionPerSecondMass + bpEcon.ProductionPerSecondMass) or 0)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
     end,
 
     ---@param self XSL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocationAdvancedRemove = function(self, bp)
-        local bpEcon = self.Blueprint.Economy
-        self:SetProductionPerSecondEnergy(bpEcon.ProductionPerSecondEnergy or 0)
-        self:SetProductionPerSecondMass(bpEcon.ProductionPerSecondMass or 0)
+        self:SetEnhancementProduction(0, 0)
     end,
 
     ---@param self XSL0001
@@ -501,8 +494,8 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param self XSL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementT3EngineeringRemove = function(self, bp)
-        local bp = self.Blueprint.Economy.BuildRate
-        if not bp then return end
+        local br = self.Blueprint.Economy.BuildRate
+        if not br then return end
         self:RestoreBuildRestrictions()
         if Buff.HasBuff(self, 'SeraphimACUT3BuildRate') then
             Buff.RemoveBuff(self, 'SeraphimACUT3BuildRate')
@@ -515,6 +508,7 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementBlastAttack = function(self, bp)
         local wep = self:GetWeaponByLabel('ChronotronCannon')
+        ---@cast wep -nil
         wep:AddDamageRadiusMod(bp.NewDamageRadius or 5)
         wep:AddDamageMod(bp.AdditionalDamage)
     end,
@@ -523,6 +517,7 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementBlastAttackRemove = function(self, bp)
         local wep = self:GetWeaponByLabel('ChronotronCannon')
+        ---@cast wep -nil
         wep:AddDamageRadiusMod(-self.Blueprint.Enhancements['BlastAttack'].NewDamageRadius) -- unlimited AOE bug fix by brute51 [117]
         wep:AddDamageMod(-self.Blueprint.Enhancements['BlastAttack'].AdditionalDamage)
         local bpDisrupt = self.Blueprint.Weapon[1].RateOfFire
@@ -539,11 +534,14 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementRateOfFire = function(self, bp)
         local wep = self:GetWeaponByLabel('ChronotronCannon')
+        ---@cast wep -nil
         wep:ChangeRateOfFire(bp.NewRateOfFire or 2)
         wep:ChangeMaxRadius(bp.NewMaxRadius or 44)
         local oc = self:GetWeaponByLabel('OverCharge')
+        ---@cast oc -nil
         oc:ChangeMaxRadius(bp.NewMaxRadius or 44)
         local aoc = self:GetWeaponByLabel('AutoOverCharge')
+        ---@cast aoc -nil
         aoc:ChangeMaxRadius(bp.NewMaxRadius or 44)
     end,
 
@@ -551,13 +549,16 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementRateOfFireRemove = function(self, bp)
         local wep = self:GetWeaponByLabel('ChronotronCannon')
+        ---@cast wep -nil
         local bpDisrupt = self.Blueprint.Weapon[1].RateOfFire
         wep:ChangeRateOfFire(bpDisrupt or 1)
         bpDisrupt = self.Blueprint.Weapon[1].MaxRadius
         wep:ChangeMaxRadius(bpDisrupt or 22)
         local oc = self:GetWeaponByLabel('OverCharge')
+        ---@cast oc -nil
         oc:ChangeMaxRadius(bpDisrupt or 22)
         local aoc = self:GetWeaponByLabel('AutoOverCharge')
+        ---@cast aoc -nil
         aoc:ChangeMaxRadius(bpDisrupt or 22)
     end,
 
