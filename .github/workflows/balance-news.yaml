@@ -1,14 +1,15 @@
 # Posts balance news to Discord: pull requests with a balance label when they're merged or labeled
 # for testing, their later changes once they've been quiet for a day, and commits pushed by hand to
 # the staging branches. Issues with `balance: community interest`, their comments, closing, and
-# reopening are cross-posted to the Discord balance forum. The deployment news is posted by the deploy workflows. See
+# reopening are cross-posted to the Discord balance forum. The deployment news is posted by the
+# deploy workflows. See
 # `scripts/python/balance_news.py` for what is posted when.
 #
 # Every job runs the workflow and script of `develop`: `pull_request_target`, `issues`,
-# `issue_comment`, and the schedule always do. Commits pushed to a staging branch are found by the schedule instead of a
-# `push` trigger, because a push runs the workflow file of the pushed branch, and staging branches
-# include the staged pull requests. The pull request's snippet is read through the API; its code is
-# never checked out or run.
+# `issue_comment`, and the schedule always do. Commits pushed to a staging branch are found by the
+# schedule instead of a `push` trigger, because a push runs the workflow file of the pushed branch,
+# and staging branches include the staged pull requests. The pull request's snippet is read through
+# the API; its code is never checked out or run.
 #
 # Needs, from a repository admin and a Discord admin: a `balance-news` environment whose deployment
 # branches are limited to `develop`, so that no other branch's workflow can read its secrets, with a
@@ -27,11 +28,12 @@ on:
     types: [opened, labeled, closed, reopened]
   issue_comment:
     types: [created]
-  # Starts the pull request job of pull requests that have been quiet for a day, and posts commits
-  # pushed by hand to the staging branches
+  # Starts the pull request job of pull requests that have been quiet for a day or whose planned
+  # deployment is due, and posts commits pushed by hand to the staging branches
   schedule:
     - cron: "17 * * * *"
-  # With `pr`, runs the pull request job of that pull request; the hourly job starts it this way
+  # With `pr`, runs the pull request job of that pull request; the hourly job and deployments start
+  # it this way
   workflow_dispatch:
     inputs:
       pr:

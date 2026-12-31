@@ -200,10 +200,12 @@ jobs:
     environment:
       name: balance-news
       deployment: false
-    needs: [refs, deploy]
+    # The report says why a pull request was left out
+    needs: [refs, deploy, report]
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: write # start the pull request jobs that correct the announcements
       contents: read
       issues: read
       pull-requests: read

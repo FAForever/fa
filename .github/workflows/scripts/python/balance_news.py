@@ -12,6 +12,10 @@ announcement itself is edited to the latest snippet. Merging or closing the
 pull request is posted right away. Removing all testing labels stops the
 updates; the next deployment news mentions it.
 
+The announcement is also edited without a new message when something it says is
+no longer true: a deployment that was planned has happened or left the pull
+request out, a label was removed, or a release shipped the change.
+
 Deployment news: after a deployment of FAF Beta or FAF Develop, the balance
 pull requests that it added, updated or dropped since the previous deployment,
 and the commits pushed by hand to the staging branch that have a balance
@@ -42,7 +46,8 @@ Usage (staging branches and schedules are read like staging.py does):
     balance_news.py staging
         Announce commits pushed by hand to the staging branches.
     balance_news.py flush
-        Start the pull request job of each pull request whose update is due.
+        Start the pull request job of each pull request whose update or planned
+        deployment is due.
     balance_news.py deployment <staging branch> --staging SHA --previous SHA
         Post the deployment news.
     balance_news.py release --staging SHA --previous SHA
@@ -63,7 +68,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta
+from difflib import SequenceMatcher
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -87,8 +94,16 @@ VERSION_RE = re.compile(r"^local Version = ['\"](\d+)['\"]", re.M)
 MERGED_SUBJECT_RE = re.compile(r"\(#(\d+)\)$")
 
 # The news is posted after the push to the deploy branch. The server deploys it
-# after that, and could still fail
-ROLLOUT = "usually available within 10 minutes"
+# after that, which usually takes less than this, and could still fail
+ROLLOUT = timedelta(minutes=10)
+
+# A deployment that didn't report a result this long after its planned time is
+# taken as failed, and the next one is shown as planned
+GRACE = timedelta(hours=2)
+
+# The changed lines of a changelog that an update shows, and how long they can be
+MAX_CHANGES = 5
+MAX_CHANGE = 300
 
 # The commits pushed by hand to a staging branch that one post lists
 MAX_COMMITS = 7
@@ -103,6 +118,7 @@ NO_MENTIONS = {"parse": []}
 # Discord's layout components, which a webhook can send without a bot. See
 # https://docs.discord.com/developers/components/reference
 IS_COMPONENTS = 1 << 15
+SILENT = 1 << 12  # no push notification
 TEXT, GALLERY, SEPARATOR, CONTAINER = 10, 12, 14, 17
 MAX_COMPONENTS_TEXT = 4000
 MAX_COMPONENTS = 40
@@ -114,7 +130,7 @@ MAX_DESCRIPTION = 1024
 # its testing label
 VERSIONS = {"Testing: FAF Beta": ("🟡", 0xFBCA04), "Testing: FAF Develop": ("🟢", 0x0E8A16)}
 LIVE_SYMBOL = "🟣"
-UPDATE_COLOR, MERGED_COLOR, CLOSED_COLOR = 0x1F6FEB, 0x8957E5, 0xDA3633
+UPDATE_COLOR, MERGED_COLOR, CLOSED_COLOR = 0x1F6FEB, 0x8957E5, 0x6E7681
 SECTIONS = {"New": "🆕", "Updated": "🔄", "Removed": "❌", "Merged": LIVE_SYMBOL}
 
 
@@ -224,13 +240,13 @@ class Discord:
             with open(summary, "a", encoding="utf-8") as f:
                 f.write(f"#### {self.name}: {what}\n\n```\n{content}\n```\n\n")
 
-    def post(self, message, thread_name=None, thread=None):
+    def post(self, message, thread_name=None, thread=None, silent=False):
         """Returns (channel id, message id). A new forum post's channel is its thread"""
         if not self.live:
-            self._print(f"new post{' in thread ' + thread if thread else ''}"
+            self._print(f"new{' silent' if silent else ''} post{' in thread ' + thread if thread else ''}"
                         f"{' titled ' + repr(thread_name) if thread_name else ''}", shown(message))
             return None, None
-        body = {**message, "flags": IS_COMPONENTS, "allowed_mentions": NO_MENTIONS}
+        body = {**message, "flags": IS_COMPONENTS | (SILENT if silent else 0), "allowed_mentions": NO_MENTIONS}
         if thread_name:
             body["thread_name"] = thread_name[:MAX_THREAD_NAME]
         url = f"{self.url}?wait=true&with_components=true" + (f"&thread_id={thread}" if thread else "")
@@ -306,13 +322,13 @@ class State:
 
 
 def news_comment(data):
-    return (f"📣 Announced in the [balance news channel on Discord]({jump(data['channel'], data['message'])}).\n\n"
-            f"Changes to this pull request are posted there {QUIET.total_seconds() / 3600:g} hours after "
-            "it was last changed, while it's labeled for testing. Merging or closing it is posted right away.")
+    return (f"📣 [Announced in the balance news on Discord]({jump(data['channel'], data['message'])}). Changes are posted "
+            f"there after {QUIET.total_seconds() / 3600:g} hours without another one, merging and closing right away.")
 
 
 def forum_comment(data):
-    return f"💬 Issue discussion is synced to a [balance forum post on Discord]({jump(data['thread'])})."
+    return (f"💬 [Comments here are copied to the balance forum on Discord]({jump(data['thread'])}). "
+            "Replies there aren't copied back.")
 
 
 #endregion
@@ -339,7 +355,7 @@ def news_message(color, head, snippet, tail, more_url):
     if parts and parts[-1] == line:
         parts.pop()
     return {"components": [box(color, [text_block(head), *([line, *parts] if parts else []),
-                                       *([line, text_block(tail)] if tail else [])])]}
+                                       *([text_block(tail)] if tail else [])])]}
 
 
 def next_deployment(cfg, after):
@@ -348,47 +364,97 @@ def next_deployment(cfg, after):
     return next_cron(cfg["deploy_cron"], next_cron(cfg["stage_cron"], after))
 
 
+def upcoming(cfg, after, at):
+    """The first deployment with a change made at `after` that can still come"""
+    t = next_deployment(cfg, after)
+    while t + GRACE < at:
+        t = next_deployment(cfg, t)
+    return t
+
+
 def version(cfg):
     return f"{VERSIONS[cfg['label']][0]} {cfg['name']}"
 
 
-def status_line(config, status, testing, at, tested=""):
-    """The status, and since when each version has the change"""
-    if status == "closed":
-        return "Closed" + (f"\n{tested}" if tested else "")
-    versions = [f"{version(c)} from {stamp(next_deployment(c, at))}"
-                for c in config if status == "merged" or c["label"] in testing]
-    if status == "merged":
-        return f"Merged: {', '.join(versions)}, {LIVE_SYMBOL} live game from the next release"
-    return f"Testing: {', '.join(versions)}" if versions else "Not in testing"
+def staging_data(cfg, comments):
+    """What staging.py recorded in its status comment about the deployments of a
+    pull request, and the link of that comment"""
+    found = [c for c in comments if c["user"]["login"] == staging.BOT and c["body"].startswith(staging.status_marker(cfg))]
+    comment = max(found, key=lambda c: c["id"]) if found else None
+    match = staging.DATA_RE.search(comment["body"]) if comment else None
+    return (json.loads(match[1]), comment["html_url"]) if match else ({}, "")
 
 
-def tested_line(config, comments, until):
-    """For how long each version had a pull request, from the status comments of
-    staging.py, which list the tested commits. A deployment that is still live is
-    counted until the pull request was closed"""
+def version_lines(config, data, comments, at):
+    """A line for each version that has or will have the change, and the time of
+    the next planned deployment among them. `data` is the state of the pull
+    request, see `compose`"""
+    lines, planned = [], []
+    for cfg in config:
+        label = cfg["label"]
+        if data["status"] == "open" and label not in data["testing"]:
+            continue
+        staged, _ = staging_data(cfg, comments)
+        deployed, left_out = staged.get("deployed"), staged.get("left_out")
+        entered = parse_time((data.get("entered") or {}).get(label) or data["changed"])
+        if deployed and (deployed["sha"] == data["shown"]["head"] or parse_time(deployed["since"]) > entered):
+            lines.append(f"{version(cfg)} since {stamp(parse_time(deployed['since']))}")
+        elif label in (data.get("on") or {}):
+            since = data["on"][label]
+            lines.append(f"{version(cfg)} since {stamp(parse_time(since))}" if since else f"{version(cfg)} already has it")
+        elif data["status"] == "open" and left_out and parse_time(left_out["at"]) > entered:
+            lines.append(f"{version(cfg)} left out: {left_out['reason']}")
+        else:
+            planned.append(upcoming(cfg, entered, at))
+            lines.append(f"{version(cfg)} planned {stamp(planned[-1])}")
+    return lines, min(planned, default=None)
+
+
+def tested_lines(config, comments, until):
+    """For how long each version had a pull request. A deployment that is still
+    live is counted until the pull request was closed"""
     tested = []
     for cfg in config:
-        found = [c for c in comments if c["user"]["login"] == staging.BOT and c["body"].startswith(staging.status_marker(cfg))]
-        match = staging.DATA_RE.search(max(found, key=lambda c: c["id"])["body"]) if found else None
-        if not match:
-            continue
-        data = json.loads(match[1])
+        data, url = staging_data(cfg, comments)
         periods = [(p["from"], p["to"]) for p in data.get("history", [])]
         if data.get("deployed") and data["deployed"]["since"] < iso(until):
             periods.append((data["deployed"]["since"], iso(until)))
         seconds = sum((parse_time(end) - parse_time(start)).total_seconds() for start, end in periods)
         if seconds:
-            url = max(found, key=lambda c: c["id"])["html_url"]
-            tested.append(f"{version(cfg)} for [{staging.duration(seconds)}](<{url}>)")
-    return f"Tested: {', '.join(tested)}" if tested else "Never deployed for testing"
+            tested.append(f"{version(cfg)} tested for [{staging.duration(seconds)}](<{url}>)")
+    return tested or ["Never deployed for testing"]
+
+
+def closing_comment(gh, pr, comments):
+    """The link of the comment that was written with GitHub's button to close with
+    a comment, which creates it right before the closing"""
+    by = (gh.api(f"repos/{REPO}/issues/{pr['number']}").get("closed_by") or {}).get("login")
+    closed = parse_time(pr["closed_at"])
+    found = [c for c in comments if c["user"]["login"] == by and abs(closed - parse_time(c["created_at"])) <= timedelta(seconds=30)]
+    return found[-1]["html_url"] if found else ""
+
+
+def status_lines(config, data, comments, at):
+    """What happened to a pull request, then a line for each version. Also returns
+    the time of the next planned deployment"""
+    if data["status"] == "closed":
+        reason = f" ([reason](<{data['reason']}>))" if data.get("reason") else ""
+        return [f"**Closed without merging**{reason}", *tested_lines(config, comments, parse_time(data["closed"]))], None
+    if data["status"] == "merged" and data.get("release"):
+        return [f"**Merged:** {LIVE_SYMBOL} live game since version {data['release']}"], None
+    lines, planned = version_lines(config, data, comments, at)
+    if data["status"] == "merged":
+        return [f"**Merged:** {LIVE_SYMBOL} live game with the next release", *lines], planned
+    return ["**Testing**" if lines else "**Not in testing**", *lines], planned
 
 
 def color_of(status, testing):
-    if status != "open":
-        return MERGED_COLOR if status == "merged" else CLOSED_COLOR
+    if status == "merged":
+        return MERGED_COLOR
+    if status == "closed":
+        return CLOSED_COLOR
     # FAF Beta is first, because the balance team tests there
-    return next((color for label, (_, color) in VERSIONS.items() if label in testing), UPDATE_COLOR)
+    return next((color for label, (_, color) in VERSIONS.items() if label in testing), CLOSED_COLOR)
 
 
 def pr_url(number):
@@ -396,31 +462,132 @@ def pr_url(number):
 
 
 def pr_name(number, title, data=None):
-    """The title with its links: the announcement, which Discord shows as a button
-    with the channel's name, and the pull request"""
-    link = f"{jump(data['channel'], data['message'])}, " if data and data.get("message") else ""
+    """The title with its links: the announcement and the pull request"""
+    link = f"[announcement]({jump(data['channel'], data['message'])}), " if data and data.get("message") else ""
     return f"{title} ({link}[#{number}](<{pr_url(number)}>))"
 
 
-def announcement(pr, config, status, testing, snippet, at, updated=None, tested=""):
-    return news_message(color_of(status, testing), f"{pr_name(pr['number'], '**' + pr['title'] + '**')}\n"
-                        f"Status - {status_line(config, status, testing, at, tested)}", snippet,
-                        f"-# Last updated {stamp(updated, 'R')}" if updated else "", f"{pr_url(pr['number'])}/files")
+def compose(pr, data, config, comments, snippet, at):
+    """The announcement as it should read at `at`, and the time of the next planned
+    deployment that it mentions. Depends only on GitHub and `data`, so that any
+    later job can compare it with what the channel shows. From `data`: the
+    `status` and `testing` labels, the title and commit that are `shown`, when
+    each version got the change (`entered`), and for a merged pull request which
+    ones have it (`on`) and the version of the `release`"""
+    lines, planned = status_lines(config, data, comments, at)
+    tail = []
+    if data["status"] == "open":
+        tail.append(f"-# Feedback: [comment on GitHub](<{pr_url(pr['number'])}>) before it's merged")
+    if data.get("updated"):
+        tail.append(f"-# Last updated {stamp(parse_time(data['updated']), 'R')}")
+    head = "\n".join([pr_name(pr["number"], f"**{data['shown']['title']}**"), *lines])
+    return news_message(color_of(data["status"], data["testing"]), head, snippet, "\n".join(tail),
+                        f"{pr_url(pr['number'])}/files"), planned
 
 
-def update_message(pr, data, config, status, testing, reasons, at, commits="", tested=""):
-    changes = []
-    if "snippet" in reasons:
-        changes.append(f"[new changelog]({jump(data['channel'], data['message'])})")
+def update_message(pr, data, config, comments, reasons, at, commits="", old_title="", changes=None):
+    """The message below the announcement that says what changed"""
+    announced = jump(data["channel"], data["message"])
+    what = []
+    if "snippet" in reasons and not changes:
+        what.append(f"[new changelog]({announced})")
     if "commits" in reasons:
-        changes.append(f"[new commits](<{commits}>)")
+        what.append(f"[new commits](<{commits}>)")
     if "title" in reasons:
-        old = (data.get("shown") or {}).get("title")
-        changes.append(f'title changed from "{old}" to "{pr["title"]}"' if old else "new title")
-    lines = [pr_name(pr["number"], f"**{pr['title']}**", data), *([f"Updated: {', '.join(changes)}"] if changes else [])]
-    if status != "open" or "testing" in reasons:
-        lines.append(status_line(config, status, testing, at, tested))
-    return {"components": [box(UPDATE_COLOR if status == "open" else color_of(status, testing), [text_block("\n".join(lines))])]}
+        what.append(f'title (was "{old_title}")' if old_title else "title")
+    status, _ = status_lines(config, data, comments, at)
+    if data["status"] == "open" and "testing" not in reasons:
+        status = status[1:]
+    parts = ["\n".join([pr_name(pr["number"], f"**{pr['title']}**", data), *([f"**Updated:** {', '.join(what)}"] if what else []), *status])]
+    if changes:
+        hidden = len(changes) - MAX_CHANGES
+        parts.append(changed_text(changes[:MAX_CHANGES]) + (f"\n-# {hidden} more in the [announcement]({announced})" if hidden > 0 else ""))
+    color = UPDATE_COLOR if data["status"] == "open" else color_of(data["status"], [])
+    return {"components": [box(color, [text_block(part) for part in parts])]}
+
+
+def changelog_entries(snippet):
+    """The lines of a changelog as (heading, text), or None if it has parts that
+    can't be compared line by line. A line in a list includes the lines above it
+    that it belongs to, such as `Main gun: Damage: 10 -> 12`"""
+    entries, heading, above = [], "", []
+    for block in snippet_blocks(snippet):
+        if not isinstance(block, str) or "```" in block:
+            return None
+        for line in block.split("\n"):
+            indent, bullet, text = re.match(r"(\s*)([-*] |\d+\. )?(.*)", line).groups()
+            text = text.strip()
+            if not text:
+                continue
+            if re.fullmatch(r"(#+ .*|\*\*[^*]+\*\*:?( \(\w+\))?:?)", text):
+                heading, above = text, []
+                continue
+            above = [(i, t) for i, t in above if bullet and i < len(indent)]
+            if text.endswith(":"):
+                above.append((len(indent), text))
+            else:
+                entries.append((heading, " ".join([*(t for _, t in above), text])))
+    return entries
+
+
+def changelog_changes(old, new):
+    """The differences between two versions of a changelog as (heading, text).
+    Empty when they can't be shown line by line. Moved lines and links to more
+    pull requests aren't differences"""
+    before, after = changelog_entries(old), changelog_entries(new)
+    if not before or not after:
+        return []
+
+    def plain(entry):
+        text = re.sub(r"\(?\[#\d+\]\(<[^>]*>\)[,)]*", "", entry[1])
+        return entry[0], " ".join(text.split()).rstrip(" .")
+
+    def value(entry):
+        """(heading and name, value) of a line such as `Damage: 10 -> 12`"""
+        name, colon, text = entry[1].rpartition(": ")
+        return ((entry[0], name), text) if colon and len(text) < 100 else (None, "")
+
+    kept = Counter(map(plain, before)) & Counter(map(plain, after))
+
+    def changed(entries):
+        left, found = Counter(kept), []
+        for entry in entries:
+            if left[plain(entry)]:
+                left[plain(entry)] -= 1
+            else:
+                found.append(entry)
+        return found
+
+    removed, changes = changed(before), []
+    for entry in changed(after):
+        name, text = value(entry)
+        other = next((r for r in removed if name and value(r)[0] == name), None)
+        if other:
+            was = value(other)[1]
+            start, arrow, _ = text.rpartition(" -> ")
+            if arrow and was.startswith(start + arrow):
+                was = was[len(start + arrow):]
+            note = f"instead of {was}"
+        else:
+            other = next((r for r in removed if r[0] == entry[0] and not value(r)[0]
+                          and SequenceMatcher(None, r[1], entry[1]).ratio() > 0.5), None)
+            note = "reworded" if other else "added"
+        if other:
+            removed.remove(other)
+        changes.append((entry[0], f"{entry[1]} ({note})"))
+    changes += [(heading, f"{text} (removed)") for heading, text in removed]
+    # The announcement has the long ones
+    return changes if all(len(text) <= MAX_CHANGE for _, text in changes[:MAX_CHANGES]) else []
+
+
+def changed_text(changes):
+    lines, last = [], ""
+    for heading, text in changes:
+        if heading != last:
+            lines.append(heading or "**Other**")
+        lines.append(f"- {text}")
+        last = heading
+    return "\n".join(lines)
 
 
 def commits_url(gh, number, old, new):
@@ -448,16 +615,20 @@ def labels_of(pr):
     return [label["name"] for label in pr["labels"]]
 
 
-def pr_snippet(gh, number):
+def pr_snippet(gh, number, sha):
     """The balance changelog snippets that the pull request adds or changes, read
-    through the API at its latest commit. The code of the pull request is never
-    checked out"""
+    through the API as they are at one of its commits. The code of the pull
+    request is never checked out"""
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls/{number}/files?per_page=100"])
-    files = [f for page in pages for f in page if SNIPPET_RE.match(f["filename"]) and f["status"] != "removed"]
+    names = sorted(f["filename"] for page in pages for f in page if SNIPPET_RE.match(f["filename"]) and f["status"] != "removed")
     texts = []
-    for f in sorted(files, key=lambda f: f["filename"]):
-        content = gh.api(f["contents_url"].split("api.github.com/", 1)[-1])
-        texts.append(base64_text(content["content"]))
+    for name in names:
+        try:
+            texts.append(base64_text(gh.api(f"repos/{REPO}/contents/{name}?ref={sha}")["content"]))
+        except RuntimeError as error:
+            # Added by a later commit
+            if "HTTP 404" not in str(error):
+                raise
     return "\n\n".join(t.strip() for t in texts)
 
 
@@ -469,20 +640,95 @@ def digest(text):
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
 
 
-def post_update(news, pr, data, config, status, testing, snippet, reasons, since, at, commits="", tested=""):
+def announce(gh, news, pr, data, config, comments, snippet, at):
+    """Posts the announcement. Returns the state to save"""
+    message, planned = compose(pr, data, config, comments, snippet, at)
+    channel, posted = news.post(message)
+    return {**data, **rendered(message, planned), "channel": channel, "message": posted}
+
+
+def rendered(message, planned):
+    """What the channel shows, to find out later whether it is still right, and
+    when to look again"""
+    return {"rendered": digest(json.dumps(message, sort_keys=True)), "planned": planned and iso(planned)}
+
+
+def post_update(gh, news, pr, data, config, comments, snippet, reasons, at, commits="", old_title="", changes=None):
     """Edits the announcement and posts the update that links to it. When the
     announcement is gone, posts it again instead. Returns the state to save"""
-    shown = {"shown": shown_state(pr, testing)}
-    if news.edit(data["message"], announcement(pr, config, status, testing, snippet, since, at, tested)):
-        news.post(update_message(pr, data, config, status, testing, reasons, since, commits, tested))
-        return shown
-    channel, message = news.post(announcement(pr, config, status, testing, snippet, since, tested=tested))
-    return {**shown, "channel": channel, "message": message}
+    message, planned = compose(pr, {**data, "updated": iso(at)}, config, comments, snippet, at)
+    if not news.edit(data["message"], message):
+        return announce(gh, news, pr, {**data, "updated": None}, config, comments, snippet, at)
+    # Only what can be played or was decided interrupts people
+    silent = data["status"] == "open" and "testing" not in reasons
+    _, posted = news.post(update_message(pr, data, config, comments, reasons, at, commits, old_title, changes), silent=silent)
+    return {**data, **rendered(message, planned), "updated": iso(at), "outcome": posted if data["status"] == "merged" else None}
 
 
 def shown_state(pr, testing):
     """What the channel says about a pull request, to compare the next update with"""
     return {"head": pr["head"]["sha"], "title": pr["title"], "testing": testing}
+
+
+def released_in(gh, branch, sha):
+    """Whether a branch contains a commit"""
+    try:
+        return gh.api(f"repos/{REPO}/compare/{sha}...{branch}?per_page=1")["status"] in ("ahead", "identical")
+    except RuntimeError as error:
+        # The branch doesn't exist, or shares nothing with it
+        if "HTTP 404" not in str(error):
+            raise
+        return False
+
+
+def where_merged(gh, config, pr, data, since):
+    """`data` with the versions that have a merged pull request, read from their
+    deploy branches. `since` is recorded for the ones it didn't list yet"""
+    on = dict(data.get("on") or {})
+    for cfg in config:
+        if cfg["label"] not in on and released_in(gh, deploy_branch(cfg), pr["merge_commit_sha"]):
+            on[cfg["label"]] = since
+    data = {**data, "on": on}
+    if released_in(gh, "deploy/faf", pr["merge_commit_sha"]):
+        content = gh.api(f"repos/{REPO}/contents/lua/version.lua?ref=deploy/faf")["content"]
+        data["release"] = VERSION_RE.search(base64_text(content))[1]
+    return data
+
+
+def refresh(gh, news, config, number, at):
+    """Edits the announcement when it no longer says what is true: after a
+    deployment or release, a removed label, or a reopening. Doesn't show changes
+    that wait for their update"""
+    state = State(gh, number).load()
+    data = state.data
+    if not data.get("message") or data.get("release"):
+        return False
+    old = not data.get("shown")
+    if old:
+        # Announced before this was recorded, in an older layout
+        data = {**data, "shown": {key: data[key] for key in ("head", "title", "testing")}}
+    pr = gh.api(f"repos/{REPO}/pulls/{number}")
+    if pr_status(pr) != data["status"]:
+        # The job of that change comes next
+        return False
+    if data["status"] == "merged":
+        # Deployments and releases start this job right after they happen
+        data = where_merged(gh, config, pr, data, iso(at))
+    snippet = pr_snippet(gh, number, data["shown"]["head"])
+    message, planned = compose(pr, data, config, state.comments, snippet, at)
+    new = rendered(message, planned)
+    if all(data.get(key) == new[key] for key in new):
+        return False
+    changed = data.get("rendered") != new["rendered"]
+    if changed:
+        news.edit(data["message"], message)
+        if data.get("outcome"):
+            news.edit(data["outcome"], update_message(pr, data, config, state.comments, [], at))
+    if old and data.get("pending"):
+        # The update can't tell what the announcement showed before it
+        del data["shown"]
+    state.save({**data, **new}, news_comment(data), news.live)
+    return changed
 
 
 def sync_pr(gh, news, config, number, at=None):
@@ -500,16 +746,21 @@ def sync_pr(gh, news, config, number, at=None):
     # the deployments it is in
     since = parse_time(pr["merged_at"]) if status == "merged" else at
     seen = {"head": pr["head"]["sha"], "title": pr["title"], "testing": testing, "status": status}
+    new = {**seen, "shown": shown_state(pr, testing), "entered": dict.fromkeys((c["label"] for c in config), iso(since)),
+           "changed": iso(at), "pending": []}
+    if status == "closed":
+        new.update(closed=pr["closed_at"], reason=closing_comment(gh, pr, state.comments))
+    elif status == "merged" and (not data.get("message") or data.get("status") not in ("merged", None)):
+        # Labeled or handled after a deployment, whose time isn't known here
+        new = where_merged(gh, config, pr, new, None)
 
     if not data.get("message"):
         if status == "closed" or (status == "open" and not testing):
             return "not announced"
         if status == "merged" and at - since > MERGED_NEWS_AGE:
             return "not announced"
-        snippet = pr_snippet(gh, number)
-        channel, message = news.post(announcement(pr, config, status, testing, snippet, since))
-        new = {**seen, "channel": channel, "message": message, "snippet": digest(snippet), "shown": shown_state(pr, testing),
-               "changed": iso(at), "pending": [], "announced": iso(at)}
+        snippet = pr_snippet(gh, number, pr["head"]["sha"])
+        new = announce(gh, news, pr, {**new, "snippet": digest(snippet), "announced": iso(at)}, config, state.comments, snippet, at)
         state.save(new, news_comment(new) if news.live else "", news.live)
         return "announced"
 
@@ -518,10 +769,9 @@ def sync_pr(gh, news, config, number, at=None):
         # reopening isn't recorded when the merge follows before that job ran
         if data.get("status") in (status, "merged"):
             return "already final"
-        snippet = pr_snippet(gh, number)
-        tested = tested_line(config, state.comments, parse_time(pr["closed_at"])) if status == "closed" else ""
-        posted = post_update(news, pr, data, config, status, testing, snippet, [], since, at, tested=tested)
-        state.save({**seen, **posted, "pending": [], "changed": iso(at)}, news_comment({**data, **posted}), news.live)
+        snippet = pr_snippet(gh, number, pr["head"]["sha"])
+        posted = post_update(gh, news, pr, {**data, **new}, config, state.comments, snippet, [], at)
+        state.save(posted, news_comment(posted), news.live)
         return status
 
     # Compared with the recorded fields, not the pending reasons, so that each
@@ -542,14 +792,18 @@ def sync_pr(gh, news, config, number, at=None):
         state.save({**seen, "pending": []}, news_comment(data), news.live)
         return "reopened" if reopened and not changed else "stopped"
     reasons = set(data.get("pending") or []) | changed
-    state.save({**seen, "pending": sorted(reasons), "changed": iso(at)}, news_comment(data), news.live)
+    entered = dict(data.get("entered") or {})
+    entered.update({label: iso(at) for label in testing if label not in (data.get("testing") or [])})
+    state.save({**seen, "pending": sorted(reasons), "changed": iso(at), "entered": entered}, news_comment(data), news.live)
     return "pending"
 
 
 def due(gh, at=None, unreadable=None):
-    """The open pull requests whose update is due: announced, with a pending
-    change, and quiet for long enough. Pull requests whose state can't be read
-    are added to `unreadable`"""
+    """The open pull requests that are announced and need their job: their
+    announcement has an older layout, they have a pending change and were quiet
+    for long enough, or a deployment that the announcement calls planned should
+    have happened. Pull requests whose state can't be read are added to
+    `unreadable`"""
     at = at or now()
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls?state=open&per_page=100"])
     numbers = []
@@ -563,8 +817,11 @@ def due(gh, at=None, unreadable=None):
                 unreadable.append(pr["number"])
             print(f"::error::Could not read the news state of #{pr['number']}: {error}", file=sys.stderr)
             continue
-        if (data.get("message") and data.get("pending") and data.get("status") == "open"
-                and at - parse_time(data["changed"]) >= QUIET):
+        if not data.get("message") or data.get("status") != "open":
+            continue
+        if (not data.get("rendered")  # still in an older layout
+                or data.get("pending") and at - parse_time(data["changed"]) >= QUIET
+                or data.get("planned") and at >= parse_time(data["planned"])):
             numbers.append(pr["number"])
     return numbers
 
@@ -600,13 +857,15 @@ def dispatch(gh, numbers):
 
 
 def run_pr(gh, news, config, number, at=None):
-    """The pull request job: records what changed, then posts the update if it
-    is due"""
+    """The pull request job: records what changed, posts the update if it is due,
+    and corrects the announcement"""
     at = at or now()
     result = sync_pr(gh, news, config, number, at)
-    if result in ("not news", "not announced", "already final", "merged", "closed"):
+    if result in ("not news", "not announced", "announced", "merged", "closed"):
         return result
-    return "updated" if flush_pr(gh, news, config, number, at) else result
+    if flush_pr(gh, news, config, number, at):
+        return "updated"
+    return f"{result}, corrected" if refresh(gh, news, config, number, at) else result
 
 
 def flush_pr(gh, news, config, number, at):
@@ -617,7 +876,7 @@ def flush_pr(gh, news, config, number, at):
         return False
     # Read before the pull request, so that the comparison below also finds a
     # commit that was pushed while the snippet was read
-    snippet = pr_snippet(gh, number)
+    snippet = pr_snippet(gh, number, data["head"])
     pr = gh.api(f"repos/{REPO}/pulls/{number}")
     state = State(gh, number).load()
     if pr_status(pr) != "open":
@@ -639,9 +898,16 @@ def flush_pr(gh, news, config, number, at):
     commits = commits_url(gh, number, shown and shown["head"], current["head"]) if "commits" in reasons else ""
     # The deployment that the change makes it into follows from when it was made,
     # not from when the quiet period ended
-    since = parse_time(data["changed"])
-    posted = post_update(news, pr, data, config, "open", testing, snippet, reasons, since, at, commits)
-    state.save({**posted, "pending": [], "snippet": digest(snippet)}, news_comment({**state.data, **posted}), news.live)
+    # For a version that was added, the time of its label counts instead
+    entered = dict(data.get("entered") or {})
+    if reasons - {"testing"}:
+        entered = dict.fromkeys((c["label"] for c in config), data["changed"])
+    changes = []
+    if "snippet" in reasons and shown:
+        changes = changelog_changes(pr_snippet(gh, number, shown["head"]), snippet)
+    new = {**state.data, "shown": current, "entered": entered, "pending": [], "snippet": digest(snippet)}
+    posted = post_update(gh, news, pr, new, config, state.comments, snippet, reasons, at, commits, (shown or {}).get("title"), changes)
+    state.save(posted, news_comment(posted), news.live)
     return True
 
 
@@ -722,15 +988,15 @@ def announce_staging(gh, news, cfg, at=None):
     # The stage run replaces the branch, so the scheduled deployment after it
     # doesn't include them
     restaged = stamp(next_cron(cfg["stage_cron"], at))
-    head = "\n".join(rows + [f"Status - Testing: {version(cfg)}, only if it's deployed before {restaged}"])
+    head = "\n".join(rows + [f"{version(cfg)} only if deployed by hand before {restaged}"])
     snippets = pushed_snippets(commits)
     changes = f"{REPO_URL}/compare/{git_out('rev-parse', commits[0]['sha'] + '^')}...{newest}"
     tail = f"[All changes](<{changes}>)" if len(commits) > 1 else ""
-    channel, message = news.post(news_message(VERSIONS[cfg["label"]][1], head, snippets, tail, changes))
+    channel, message = news.post(news_message(VERSIONS[cfg["label"]][1], head, snippets, tail, changes), silent=True)
     if news.live:
         gh.api(f"repos/{REPO}/commits/{newest}/comments", "POST",
-               {"body": f"{MARKER}\n📣 Announced for `{cfg['branch']}` in the [balance news channel on "
-                        f"Discord]({jump(channel, message)})."})
+               {"body": f"{MARKER}\n📣 [Announced in the balance news on Discord]({jump(channel, message)}) "
+                        f"for `{cfg['branch']}`."})
     return [c["sha"] for c in commits]
 
 
@@ -781,12 +1047,12 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
             if match:
                 merged[int(match[1])] = sha
 
-    sections = {kind: [] for kind in SECTIONS}
+    sections, outdated = {kind: [] for kind in SECTIONS}, []
     for number in sorted(set(included) | set(before) | set(merged)):
         if number in included and before.get(number) == included[number]:
             continue
         if number in merged:
-            kind = "Merged"
+            kind = "Merged" if number in before else "New"
         elif number not in included:
             kind = "Removed"
         elif number in before:
@@ -796,23 +1062,45 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
         pr = gh.api(f"repos/{REPO}/pulls/{number}")
         if not any(label in labels_of(pr) for label in NEWS_LABELS):
             continue
-        data = State(gh, number).load().data
-        sections[kind].append(f"- {pr_name(number, pr['title'], data)}")
+        state = State(gh, number).load()
+        note = ""
+        if number in merged:
+            if kind == "Merged" and before[number] != pr["head"]["sha"]:
+                kind = "Updated"
+            note = "" if kind == "Merged" else ": merged"
+        elif kind == "Removed":
+            left_out = staging_data(cfg, state.comments)[0].get("left_out")
+            reason = ("closed" if pr_status(pr) == "closed" else "testing label removed" if cfg["label"] not in labels_of(pr)
+                      else left_out["reason"] if left_out else "")
+            note = f": {reason}" if reason else ""
+        sections[kind].append(f"- {pr_name(number, pr['title'], state.data)}{note}")
+        if number in merged and state.data.get("message"):
+            outdated.append(number)
 
     exclude = [previous if have_previous else None, "origin/develop"]
     for commit in manual_commits(staging_sha, exclude):
         if commit_snippet(commit["sha"]):
             sections["New"].append(f"- {fit_title(commit['title'])} ([`{commit['sha'][:7]}`](<{commit_url(commit['sha'])}>))")
 
-    sections = {f"{SECTIONS[kind]} {kind}:": rows for kind, rows in sections.items() if rows}
+    titles = {"Removed": f"Removed from {cfg['name']}", "Merged": "Merged, coming to the live game"}
+    sections = {f"{SECTIONS[kind]} **{titles.get(kind, kind)}**": rows for kind, rows in sections.items() if rows}
     if not sections:
         return {}
-    name = cfg["deploy_workflow"].removeprefix("deploy-").removesuffix(".yaml")
-    head = (f"**{cfg['name']} is being updated** {stamp(at)}, {ROLLOUT}. "
-            "Balance changes since the last deployment:")
-    tail = f"[Full changelog](<{CHANGELOG_URL}{name}>)"
-    post_sections(news, VERSIONS[cfg["label"]][1], head, sections, tail)
+    tail = f"[Full changelog](<{CHANGELOG_URL}{deploy_branch(cfg).removeprefix('deploy/')}>)"
+    post_sections(news, VERSIONS[cfg["label"]][1], f"{VERSIONS[cfg['label']][0]} **{cfg['name']} deployed**, {playable(at)}", sections, tail)
+    # Their announcements call this deployment planned. The hourly job finds the
+    # ones of open pull requests
+    dispatch(gh, outdated)
     return sections
+
+
+def deploy_branch(cfg):
+    return "deploy/" + cfg["deploy_workflow"].removeprefix("deploy-").removesuffix(".yaml")
+
+
+def playable(at):
+    """Stays true, unlike a time from now"""
+    return f"playable from about {stamp(at + ROLLOUT, 't')}"
 
 
 def post_sections(news, color, head, sections, tail):
@@ -832,11 +1120,9 @@ def post_sections(news, color, head, sections, tail):
             else:
                 messages[-1][-1] += f"\n{row}"
             start = False
-    line = {"type": SEPARATOR}
     for i, texts in enumerate(messages):
         news.post({"components": [box(color, [
-            *([text_block(head), line] if i == 0 else []), *map(text_block, texts),
-            *([line, text_block(tail)] if i == len(messages) - 1 else [])])]})
+            text_block(text) for text in ([head] if i == 0 else []) + texts + ([tail] if i == len(messages) - 1 else [])])]})
 
 
 def release_commits(new, old):
@@ -850,7 +1136,7 @@ def release_commits(new, old):
     return commits
 
 
-def release_news(gh, news, released, previous):
+def release_news(gh, news, released, previous, at=None):
     """Posts the balance changes of a live release: the commits since the
     previous release that have a balance snippet or whose pull request has a
     balance label. Either one can be missing on a balance change"""
@@ -859,7 +1145,7 @@ def release_news(gh, news, released, previous):
     # A hotfix can ship a commit that was cherry-picked from develop, which the
     # next release contains again as a different commit
     shipped = {number for _, _, number in release_commits(previous, released) if number}
-    rows = []
+    rows, outdated = [], []
     for sha, title, number in release_commits(released, previous):
         if number in shipped:
             continue
@@ -873,11 +1159,15 @@ def release_news(gh, news, released, previous):
             continue
         data = State(gh, number).load().data
         rows.append(f"- {pr_name(number, title, data)}")
+        if data.get("message"):
+            outdated.append(number)
     if not rows:
         return []
     number = VERSION_RE.search(git_out("show", f"{released}:lua/version.lua"))[1]
-    post_sections(news, MERGED_COLOR, f"**Game version {number} is being released**, {ROLLOUT}. Balance changes:", {"": rows},
+    post_sections(news, MERGED_COLOR, f"{LIVE_SYMBOL} **Game version {number} released**, {playable(at or now())}", {"": rows},
                   f"[Full changelog](<{CHANGELOG_URL}{number}#balance>)")
+    # Their announcements say that they are in the next release
+    dispatch(gh, outdated)
     return rows
 
 
@@ -887,53 +1177,36 @@ def release_news(gh, news, released, previous):
 
 
 # In GitHub's colors
-CLOSED = {"completed": ("🟣 Closed as completed", 0x8957E5), "not_planned": ("⚪ Closed as not planned", 0x6E7681),
-          "duplicate": ("⚪ Closed as duplicate", 0x6E7681)}
-REOPENED = ("🟢 Reopened", 0x238636)
+CLOSED = {"completed": ("Closed as completed", MERGED_COLOR), "not_planned": ("Closed as not planned", CLOSED_COLOR),
+          "duplicate": ("Closed as duplicate", CLOSED_COLOR)}
+REOPENED = ("Reopened", 0x238636)
 
 
-def profile(user):
-    return f"[@{user['login']}](<{user['html_url']}>)"
-
-
-def forum_message(user, head, text, url, tail):
+def forum_message(user, text, url):
     """A message with the name and picture of a GitHub user, and their text with
     its images and videos in place"""
-    # Without the head, the line, and the tail
-    parts = layout(to_blocks(text, REPO), MAX_COMPONENTS_TEXT - len(head) - len(tail) - 1, MAX_COMPONENTS - 3,
-                   f"[… more on GitHub](<{url}>)")
-    if parts and parts[0]["type"] == TEXT:
-        parts[0] = text_block(f"{head}\n{parts[0]['content']}")
-    else:
-        parts.insert(0, text_block(head))
+    tail = f"-# Replies here don't reach GitHub. [Reply to {user['login']} there](<{url}>)"
+    # Without the line and the tail
+    parts = layout(to_blocks(text, REPO), MAX_COMPONENTS_TEXT - len(tail), MAX_COMPONENTS - 2, f"[… more on GitHub](<{url}>)")
     # Discord refuses webhook names that contain these
     name = re.sub("discord|clyde", lambda m: m[0][0] + "*" + m[0][2:], user["login"], flags=re.I)
     return {"username": f"{name} (GitHub)", "avatar_url": user["avatar_url"],
-            "components": [*parts, {"type": SEPARATOR}, text_block(tail)]}
+            "components": [*parts, *([{"type": SEPARATOR}] if parts else []), text_block(tail)]}
 
 
 def idea_message(issue):
-    url = issue["html_url"]
-    return forum_message(issue["user"], f"[GitHub issue #{issue['number']}](<{url}>)", issue.get("body"), url,
-                         f"-# Cross-posted from GitHub: @{issue['user']['login']} doesn't see replies here. "
-                         f"[Comment on the issue](<{url}>) to reach them.")
+    return forum_message(issue["user"], issue.get("body"), issue["html_url"])
 
 
 def comment_message(comment):
-    url = comment["html_url"]
-    return forum_message(comment["user"], f"[Commented on GitHub](<{url}>)", comment["body"], url,
-                         f"-# Cross-posted from GitHub: @{comment['user']['login']} doesn't see replies here. "
-                         f"[Reply on the issue](<{url}>) to reach them.")
+    return forum_message(comment["user"], comment["body"], comment["html_url"])
 
 
 def state_message(issue):
-    by = ""
     what, color = REOPENED
     if issue["state"] == "closed":
-        what, color = CLOSED.get(issue.get("state_reason"), ("🟣 Closed", 0x8957E5))
-        by = f" by {profile(issue['closed_by'])}" if issue.get("closed_by") else ""
-    return {"components": [box(color, [
-        text_block(f"### {what}\n[GitHub issue #{issue['number']}](<{issue['html_url']}>){by}")])]}
+        what, color = CLOSED.get(issue.get("state_reason"), ("Closed", MERGED_COLOR))
+    return {"components": [box(color, [text_block(f"**{what}** ([#{issue['number']}](<{issue['html_url']}>))")])]}
 
 
 def sync_issue(gh, forum, number):
