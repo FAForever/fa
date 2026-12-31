@@ -215,8 +215,12 @@ function GetWeaponDamagePerFiring(weaponBp, blueprints)
         return weaponBp.NukeInnerRingDamage + weaponBp.NukeOuterRingDamage
     end
 
-    -- a tractor claw deals its `TractorDamage`, and its `Damage` is only a placeholder
-    local damage = weaponBp.TractorDamage or weaponBp.Damage or 0
+    -- the script of a tractor claw deals exactly this damage, and `Damage` is only a placeholder
+    if weaponBp.TractorDamage then
+        return weaponBp.TractorDamage
+    end
+
+    local damage = weaponBp.Damage or 0
     local beamLifetime = weaponBp.BeamLifetime or 0
     if beamLifetime > 0 then
         -- a beam deals damage once, then again every `BeamCollisionDelay` ticks (plus one) of its
@@ -273,15 +277,15 @@ end
 ---@return number cycleTime # in seconds
 ---@return boolean constantRate # true when every shot is fired on its own at the same interval, without a salvo reload
 function GetWeaponFiringCycle(weaponBp)
-    -- a continuous beam damages its target once per collision
-    if IsContinuousBeam(weaponBp) then
-        return 1, GetBeamCollisionTicks(weaponBp) / 10, true
-    end
-
     -- a tractor claw damages the unit it holds at its own interval. `RateOfFire` only sets how often it
     -- tries to grab a target
     if weaponBp.TractorDamage then
         return 1, MathMax(1, weaponBp.TractorDamageInterval or 10) / 10, true
+    end
+
+    -- a continuous beam damages its target once per collision
+    if IsContinuousBeam(weaponBp) then
+        return 1, GetBeamCollisionTicks(weaponBp) / 10, true
     end
 
     local cycleProjectiles = 0
