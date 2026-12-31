@@ -687,7 +687,9 @@ function AttackFormation(formationUnits)
     end
     BlockBuilderLand(seaUnitsList, seaBlock, NavalCategories)
     BlockBuilderLand(subUnitsList, subBlock, SubCategories)
+    local firstAir = TableGetn(FormationPos) + 1
     BlockBuilderAir(unitsList.Air, AttackChevronBlock, 1)
+    FitAirToMap(firstAir, unitsList.Air.UnitSize)
 
     CacheResults(FormationPos, formationUnits, 'AttackFormation')
     return FormationPos
@@ -745,6 +747,7 @@ function GrowthFormation(formationUnits)
     BlockBuilderLand(seaUnitsList, seaBlock, NavalCategories)
     BlockBuilderLand(subUnitsList, subBlock, SubCategories)
 
+    local firstAir = TableGetn(FormationPos) + 1
     local airUnitsList = unitsList.Air
     local stratBombers = airUnitsList.Bomb3
     if not TableEmpty(stratBombers) then
@@ -772,6 +775,7 @@ function GrowthFormation(formationUnits)
     end
 
     BlockBuilderAir(airUnitsList, GrowthChevronBlock, 1)
+    FitAirToMap(firstAir, airUnitsList.UnitSize)
 
 
     CacheResults(FormationPos, formationUnits, 'GrowthFormation')
@@ -1427,6 +1431,31 @@ function BlockBuilderAirT3Bombers(unitsList, spacing)
         chevronPos = chevronPos + 1
     end
     return FormationPos
+end
+
+--- Moves the places of aircraft closer together if their formation is longer than half of the map.
+---
+--- The engine puts a place that is off the map on its edge, so the aircraft of a longer formation gather there instead of
+--- at the target.
+---@param first integer # Index of the first place of an aircraft in `FormationPos`
+---@param unitSize number # Length of 1 in formation coordinates
+function FitAirToMap(first, unitSize)
+    local minX, maxX, minY, maxY = 0, 0, 0, 0
+    local last = TableGetn(FormationPos)
+    for i = first, last do
+        local x, y = FormationPos[i][1], FormationPos[i][2]
+        minX, maxX = MathMin(minX, x), MathMax(maxX, x)
+        minY, maxY = MathMin(minY, y), MathMax(maxY, y)
+    end
+
+    local mapSize = (rawget(_G, 'ScenarioInfo') or SessionGetScenarioInfo()).size
+    local ratio = 0.5 * MathMin(mapSize[1], mapSize[2]) / (MathMax(maxX - minX, maxY - minY) * unitSize)
+    if ratio < 1 then
+        for i = first, last do
+            local pos = FormationPos[i]
+            pos[1], pos[2] = pos[1] * ratio, pos[2] * ratio
+        end
+    end
 end
 
 --#endregion
