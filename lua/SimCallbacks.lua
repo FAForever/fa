@@ -207,14 +207,6 @@ Callbacks.SpawnPing = function(data)
     end
 end
 
--- Nuke ping, sent by the allies of the army that launched it
----@param data SyncPingData
-Callbacks.SpawnSpecialPing = function(data)
-    if IsPingOfAlly(data) then
-        SimPing.SpawnSpecialPing(data)
-    end
-end
-
 -- Allies can change the markers of each other. A renewal has no owner, it only updates the interface
 ---@param data SyncPingData
 Callbacks.UpdateMarker = function(data)

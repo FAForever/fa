@@ -4,6 +4,12 @@ local PingLimit = 1 -- Maximum number of pings per army, within PingTimeout seco
 local PingTimeout = 1 -- How many seconds a ping counts toward an army's limit
 local PingsRemaining = {}
 local PingMarkers = {}
+
+local NukePingMergeDistance = 10
+local NukePingMergeTime = 8 -- in seconds
+---@type table<Army, { Location: Vector, Time: number }>
+local LastNukePings = {}
+
 MaxPingMarkers = 15
 --On first ping, send data to the user layer telling it the maximum allowable markers per army
 Sync.MaxPingMarkers = MaxPingMarkers
@@ -73,8 +79,9 @@ function DelayPingCountThread(owner)
     PingsRemaining[owner] = PingsRemaining[owner] + 1
 end
 
+--- Spawns a ping without the limits of `SpawnPing`. Not a callback, because it trusts the owner
+---@param data SyncPingData
 function SpawnSpecialPing(data)
-    --This function is used to generate automatic nuke pings
     SpawnPingMesh(data)
     SendData(data)
 
@@ -87,6 +94,41 @@ function SpawnSpecialPing(data)
             end
         end
     end
+end
+
+--- Shows the target of a nuke to the allies of the army that launches it, and to observers.
+--- Launches at the same place shortly after each other share a ping
+---@param army Army
+---@param position? Vector
+function SpawnNukePing(army, position)
+    -- no pings during cutscenes
+    if ScenarioInfo.OpEnded or ScenarioInfo.NIS then
+        return
+    end
+
+    if not position or position[1] ~= position[1] or position[3] ~= position[3] then
+        return
+    end
+
+    local time = GetGameTimeSeconds()
+    local last = LastNukePings[army]
+    if last and time - last.Time <= NukePingMergeTime and VDist3(last.Location, position) <= NukePingMergeDistance then
+        return
+    end
+
+    -- a copy, because the ping changes its location
+    local x, y, z = position[1], position[2], position[3]
+    LastNukePings[army] = { Location = Vector(x, y, z), Time = time }
+    SpawnSpecialPing({
+        Owner = army - 1,
+        Type = 'nuke',
+        Location = Vector(x, y, z),
+        Lifetime = 10,
+        Mesh = 'nuke_marker',
+        Ring = '/textures/ui/common/game/marker/ring_nuke04-blur.dds',
+        ArrowColor = 'red',
+        Sound = 'Aeon_Select_Radar',
+    })
 end
 
 function SpawnPingMesh(data)

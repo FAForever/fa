@@ -1139,7 +1139,10 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                             unit:NukeCreatedAtUnit()
                             unit:RemoveNukeSiloAmmo(1)
 
-                            -- Generate UI notification for automatic nuke ping
+                            local target = self:GetCurrentTargetPos()
+                            import("/lua/simping.lua").SpawnNukePing(self.Army, target)
+
+                            -- Notify the UI of the launch, for mods
                             -- Enemies receive the notification without location data to avoid cheats, while still being notified visually instead of only by audio
 
                             local isObsOrAlly = GetFocusArmy() == -1 or IsAlly(self.Army, GetFocusArmy())
@@ -1148,7 +1151,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                             if isObsOrAlly or unit.Blueprint.Audio.NuclearLaunchDetected ~= nil then
                                 local launchData = {
                                     army = self.Army - 1,
-                                    location = isObsOrAlly and self:GetCurrentTargetPos() or nil
+                                    location = isObsOrAlly and target or nil
                                 }
                                 if not Sync.NukeLaunchData then
                                     Sync.NukeLaunchData = {}
