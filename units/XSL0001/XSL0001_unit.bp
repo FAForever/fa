@@ -313,7 +313,10 @@ UnitBlueprint{
             Name = "<LOC enhancements_0129>Refracting Chronotron Amplifier",
             NewDamageRadius = 2.7,
             Prerequisite = "RateOfFire",
-            ShowBones = { "Left_Upgrade_Amplifier" },
+            ShowBones = {
+                "Left_Upgrade_Amplifier",
+                "Right_Upgrade",
+            },
             Slot = "RCH",
             UpgradeEffectBones = {
                 "Left_Upgrade_Amplifier",

@@ -507,6 +507,9 @@ XSL0001 = ClassUnit(ACUUnit) {
     ---@param self XSL0001
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementBlastAttack = function(self, bp)
+        -- A transferred unit only gets the last enhancement of each slot, without its prerequisites
+        self:ProcessEnhancementRateOfFire(self.Blueprint.Enhancements['RateOfFire'])
+
         local wep = self:GetWeaponByLabel('ChronotronCannon')
         ---@cast wep -nil
         wep:AddDamageRadiusMod(bp.NewDamageRadius or 5)
