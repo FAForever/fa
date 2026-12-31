@@ -3,6 +3,7 @@ local Prefs = import("/lua/user/prefs.lua")
 local MapUtils = import("/lua/ui/maputil.lua")
 local ModUtils = import("/lua/mods.lua")
 local SinglePlayerLaunch = import("/lua/SinglePlayerLaunch.lua")
+local Factions = import("/lua/factions.lua").Factions
 
 -- The engine doesn't log errors when the command line launch errors, so we fix that here
 local function error(message)
@@ -40,12 +41,11 @@ function ExitOnEnd()
 end
 
 --- The `config` table of an `/autorun <configPath>` file. A path without a leading `/` is read from `/config/`.
---- The file runs in the main menu Lua state. `data` and `scenario` are serialized for the sim, so they can't hold functions or userdata
+--- The file runs in the main menu Lua state. `data` and `options` are serialized for the sim, so they can't hold functions or userdata
 ---@class AutorunConfig
 ---@field mapName? string map folder name or scenario file path. Defaults to the `/map` argument
----@field scenario? GameOptions game options to change. The rest use the lobby's defaults, with cheats enabled and no timeout limit
+---@field options? GameOptions game options to change. The rest use the lobby's defaults, with cheats enabled and no timeout limit
 ---@field armies AutorunArmyConfig[] armies to create, at most one without `aiKey`
----@field sim? AutorunSimConfig
 ---@field script? FileName sim module with `AutorunScript` functions (see `/lua/sim/autorun.lua`)
 ---@field data? any session-wide data, read in the sim with `import("/lua/sim/autorun.lua").GetGlobalData()`
 ---@field session? AutorunSessionConfig
@@ -61,13 +61,10 @@ end
 ---@field colourIndex? integer player and army color. Defaults to one per spawn
 ---@field data? any data for this army, read in the sim with `import("/lua/sim/autorun.lua").GetAIBrainData(brain)`
 
---- Unset fields add no limit
----@class AutorunSimConfig
----@field targetSpeed? number game speed to set once the session starts
----@field maxGameSeconds? number game time after which the session ends
----@field maxRealSeconds? number real time after which the session ends. Counts from the launch, so it includes loading the map
-
 ---@class AutorunSessionConfig
+---@field targetSpeed? number game speed to set once the session starts
+---@field maxGameSeconds? number game time after which the session ends. No limit by default
+---@field maxRealSeconds? number real time after which the session ends. Counts from the launch, so it includes loading the map. No limit by default
 ---@field createReplay? boolean defaults to false. Playing the replay runs the config's `script` again, so it must be at the same path then, such as in a mod folder
 ---@field RandomSeed? integer defaults to a random seed
 
@@ -75,6 +72,18 @@ end
 ---@class AutorunModsConfig
 ---@field ui? string[] UI mod UIDs. Defaults to the selected UI mods
 ---@field sim? string[] sim mod UIDs. Defaults to the selected sim mods
+
+--- Whether the lobby offers an AI with this key, including those of installed AI mods
+---@param key string
+---@return boolean
+local function IsAIKey(key)
+    for _, aiType in import("/lua/ui/lobby/aitypes.lua").aitypes do
+        if aiType.key == key then
+            return true
+        end
+    end
+    return false
+end
 
 ---@param uiMods? string[]
 ---@param simMods? string[]
@@ -125,26 +134,10 @@ local function GetDefaultGameOptions()
     return options
 end
 
---- Functions to call, in registration order, whenever an autorun session ends
---- because a configured game-time or real-time limit was reached.
---- table.insert into this directly to add a listener. Listeners run in a `pcall`, so they can't wait
----@type fun(reason: "maxGameTime" | "maxRealTime", gameTime: number, realTime: number)[]
-AutorunOnSessionEndListeners = {}
-
---- End the session for `reason` (one of "maxGameTime" / "maxRealTime"), after
---- giving every AutorunOnSessionEndListeners entry a chance to observe it.
----@param reason string
----@param start number
-local function EndSessionWithReason(reason, start)
-    local gameTime = GetGameTimeSeconds()
-    local realTime = GetSystemTimeSeconds() - start
+--- End the session for `reason`
+---@param reason "maxGameTime" | "maxRealTime"
+local function EndSessionWithReason(reason)
     LOG("Session end: " .. reason)
-    for _, listener in AutorunOnSessionEndListeners do
-        local ok, err = pcall(listener, reason, gameTime, realTime)
-        if not ok then
-            WARN("AutorunOnSessionEndListeners: listener error: " .. tostring(err))
-        end
-    end
     SessionEndGame()
 end
 
@@ -153,7 +146,7 @@ end
 ---@param targetSpeed? number
 ---@param maxGameSeconds? number
 ---@param maxRealSeconds? number
-local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
+local function ApplySessionLimits(targetSpeed, maxGameSeconds, maxRealSeconds)
     local N = 100
     local start = GetSystemTimeSeconds()
     while not WorldIsPlaying() do
@@ -171,11 +164,11 @@ local function ApplySimOptions(targetSpeed, maxGameSeconds, maxRealSeconds)
     -- always has a focus army, the first army when none is human, so its result reaches that file
     while SessionIsActive() and not SessionIsGameOver() do
         if maxGameSeconds and GetGameTimeSeconds() >= maxGameSeconds then
-            EndSessionWithReason("maxGameTime", start)
+            EndSessionWithReason("maxGameTime")
             return
         end
         if maxRealSeconds and (GetSystemTimeSeconds() - start) >= maxRealSeconds then
-            EndSessionWithReason("maxRealTime", start)
+            EndSessionWithReason("maxRealTime")
             return
         end
         coroutine.yield(N)
@@ -227,7 +220,7 @@ local function LaunchConfiguredSession(mapName)
     -- The lobby's defaults, with values overridden where specified from the autorun config.
     -- Additional options can exist in the config, which are also set here
     scenario.Options = GetDefaultGameOptions()
-    for k, v in (config.scenario or {}) do
+    for k, v in (config.options or {}) do
         scenario.Options[k] = v
     end
 
@@ -303,7 +296,13 @@ local function LaunchConfiguredSession(mapName)
         -- the sim reads fields such as `Team` from every army
         local playerOptions = GetDefaultPlayerOptions(sessionInfo.playerName)
         playerOptions.ArmyName = armyName
-        playerOptions.Faction = armyConfig.faction or SinglePlayerLaunch.GetRandomFaction()
+        local faction = armyConfig.faction
+        if faction and not Factions[faction] then
+            WARN(string.format("config.armies[%d].faction is %s, expected an integer from 1 to %d. Picking a random one",
+                configIndices[1], tostring(faction), table.getn(Factions)))
+            faction = nil
+        end
+        playerOptions.Faction = faction or SinglePlayerLaunch.GetRandomFaction()
         playerOptions.PlayerColor = armyConfig.colourIndex or math.mod(spawn, numColors)
         playerOptions.ArmyColor = armyConfig.colourIndex or math.mod(spawn, numColors)
         if armyConfig.team then
@@ -319,6 +318,11 @@ local function LaunchConfiguredSession(mapName)
             end
             humanFound = true
         else
+            -- an empty key asks for an idle army
+            if armyConfig.aiKey ~= "" and not IsAIKey(armyConfig.aiKey) then
+                WARN(string.format("config.armies[%d].aiKey is %s, which is not a known AI, so the army may sit idle",
+                    configIndices[1], tostring(armyConfig.aiKey)))
+            end
             playerOptions.AIPersonality = armyConfig.aiKey
             playerOptions.Human = false
             playerOptions.PlayerName = armyConfig.name
@@ -340,10 +344,9 @@ local function LaunchConfiguredSession(mapName)
         end
     end
 
-    local sim = config.sim or {}
-    if sim.targetSpeed or sim.maxGameSeconds or sim.maxRealSeconds then
+    if sessionConfig.targetSpeed or sessionConfig.maxGameSeconds or sessionConfig.maxRealSeconds then
         ForkThread(function()
-            ApplySimOptions(sim.targetSpeed, sim.maxGameSeconds, sim.maxRealSeconds)
+            ApplySessionLimits(sessionConfig.targetSpeed, sessionConfig.maxGameSeconds, sessionConfig.maxRealSeconds)
         end)
     end
 

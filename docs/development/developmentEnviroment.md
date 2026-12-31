@@ -177,14 +177,14 @@ You can start a singleplayer session quickly by adding the following command lin
 config = {
     mapName = "SCMP_007",
     -- game options to change, the rest are the lobby's defaults
-    scenario = { Victory = "demoralization" },
+    options = { Victory = "demoralization" },
     armies = {
         -- the army without `aiKey` is the human player
         { spawn = 1, faction = 1, team = 1 },
         { spawn = 2, aiKey = "rush", faction = 2, team = 2, data = { difficulty = "hard" } },
     },
     -- run at game speed +10 and end the session after 15 minutes of game time
-    sim = { targetSpeed = 10, maxGameSeconds = 900 },
+    session = { targetSpeed = 10, maxGameSeconds = 900 },
     -- sim module that can define `OnBeginSession(ScenarioInfo)`, which runs once the armies and their starting units exist
     script = "/mods/my_ai/test/quick_match_hooks.lua",
     -- read in the sim with `GetGlobalData()` from `/lua/sim/autorun.lua`. Per-army `data` is read with its `GetAIBrainData(brain)`
