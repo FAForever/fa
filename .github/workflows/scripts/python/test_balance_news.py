@@ -72,6 +72,7 @@ class FakeGitHub:
         self.next_comment = 1
         self.broken = set()
         self.dispatched = []
+        self.force_pushed = False
         self.while_reading = None  # called when a snippet is read
 
     def add_pr(self, number, labels=(), state="open", merged=False, head="a" * 40, title=None):
@@ -95,6 +96,10 @@ class FakeGitHub:
             assert method == "POST" and body["ref"] == "develop"
             self.dispatched.append(f"pr={body['inputs']['pr']}")
             return None
+        if "/compare/" in path:
+            if self.force_pushed:
+                raise RuntimeError("HTTP 404")
+            return {"status": "ahead"}
         if "/commits/" in path:
             sha = path.split("/commits/")[1].split("/")[0]
             if method == "POST":
@@ -109,7 +114,8 @@ class FakeGitHub:
             number = int(path.rsplit("/", 1)[1])
             if number in self.broken:
                 raise RuntimeError("HTTP 500")
-            return copy.deepcopy(self.prs[number])
+            closed = {"closed_at": staging.iso(T0)} if self.prs[number]["state"] == "closed" else {}
+            return {**copy.deepcopy(self.prs[number]), **closed}
         if "/issues/" in path:
             return copy.deepcopy(self.issues[int(path.rsplit("/", 1)[1])])
         raise AssertionError(path)
@@ -187,14 +193,35 @@ class MessageTests(unittest.TestCase):
             pr = {"number": 1, "title": "T"}
             message = bn.announcement(pr, CONFIG, status, testing, "s", T0)
             self.assertEqual(message["components"][0]["accent_color"], color)
-        self.assertEqual(set(bn.TESTING_COLORS), {c["label"] for c in CONFIG})
+        self.assertEqual(set(bn.VERSIONS), {c["label"] for c in CONFIG})
 
-    def test_updates_start_with_the_announcement(self):
-        pr, data = {"number": 1, "title": "T"}, {"channel": "9", "message": "7"}
-        text = bn.shown(bn.update_message(pr, data, CONFIG, "open", [BETA], {"commits", "snippet"}, T0))
-        self.assertTrue(text.startswith(f"https://discord.com/channels/{bn.GUILD}/9/7 **T** ([#1](<{bn.pr_url(1)}>))\n"
-                                        f"Updated: new changelog, [new commits](<{bn.pr_url(1)}/commits>)\n**Testing.**"))
-        self.assertNotIn("Updated", bn.shown(bn.update_message(pr, data, CONFIG, "merged", [], [], T0)))
+    def test_updates_say_what_changed(self):
+        pr = {"number": 1, "title": "New"}
+        data = {"channel": "9", "message": "7", "shown": {"title": "Old"}}
+        link, name = f"https://discord.com/channels/{bn.GUILD}/9/7", f"[#1](<{bn.pr_url(1)}>)"
+
+        def text(status, reasons, **k):
+            return bn.shown(bn.update_message(pr, data, CONFIG, status, [BETA], reasons, T0, "u", **k)).split("\n")
+        self.assertEqual(text("open", {"commits", "snippet", "title"}), [
+            f"**New** ({link}, {name})",
+            f'Updated: [new changelog]({link}), [new commits](<u>), title changed from "Old" to "New"'])
+        self.assertRegex(text("open", {"testing"})[1], r"^Testing: 🟡 FAF Beta from <t:\d+:f>$")
+        self.assertRegex(text("merged", ())[1], "^Merged: 🟡 FAF Beta from .*, 🟢 FAF Develop from .*, 🟣 live game from the next release$")
+        self.assertEqual(text("closed", (), tested="Tested: x")[1:], ["Closed", "Tested: x"])
+
+    def test_the_testing_history_of_closed_pull_requests(self):
+        def comment(number, cfg, data):
+            return {"id": number, "user": user(staging.BOT), "html_url": f"https://c.test/{number}",
+                    "body": f"{staging.status_marker(cfg)}\n<!-- staging-data: {staging.encode(data)} -->\ntext"}
+
+        def day(n):
+            return staging.iso(T0 + timedelta(days=n))
+        beta, develop = CONFIG
+        comments = [comment(1, beta, {"history": [{"sha": "a", "from": day(0), "to": day(14)}], "deployed": {"since": day(14)}}),
+                    comment(2, develop, {"deployed": None}), {**comment(3, develop, {"deployed": {"since": day(0)}}), "user": user("someone")}]
+        self.assertEqual(bn.tested_line(CONFIG, comments, T0 + timedelta(days=17)),
+                         "Tested: 🟡 FAF Beta for [2 weeks and 3 days](<https://c.test/1>)")
+        self.assertEqual(bn.tested_line(CONFIG, comments[1:], T0), "Never deployed for testing")
 
     def test_next_deployment_waits_for_the_stage_run(self):
         develop = next(c for c in CONFIG if c["label"] == DEVELOP)
@@ -202,12 +229,6 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(bn.next_deployment(develop, T0), datetime(2026, 12, 17, 21, 0, tzinfo=timezone.utc))
         after_stage = datetime(2026, 12, 17, 20, 30, tzinfo=timezone.utc)
         self.assertEqual(bn.next_deployment(develop, after_stage), datetime(2026, 12, 24, 21, 0, tzinfo=timezone.utc))
-
-    def test_expected_wording(self):
-        self.assertIn("in the live game with the next release", bn.expected(CONFIG, "merged", [], T0))
-        self.assertEqual(bn.expected(CONFIG, "closed", [], T0), "**Closed without merging**")
-        self.assertIn("**Testing.** Playable in FAF Beta from <t:", bn.expected(CONFIG, "open", [BETA], T0))
-
 
 class PullRequestTests(unittest.TestCase):
     def setUp(self):
@@ -231,7 +252,7 @@ class PullRequestTests(unittest.TestCase):
         pr = self.gh.add_pr(1, ["balance: community interest", BETA])
         self.assertEqual(self.sync(T0), "announced")
         self.assertIn("**Yolona Oss", self.news.posts[0]["content"])
-        self.assertIn("FAF Beta from", self.news.posts[0]["content"])
+        self.assertIn("Status - Testing: 🟡 FAF Beta from <t:", self.news.posts[0]["content"])
         self.assertIn("discord.com/channels/", self.gh.comments_of[1][0]["body"])
 
         self.assertEqual(self.sync(T0), "unchanged")
@@ -243,11 +264,42 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=24)), [])
         self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(hours=25, minutes=1)), [1])
         update = self.news.posts[-1]["content"]
-        self.assertIn("Updated: new changelog, [new commits]", update)
-        self.assertTrue(update.startswith("https://discord.com/channels/"))
+        self.assertIn(f"Updated: [new changelog]({bn.jump('900', data_of(self.gh, 1)['message'])}), "
+                      f"[new commits](<{bn.pr_url(1)}/files/{'a' * 40}..{'b' * 40}>)", update)
         self.assertIn("1 -> 3", self.news.edits[-1][1])
         self.assertEqual(data_of(self.gh, 1)["pending"], [])
         self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=3)), [])
+
+    def test_new_commits_link_works_after_a_force_push(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        for at, head in ((1, "b"), (2, "c")):
+            pr["head"]["sha"] = head * 40
+            self.sync(T0 + timedelta(hours=at))
+        self.gh.force_pushed = True
+        flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2))
+        # Since the last post, not since the last push
+        self.assertIn(f"/compare/{'a' * 40}..{'c' * 40}", self.news.posts[-1]["content"])
+
+    def test_a_change_that_is_undone_is_not_posted(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA], title="A")
+        self.sync(T0)
+        for at, title in ((1, "B"), (2, "A")):
+            pr["title"] = title
+            self.assertEqual(self.sync(T0 + timedelta(hours=at)), "pending")
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [])
+        self.assertEqual((len(self.news.posts), bn.due(self.gh, T0 + timedelta(days=9))), (1, []))
+
+    def test_state_from_before_the_shown_fields(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.sync(T0)
+        state = bn.State(self.gh, 1).load()
+        del state.data["shown"]
+        state.save({}, "", True)
+        pr.update(title="B", head={"sha": "b" * 40})
+        self.sync(T0 + timedelta(hours=1))
+        self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [1])
+        self.assertIn(f"Updated: [new commits](<{bn.pr_url(1)}/commits>), new title", self.news.posts[-1]["content"])
 
     def test_each_change_restarts_the_quiet_period(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -268,7 +320,6 @@ class PullRequestTests(unittest.TestCase):
         self.sync(change)
         flush(self.gh, self.news, CONFIG, change + timedelta(days=1))
         thursday = bn.stamp(bn.next_deployment(develop, change))
-        self.assertIn(thursday, self.news.posts[-1]["content"])
         self.assertIn(thursday, self.news.edits[-1][1])
 
     def test_reopening_is_recorded_so_a_later_merge_is_posted(self):
@@ -301,7 +352,7 @@ class PullRequestTests(unittest.TestCase):
         # Merged before the started job runs: the job posts the merge, not the update
         pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "merged")
-        self.assertIn("**Merged.**", self.news.posts[-1]["content"])
+        self.assertIn("Merged: 🟡", self.news.posts[-1]["content"])
         self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "already final")
         self.assertEqual(data_of(self.gh, 1)["status"], "merged")
 
@@ -365,14 +416,14 @@ class PullRequestTests(unittest.TestCase):
         self.sync(T0)
         pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(self.sync(T0 + timedelta(minutes=5)), "merged")
-        self.assertIn("in the live game with the next release", self.news.posts[-1]["content"])
+        self.assertIn("live game from the next release", self.news.posts[-1]["content"])
         self.assertEqual(self.sync(T0 + timedelta(minutes=6)), "already final")
         self.assertEqual(len(self.news.posts), 2)
 
     def test_merging_an_unannounced_pull_request_announces_it(self):
         self.gh.add_pr(1, ["balance: needs review"], state="closed", merged=True)
         self.assertEqual(self.sync(T0), "announced")
-        self.assertIn("**Merged.** Playable in FAF Develop from", self.news.posts[0]["content"])
+        self.assertIn("Status - Merged: 🟡 FAF Beta from", self.news.posts[0]["content"])
 
     def test_a_change_during_the_job_waits_for_its_own_quiet_period(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -422,7 +473,7 @@ class PullRequestTests(unittest.TestCase):
         self.news.deleted.add(old)
         pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(self.sync(T0), "merged")
-        self.assertIn("**Merged.**", self.news.posts[-1]["content"])
+        self.assertIn("Merged: 🟡", self.news.posts[-1]["content"])
         data = data_of(self.gh, 1)
         self.assertNotEqual(data["message"], old)
         self.assertIn(f"/{data['message']}", self.gh.comments_of[1][0]["body"])
@@ -801,12 +852,12 @@ class PullRequestSimulation(Simulation):
         shown = next((c for m, c in reversed(self.news.edits) if m == data["message"]), None) or next(
             p["content"] for p in self.news.posts if p["id"] == data["message"])
         if self.pr["merged"]:
-            assert "**Merged.**" in shown, "the merge is missing"
+            assert "Status - Merged" in shown, "the merge is missing"
         elif self.pr["state"] == "closed":
-            assert "Closed without merging" in shown, "the closing is missing"
+            assert "Status - Closed" in shown, "the closing is missing"
         elif self.testing() and not self.crashes:
             # See the state of issues above: the same after a crash
-            assert "**Testing.**" in shown, "the testing is missing"
+            assert "Status - Testing" in shown, "the testing is missing"
         if self.pr["state"] == "open" and self.testing() and not self.crashes:
             assert self.pr["title"] in shown, "an old title"
             assert self.gh.snippets[1] in shown, "an old snippet"
@@ -816,9 +867,9 @@ class PullRequestSimulation(Simulation):
 
     def check(self):
         posts = [p["content"] for p in self.news.posts]
-        merges = [t for t in posts if "**Merged.**" in t]
+        merges = [t for t in posts if "Merged: 🟡" in t]
         assert len(merges) <= 1 + self.crashes, "a merge was posted twice"
-        announced = [t for t in posts if not t.startswith("https://discord.com/channels/")]
+        announced = [t for t in posts if "Status - " in t]
         assert len(announced) <= 1 + self.crashes, "announced twice"
 
 
@@ -925,7 +976,7 @@ class StagingTests(ScratchRepository):
         self.assertIn("Manual tweak", content)
         self.assertIn("\nFaster T1 tanks", content)
         # The stage run on the 1st at 22:00 replaces the branch
-        self.assertIn(f"staged again on {bn.stamp(datetime(2027, 1, 1, 22, 0, tzinfo=timezone.utc))}", content)
+        self.assertIn(f"if it's deployed before {bn.stamp(datetime(2027, 1, 1, 22, 0, tzinfo=timezone.utc))}", content)
         self.assertIn("discord.com/channels/", gh.commit_comments[self.manual_balance][0]["body"])
         self.assertEqual(bn.announce_staging(gh, news, cfg, T0), [])
         self.assertEqual(bn.announce_staging(gh, news, CONFIG[1], T0), [])  # no such branch here
@@ -962,7 +1013,7 @@ class StagingTests(ScratchRepository):
         for _ in range(2):
             for cfg in CONFIG:
                 bn.announce_staging(gh, news, cfg, T0)
-        self.assertEqual([cfg["branch"] in p["content"] for cfg, p in zip(CONFIG, news.posts)], [True, True])
+        self.assertEqual([cfg["name"] in p["content"] for cfg, p in zip(CONFIG, news.posts)], [True, True])
         self.assertEqual(len(news.posts), 2)
 
     def test_short_posts_link_all_changes_too(self):
@@ -992,18 +1043,18 @@ class StagingTests(ScratchRepository):
         gh.add_pr(14, ["balance: needs review"])
         gh.create_comment(11, f"{bn.MARKER}\n<!-- balance-news-data: {staging.encode({'channel': '900', 'message': '7'})} -->")
         rows = bn.deployment_news(gh, news, CONFIG[0], self.staging, self.previous, T0)
-        self.assertEqual(rows, [
-            f"- Dropped: Change 10 ([#10](<{bn.pr_url(10)}>))",
-            f"- https://discord.com/channels/{bn.GUILD}/900/7 New: Change 11 ([#11](<{bn.pr_url(11)}>))",
-            f"- Merged: Change 12 ([#12](<{bn.pr_url(12)}>))",
-            f"- New: Change 14 ([#14](<{bn.pr_url(14)}>))",
-            f"- Pushed by hand: Manual balance fix ([`{self.manual_balance[:7]}`](<{bn.commit_url(self.manual_balance)}>))",
-        ])
+        self.assertEqual(rows, {
+            "🆕 New:": [
+                f"- Change 11 (https://discord.com/channels/{bn.GUILD}/900/7, [#11](<{bn.pr_url(11)}>))",
+                f"- Change 14 ([#14](<{bn.pr_url(14)}>))",
+                f"- Manual balance fix ([`{self.manual_balance[:7]}`](<{bn.commit_url(self.manual_balance)}>))"],
+            "❌ Removed:": [f"- Change 10 ([#10](<{bn.pr_url(10)}>))"],
+            "🟣 Merged:": [f"- Change 12 ([#12](<{bn.pr_url(12)}>))"]})
         self.assertIn("[Full changelog](<https://faforever.github.io/fa/changelog/fafbeta>)", news.posts[0]["content"])
 
     def test_nothing_changed_posts_nothing(self):
         news = FakeDiscord()
-        self.assertEqual(bn.deployment_news(FakeGitHub(), news, CONFIG[0], self.previous, self.previous, T0), [])
+        self.assertEqual(bn.deployment_news(FakeGitHub(), news, CONFIG[0], self.previous, self.previous, T0), {})
         self.assertEqual(news.posts, [])
 
 
@@ -1038,7 +1089,7 @@ class ReleaseTests(ScratchRepository):
         Path("lua").mkdir(exist_ok=True)
         released = self.commit("Changelog 2 (#22)", "lua/version.lua", "local Version = '2'")
         self.assertEqual(bn.release_news(self.gh, self.news, released, self.live), [
-            f"- https://discord.com/channels/{bn.GUILD}/900/7 Labeled ([#20](<{bn.pr_url(20)}>))",
+            f"- Labeled (https://discord.com/channels/{bn.GUILD}/900/7, [#20](<{bn.pr_url(20)}>))",
             f"- Only a snippet ([#21](<{bn.pr_url(21)}>))",
             f"- No pull request ([`{direct[:7]}`](<{bn.commit_url(direct)}>))",
         ])
@@ -1086,9 +1137,19 @@ class ReleaseTests(ScratchRepository):
 
     def test_long_lists_are_split(self):
         rows = [f"- Change {i} " + "x" * 90 for i in range(60)]
-        bn.post_rows(self.news, 0, "head", rows, "tail")  # the fake checks the length limit
+        bn.post_sections(self.news, 0, "head", {"": rows}, "tail")  # the fake checks the length limit
         text = "\n".join(p["content"] for p in self.news.posts)
         self.assertEqual(text, "\n".join(["head", *rows, "tail"]))
+        # A list that is split repeats its heading, which never ends a message
+        self.news.posts.clear()
+        bn.post_sections(self.news, 0, "head", {"A:": rows, "B:": rows}, "tail")
+        self.assertGreater(len(self.news.posts), 2)
+        for post in self.news.posts:
+            parts = post["message"]["components"][0]["components"]
+            lists = [p["content"] for p in parts if p.get("content") not in (None, "head", "tail")]
+            self.assertTrue(all(t.startswith(("A:\n- ", "B:\n- ")) for t in lists), lists)
+        text = "\n".join(p["content"] for p in self.news.posts)
+        self.assertEqual([line for line in text.split("\n") if line.startswith("- ")], rows + rows)
 
 
 if __name__ == "__main__":
