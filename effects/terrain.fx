@@ -3725,6 +3725,9 @@ technique Terrain252T <
     }
 }
 
+//#endregion
+// ----------------------------------------------------------------------------
+
 // ----------------------------------------------------------------------------
 //#region Terrain400
 
@@ -3774,20 +3777,32 @@ void terrain400Weights(float4 mask0, float4 mask1, out float4 weightsA, out floa
     weightsB = float4(mask0.w, mask1.xyz) * scale;
 }
 
-// Height based modification of the weights, after Unity's HeightBasedSplatModify
+// Height based modification of the weights, after HeightBasedSplatModify in Unity's terrain shader.
+// See https://github.com/Unity-Technologies/Graphics/blob/09e812d2cbd497aa507fe67c07319cd9e384388c/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl#L245
+// Deviations from the original:
+// - It blends eight layers in one pass instead of four, so everything is split into A and B.
+// - The heights are passed in directly instead of being read from the blue channel of mask textures.
+// - The smallest transition is 0.001 instead of 1e-5, and the share that every layer with weight keeps
+//   is 1 % of the transition instead of a fixed 1e-6. The highest layer still wins by about 100 to 1.
+// - The sum is not clamped before the division, as that share already keeps it above zero.
 void terrain400HeightBlend(float4 heightsA, float4 heightsB, inout float4 weightsA, inout float4 weightsB) {
-    float4 weightedA = heightsA * weightsA;
-    float4 weightedB = heightsB * weightsB;
-    float4 highest4 = max(weightedA, weightedB);
-    float highest = max(max(highest4.x, highest4.y), max(highest4.z, highest4.w));
-    // Like Unity the transition never reaches 0, and every layer with weight keeps a share of 1 % of
-    // it: that keeps the sum above zero while the highest layer still wins by about 100 to 1.
+    float4 splatHeightA = heightsA * weightsA;
+    float4 splatHeightB = heightsB * weightsB;
+    float4 maxHeight4 = max(splatHeightA, splatHeightB);
+    float maxHeight = max(max(maxHeight4.x, maxHeight4.y), max(maxHeight4.z, maxHeight4.w));
+
     float transition = max(SpecularColor.r, 0.001);
-    weightsA = (max(weightedA + transition - highest, 0) + 0.01 * transition) * weightsA;
-    weightsB = (max(weightedB + transition - highest, 0) + 0.01 * transition) * weightsB;
-    float sum = dot(weightsA, 1) + dot(weightsB, 1);
-    weightsA = weightsA / sum;
-    weightsB = weightsB / sum;
+
+    // Sets the highest layer to "transition" and all others relative to that, clamped to zero
+    float4 weightedHeightsA = max(splatHeightA + transition - maxHeight, 0);
+    float4 weightedHeightsB = max(splatHeightB + transition - maxHeight, 0);
+
+    weightedHeightsA = (weightedHeightsA + 0.01 * transition) * weightsA;
+    weightedHeightsB = (weightedHeightsB + 0.01 * transition) * weightsB;
+
+    float sumHeight = dot(weightedHeightsA, 1) + dot(weightedHeightsB, 1);
+    weightsA = weightedHeightsA / sumHeight;
+    weightsB = weightedHeightsB / sumHeight;
 }
 
 // A stratum's albedo, from above or, in the triplanar variants, from the two strongest projections
@@ -3998,9 +4013,6 @@ technique Terrain402T <
         PixelShader = compile ps_2_a Terrain400AlbedoPS(true, 2);
     }
 }
-
-//#endregion
-// ----------------------------------------------------------------------------
 
 //#endregion
 // ----------------------------------------------------------------------------
