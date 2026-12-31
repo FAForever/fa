@@ -73,16 +73,23 @@ end
 ---@field ui? string[] UI mod UIDs. Defaults to the selected UI mods
 ---@field sim? string[] sim mod UIDs. Defaults to the selected sim mods
 
---- Whether the lobby offers an AI with this key, including those of installed AI mods
----@param key string
----@return boolean
-local function IsAIKey(key)
-    for _, aiType in import("/lua/ui/lobby/aitypes.lua").aitypes do
-        if aiType.key == key then
-            return true
+--- Warns for each AI army whose key the lobby wouldn't offer. Reads the selected mods, so call it
+--- after they're set
+---@param armyConfigs AutorunArmyConfig[]
+local function WarnUnknownAIKeys(armyConfigs)
+    local known = {}
+    -- not the `aitypes` table, which was built from the mods selected before this launch
+    for _, aiType in import("/lua/ui/lobby/aitypes.lua").GetAItypes() do
+        known[aiType.key] = true
+    end
+    for index, armyConfig in armyConfigs do
+        -- an empty key asks for an idle army
+        local key = armyConfig.aiKey
+        if key and key ~= "" and not known[key] then
+            WARN(string.format("config.armies[%d].aiKey is %s, which is not a known AI, so the army may sit idle",
+                index, tostring(key)))
         end
     end
-    return false
 end
 
 ---@param uiMods? string[]
@@ -318,11 +325,6 @@ local function LaunchConfiguredSession(mapName)
             end
             humanFound = true
         else
-            -- an empty key asks for an idle army
-            if armyConfig.aiKey ~= "" and not IsAIKey(armyConfig.aiKey) then
-                WARN(string.format("config.armies[%d].aiKey is %s, which is not a known AI, so the army may sit idle",
-                    configIndices[1], tostring(armyConfig.aiKey)))
-            end
             playerOptions.AIPersonality = armyConfig.aiKey
             playerOptions.Human = false
             playerOptions.PlayerName = armyConfig.name
@@ -351,7 +353,14 @@ local function LaunchConfiguredSession(mapName)
     end
 
     -- saved last, so that a config rejected above leaves the player's preferences alone
+    local installedMods = ModUtils.AllMods()
+    for uid in mods do
+        if not installedMods[uid] then
+            WARN("config.mods has "..tostring(uid)..", which is not an installed mod, so the session starts without it")
+        end
+    end
     ModUtils.SetSelectedMods(mods)
+    WarnUnknownAIKeys(config.armies)
     -- blueprint loading reads the map's own blueprints from this folder, which the lobby records.
     -- Writing can fail when several instances share the preferences file
     local ok, message = pcall(function()

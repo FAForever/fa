@@ -176,7 +176,8 @@ You can start a singleplayer session quickly by adding the following command lin
 ```lua
 config = {
     mapName = "SCMP_007",
-    -- game options to change, the rest are the lobby's defaults
+    -- game options to change. The rest are the lobby's defaults, except that cheats are on and
+    -- there is no timeout limit
     options = { Victory = "demoralization" },
     armies = {
         -- the army without `aiKey` is the human player
