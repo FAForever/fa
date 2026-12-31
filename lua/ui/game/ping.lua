@@ -2,7 +2,7 @@ local UIUtil = import("/lua/ui/uiutil.lua")
 local FindClients = import("/lua/ui/game/chat/ChatController.lua").FindClients
 local SendThroughSim = import("/lua/ui/game/chat/ChatController.lua").SendThroughSim
 
----@alias PingType 'Alert' | 'Move' | 'Attack' | 'Marker'
+---@alias PingType 'Alert' | 'Move' | 'Attack' | 'Marker' | 'nuke'
 
 ---@alias PingTypeLowercase 'alert' | 'move' | 'attack' | 'marker'
 
