@@ -5190,6 +5190,13 @@ end
 local IsFromHost = function(data) return data.SenderID == hostID end
 local AmHost = function(data) return lobbyComm:IsHost() end
 
+--- Whether a CPU score can come from `StressCPU`, which returns at most 10000. NaN fails the comparisons
+---@param result any
+---@return boolean
+local IsValidBenchmark = function(result)
+    return type(result) == 'number' and result >= 0 and result <= 10000
+end
+
 local FromSubjectOrHost = function(data)
     if IsFromHost(data) then
         return true
@@ -5302,7 +5309,11 @@ local MessageHandlers = {
     },
 
     CPUBenchmark = {
-        Accept = FromSubjectOrHost,
+        Accept = function(data)
+            -- a player sends their own result, only the host sends those of everybody
+            return IsFromHost(data)
+                or (IsValidBenchmark(data.Result) and data.PlayerName and FromSubjectOrHost(data))
+        end,
         Handle = function(data)
             local newInfo = false
             if data.PlayerName and CPU_Benchmarks[data.PlayerName] ~= data.Result then
@@ -5317,13 +5328,15 @@ local MessageHandlers = {
             end
 
             for name, result in benchmarks do
-                CPU_Benchmarks[name] = result
-                local id = FindIDForName(name)
-                local slot = FindSlotForID(id)
-                if slot then
-                    SetSlotCPUBar(slot, gameInfo.PlayerOptions[slot])
-                else
-                    refreshObserverList()
+                if IsValidBenchmark(result) then
+                    CPU_Benchmarks[name] = result
+                    local id = FindIDForName(name)
+                    local slot = FindSlotForID(id)
+                    if slot then
+                        SetSlotCPUBar(slot, gameInfo.PlayerOptions[slot])
+                    else
+                        refreshObserverList()
+                    end
                 end
             end
 
@@ -5552,6 +5565,7 @@ local MessageHandlers = {
 
     -- This is insane.
     SystemMessage = {
+        Accept = IsFromHost,
         Handle = function(data)
             PrintSystemMessage(data.Id, data.Args)
         end

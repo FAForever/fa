@@ -1,0 +1,1 @@
+- Fix modified clients being able to show fake system messages in the lobby, and to change the CPU scores of other players (#7622).
