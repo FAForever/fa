@@ -159,7 +159,7 @@ EnergyManagerBrainComponent = ClassSimple {
 
         local army = self.Army
         local lastShared = {}
-        local ticksBelowFloor, ticksFalling, ticksUntilRetry = 0, 0, 0
+        local ticksBelowFloor, ticksFalling, ticksUntilRetry, ticksSinceEnable = 0, 0, 0, 0
         local lowestStored, lowestStoredBefore, ticksInWindow = 1e9, 1e9, 0
 
         while true do
@@ -198,13 +198,13 @@ EnergyManagerBrainComponent = ClassSimple {
             end
             local recentLowestStored = MathMin(lowestStored, lowestStoredBefore)
 
-            local overflowFloor = MathMin(
-                self:GetArmyStat('Economy_MaxStorage_Energy', 0).Value * overflowFloorRatio, overflowFloorStorage
-            )
+            local maxStorage = self:GetArmyStat('Economy_MaxStorage_Energy', 0).Value
+            local overflowFloor = MathMin(maxStorage * overflowFloorRatio, overflowFloorStorage)
             ticksBelowFloor = energyStored < overflowFloor and ticksBelowFloor + 1 or 0
             ticksFalling = energyTrend < -1 and ticksFalling + 1 or 0
 
             ticksUntilRetry = ticksUntilRetry - 1
+            ticksSinceEnable = ticksSinceEnable + 1
 
             local lowOnStorage = energyStoredRatio < disableRatio and energyStored < disableStorage
             if receivingOverflow then
@@ -262,8 +262,19 @@ EnergyManagerBrainComponent = ClassSimple {
                         local ecobp = unit.Blueprint.Economy
                         local energyConsumption = ecobp.MaintenanceConsumptionPerSecondEnergy
 
-                        if receivingOverflow and recentLowestStored - energyConsumption * 0.1 < overflowFloor then
-                            continue
+                        -- A fab that our income covers always fits. Storage has to stay full for a while,
+                        -- because the trend swings on overflow and takes a few ticks to include a new fab
+                        local usage = energyConsumption * 0.1
+                        if energyTrend < usage or ticksSinceEnable < 3
+                            or recentLowestStored < maxStorage * enableRatio
+                        then
+                            if receivingOverflow then
+                                if recentLowestStored - usage < overflowFloor then continue end
+                            elseif energyStored < energyConsumption then
+                                -- Less than a second of the fab's usage, such as the 100 of an army without
+                                -- its ACU, empties before we react
+                                continue
+                            end
                         end
 
                         self.EnergyExcessConsumed = self.EnergyExcessConsumed + energyConsumption
@@ -273,6 +284,7 @@ EnergyManagerBrainComponent = ClassSimple {
                         -- update internal state
                         EnergyExcessUnitsDisabled[id] = nil
                         EnergyExcessUnitsEnabled[id] = unit
+                        ticksSinceEnable = 0
 
                         -- try to enable unit
                         ok, msg = pcall(unit.OnExcessEnergy, unit)
