@@ -53,6 +53,7 @@ end
 ---@field StateName string?
 ---@field WeaponWantEnabled boolean?
 ---@field WeaponAimWantEnabled boolean?
+---@field LaunchOrderDuringReload? UnitCommand # Launch order that called `OnFire` during the reload
 DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
     FxRackChargeMuzzleFlash = {},
@@ -1298,6 +1299,16 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
             self:WaitForAndDestroyManips()
 
+            -- launch for the order that fired into the reload, as the idle state would have, unless it ended
+            local launchOrder = self.LaunchOrderDuringReload
+            if launchOrder then
+                self.LaunchOrderDuringReload = nil
+                if launchOrder == unit:GetCommandQueue()[1] then
+                    self.IdleState.OnFire(self)
+                    return
+                end
+            end
+
             local hasTarget = self:WeaponHasTarget()
 
             -- Weapons that fire after charging will ignore the fire rate if we don't send them to the idle state
@@ -1315,8 +1326,17 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
         end,
 
+        --- A launch order calls `OnFire` once, as soon as the unit isn't busy, and then waits for the
+        --- unit to become busy. The reload keeps the unit busy, but ending an order (a new order without
+        --- shift, a stop, or distributing orders) clears the busy state. A launch order with a missile
+        --- ready then fires into the reload, so it is kept for when the reload is done. Otherwise the
+        --- weapon goes idle and the order waits forever for the unit to become busy.
         ---@param self DefaultProjectileWeapon_RackSalvoReloadState
         OnFire = function(self)
+            if self.Blueprint.ManualFire then
+                -- the engine returns the same table for an order each time, so this identifies the order
+                self.LaunchOrderDuringReload = self.unit:GetCommandQueue()[1]
+            end
         end,
 
         ---@param self DefaultProjectileWeapon_RackSalvoReloadState
