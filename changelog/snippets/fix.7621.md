@@ -1,1 +1,1 @@
-- Fix modified clients being able to send pings in the name of other players, to fake the pings of nuke launches, and to change the markers of enemies (#7621).
+- Fix modified clients being able to send pings in the name of other players, including those for nuke launches, and to change the markers of enemies (#7621).

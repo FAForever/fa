@@ -1140,7 +1140,8 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                             unit:RemoveNukeSiloAmmo(1)
 
                             local target = self:GetCurrentTargetPos()
-                            import("/lua/simping.lua").SpawnNukePing(self.Army, target)
+                            -- forked, so that an error in a ping hook of a mod can't stop the weapon
+                            ForkThread(import("/lua/simping.lua").SpawnNukePing, self.Army, target)
 
                             -- Notify the UI of the launch, for mods
                             -- Enemies receive the notification without location data to avoid cheats, while still being notified visually instead of only by audio
