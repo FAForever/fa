@@ -1,0 +1,1 @@
+- The simulation no longer reads the economy of each army ten times a second to toggle mass fabricators when the army has none (#7610).

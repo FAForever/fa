@@ -123,6 +123,7 @@ EnergyManagerBrainComponent = ClassSimple {
 
         -- localize scope for better performance
         local pcall = pcall
+        local TableEmpty = table.empty
         local TableSize = table.getsize
         local WaitTicks = WaitTicks
         local ok, msg
@@ -254,6 +255,14 @@ EnergyManagerBrainComponent = ClassSimple {
                 end
             end
             WaitTicks(1)
+
+            -- Reading the economy each tick is expensive, so wait for a unit to toggle
+            -- The last sync has to be empty too, or the UI would keep showing units that are gone
+            while lastSyncTable.on == 0 and lastSyncTable.off == 0
+                and TableEmpty(EnergyExcessUnitsEnabled) and TableEmpty(EnergyExcessUnitsDisabled)
+            do
+                WaitTicks(1)
+            end
         end
     end,
 
