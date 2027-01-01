@@ -138,14 +138,16 @@ The replay timeline has many small controls and small texts, more than the panel
 - **Panel:** `/game/panel/panel_brd_*`, so the corners are cut or round as the skin has them, and the frame has the faction's colour on all sides.
 - **Card over the panel:** `/game/chat_brd/drop-box_brd_*`.
 - **Buttons:** `/game/construct-sm_horiz_btn/que_btn_*`, cut into two ends and a middle. A dark rectangle lies over the middle, as a label is hard to read on the bright face. Under the mouse the rectangle is lighter, and while pressed almost gone.
+- **Tab under the panel:** a dark rectangle with lines in the skin's colour on three sides. It touches the panel's lower edge, so it reads as a part that sticks out.
+- **Arrow at the screen's edge:** `/game/tab-t-btn/tab-open_btn_*`, upside down through `Bitmap:SetUV`. It stands for the panel while that is hidden.
 - **Channel and knob:** `/game/resource-bars/mini-energy-bar-back_bmp` and `/dialogs/time-units-tabs/energy_bmp`.
-- **Kinds of moments:** the ring of the experimental button, the tech buttons, the skull, and the nuke, which players know. They keep their colours and are only cropped to one size. A unit's own icon is used where it says which unit.
+- **Kinds of moments:** the ring of the experimental button, the tech buttons, the skull, and the waypoints' nuke (`/game/waypoints/nuke_btn_up`, round with a black rim and clear corners), which players know. They keep their colours and are only cropped to one size. A unit's own icon is used where it says which unit.
 
 **Reading over bright terrain**
 
 - The map shows through the panel. The fills in the skins' textures let through very different amounts of it, so `Panel` adds a little black under each, less for UEF and more for Seraphim.
 - Rows of small text and the graph have a `Backing`, a darker area only as large as they are.
-- Text is Arial (`UIUtil.bodyFont`) of 11 units or more with a drop shadow. Under single small digits the shadow looks like a line, so those have none.
+- Text is Arial (`UIUtil.bodyFont`) of 11 units or more with a drop shadow.
 - What is off or minor is still a light tone of the skin. An army colour too dark for a thin line is lightened (`LineColor`).
 
 **Textures of its own**
@@ -161,6 +163,7 @@ The signs on the buttons, the faction icons, and the soft lines and areas of the
 **Change**
 
 - Colours change over 0.14 seconds, or at once with the option `scfa_reduce_motion`.
+- A panel slides with its contents: they hang from its moving edge, and each part shows once it is clear of what it slides out from. Controls have no clipping.
 - `Control:SetAlpha(alpha, true)` gives every child the same alpha and flattens the design. `Fade` in the look file fades each part from its own.
 
 ## Making a new texture
@@ -197,5 +200,7 @@ Start from the nearest existing texture of each skin and change its picture. Do 
 - **Nine-patch corners lie outside** the rectangle `NinePatch:Surround` gives it. The padding is how far the frame moves in.
 - **UI scale.** Test at 100% and at 150% or more, where your panel may also lie over others for the first time. Sizes you set yourself go through `LayoutHelpers.ScaleNumber`.
 - **Fill.** A panel's fill lets much of the map through, most of all in the Seraphim skin, and other panels as well when yours lies over them. That works for a few large numbers. Small text or a graph needs a darker area of its own behind it.
+- **Showing a control shows every child**, also those that were hidden. Hide them again in the same frame, or they flash.
+- **The mouse's position.** On scfa-re `GetMouseScreenPos` returns NaN while the mouse is over a control. Use the controls' `MouseEnter` and `MouseExit` events to see what it is on.
 - **Long names.** A text is as wide as its content. Give a player's name a `Right` edge and call `SetClipToWidth(true)`, or it runs into what is beside it.
 - **Rotate through all four skins** before you call it done. A colour that reads well in UEF can vanish in Seraphim.

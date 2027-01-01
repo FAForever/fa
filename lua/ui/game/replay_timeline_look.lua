@@ -29,6 +29,11 @@ local SkinnableFile = UIUtil.SkinnableFile
 ---@field mIdle boolean         # a click would do nothing now, so it looks switched off
 ---@field mShift Lazy<number>   # how far what is on it moves down while it is pressed
 ---@field OnClick? fun(self: UIReplayTimelineButton)
+---@field OnRightClick? fun(self: UIReplayTimelineButton)
+
+---@class UIReplayTimelineTip
+---@field text UnlocalizedString    # the title
+---@field body? UnlocalizedString   # the description
 
 ---@class UIReplayTimelinePicture : Bitmap
 ---@field mAlpha number         # 0 to 1, what `Fade` counts from
@@ -67,8 +72,8 @@ local GameSigns = {
     tech2 = { file = '/game/construct-tech_btn/t2_btn_up.dds', uv = { 0.19, 0.19, 0.81, 0.81 } },
     tech3 = { file = '/game/construct-tech_btn/t3_btn_up.dds', uv = { 0.19, 0.19, 0.81, 0.81 } },
     skull = { file = '/game/unit-over/icon-skull_bmp.dds', uv = { 0.08, 0.08, 0.92, 0.92 } },
-    -- the sign without the round button it lies on
-    nuke = { file = '/game/orders/nuke_btn_up.dds', uv = { 9 / 48, 8 / 48, 39 / 48, 38 / 48 } },
+    -- the one of the waypoints, as the order button has a ring around its sign
+    nuke = { file = '/game/waypoints/nuke_btn_up.dds', uv = { 0.1, 0.1, 0.9, 0.9 } },
 }
 
 -- By the army's faction
@@ -446,7 +451,7 @@ local ButtonFace = '/game/construct-sm_horiz_btn/que_btn_'
 --- Creates what every button is: the face of the construction panel's flat buttons, darker in its middle so that a label
 --- can be read on it. `Recolor` gets the label's and the sign's colour, `OnClick` is called on a left click
 ---@param parent Control
----@param tip? UnlocalizedString
+---@param tip? UIReplayTimelineTip
 ---@param toggle boolean whether the button is a switch, which looks switched off when it is not on
 ---@param Recolor fun(self: UIReplayTimelineButton, label: Color, sign: Color)
 ---@return UIReplayTimelineButton
@@ -514,6 +519,10 @@ local function Button(parent, tip, toggle, Recolor)
             end
             self:Restyle()
             return true
+        elseif event.Type == 'ButtonPress' and event.Modifiers.Right and self.OnRightClick then
+            PlaySound(Sound({ Cue = 'UI_Menu_MouseDown_Sml', Bank = 'Interface' }))
+            self:OnRightClick()
+            return true
         elseif event.Type == 'ButtonRelease' then
             self.mDown = false
             self:Restyle()
@@ -522,7 +531,7 @@ local function Button(parent, tip, toggle, Recolor)
         return false
     end
     if tip then
-        Tooltip.AddControlTooltip(b, { text = LOC(tip), body = '' })
+        Tooltip.AddControlTooltip(b, { text = LOC(tip.text), body = tip.body and LOC(tip.body) or '' })
     end
     return b
 end
@@ -531,7 +540,7 @@ end
 ---@param parent Control
 ---@param name 'prev' | 'next' | 'play' | 'pin' | 'eye'
 ---@param width number in interface units
----@param tip? UnlocalizedString
+---@param tip? UIReplayTimelineTip
 ---@return UIReplayTimelineButton
 function SignButton(parent, name, width, tip)
     local look = SignButtons[name]
@@ -551,37 +560,128 @@ function SignButton(parent, name, width, tip)
     return b
 end
 
---- Creates a button with a label, as wide as it. With `sign` it has a sign after the label, in `mSign`
+--- Creates a button with a label, as wide as it
 ---@param parent Control
 ---@param label UnlocalizedString
----@param tip? UnlocalizedString
----@param sign? string
+---@param tip? UIReplayTimelineTip
 ---@return UIReplayTimelineButton
-function TextButton(parent, label, tip, sign)
-    local b = Button(parent, tip, false, function(self, color, signColor)
+function TextButton(parent, label, tip)
+    local b = Button(parent, tip, false, function(self, color)
         self.mLabel:SetColor(color)
-        if self.mSign then
-            Tint(self.mSign, signColor)
-        end
     end)
     b.mLabel = Text(b, label, 12, Palette().text)
     b.mLabel.Left:Set(function() return b.Left() + Scale(12) end)
     OnButton(b.mLabel, b)
-    if sign then
-        b.mSign = Sign(b, sign, 20, 'ffffffff', 4)
-        b.mSign.Left:Set(function() return b.Right() - Scale(7) - b.mSign.Width() end)
-        OnButton(b.mSign, b)
-    end
-    b.Width:Set(function() return b.mLabel.Width() + Scale(sign and 42 or 24) end)
+    b.Width:Set(function() return b.mLabel.Width() + Scale(24) end)
     b:Restyle()
     return b
+end
+
+--- Creates the tab that peeks out under a panel, with a label and an arrow. It is on while what it opens stays open. The
+--- caller gives it a place and a size
+---@param parent Control
+---@param label UnlocalizedString
+---@param tip? UIReplayTimelineTip
+---@return UIReplayTimelineButton
+function Tab(parent, label, tip)
+    local b = Group(parent)
+    b.Depth:Set(function() return parent.Depth() + 1 end)
+    b.mOn = false
+    b.mOver = false
+    local fill = Rect(b, 'c0000000', 0)
+    LayoutHelpers.FillParent(fill, b)
+    -- its own border: the panel's edge is the fourth side
+    local lines = {}
+    for index = 1, 3 do
+        lines[index] = Rect(b, 'ffffffff', 1)
+    end
+    for index = 1, 2 do
+        local line = lines[index]
+        line.Left:Set(index == 1 and b.Left or function() return b.Right() - Scale(1) end)
+        line.Top:Set(b.Top)
+        line.Width:Set(function() return Scale(1) end)
+        line.Height:Set(b.Height)
+    end
+    lines[3].Left:Set(b.Left)
+    lines[3].Top:Set(function() return b.Bottom() - Scale(1) end)
+    lines[3].Width:Set(b.Width)
+    lines[3].Height:Set(function() return Scale(1) end)
+
+    b.mLabel = Text(b, label, 11, Palette().text)
+    b.mSign = Sign(b, 'up', 16, 'ffffffff', 4)
+    b.mLabel.Left:Set(function()
+        return math.floor(b.Left() + (b.Width() - b.mLabel.Width() - Scale(2) - b.mSign.Width()) / 2)
+    end)
+    b.mSign.Left:Set(function() return b.mLabel.Right() + Scale(2) end)
+    LayoutHelpers.AtVerticalCenterIn(b.mLabel, b)
+    LayoutHelpers.AtVerticalCenterIn(b.mSign, b)
+
+    b.Restyle = function(self)
+        local pal = Palette()
+        local lit = self.mOn or self.mOver
+        fill:SetSolidColor(self.mOn and Alpha(pal.glow, 0x50) or self.mOver and Alpha(pal.glow, 0x30) or 'c0000000')
+        for _, line in lines do
+            line:SetSolidColor('ff' .. (lit and pal.glow or pal.dim))
+        end
+        self.mLabel:SetColor(lit and 'ffffffff' or 'ff' .. pal.text)
+        Tint(self.mSign, lit and 'ffffffff' or 'ff' .. pal.glow)
+    end
+    b.SetOn = function(self, on)
+        self.mOn = on and true or false
+        self:Restyle()
+    end
+    b.HandleEvent = function(self, event)
+        if event.Type == 'MouseEnter' then
+            self.mOver = true
+            self:Restyle()
+            PlaySound(Sound({ Cue = 'UI_Menu_Rollover_Sml', Bank = 'Interface' }))
+        elseif event.Type == 'MouseExit' then
+            self.mOver = false
+            self:Restyle()
+        elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
+            PlaySound(Sound({ Cue = 'UI_Menu_MouseDown_Sml', Bank = 'Interface' }))
+            if self.OnClick then
+                self:OnClick()
+            end
+            return true
+        end
+        return false
+    end
+    if tip then
+        Tooltip.AddControlTooltip(b, { text = LOC(tip.text), body = tip.body and LOC(tip.body) or '' })
+    end
+    b:Restyle()
+    return b
+end
+
+--- Creates the arrow tab at the screen's bottom edge that stands for a hidden panel: the one at the top edge, upside down
+---@param parent Control
+---@return Bitmap
+function EdgeArrow(parent)
+    local arrow = Bitmap(parent)
+    local function SetFile(state)
+        arrow:SetTexture(UIUtil.UIFile('/game/tab-t-btn/tab-open_btn_' .. state .. '.dds'))
+        arrow:SetUV(0, 1, 1, 0)
+    end
+    SetFile('up')
+    arrow.Width:Set(function() return Scale(28) end)
+    arrow.Height:Set(function() return Scale(20) end)
+    arrow.HandleEvent = function(self, event)
+        if event.Type == 'MouseEnter' then
+            SetFile('over')
+        elseif event.Type == 'MouseExit' then
+            SetFile('up')
+        end
+        return false
+    end
+    return arrow
 end
 
 --- Creates a filter's button: a sign, a label, and a count after it (`mCount`) when `counted`. It is as wide as they need
 ---@param parent Control
 ---@param sign? string
 ---@param label UnlocalizedString
----@param tip? UnlocalizedString
+---@param tip? UIReplayTimelineTip
 ---@param counted? boolean defaults to `false`
 ---@return UIReplayTimelineButton
 function Chip(parent, sign, label, tip, counted)
