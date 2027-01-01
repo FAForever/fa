@@ -543,7 +543,7 @@ class PullRequestTests(unittest.TestCase):
         self.assertEqual(self.run_pr(T0 + timedelta(hours=1)), "pending")
         self.assertEqual(self.news.edits, [])
         self.assertEqual(self.run_pr(T0 + timedelta(hours=26)), "updated")
-        self.assertNotIn("Damage", self.news.edits[-1][1])
+        self.assertNotIn("Mass Cost: 1 -> 2", self.news.edits[-1][1])
 
     def test_a_deleted_announcement_is_posted_again_when_it_changes(self):
         develop = CONFIG[1]
