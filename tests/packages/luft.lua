@@ -807,7 +807,7 @@ Assertion.__index = function(self, word)
                 chain(self)
             end
             self.head = next_node
-            next_node, process_next = node:GetNext(process_next)
+            next_node, process_next = next_node:GetNext(process_next)
         end
         local chain = next_node.Chain
         if chain then
@@ -833,6 +833,7 @@ Assertion.__call = function(self, ...)
             ChainCall(self, unpack(arg))
             return self
         end
+        error("this expectation doesn't test anything", 2)
     end
 end
 
@@ -897,6 +898,9 @@ function Assertion:CallEach(test, args)
             arguments[argCount] = list[i]
         end
     end
+
+    -- `unpack` stops at a nil without it
+    arguments.n = argCount
 
     -- now do the actual iteration
     for i = 1, eachn do
@@ -983,9 +987,9 @@ function PathNode:GetNext(word)
     if node then
         local not_node = self.Nodes["not"]
         if next_word then
-            return not_node, self.Name .. '_' .. next_word
+            return not_node, node.Name .. '_' .. next_word
         end
-        return not_node, self.Name
+        return not_node, node.Name
     end
     return self.Nodes[word]
 end
@@ -1009,11 +1013,15 @@ do
         if type(t1) ~= "table" then
             return t1 == t2
         end
+        -- also ends the recursion for a table that contains itself
+        if rawequal(t1, t2) then
+            return true
+        end
         for k, _ in pairs(t1) do
             if not strict_eq(t1[k], t2[k]) then return false end
         end
         for k, _ in pairs(t2) do
-            if not strict_eq(t2[k], t1[k]) then return false end
+            if t1[k] == nil then return false end
         end
         return true
     end
@@ -1076,7 +1084,7 @@ do
     }
     nodes["be"] = {
         To = {
-            "equal", "unequal",
+            "equal",
             "greater", "less",
             "positive", "negative",
             "falsy",
@@ -1092,23 +1100,27 @@ do
         NotFailString = strings.expectation2be:format("$1", "$2", strings.condition_unnegated, strings.cond_unequal),
     }
     nodes["equal"] = {
+        NotName = "unequal",
         To = "equal.to",
+        Test = strict_eq,
+        Parameters = 2,
+        FailFormat = nodes["to.equal"].FailFormat,
     }
     nodes["equal.to"] = {
-        test = strict_eq,
+        Test = strict_eq,
         Parameters = 2,
         FailFormat = nodes["to.equal"].FailFormat,
     }
     nodes["greater"] = {
         To = "than",
         Chain = function(sert)
-            sert.support = { true }
+            sert.support = { true, n = 1 }
         end;
     }
     nodes["less"] = {
         To = "than",
         Chain = function(sert)
-            sert.support = { false }
+            sert.support = { false, n = 1 }
         end;
     }
     nodes["than"] = {
@@ -1156,6 +1168,10 @@ do
         Chain = function(sert)
             sert.support = { Luft.margin_of_error, n = 1 }
         end;
+        Test = nodes["of"].Test,
+        Parameters = nodes["of"].Parameters,
+        FailFormat = nodes["of"].FailFormat,
+        RequiresSupport = nodes["of"].RequiresSupport,
     }
     nodes["close.to"] = {
         Test = nodes["of"].Test,

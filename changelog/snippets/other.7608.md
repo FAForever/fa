@@ -1,0 +1,1 @@
+- Fix expectations in the Lua tests that could never fail, such as `expect(nil).to.equal(12)` (#7608).
