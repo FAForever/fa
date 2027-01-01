@@ -175,7 +175,9 @@ These workflows exist to apply some post processing of blueprints and various Lu
 
 The [balance news workflow](https://github.com/FAForever/fa/blob/develop/.github/workflows/balance-news.yaml) and the deployment workflows post balance changes to Discord. The [script](https://github.com/FAForever/fa/blob/develop/.github/workflows/scripts/python/balance_news.py) describes what is posted when.
 
-**Repository settings**: the workflow needs its own Actions policy (Settings → Actions → Policies), because an Actions policy limits a workflow to the events it lists. The policy must target `.github/workflows/balance-news.yaml` and allow the events `pull_request_target`, `issues`, `schedule`, and `workflow_dispatch`, without an actor restriction. Without it, GitHub blocks `pull_request_target` and no pull request is announced. The Discord webhooks are secrets of the `balance-news` environment, whose deployment branches must be limited to `develop`.
+Each job of a pull request compares its announcement with GitHub and corrects it, so a wrong announcement is fixed by running the workflow by hand with the number of the pull request.
+
+**Repository settings**: the workflow needs its own Actions policy (Settings → Actions → Policies), because an Actions policy limits a workflow to the events it lists. The policy must target `.github/workflows/balance-news.yaml` and allow the events `pull_request_target`, `issues`, `issue_comment`, `schedule`, and `workflow_dispatch`, without an actor restriction. Without it, GitHub blocks `pull_request_target` and no pull request is announced. The Discord webhooks are secrets of the `balance-news` environment, whose deployment branches must be limited to `develop`.
 
 ## Related deployments
 

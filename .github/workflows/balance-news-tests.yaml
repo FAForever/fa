@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/scripts/python/balance_news.py
+      - .github/workflows/scripts/python/discord_markdown.py
       - .github/workflows/scripts/python/test_balance_news.py
       - .github/workflows/scripts/python/staging.py
       - .github/workflows/scripts/staging-labels.json

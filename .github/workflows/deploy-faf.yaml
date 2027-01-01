@@ -105,6 +105,7 @@ jobs:
       deployment: false
     runs-on: ubuntu-latest
     permissions:
+      actions: write # start the pull request jobs that correct the announcements
       contents: read
       issues: read
       pull-requests: read

@@ -1,14 +1,15 @@
 # Posts balance news to Discord: pull requests with a balance label when they're merged or labeled
 # for testing, their later changes once they've been quiet for a day, and commits pushed by hand to
-# the staging branches. Issues with `balance: community interest` are cross-posted to the Discord
-# balance forum. The deployment news is posted by the deploy workflows. See
+# the staging branches. Issues with `balance: community interest`, their comments, closing, and
+# reopening are cross-posted to the Discord balance forum. The deployment news is posted by the
+# deploy workflows. See
 # `scripts/python/balance_news.py` for what is posted when.
 #
-# Every job runs the workflow and script of `develop`: `pull_request_target`, `issues`, and the
-# schedule always do. Commits pushed to a staging branch are found by the schedule instead of a
-# `push` trigger, because a push runs the workflow file of the pushed branch, and staging branches
-# include the staged pull requests. The pull request's snippet is read through the API; its code is
-# never checked out or run.
+# Every job runs the workflow and script of `develop`: `pull_request_target`, `issues`,
+# `issue_comment`, and the schedule always do. Commits pushed to a staging branch are found by the
+# schedule instead of a `push` trigger, because a push runs the workflow file of the pushed branch,
+# and staging branches include the staged pull requests. The pull request's snippet is read through
+# the API; its code is never checked out or run.
 #
 # Needs, from a repository admin and a Discord admin: a `balance-news` environment whose deployment
 # branches are limited to `develop`, so that no other branch's workflow can read its secrets, with a
@@ -25,11 +26,14 @@ on:
     branches: [develop]
   issues:
     types: [opened, labeled, closed, reopened]
-  # Starts the pull request job of pull requests that have been quiet for a day, and posts commits
-  # pushed by hand to the staging branches
+  issue_comment:
+    types: [created]
+  # Starts the pull request job of pull requests that have been quiet for a day or whose planned
+  # deployment is due, and posts commits pushed by hand to the staging branches
   schedule:
     - cron: "17 * * * *"
-  # With `pr`, runs the pull request job of that pull request; the hourly job starts it this way
+  # With `pr`, runs the pull request job of that pull request; the hourly job and deployments start
+  # it this way
   workflow_dispatch:
     inputs:
       pr:
@@ -52,6 +56,7 @@ jobs:
           contains(github.event.pull_request.labels.*.name, 'balance: needs review') ||
           contains(github.event.pull_request.labels.*.name, 'balance: community interest')))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Events of one pull request, and its quiet-period update started by the hourly job, run one
     # after another. A queued run that is replaced is always one of the same pull request and loses
     # nothing, because each run compares the pull request as it is now with the recorded state
@@ -85,10 +90,14 @@ jobs:
       name: balance-news
       deployment: false
     if: >-
-      github.event_name == 'issues' &&
+      (github.event_name == 'issues' || (
+        github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+        github.event.comment.user.type != 'Bot')) &&
       contains(github.event.issue.labels.*.name, 'balance: community interest')
     runs-on: ubuntu-latest
-    # `opened` and `labeled` both fire for an issue form that sets the label
+    timeout-minutes: 15
+    # `opened` and `labeled` both fire for an issue form that sets the label. As above, a queued run
+    # that is replaced loses nothing: each run posts all comments since the last cross-posted one
     concurrency:
       group: balance-news-${{ github.event.issue.number }}
     permissions:
@@ -116,6 +125,7 @@ jobs:
       deployment: false
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: balance-news-flush
     permissions:
