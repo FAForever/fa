@@ -46,8 +46,8 @@ Usage (staging branches and schedules are read like staging.py does):
     balance_news.py staging
         Announce commits pushed by hand to the staging branches.
     balance_news.py flush
-        Start the pull request job of each pull request whose update or planned
-        deployment is due.
+        Start the pull request job of each pull request whose update is due or
+        whose announcement is outdated.
     balance_news.py deployment <staging branch> --staging SHA --previous SHA
         Post the deployment news.
     balance_news.py release --staging SHA --previous SHA
@@ -98,8 +98,9 @@ MERGED_SUBJECT_RE = re.compile(r"\(#(\d+)\)$")
 ROLLOUT = timedelta(minutes=10)
 
 # A deployment that didn't report a result this long after its planned time is
-# taken as failed, and the next one is shown as planned
-GRACE = timedelta(hours=2)
+# taken as failed, and the next one is shown as planned. GitHub has started
+# scheduled deployments up to 19 hours late
+GRACE = timedelta(hours=24)
 
 # The changed lines of a changelog that an update shows, and how long they can be
 MAX_CHANGES = 5
@@ -386,10 +387,9 @@ def staging_data(cfg, comments):
 
 
 def version_lines(config, data, comments, at):
-    """A line for each version that has or will have the change, and the time of
-    the next planned deployment among them. `data` is the state of the pull
-    request, see `compose`"""
-    lines, planned = [], []
+    """A line for each version that has or will have the change. `data` is the
+    state of the pull request, see `compose`"""
+    lines = []
     for cfg in config:
         label = cfg["label"]
         if data["status"] == "open" and label not in data["testing"]:
@@ -405,9 +405,8 @@ def version_lines(config, data, comments, at):
         elif data["status"] == "open" and left_out and parse_time(left_out["at"]) > entered:
             lines.append(f"{version(cfg)} left out: {left_out['reason']}")
         else:
-            planned.append(upcoming(cfg, entered, at))
-            lines.append(f"{version(cfg)} planned {stamp(planned[-1])}")
-    return lines, min(planned, default=None)
+            lines.append(f"{version(cfg)} planned {stamp(upcoming(cfg, entered, at))}")
+    return lines
 
 
 def tested_lines(config, comments, until):
@@ -435,17 +434,16 @@ def closing_comment(gh, pr, comments):
 
 
 def status_lines(config, data, comments, at):
-    """What happened to a pull request, then a line for each version. Also returns
-    the time of the next planned deployment"""
+    """What happened to a pull request, then a line for each version"""
     if data["status"] == "closed":
         reason = f" ([reason](<{data['reason']}>))" if data.get("reason") else ""
-        return [f"**Closed without merging**{reason}", *tested_lines(config, comments, parse_time(data["closed"]))], None
+        return [f"**Closed without merging**{reason}", *tested_lines(config, comments, parse_time(data["closed"]))]
     if data["status"] == "merged" and data.get("release"):
-        return [f"**Merged:** {LIVE_SYMBOL} live game since version {data['release']}"], None
-    lines, planned = version_lines(config, data, comments, at)
+        return [f"**Merged:** {LIVE_SYMBOL} live game since version {data['release']}"]
+    lines = version_lines(config, data, comments, at)
     if data["status"] == "merged":
-        return [f"**Merged:** {LIVE_SYMBOL} live game with the next release", *lines], planned
-    return ["**Testing**" if lines else "**Not in testing**", *lines], planned
+        return [f"**Merged:** {LIVE_SYMBOL} live game with the next release", *lines]
+    return ["**Testing**" if lines else "**Not in testing**", *lines]
 
 
 def color_of(status, testing):
@@ -468,21 +466,20 @@ def pr_name(number, title, data=None):
 
 
 def compose(pr, data, config, comments, snippet, at):
-    """The announcement as it should read at `at`, and the time of the next planned
-    deployment that it mentions. Depends only on GitHub and `data`, so that any
-    later job can compare it with what the channel shows. From `data`: the
+    """The announcement as it should read at `at`, and the part of it that says the
+    status. Depends only on GitHub and `data`, so that any later job can compare it with what the channel shows. From `data`: the
     `status` and `testing` labels, the title and commit that are `shown`, when
     each version got the change (`entered`), and for a merged pull request which
     ones have it (`on`) and the version of the `release`"""
-    lines, planned = status_lines(config, data, comments, at)
+    status = "\n".join(status_lines(config, data, comments, at))
     tail = []
     if data["status"] == "open":
         tail.append(f"-# Feedback: [comment on GitHub](<{pr_url(pr['number'])}>) before it's merged")
     if data.get("updated"):
         tail.append(f"-# Last updated {stamp(parse_time(data['updated']), 'R')}")
-    head = "\n".join([pr_name(pr["number"], f"**{data['shown']['title']}**"), *lines])
+    head = "\n".join([pr_name(pr["number"], f"**{data['shown']['title']}**"), status])
     return news_message(color_of(data["status"], data["testing"]), head, snippet, "\n".join(tail),
-                        f"{pr_url(pr['number'])}/files"), planned
+                        f"{pr_url(pr['number'])}/files"), status
 
 
 def update_message(pr, data, config, comments, reasons, at, commits="", old_title="", changes=None):
@@ -495,7 +492,7 @@ def update_message(pr, data, config, comments, reasons, at, commits="", old_titl
         what.append(f"[new commits](<{commits}>)")
     if "title" in reasons:
         what.append(f'title (was "{old_title}")' if old_title else "title")
-    status, _ = status_lines(config, data, comments, at)
+    status = status_lines(config, data, comments, at)
     if data["status"] == "open" and "testing" not in reasons:
         status = status[1:]
     parts = ["\n".join([pr_name(pr["number"], f"**{pr['title']}**", data), *([f"**Updated:** {', '.join(what)}"] if what else []), *status])]
@@ -642,27 +639,27 @@ def digest(text):
 
 def announce(gh, news, pr, data, config, comments, snippet, at):
     """Posts the announcement. Returns the state to save"""
-    message, planned = compose(pr, data, config, comments, snippet, at)
+    message, said = compose(pr, data, config, comments, snippet, at)
     channel, posted = news.post(message)
-    return {**data, **rendered(message, planned), "channel": channel, "message": posted}
+    return {**data, **rendered(message, said), "channel": channel, "message": posted}
 
 
-def rendered(message, planned):
-    """What the channel shows, to find out later whether it is still right, and
-    when to look again"""
-    return {"rendered": digest(json.dumps(message, sort_keys=True)), "planned": planned and iso(planned)}
+def rendered(message, status):
+    """What the channel shows, to find out later whether it is still right. The
+    hourly job compares only the status, which it can compose without requests"""
+    return {"rendered": digest(json.dumps(message, sort_keys=True)), "said": digest(status)}
 
 
 def post_update(gh, news, pr, data, config, comments, snippet, reasons, at, commits="", old_title="", changes=None):
     """Edits the announcement and posts the update that links to it. When the
     announcement is gone, posts it again instead. Returns the state to save"""
-    message, planned = compose(pr, {**data, "updated": iso(at)}, config, comments, snippet, at)
+    message, said = compose(pr, {**data, "updated": iso(at)}, config, comments, snippet, at)
     if not news.edit(data["message"], message):
         return announce(gh, news, pr, {**data, "updated": None}, config, comments, snippet, at)
     # Only what can be played or was decided interrupts people
     silent = data["status"] == "open" and "testing" not in reasons
     _, posted = news.post(update_message(pr, data, config, comments, reasons, at, commits, old_title, changes), silent=silent)
-    return {**data, **rendered(message, planned), "updated": iso(at), "outcome": posted if data["status"] == "merged" else None}
+    return {**data, **rendered(message, said), "updated": iso(at), "outcome": posted if data["status"] == "merged" else None}
 
 
 def shown_state(pr, testing):
@@ -703,10 +700,6 @@ def refresh(gh, news, config, number, at):
     data = state.data
     if not data.get("message") or data.get("release"):
         return False
-    old = not data.get("shown")
-    if old:
-        # Announced before this was recorded, in an older layout
-        data = {**data, "shown": {key: data[key] for key in ("head", "title", "testing")}}
     pr = gh.api(f"repos/{REPO}/pulls/{number}")
     if pr_status(pr) != data["status"]:
         # The job of that change comes next
@@ -714,9 +707,10 @@ def refresh(gh, news, config, number, at):
     if data["status"] == "merged":
         # Deployments and releases start this job right after they happen
         data = where_merged(gh, config, pr, data, iso(at))
-    snippet = pr_snippet(gh, number, data["shown"]["head"])
-    message, planned = compose(pr, data, config, state.comments, snippet, at)
-    new = rendered(message, planned)
+    # A snippet that was added or renamed since isn't there under its name yet
+    snippet = pr_snippet(gh, number, data["shown"]["head"]) or pr_snippet(gh, number, pr["head"]["sha"])
+    message, said = compose(pr, data, config, state.comments, snippet, at)
+    new = rendered(message, said)
     if all(data.get(key) == new[key] for key in new):
         return False
     changed = data.get("rendered") != new["rendered"]
@@ -724,9 +718,6 @@ def refresh(gh, news, config, number, at):
         news.edit(data["message"], message)
         if data.get("outcome"):
             news.edit(data["outcome"], update_message(pr, data, config, state.comments, [], at))
-    if old and data.get("pending"):
-        # The update can't tell what the announcement showed before it
-        del data["shown"]
     state.save({**data, **new}, news_comment(data), news.live)
     return changed
 
@@ -798,11 +789,10 @@ def sync_pr(gh, news, config, number, at=None):
     return "pending"
 
 
-def due(gh, at=None, unreadable=None):
-    """The open pull requests that are announced and need their job: their
-    announcement has an older layout, they have a pending change and were quiet
-    for long enough, or a deployment that the announcement calls planned should
-    have happened. Pull requests whose state can't be read are added to
+def due(gh, config, at=None, unreadable=None):
+    """The open pull requests that are announced and need their job: they have a
+    pending change and were quiet for long enough, or a deployment or its failure
+    changed their status. Pull requests whose state can't be read are added to
     `unreadable`"""
     at = at or now()
     pages = gh._run(["api", "--paginate", "--slurp", f"repos/{REPO}/pulls?state=open&per_page=100"])
@@ -811,26 +801,26 @@ def due(gh, at=None, unreadable=None):
         if not any(label in labels_of(pr) for label in NEWS_LABELS):
             continue
         try:
-            data = State(gh, pr["number"]).load().data
+            state = State(gh, pr["number"]).load()
         except (RuntimeError, ValueError) as error:
             if unreadable is not None:
                 unreadable.append(pr["number"])
             print(f"::error::Could not read the news state of #{pr['number']}: {error}", file=sys.stderr)
             continue
+        data = state.data
         if not data.get("message") or data.get("status") != "open":
             continue
-        if (not data.get("rendered")  # still in an older layout
-                or data.get("pending") and at - parse_time(data["changed"]) >= QUIET
-                or data.get("planned") and at >= parse_time(data["planned"])):
+        if (data.get("pending") and at - parse_time(data["changed"]) >= QUIET
+                or data["said"] != digest("\n".join(status_lines(config, data, state.comments, at)))):
             numbers.append(pr["number"])
     return numbers
 
 
-def run_flush(gh, at=None):
+def run_flush(gh, config, at=None):
     """Starts the jobs of all updates that are due, then fails if the state of a
     pull request can't be read, so that a lasting problem is noticed"""
     unreadable = []
-    started = dispatch(gh, due(gh, at, unreadable))
+    started = dispatch(gh, due(gh, config, at, unreadable))
     if unreadable:
         raise RuntimeError(f"Could not read the news state of {', '.join(f'#{n}' for n in unreadable)}")
     return started
@@ -1074,7 +1064,7 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
                       else left_out["reason"] if left_out else "")
             note = f": {reason}" if reason else ""
         sections[kind].append(f"- {pr_name(number, pr['title'], state.data)}{note}")
-        if number in merged and state.data.get("message"):
+        if state.data.get("message"):
             outdated.append(number)
 
     exclude = [previous if have_previous else None, "origin/develop"]
@@ -1088,8 +1078,8 @@ def deployment_news(gh, news, cfg, staging_sha, previous, at=None):
         return {}
     tail = f"[Full changelog](<{CHANGELOG_URL}{deploy_branch(cfg).removeprefix('deploy/')}>)"
     post_sections(news, VERSIONS[cfg["label"]][1], f"{VERSIONS[cfg['label']][0]} **{cfg['name']} deployed**, {playable(at)}", sections, tail)
-    # Their announcements call this deployment planned. The hourly job finds the
-    # ones of open pull requests
+    # Their announcements don't have this deployment yet. The hourly job finds the
+    # open pull requests that aren't listed
     dispatch(gh, outdated)
     return sections
 
@@ -1228,17 +1218,29 @@ def sync_issue(gh, forum, number):
         new = {"thread": thread, "state": "open", "comment": 0}
         state.save(new, forum_comment(new) if forum.live else "", forum.live)
         result.append("posted")
-    for comment in sorted(state.comments, key=lambda c: c["id"]):
-        # Also skips the comment of this workflow
-        if comment["id"] <= data.get("comment", 0) or comment["user"]["type"] == "Bot":
-            continue
-        forum.post(comment_message(comment), thread=data["thread"])
-        state.save({"comment": comment["id"]}, forum_comment(data), forum.live)
-        result.append(f"comment {comment['id']}")
-    if issue["state"] != data.get("state"):
-        forum.post(state_message(issue), thread=data["thread"])
-        state.save({"state": issue["state"]}, forum_comment(data), forum.live)
-        result.append(issue["state"])
+    try:
+        for comment in sorted(state.comments, key=lambda c: c["id"]):
+            # Also skips the comment of this workflow
+            if comment["id"] <= data.get("comment", 0) or comment["user"]["type"] == "Bot":
+                continue
+            try:
+                forum.post(comment_message(comment), thread=data["thread"])
+            except RuntimeError as error:
+                if "failed: 400" not in str(error):
+                    raise
+                # Discord would refuse it every time, and hold back the later ones
+                print(f"::error::Could not copy comment {comment['id']} of #{number}: {error}", file=sys.stderr)
+            state.save({"comment": comment["id"]}, forum_comment(data), forum.live)
+            result.append(f"comment {comment['id']}")
+        if issue["state"] != data.get("state"):
+            forum.post(state_message(issue), thread=data["thread"])
+            state.save({"state": issue["state"]}, forum_comment(data), forum.live)
+            result.append(issue["state"])
+    except RuntimeError as error:
+        # Deleted by a moderator
+        if "Discord POST failed: 404" not in str(error):
+            raise
+        result.append("the forum post is gone")
     return ", ".join(result) or "unchanged"
 
 
@@ -1271,7 +1273,7 @@ def main(argv=None):
     elif args.command == "issue":
         print(sync_issue(gh, forum, item_number(args.target)))
     elif args.command == "flush":
-        print(run_flush(gh))
+        print(run_flush(gh, config))
     elif args.command == "staging":
         print({c["branch"]: announce_staging(gh, news, c) for c in config})
     elif args.command == "release":

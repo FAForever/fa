@@ -56,6 +56,7 @@ jobs:
           contains(github.event.pull_request.labels.*.name, 'balance: needs review') ||
           contains(github.event.pull_request.labels.*.name, 'balance: community interest')))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Events of one pull request, and its quiet-period update started by the hourly job, run one
     # after another. A queued run that is replaced is always one of the same pull request and loses
     # nothing, because each run compares the pull request as it is now with the recorded state
@@ -94,6 +95,7 @@ jobs:
         github.event.comment.user.type != 'Bot')) &&
       contains(github.event.issue.labels.*.name, 'balance: community interest')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # `opened` and `labeled` both fire for an issue form that sets the label. As above, a queued run
     # that is replaced loses nothing: each run posts all comments since the last cross-posted one
     concurrency:
@@ -123,6 +125,7 @@ jobs:
       deployment: false
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: balance-news-flush
     permissions:

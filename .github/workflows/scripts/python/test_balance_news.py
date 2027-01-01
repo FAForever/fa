@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 from datetime import datetime, timedelta, timezone
@@ -158,7 +159,7 @@ class FakeGitHub:
 
 def flush(gh, news, config, at):
     """What the hourly job and the pull request jobs it starts do together"""
-    return [n for n in bn.due(gh, at) if bn.run_pr(gh, news, config, n, at) == "updated"]
+    return [n for n in bn.due(gh, config, at) if bn.run_pr(gh, news, config, n, at) == "updated"]
 
 
 def data_of(gh, number):
@@ -251,8 +252,8 @@ class MessageTests(unittest.TestCase):
         head, old = "a" * 40, "b" * 40
         for staged, at, expected in (
                 (None, T0, planned + bn.stamp(thursday)),
-                (None, thursday + timedelta(hours=1), planned + bn.stamp(thursday)),  # may run late
-                (None, thursday + timedelta(hours=3), planned + bn.stamp(thursday + timedelta(days=7))),  # failed
+                (None, thursday + timedelta(hours=19), planned + bn.stamp(thursday)),  # may run late
+                (None, thursday + timedelta(hours=25), planned + bn.stamp(thursday + timedelta(days=7))),  # failed
                 ({"deployed": {"sha": head, "since": self.day(3)}}, thursday, since + bn.stamp(T0 + timedelta(days=3))),
                 ({"deployed": {"sha": head, "since": self.day(-3)}}, thursday, since + bn.stamp(T0 - timedelta(days=3))),
                 # An older commit was deployed before the change that the announcement shows, or a newer one after it
@@ -262,9 +263,7 @@ class MessageTests(unittest.TestCase):
                 ({"left_out": {"reason": "merge conflict", "at": self.day(-3)}}, T0, planned + bn.stamp(thursday))):
             with self.subTest(staged=staged, at=at):
                 comments = [self.comment(1, develop, staged)] if staged else []
-                lines, next_one = bn.version_lines(CONFIG, self.data(testing=[DEVELOP]), comments, at)
-                self.assertEqual(lines, [expected])
-                self.assertEqual(next_one is None, "planned" not in expected)
+                self.assertEqual(bn.version_lines(CONFIG, self.data(testing=[DEVELOP]), comments, at), [expected])
 
     def test_changed_lines_of_a_changelog(self):
         old = ("- Text about it (#1).\n\n  **{% unit u1 %}Tank{% endunit %}:**\n\n  - Main gun:\n    - Damage: 10 -> 12\n    - Range: 20 -> 22\n"
@@ -348,7 +347,7 @@ class PullRequestTests(unittest.TestCase):
             pr["title"] = title
             self.assertEqual(self.sync(T0 + timedelta(hours=at)), "pending")
         self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [])
-        self.assertEqual((len(self.news.posts), bn.due(self.gh, T0 + timedelta(days=9))), (1, []))
+        self.assertEqual((len(self.news.posts), bn.due(self.gh, CONFIG, T0 + timedelta(days=9))), (1, []))
 
     def test_state_from_before_the_shown_fields(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -412,7 +411,7 @@ class PullRequestTests(unittest.TestCase):
         pr["head"]["sha"] = "b" * 40
         self.sync(T0 + timedelta(hours=1))
         at = T0 + timedelta(days=2)
-        self.assertEqual(bn.due(self.gh, at), [1])
+        self.assertEqual(bn.due(self.gh, CONFIG, at), [1])
         # Merged before the started job runs: the job posts the merge, not the update
         pr.update(state="closed", merged=True, merged_at=staging.iso(T0))
         self.assertEqual(bn.run_pr(self.gh, self.news, CONFIG, 1, at), "merged")
@@ -427,7 +426,7 @@ class PullRequestTests(unittest.TestCase):
         self.sync(T0 + timedelta(hours=1))
         posts = len(self.news.posts)
         with mock.patch.object(staging, "LIVE", True):
-            self.assertEqual(bn.dispatch(self.gh, bn.due(self.gh, T0 + timedelta(days=2))), [1])
+            self.assertEqual(bn.dispatch(self.gh, bn.due(self.gh, CONFIG, T0 + timedelta(days=2))), [1])
         self.assertEqual(self.gh.dispatched, ["pr=1"])
         self.assertEqual(len(self.news.posts), posts)
 
@@ -458,11 +457,11 @@ class PullRequestTests(unittest.TestCase):
             return comments(number)
 
         with mock.patch.object(self.gh, "comments", broken):
-            self.assertEqual(bn.due(self.gh, T0 + timedelta(days=2)), [2])
+            self.assertEqual(bn.due(self.gh, CONFIG, T0 + timedelta(days=2)), [2])
         # Damaged metadata doesn't stop the others either, but the job fails
         self.gh.comments_of[1][0]["body"] = f"{bn.MARKER}\n<!-- balance-news-data: {{broken}} -->"
         with mock.patch.object(staging, "LIVE", True), self.assertRaisesRegex(RuntimeError, "#1$"):
-            bn.run_flush(self.gh, T0 + timedelta(days=2))
+            bn.run_flush(self.gh, CONFIG, T0 + timedelta(days=2))
         self.assertEqual(self.gh.dispatched, ["pr=2"])
 
     def test_removing_the_testing_label_stops_updates(self):
@@ -506,44 +505,48 @@ class PullRequestTests(unittest.TestCase):
         self.gh.add_pr(1, ["balance: needs review", DEVELOP])
         self.run_pr(T0)
         deployment = bn.next_deployment(develop, T0)
-        self.assertEqual(bn.due(self.gh, deployment - timedelta(hours=1)), [])
-        self.assertEqual(bn.due(self.gh, deployment), [1])
-        self.assertEqual(self.run_pr(deployment), "unchanged")  # not reported yet
-        self.gh.create_comment(1, f"{staging.status_marker(develop)}\n<!-- staging-data: " + staging.encode(
-            {"deployed": {"sha": "a" * 40, "since": staging.iso(deployment)}}) + " -->")
-        self.assertEqual(self.run_pr(deployment + timedelta(hours=1)), "unchanged, corrected")
-        self.assertIn(f"🟢 FAF Develop since {bn.stamp(deployment)}", self.news.edits[-1][1])
-        self.assertEqual(bn.due(self.gh, deployment + timedelta(days=30)), [])
+        # Nothing is known yet at the planned time. GitHub starts it hours late
+        for hours in (-1, 0, 19):
+            self.assertEqual(bn.due(self.gh, CONFIG, deployment + timedelta(hours=hours)), [])
+
+        def staged(at, **data):
+            self.gh.create_comment(1, f"{staging.status_marker(develop)}\n<!-- staging-data: {staging.encode(data)} -->")
+            self.assertEqual(bn.due(self.gh, CONFIG, at), [1])
+            self.assertEqual(self.run_pr(at), "unchanged, corrected")
+            self.assertEqual(bn.due(self.gh, CONFIG, at + timedelta(hours=1)), [])
+            return self.news.edits[-1][1]
+        late, week = deployment + timedelta(hours=19), timedelta(days=7)
+        self.assertIn("🟢 FAF Develop left out: no approved commit",
+                      staged(late, left_out={"reason": "no approved commit", "at": staging.iso(late)}))
+        self.assertIn(f"🟢 FAF Develop since {bn.stamp(late + week)}",
+                      staged(late + week, deployed={"sha": "a" * 40, "since": staging.iso(late + week)}))
+        self.assertIn("🟢 FAF Develop left out: merge conflict",
+                      staged(late + 2 * week, deployed=None, left_out={"reason": "merge conflict", "at": staging.iso(late + 2 * week)}))
         self.assertEqual(len(self.news.posts), 1)
 
-    def test_an_announcement_in_the_old_layout_is_converted_once(self):
-        for pending in ([], ["commits"]):
-            with self.subTest(pending=pending):
-                self.setUp()
-                self.gh.add_pr(1, ["balance: needs review", BETA])
-                # What the first version recorded
-                data = {"announced": staging.iso(T0), "changed": staging.iso(T0), "channel": "900", "head": "a" * 40, "message": "7",
-                        "pending": pending, "snippet": "x", "status": "open", "testing": [BETA], "title": "Change 1"}
-                self.gh.create_comment(1, f"{bn.MARKER}\n<!-- balance-news-data: {staging.encode(data)} -->\n")
-                at = T0 + timedelta(hours=1)
-                self.assertEqual(bn.due(self.gh, at), [1])
-                self.assertEqual(self.run_pr(at), "unchanged, corrected")
-                (message, text), = self.news.edits
-                self.assertEqual((message, self.news.posts), ("7", []))
-                self.assertIn("🟡 FAF Beta planned", text)
-                self.assertEqual(bn.due(self.gh, at), [])
-                self.assertEqual(self.run_pr(at), "unchanged")
-                self.assertEqual(flush(self.gh, self.news, CONFIG, T0 + timedelta(days=2)), [1] if pending else [])
-                self.assertEqual("[new commits](" in (self.news.posts or [{"content": ""}])[-1]["content"], bool(pending))
+    def test_a_renamed_snippet_stays_in_the_announcement(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.gh.snippets[1] = SNIPPET
+        self.run_pr(T0)
+        pr["head"]["sha"] = "b" * 40
+        api = self.gh.api
+
+        def renamed(path, *args):
+            if path.endswith(f"balance.1.md?ref={'a' * 40}"):
+                raise RuntimeError("HTTP 404")
+            return api(path, *args)
+        with mock.patch.object(self.gh, "api", renamed):
+            self.run_pr(T0 + timedelta(hours=1))
+        self.assertEqual(self.news.edits, [])
 
     def test_a_missed_deployment_is_planned_again(self):
         self.gh.add_pr(1, ["balance: needs review", DEVELOP])
         self.run_pr(T0)
         deployment = bn.next_deployment(CONFIG[1], T0)
-        late = deployment + timedelta(hours=3)
+        late = deployment + timedelta(hours=25)
         self.assertEqual(self.run_pr(late), "unchanged, corrected")
         self.assertIn(bn.stamp(deployment + timedelta(days=7)), self.news.edits[-1][1])
-        self.assertEqual(bn.due(self.gh, late), [])
+        self.assertEqual(bn.due(self.gh, CONFIG, late), [])
 
     def test_deployments_and_the_release_correct_a_merge(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
@@ -684,6 +687,17 @@ class MarkdownTests(unittest.TestCase):
             with self.subTest(github):
                 self.assertEqual(re.sub("[\1\2]", "", convert(github, "o/r")), discord)
 
+    def test_a_hostile_comment_is_converted_quickly(self):
+        start = time.monotonic()
+        for text in ("<summary>" + " " * 65000, "<summary>" * 7000, " " * 65000 + "</summary>"):
+            convert(text, REPO)
+        self.assertLess(time.monotonic() - start, 20)
+        self.assertEqual(convert("<summary>\n a b </summary>c", REPO), "**a b**\nc")
+
+    def test_a_list_after_a_paragraph_in_an_item(self):
+        text = "- Unit\n\n  Text\n\n  - A:\n    - x\n\n    More\n\n    - y\n  - B:\n    - z"
+        self.assertEqual(convert(text, REPO).split("\n")[-3:], ["- y", "- B:", "  - z"])
+
     def test_what_both_render_is_kept(self):
         same = "# A\n### B\n**b** *i* _i_ ~~s~~ ***bi*** `c`\n- a\n  - b\n1. c\n> q\nsnake__case__name 2*3 C# a@b.c"
         self.check((same, same))
@@ -820,6 +834,28 @@ class IssueTests(unittest.TestCase):
                 post = self.forum.posts[-1]
                 self.assertEqual("more on GitHub" in post["content"], len(body) > 1000)
                 self.assertIn("Replies here don't reach GitHub", post["content"])
+
+    def test_a_refused_comment_does_not_hold_back_the_others(self):
+        self.sync()
+        first, second = (self.gh.create_comment(5, text, "someone")["id"] for text in ("refused", "fine"))
+        post = self.forum.post
+
+        def refuse(message, **k):
+            if "refused" in bn.shown(message):
+                raise RuntimeError("Discord POST failed: 400 {}")
+            return post(message, **k)
+        with mock.patch.object(self.forum, "post", refuse):
+            self.assertEqual(self.sync(), f"comment {first}, comment {second}")
+        self.assertIn("fine", self.forum.posts[-1]["content"])
+        self.assertEqual(self.sync(), "unchanged")
+
+    def test_a_deleted_forum_post(self):
+        self.sync()
+        with mock.patch.object(self.forum, "post", side_effect=RuntimeError("Discord POST failed: 404 {}")):
+            self.issue.update(state="closed", state_reason="completed")
+            self.assertEqual(self.sync(), "the forum post is gone")
+        with mock.patch.object(self.forum, "post", side_effect=RuntimeError("Discord POST failed: 500")), self.assertRaises(RuntimeError):
+            self.sync()
 
     def test_other_issues_are_ignored(self):
         self.gh.add_issue(6, ["type: bug"])
@@ -1027,7 +1063,7 @@ class PullRequestSimulation(Simulation):
                 self.gh.create_comment(1, f"{staging.status_marker(cfg)}\n<!-- staging-data: {staging.encode(data)} -->")
 
     def hourly(self):
-        if bn.due(self.gh, self.at):
+        if bn.due(self.gh, CONFIG, self.at):
             self.waiting = True
 
     def settle(self):
@@ -1246,7 +1282,9 @@ class StagingTests(ScratchRepository):
         gh.add_pr(13, [], state="closed", merged=True)
         gh.add_pr(14, ["balance: needs review"])
         gh.create_comment(11, f"{bn.MARKER}\n<!-- balance-news-data: {staging.encode({'channel': '900', 'message': '7'})} -->")
-        rows = bn.deployment_news(gh, news, CONFIG[0], self.staging, self.previous, T0)
+        with mock.patch.object(staging, "LIVE", True):
+            rows = bn.deployment_news(gh, news, CONFIG[0], self.staging, self.previous, T0)
+        self.assertEqual(gh.dispatched, ["pr=11"])  # has an announcement to correct
         self.assertEqual(rows, {
             "🆕 **New**": [
                 f"- Change 11 ([announcement](https://discord.com/channels/{bn.GUILD}/900/7), [#11](<{bn.pr_url(11)}>))",

@@ -84,7 +84,8 @@ def html(text):
     """The tags that GitHub renders and people use in issues"""
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
-    text = re.sub(r"<summary>\s*(.*?)\s*</summary>", r"**\1**\n", text, flags=re.S | re.I)
+    # Spaces are stripped here, because matching them takes hours on a hostile comment
+    text = re.sub(r"<summary>(.*?)</summary>", lambda m: f"**{m[1].strip()}**\n", text, flags=re.S | re.I)
 
     def image(m):
         src = re.search(r"\bsrc=[\"']([^\"']+)", m[0])
@@ -177,7 +178,9 @@ def convert_block(text, repo):
         if bullet:
             if not in_list:
                 in_list, base = True, len(bullet[1])
-            indent = max(len(bullet[1]) - base, 0)
+            # A paragraph inside of an item can make a nested item the first one
+            base = min(base, len(bullet[1]))
+            indent = len(bullet[1]) - base
             line = " " * indent + bullet[2]
             while indent and out and not out[-1].strip("> "):
                 out.pop()
