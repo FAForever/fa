@@ -9,6 +9,8 @@ local ArmyScore = {}
 local scoreOption = ScenarioInfo.Options.Score or "no"
 scoreData = {interval = historyInterval, current = ArmyScore, history = {}, focusArmyIndex = 0}
 
+local CategoriesAllUnits = categories.ALLUNITS
+
 -- Some of these values pre-existed and are used in other places, that's why their naming is not consistent. Mainly in `hotstats.lua` `info_dialog` table
 -- The 'kills', 'built', and 'loss' stats for each category are updated for each human army during the game
 -- and synced to 'Sync.Score' if the user is an observer, in a replay, or score is enabled.
@@ -231,6 +233,11 @@ local function ScoreThread()
                 lost = 0
             }
         end
+
+        -- `GetArmyStat` creates these stats. Without it, a trigger never fires when it is set before the first unit is counted
+        brain:GetArmyStat("Enemies_Killed", 0)
+        brain:GetArmyStat("Units_History", 0)
+        brain:GetArmyStat("Units_Killed", 0)
     end
 
     ForkThread(ScoreResourcesThread)
@@ -265,14 +272,15 @@ local function ScoreThread()
             Score.general.currentunits = brain:GetArmyStat("UnitCap_Current", 0).Value
             Score.general.currentcap = brain:GetArmyStat("UnitCap_MaxCap", 0).Value
 
-            Score.general.kills.count = brain:GetArmyStat("Enemies_Killed", 0).Value
+            -- For these three stats, `GetArmyStat` also builds a table with the count of every blueprint
+            Score.general.kills.count = brain:GetBlueprintStat("Enemies_Killed", CategoriesAllUnits)
             Score.general.kills.mass = brain:GetArmyStat("Enemies_MassValue_Destroyed", 0).Value
             Score.general.kills.energy = brain:GetArmyStat("Enemies_EnergyValue_Destroyed", 0).Value
 
-            Score.general.built.count = brain:GetArmyStat("Units_History", 0).Value
+            Score.general.built.count = brain:GetBlueprintStat("Units_History", CategoriesAllUnits)
             Score.general.built.mass = brain:GetArmyStat("Units_MassValue_Built", 0).Value
             Score.general.built.energy = brain:GetArmyStat("Units_EnergyValue_Built", 0).Value
-            Score.general.lost.count = brain:GetArmyStat("Units_Killed", 0).Value
+            Score.general.lost.count = brain:GetBlueprintStat("Units_Killed", CategoriesAllUnits)
             Score.general.lost.mass = brain:GetArmyStat("Units_MassValue_Lost", 0).Value
             Score.general.lost.energy = brain:GetArmyStat("Units_EnergyValue_Lost", 0).Value
 
