@@ -136,12 +136,13 @@ def convert_block(text, repo):
     in_list, base = False, 0
 
     def restore(text):
-        return re.sub(r"\0(\d+)\0", lambda m: codes[int(m[1])], text)
+        return re.sub(r"\0(\d+)\0", lambda m: restore(codes[int(m[1])]), text)
 
     def set_aside(m):
         codes.append(m[0])
         return f"\0{len(codes) - 1}\0"
-    lines = html(CODE_RE.sub(set_aside, text)).split("\n")
+    # Again for the code that was written as a tag
+    lines = CODE_RE.sub(set_aside, html(CODE_RE.sub(set_aside, text))).split("\n")
     i = 0
     while i < len(lines):
         line = lines[i].rstrip()

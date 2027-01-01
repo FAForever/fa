@@ -256,14 +256,24 @@ class MessageTests(unittest.TestCase):
                 (None, thursday + timedelta(hours=25), planned + bn.stamp(thursday + timedelta(days=7))),  # failed
                 ({"deployed": {"sha": head, "since": self.day(3)}}, thursday, since + bn.stamp(T0 + timedelta(days=3))),
                 ({"deployed": {"sha": head, "since": self.day(-3)}}, thursday, since + bn.stamp(T0 - timedelta(days=3))),
-                # An older commit was deployed before the change that the announcement shows, or a newer one after it
+                # Another commit than the one that the announcement shows: deployed before it, after it but staged
+                # before it, and staged after it
                 ({"deployed": {"sha": old, "since": self.day(-3)}}, T0, planned + bn.stamp(thursday)),
-                ({"deployed": {"sha": old, "since": self.day(3)}}, thursday, since + bn.stamp(T0 + timedelta(days=3))),
+                ({"deployed": {"sha": old, "since": self.day(3)}}, thursday, planned + bn.stamp(thursday)),
+                ({"deployed": {"sha": old, "since": staging.iso(thursday)}}, thursday, since + bn.stamp(thursday)),
                 ({"left_out": {"reason": "merge conflict", "at": self.day(3)}}, thursday, "🟢 FAF Develop left out: merge conflict"),
                 ({"left_out": {"reason": "merge conflict", "at": self.day(-3)}}, T0, planned + bn.stamp(thursday))):
             with self.subTest(staged=staged, at=at):
                 comments = [self.comment(1, develop, staged)] if staged else []
                 self.assertEqual(bn.version_lines(CONFIG, self.data(testing=[DEVELOP]), comments, at), [expected])
+
+    def test_long_headings_are_left_to_the_announcement(self):
+        old, new = (f"**{'x' * 4100}**\n- Damage: 1 -> {value}" for value in (2, 3))
+        self.assertEqual(bn.changelog_changes(old, new), [])
+
+    def test_many_images_are_split_over_galleries(self):
+        parts = bn.layout([[(f"https://x.test/{i}.png", "") for i in range(23)]], 4000, 10, "more")
+        self.assertEqual([len(part["items"]) for part in parts], [10, 10, 3])
 
     def test_changed_lines_of_a_changelog(self):
         old = ("- Text about it (#1).\n\n  **{% unit u1 %}Tank{% endunit %}:**\n\n  - Main gun:\n    - Damage: 10 -> 12\n    - Range: 20 -> 22\n"
@@ -524,6 +534,31 @@ class PullRequestTests(unittest.TestCase):
                       staged(late + 2 * week, deployed=None, left_out={"reason": "merge conflict", "at": staging.iso(late + 2 * week)}))
         self.assertEqual(len(self.news.posts), 1)
 
+    def test_a_removed_snippet_stays_until_the_update(self):
+        pr = self.gh.add_pr(1, ["balance: needs review", BETA])
+        self.gh.snippets[1] = SNIPPET
+        self.run_pr(T0)
+        pr["head"]["sha"] = "b" * 40
+        del self.gh.snippets[1]
+        self.assertEqual(self.run_pr(T0 + timedelta(hours=1)), "pending")
+        self.assertEqual(self.news.edits, [])
+        self.assertEqual(self.run_pr(T0 + timedelta(hours=26)), "updated")
+        self.assertNotIn("Damage", self.news.edits[-1][1])
+
+    def test_a_deleted_announcement_is_posted_again_when_it_changes(self):
+        develop = CONFIG[1]
+        self.gh.add_pr(1, ["balance: needs review", DEVELOP])
+        self.run_pr(T0)
+        first = str(self.news.next_id)
+        self.news.deleted.add(first)
+        at = bn.next_deployment(develop, T0)
+        self.gh.create_comment(1, f"{staging.status_marker(develop)}\n<!-- staging-data: " + staging.encode(
+            {"deployed": {"sha": "a" * 40, "since": staging.iso(at)}}) + " -->")
+        self.assertEqual(self.run_pr(at), "unchanged, corrected")
+        self.assertIn("🟢 FAF Develop since", self.news.posts[-1]["content"])
+        self.assertNotEqual(bn.State(self.gh, 1).load().data["message"], first)
+        self.assertEqual((self.run_pr(at), len(self.news.posts)), ("unchanged", 2))
+
     def test_a_renamed_snippet_stays_in_the_announcement(self):
         pr = self.gh.add_pr(1, ["balance: needs review", BETA])
         self.gh.snippets[1] = SNIPPET
@@ -694,6 +729,10 @@ class MarkdownTests(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 20)
         self.assertEqual(convert("<summary>\n a b </summary>c", REPO), "**a b**\nc")
 
+    def test_code_written_as_a_tag_is_left_alone(self):
+        self.assertEqual(convert("<code>#12 @author</code> and <kbd>a</kbd> `#1`", REPO), "`#12 @author` and `a` `#1`")
+        self.assertNotIn("\0", convert("<code>a `#1` b</code>", REPO))
+
     def test_a_list_after_a_paragraph_in_an_item(self):
         text = "- Unit\n\n  Text\n\n  - A:\n    - x\n\n    More\n\n    - y\n  - B:\n    - z"
         self.assertEqual(convert(text, REPO).split("\n")[-3:], ["- y", "- B:", "  - z"])
@@ -851,11 +890,14 @@ class IssueTests(unittest.TestCase):
 
     def test_a_deleted_forum_post(self):
         self.sync()
-        with mock.patch.object(self.forum, "post", side_effect=RuntimeError("Discord POST failed: 404 {}")):
+        gone = 'Discord POST failed: 404 {"message": "Unknown Channel", "code": 10003}'
+        with mock.patch.object(self.forum, "post", side_effect=RuntimeError(gone)):
             self.issue.update(state="closed", state_reason="completed")
             self.assertEqual(self.sync(), "the forum post is gone")
-        with mock.patch.object(self.forum, "post", side_effect=RuntimeError("Discord POST failed: 500")), self.assertRaises(RuntimeError):
-            self.sync()
+        for other in ("500", '404 {"message": "Unknown Webhook", "code": 10015}'):
+            failing = mock.patch.object(self.forum, "post", side_effect=RuntimeError(f"Discord POST failed: {other}"))
+            with self.subTest(other), failing, self.assertRaises(RuntimeError):
+                self.sync()
 
     def test_other_issues_are_ignored(self):
         self.gh.add_issue(6, ["type: bug"])
@@ -1379,7 +1421,11 @@ class ReleaseTests(ScratchRepository):
         hotfix = self.git("rev-parse", "HEAD")
         hotfix_live = self.deploy()
         self.assertEqual(len(bn.release_news(self.gh, self.news, hotfix, self.live)), 1)
-        self.assertEqual(bn.release_news(self.gh, self.news, self.git("rev-parse", "develop"), hotfix_live), [])
+        # Only its announcement is corrected
+        self.gh.create_comment(30, f"{bn.MARKER}\n<!-- balance-news-data: {staging.encode({'message': '5'})} -->")
+        with mock.patch.object(staging, "LIVE", True):
+            self.assertEqual(bn.release_news(self.gh, self.news, self.git("rev-parse", "develop"), hotfix_live), [])
+        self.assertEqual(self.gh.dispatched, ["pr=30"])
 
     def test_control_characters_in_commit_messages(self):
         self.gh.add_pr(40, ["balance: needs review"], state="closed", merged=True)

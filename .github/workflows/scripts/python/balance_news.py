@@ -105,6 +105,7 @@ GRACE = timedelta(hours=24)
 # The changed lines of a changelog that an update shows, and how long they can be
 MAX_CHANGES = 5
 MAX_CHANGE = 300
+MAX_CHANGES_TEXT = 2500
 
 # The commits pushed by hand to a staging branch that one post lists
 MAX_COMMITS = 7
@@ -156,6 +157,8 @@ def layout(blocks, room, most, more, in_box=False):
     characters. When they don't fit, the last one is the text `more`. A box can't
     contain a box, so there a table is only separated by lines"""
     parts, line = [], {"type": SEPARATOR}
+    blocks = [part for block in blocks for part in (
+        [block[i:i + MAX_GALLERY] for i in range(0, len(block), MAX_GALLERY)] if isinstance(block, list) else [block])]
     for i, block in enumerate(blocks):
         limit = room if i == len(blocks) - 1 else room - len(more)
         # One is kept for `more`
@@ -165,7 +168,7 @@ def layout(blocks, room, most, more, in_box=False):
         if isinstance(block, list):
             parts.append({"type": GALLERY, "items": [
                 {"media": {"url": media}, **({"description": alt[:MAX_DESCRIPTION]} if alt else {})}
-                for media, alt in block[:MAX_GALLERY]]})
+                for media, alt in block]})
             continue
         if isinstance(block, str):
             if len(block) > limit:
@@ -397,7 +400,10 @@ def version_lines(config, data, comments, at):
         staged, _ = staging_data(cfg, comments)
         deployed, left_out = staged.get("deployed"), staged.get("left_out")
         entered = parse_time((data.get("entered") or {}).get(label) or data["changed"])
-        if deployed and (deployed["sha"] == data["shown"]["head"] or parse_time(deployed["since"]) > entered):
+        # Another commit counts when it was staged after the change. A deployment can
+        # follow a push and still have the commit that was staged before it
+        if deployed and (deployed["sha"] in (data["shown"]["head"], data.get("head"))
+                         or parse_time(deployed["since"]) > next_cron(cfg["stage_cron"], entered)):
             lines.append(f"{version(cfg)} since {stamp(parse_time(deployed['since']))}")
         elif label in (data.get("on") or {}):
             since = data["on"][label]
@@ -467,10 +473,11 @@ def pr_name(number, title, data=None):
 
 def compose(pr, data, config, comments, snippet, at):
     """The announcement as it should read at `at`, and the part of it that says the
-    status. Depends only on GitHub and `data`, so that any later job can compare it with what the channel shows. From `data`: the
-    `status` and `testing` labels, the title and commit that are `shown`, when
-    each version got the change (`entered`), and for a merged pull request which
-    ones have it (`on`) and the version of the `release`"""
+    status. Depends only on GitHub and `data`, so that any later job can compare it
+    with what the channel shows. From `data`: the `status` and `testing` labels, the
+    title and commit that are `shown`, when each version got the change (`entered`),
+    and for a merged pull request which ones have it (`on`) and the version of the
+    `release`"""
     status = "\n".join(status_lines(config, data, comments, at))
     tail = []
     if data["status"] == "open":
@@ -574,7 +581,9 @@ def changelog_changes(old, new):
         changes.append((entry[0], f"{entry[1]} ({note})"))
     changes += [(heading, f"{text} (removed)") for heading, text in removed]
     # The announcement has the long ones
-    return changes if all(len(text) <= MAX_CHANGE for _, text in changes[:MAX_CHANGES]) else []
+    first = changes[:MAX_CHANGES]
+    fits = all(len(text) <= MAX_CHANGE for _, text in first) and len(changed_text(first)) <= MAX_CHANGES_TEXT
+    return changes if fits else []
 
 
 def changed_text(changes):
@@ -709,13 +718,19 @@ def refresh(gh, news, config, number, at):
         data = where_merged(gh, config, pr, data, iso(at))
     # A snippet that was added or renamed since isn't there under its name yet
     snippet = pr_snippet(gh, number, data["shown"]["head"]) or pr_snippet(gh, number, pr["head"]["sha"])
+    if data.get("pending") and digest(snippet) != data.get("snippet"):
+        # The shown one was removed or replaced, and the update comes soon
+        return False
     message, said = compose(pr, data, config, state.comments, snippet, at)
     new = rendered(message, said)
     if all(data.get(key) == new[key] for key in new):
         return False
     changed = data.get("rendered") != new["rendered"]
     if changed:
-        news.edit(data["message"], message)
+        if not news.edit(data["message"], message) and data["status"] == "open" and data["testing"]:
+            # The next deployment news links to it
+            data = announce(gh, news, pr, {**data, "updated": None}, config, state.comments, snippet, at)
+            new = {}
         if data.get("outcome"):
             news.edit(data["outcome"], update_message(pr, data, config, state.comments, [], at))
     state.save({**data, **new}, news_comment(data), news.live)
@@ -1138,6 +1153,9 @@ def release_news(gh, news, released, previous, at=None):
     rows, outdated = [], []
     for sha, title, number in release_commits(released, previous):
         if number in shipped:
+            # Its announcement only finds this commit, not the one of the hotfix
+            if State(gh, number).load().data.get("message"):
+                outdated.append(number)
             continue
         # A pull request's title has at most 256 characters, a commit's any number
         title = fit_title(title, 256)
@@ -1152,6 +1170,7 @@ def release_news(gh, news, released, previous, at=None):
         if data.get("message"):
             outdated.append(number)
     if not rows:
+        dispatch(gh, outdated)
         return []
     number = VERSION_RE.search(git_out("show", f"{released}:lua/version.lua"))[1]
     post_sections(news, MERGED_COLOR, f"{LIVE_SYMBOL} **Game version {number} released**, {playable(at or now())}", {"": rows},
@@ -1237,8 +1256,8 @@ def sync_issue(gh, forum, number):
             state.save({"state": issue["state"]}, forum_comment(data), forum.live)
             result.append(issue["state"])
     except RuntimeError as error:
-        # Deleted by a moderator
-        if "Discord POST failed: 404" not in str(error):
+        # Unknown channel: deleted by a moderator
+        if '"code": 10003' not in str(error):
             raise
         result.append("the forum post is gone")
     return ", ".join(result) or "unchanged"
