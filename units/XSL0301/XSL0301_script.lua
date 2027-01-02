@@ -101,6 +101,25 @@ XSL0301 = ClassUnit(CommandUnit) {
 
     ---@param self XSL0301
     ---@param bp UnitBlueprintEnhancement
+    ProcessEnhancementResourceAllocation = function(self, bp)
+        self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
+
+        local deathNuke = self:GetWeaponByLabel("DeathWeapon") --[[@as SCUDeathWeapon]]
+        deathNuke:AddDamageMod(bp.DeathWeaponDamageAdd)
+    end,
+
+    ---@param self XSL0301
+    ---@param bp UnitBlueprintEnhancement
+    ProcessEnhancementResourceAllocationRemove = function(self, bp)
+        self:SetEnhancementProduction(0, 0)
+
+        local deathNuke = self:GetWeaponByLabel("DeathWeapon") --[[@as SCUDeathWeapon]]
+        local baseBp = self.Blueprint.Enhancements["ResourceAllocation"]
+        deathNuke:AddDamageMod(-baseBp.DeathWeaponDamageAdd)
+    end,
+
+    ---@param self XSL0301
+    ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementShield = function(self, bp)
         self:AddToggleCap('RULEUTC_ShieldToggle')
         self:SetEnergyMaintenanceConsumptionOverride(bp.MaintenanceConsumptionPerSecondEnergy or 0)
@@ -125,6 +144,9 @@ XSL0301 = ClassUnit(CommandUnit) {
         self:SetWeaponEnabledByLabel('AutoOverCharge', false)
         self:GetWeaponByLabel('OverCharge').NeedsUpgrade = false
         self:GetWeaponByLabel('AutoOverCharge').NeedsUpgrade = false
+        if self.Brain.Human then
+            self:SetAutoOvercharge(true)
+        end
     end,
 
     ---@param self XSL0301
