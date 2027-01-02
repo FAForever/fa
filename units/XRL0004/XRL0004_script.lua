@@ -7,9 +7,9 @@
 --**  Copyright © 2005 Gas Powered Games, Inc.  All rights reserved.
 --****************************************************************************
 
-local CConstructionEggUnit = import("/lua/cybranunits.lua").CConstructionEggUnit
+local CConstructionEggFactoryUnit = import("/lua/cybranunits.lua").CConstructionEggFactoryUnit
 
----@class XRL0004 : CConstructionEggUnit
-XRL0004 = ClassUnit(CConstructionEggUnit) {}
+---@class XRL0004 : CConstructionEggFactoryUnit
+XRL0004 = ClassUnit(CConstructionEggFactoryUnit) {}
 
 TypeClass = XRL0004

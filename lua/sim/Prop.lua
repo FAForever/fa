@@ -278,8 +278,9 @@ Prop = Class(moho.prop_methods) {
         if maxEnergy > maxValue then
             maxValue = maxEnergy
         end
+        local reclaimTimeMultiplier = reclaimer.ReclaimTimeMultiplier or 1
 
-        local time = (timeReclaim or 0) * (maxValue / reclaimer:GetBuildRate())
+        local time = (timeReclaim * maxValue * reclaimTimeMultiplier) / reclaimer:GetBuildRate()
         time = time / 10
 
         -- prevent division by 0 when the prop has no value

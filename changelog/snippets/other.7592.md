@@ -1,0 +1,1 @@
+- Restricting a unit in the lobby now also restricts the Megalith egg that builds it (#7592).
