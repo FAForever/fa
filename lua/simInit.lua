@@ -200,6 +200,15 @@ function SetupSession()
     if buildRestrictions then
         LOG('restriction.build '.. buildRestrictions)
         buildRestrictions = import("/lua/sim/categoryutils.lua").ParseEntityCategoryProperly(buildRestrictions)
+
+        -- A Megalith egg is restricted together with the unit it turns into
+        for _, bp in __blueprints do
+            local buildUnit = bp.Economy.BuildUnit
+            if buildUnit and EntityCategoryContains(buildRestrictions, buildUnit) then
+                buildRestrictions = buildRestrictions + categories[bp.BlueprintId]
+            end
+        end
+
         -- add global build restrictions for all armies
         import("/lua/game.lua").AddRestriction(buildRestrictions)
         ScenarioInfo.BuildRestrictions = buildRestrictions
