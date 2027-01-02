@@ -1,0 +1,1 @@
+- Fix projectiles with `CollideFriendly = true` in the weapon blueprint passing through own and allied units. This affects the missile of the Mercy, which now hits own and allied units in its way. It still passes through own and allied shields (#6628).
