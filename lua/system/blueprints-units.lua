@@ -870,6 +870,96 @@ function VerifyBlinkingLights(unit)
     end
 end
 
+--- Picks a value by tech level
+---@param hash table<string, boolean>
+---@param tech3 number
+---@param tech2 number
+---@param other number
+---@return number
+local function ByTech(hash, tech3, tech2, other)
+    if hash.TECH3 then
+        return tech3
+    elseif hash.TECH2 then
+        return tech2
+    end
+    return other
+end
+
+--- Returns the strategic icon sort priority of a unit that has none, from the bands that the base
+--- game's units use
+---@param unit UnitBlueprint
+---@return number
+function GetDefaultStrategicIconSortPriority(unit)
+    local hash = unit.CategoriesHash
+    if hash.COMMAND then
+        return 0
+    elseif hash.SUBCOMMANDER then
+        return 1
+    end
+
+    if hash.STRUCTURE then
+        if hash.EXPERIMENTAL then
+            return 175
+        elseif hash.WALL then
+            return 207
+        elseif hash.MASSEXTRACTION or ((hash.RADAR or hash.OMNI) and not hash.SONAR) then
+            return 64
+        elseif hash.AIRSTAGINGPLATFORM or hash.GATE then
+            return 175
+        elseif hash.FACTORY then
+            return ByTech(hash, 210, 215, 220)
+        elseif hash.ARTILLERY or hash.STRATEGIC then
+            return ByTech(hash, 175, 180, 180)
+        elseif hash.SHIELD or hash.DEFENSE then
+            return ByTech(hash, 195, 200, 205)
+        elseif hash.ENGINEER then
+            return 225
+        elseif hash.INTELLIGENCE or hash.COUNTERINTELLIGENCE then
+            return ByTech(hash, 230, 230, 235)
+        elseif hash.ECONOMIC then
+            return ByTech(hash, 240, 245, 250)
+        end
+        return 207
+    end
+
+    if hash.AIR then
+        if hash.EXPERIMENTAL then
+            return 55
+        elseif hash.TRANSPORTATION then
+            return 65
+        end
+        return ByTech(hash, 55, 65, 75)
+    elseif hash.EXPERIMENTAL then
+        return 45
+    elseif hash.ENGINEER then
+        return ByTech(hash, 85, 95, 105)
+    elseif hash.NAVAL then
+        return ByTech(hash, 145, 155, 165)
+    end
+    return ByTech(hash, 115, 125, 135)
+end
+
+--- Feature: default and sanitized strategic icon sort priority
+---@param unit UnitBlueprint
+function ProcessStrategicIconSortPriority(unit)
+    -- The engine stores the value in one byte. Outside 0-255 it wraps around, a fraction fails to
+    -- parse, and a missing value becomes 0, which draws over all other icons
+    local priority = unit.StrategicIconSortPriority
+    if type(priority) ~= 'number' then
+        if priority then
+            WARN(string.format("StrategicIconSortPriority of %s (= %s) must be a number, using the default", tostring(unit.BlueprintId), tostring(priority)))
+        end
+        unit.StrategicIconSortPriority = GetDefaultStrategicIconSortPriority(unit)
+        return
+    end
+
+    local sanitized = math.max(0, math.min(255, math.floor(priority + 0.5)))
+    if sanitized ~= priority then
+        WARN(string.format("StrategicIconSortPriority of %s (= %s) must be an integer from 0 to 255, using %d", tostring(unit.BlueprintId), tostring(priority), sanitized))
+        unit.StrategicIconSortPriority = sanitized
+    end
+end
+
 --- Feature: Unit weight based on the maximum health of a unit
 ---
 --- Affects the behavior of units when they bump into each other. Units 
@@ -907,6 +997,7 @@ function PostProcessUnits(allBlueprints, units, projectiles)
         ProcessCanLandOnWater(unit)
         VerifyIntelValues(unit)
         VerifyBlinkingLights(unit)
+        ProcessStrategicIconSortPriority(unit)
     end
 
     for _, unit in pairs(units) do

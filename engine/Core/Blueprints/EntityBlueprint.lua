@@ -90,8 +90,11 @@
 --- How large is the strategic icon square for the projectile.
 --- Should not be defined with `StrategicIconName`.
 ---@field StrategicIconSize? number
---- 0 tends to render on top, and 255 on bottom (based on factors such the order the strategic
---- icons were created in and the sort priority of the surrounding icons) 
+--- Draw order of the strategic icon: 0 on top, 255 at the bottom. An integer, since the engine stores it
+--- in one byte. The engine draws ground units first, then air units, then units below 65, and only
+--- sorts by this value inside each of these groups. Equal values are sorted by entity id.
+---
+--- Units without a value get one from their categories when blueprints load
 ---@field StrategicIconSortPriority integer
 --- Use OOB hit test for this unit when camera is below this zoom level
 ---@field UseOOBTestZoom number

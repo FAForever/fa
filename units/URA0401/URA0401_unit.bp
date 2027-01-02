@@ -206,7 +206,7 @@ UnitBlueprint{
     SizeY = 3.5,
     SizeZ = 8,
     StrategicIconName = "icon_experimental_generic",
-    StrategicIconSortPriority = 65,
+    StrategicIconSortPriority = 55,
     Transport = {
         AirClass = true,
         ClassGenericUpTo = 2,

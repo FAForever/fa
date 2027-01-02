@@ -207,7 +207,7 @@ UnitBlueprint{
     SizeY = 0.85,
     SizeZ = 3,
     StrategicIconName = "icon_sub2_antinavy",
-    StrategicIconSortPriority = 165,
+    StrategicIconSortPriority = 155,
     Veteran = {
         Level1 = 8,
         Level2 = 16,

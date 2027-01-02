@@ -139,7 +139,7 @@ UnitBlueprint{
     SizeY = 0.9,
     SizeZ = 1.1,
     StrategicIconName = "icon_bot3_antiair",
-    StrategicIconSortPriority = 155,
+    StrategicIconSortPriority = 115,
     Transport = {
         CanFireFromTransport = false,
         TransportClass = 3,

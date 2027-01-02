@@ -122,7 +122,7 @@ UnitBlueprint{
     SizeY = 0.6,
     SizeZ = 1.8,
     StrategicIconName = "icon_land3_missile",
-    StrategicIconSortPriority = 125,
+    StrategicIconSortPriority = 115,
     Transport = {
         CanFireFromTransport = false,
         TransportClass = 3,

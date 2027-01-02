@@ -220,7 +220,7 @@ UnitBlueprint{
     SizeY = 7.5,
     SizeZ = 2.3,
     StrategicIconName = "icon_experimental_generic",
-    StrategicIconSortPriority = 115,
+    StrategicIconSortPriority = 45,
     Transport = { TransportClass = 4 },
     Veteran = {
         Level1 = 70,
