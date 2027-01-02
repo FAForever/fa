@@ -119,12 +119,19 @@ UAL0301 = ClassUnit(CommandUnit) {
     ---@param bp UnitBlueprintEnhancement
     ProcessEnhancementResourceAllocation = function(self, bp)
         self:SetEnhancementProduction(bp.ProductionPerSecondEnergy or 0, bp.ProductionPerSecondMass or 0)
+
+        local deathNuke = self:GetWeaponByLabel("DeathWeapon") --[[@as SCUDeathWeapon]]
+        deathNuke:AddDamageMod(bp.DeathWeaponDamageAdd)
     end,
 
     ---@param self UAL0301
     ---@param bp UnitBlueprintEnhancement unused
     ProcessEnhancementResourceAllocationRemove = function(self, bp)
         self:SetEnhancementProduction(0, 0)
+
+        local deathNuke = self:GetWeaponByLabel("DeathWeapon") --[[@as SCUDeathWeapon]]
+        local baseBp = self.Blueprint.Enhancements["ResourceAllocation"]
+        deathNuke:AddDamageMod(-baseBp.DeathWeaponDamageAdd)
     end,
 
     ---@param self UAL0301
