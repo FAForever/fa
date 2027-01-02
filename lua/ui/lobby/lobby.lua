@@ -6895,10 +6895,7 @@ function ApplyGameSettings(settings)
     SetGameOptions(settings.GameOptions, true)
 
     rehostPlayerOptions = settings.PlayerOptions
-    selectedSimMods = settings.GameMods
-    HostUtils.UpdateMods()
-
-    UpdateGame()
+    OnModsChanged(settings.GameMods, selectedUIMods)
 end
 ---Returns the current game settings
 ---@return WatchedGameData
