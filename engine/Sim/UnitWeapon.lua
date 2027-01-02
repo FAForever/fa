@@ -231,7 +231,13 @@ end
 function UnitWeapon:SetTargetingPriorities(priorities)
 end
 
---- Transfers target from this weapon to another.  
+--- Sets the per-weapon engine fire lock.
+--- While busy the weapon itself cannot fire. Nil and false clear it. The lock isn't saved in save games.
+---@param busy boolean?
+function UnitWeapon:SetWeaponBusy(busy)
+end
+
+--- Transfers target from this weapon to another.
 --- The other weapon may still change targets automatically afterwards.
 ---@see moho.weapon_methods.OnGotTarget # Called on `otherWeapon` when it had no target
 ---@see moho.weapon_methods.OnLostTarget # Called on `otherWeapon` when the new target is empty

@@ -70,6 +70,11 @@ end
 
 local WeaponMethods = moho.weapon_methods
 
+-- Engines without per-weapon busy states only check the unit's busy flag, which the weapon states still set
+if not WeaponMethods.SetWeaponBusy then
+    WeaponMethods.SetWeaponBusy = function(self, busy) end
+end
+
 ---@class Weapon : moho.weapon_methods, InternalObject, DebugWeaponComponent
 ---@field AimControl? moho.AimManipulator
 ---@field AimControlEnabled? boolean # last value passed to `AimManipulatorSetEnabled`, as the aim controller can not be queried for it
