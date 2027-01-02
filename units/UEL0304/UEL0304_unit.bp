@@ -160,7 +160,7 @@ UnitBlueprint{
             FiringRandomness = 1.25,
             FiringTolerance = 2,
             Label = "MainGun",
-            MaxRadius = 90,
+            MaxRadius = 95,
             MinRadius = 25,
             MuzzleSalvoDelay = 0,
             MuzzleSalvoSize = 1,
