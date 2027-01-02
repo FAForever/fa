@@ -23,15 +23,28 @@ The deployment procedure can be a lengthy process because it involves various st
 
 The deployment of engine patches to the release branch is a manual process. This is intentional from a security perspective - it provides a second pair of eyes from a server administrator who is usually not directly related to the game team.
 
+The executable is created by either the [Binary patches](https://github.com/FAForever/FA-Binary-Patches) repository or the [scfa-re](https://github.com/FAForever/scfa-re) repository.
+
+#### Upload the executable of Binary patches
+
 - (1) Make sure that any open changes that you want to include are merged to the `master` branch of the [Binary patches](https://github.com/FAForever/FA-Binary-Patches) repository.
 - (2) Update the executable of the `FAF Develop` and `FAF Beta Balance` game types using the [Upload workflow](https://github.com/FAForever/FA-Binary-Patches/actions).
 
 The workflow requires an approval of another maintainer. Once approved, wait for the workflow to finish.
 
-- (3) Verify the executable on the `FAF Develop` game type.
+#### Upload the executable of scfa-re
+
+- (1) Choose a [release of the engine](https://github.com/Draiget/scfa-re/releases). Make sure that it has a `faf-notes.json` file, the changelog can not include the notes of the engine without it.
+- (2) Update the executable of the `FAF Develop` and `FAF Beta Balance` game types using the [Release to FAF workflow](https://github.com/FAForever/scfa-re/actions/workflows/faf-release.yml). Run it once for each game type, with the tag of the release.
+
+Wait for the workflow to finish. You can go back to an earlier version by running the workflow with the tag of that version, then continuing with step 3.
+
+#### Prepare the executable for the release
+
+- (3) Verify the executable on the `FAF Develop` game type. An executable of scfa-re has the tag of the release as the product version in its file properties.
 - (4) Ask a server administrator to prepare the executable to be updated upon the next game release. This practically involves a copy operation where the server administrator verifies the executable of FAF Develop and copies it to a different location.
 
-You can continue the deployment steps, but you can not finalize it until the server administrator got back to you that it is set. This may take an arbitrary amount of time so make sure this is done at least a week in advance.
+You can continue with the preparation of the Lua changes, but do not start the final steps of the deployment until the server administrator got back to you that the executable is set. This may take an arbitrary amount of time so make sure this is done at least a week in advance.
 
 ### Preparation of Lua changes
 Most of the preparation steps are automated to reduce the likelihood of errors.
@@ -44,7 +57,7 @@ Most of the preparation steps are automated to reduce the likelihood of errors.
 - - (4.1) Add an introduction at the top of the changelog.
 - - (4.2) Add the contributors at the bottom.
 - - (4.3) If it is not one of the quarterly patches, change the title from `Game patch` to `Hotfix`
-- - (4.4) The changelog has the notes of the engine version that `FAF Develop` uses. If this patch has an earlier engine version, or none from scfa-re, remove the notes of the later versions and their links in the `Engine` section. The changelog of the next patch then includes them again.
+- - (4.4) If you only release Lua changes, such as for a hotfix, remove the notes of new engine versions and their links in the `Engine` section.
 
 - (5) Commit these changes to the changelog branch.
 - (6) Allow some time for the other maintainers to review the changelog.
