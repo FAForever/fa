@@ -12,8 +12,13 @@ passes, and a link to a page or heading that doesn't exist fails:
 
 A heading in a link must match the id of a heading on the target page.
 
-The URL check excludes the absolute links to the site that this script checked,
-so the script writes them to `$GITHUB_OUTPUT` as `exclude_urls`.
+Absolute links in Markdown files that aren't pages, such as files without front
+matter, are checked too.
+
+The web link check skips the absolute links to the site, so the script writes a
+pattern that matches them to `$GITHUB_OUTPUT` as `exclude_pattern`. A pattern
+and not a list of URLs, because lychee matches its exclusions against the URLs
+as it normalizes them, which can differ from how they are written.
 
 Usage:
     python3 check_site_links.py --site-url https://faforever.github.io/fa \
@@ -27,7 +32,7 @@ import re
 import sys
 from urllib.parse import unquote, urljoin, urlsplit
 
-from link_check_utils import annotate, line_of
+from link_check_utils import annotate, line_of, markdown_files, regex_escape, without_default_port
 from urlchecker.core.fileproc import collect_links_from_file
 
 # Front matter may be empty: two lines of `---` make Jekyll render the file as a page.
@@ -219,27 +224,31 @@ def main() -> int:
     parser.add_argument("--exclude", action="append", default=[], help="Markdown file to skip")
     args = parser.parse_args()
 
-    site = urlsplit(args.site_url.rstrip("/"))
+    # Default ports are left out of the site and the links, like lychee does when it matches the exclusion below.
+    site = urlsplit(without_default_port(args.site_url.rstrip("/")))
     base_path = site.path  # GitHub Pages serves a project site below /<repository>.
     pages, files = load_site(args.folder)
     excluded = {os.path.normpath(file) for file in args.exclude}
 
     checked = 0
-    absolute = set()
     errors = []
     warnings = []
-    for page in pages.values():
-        if os.path.normpath(page.file) in excluded:
+    # Each Markdown or HTML file with the URL of its page and its local links. Markdown files that aren't pages, such
+    # as files without front matter, aren't published, but the web link check skips all absolute links to the site,
+    # so those links are checked here too.
+    sources = [(page.file, page.url, list(local_links(page))) for page in pages.values()]
+    page_files = {page.file for page in pages.values()}
+    sources += [(file, "", []) for file in markdown_files(args.folder, excluded) if file not in page_files]
+    for file, page_url, links in sources:
+        if os.path.normpath(file) in excluded:
             continue
-        links = list(local_links(page))
-        # Absolute links are extracted with urlchecker, so that the URL check can exclude exactly these.
-        for value in collect_links_from_file(page.file):
+        for value in collect_links_from_file(file):
             try:
-                parts = urlsplit(value)
+                parts = urlsplit(without_default_port(value))
             except ValueError:
                 continue  # Not a valid URL, which the web link check reports.
             if parts.netloc.lower() == site.netloc.lower() and (parts.path == base_path or parts.path.startswith(base_path + "/")):
-                links.append((line_of(page.file, value), value, "absolute"))
+                links.append((line_of(file, value), value, "absolute"))
 
         for line, value, kind in links:
             try:
@@ -253,21 +262,18 @@ def main() -> int:
 
                 # Resolve like a browser, against the published URL of the page, so that
                 # dot segments are removed before the base path is checked.
-                resolved = urlsplit(urljoin(f"{base_path}/{page.url.lstrip('/')}", reference)).path
+                resolved = urlsplit(urljoin(f"{base_path}/{page_url.lstrip('/')}", reference)).path
             except ValueError as error:
                 # Such as an unclosed `[` in the host, which Python reads as an IPv6 address.
-                errors.append((page.file, line, value, f"is not a valid URL: {error}"))
+                errors.append((file, line, value, f"is not a valid URL: {error}"))
                 continue
             if not (resolved == base_path or resolved.startswith(base_path + "/")):
                 if kind == "local" and value.startswith("/") and not value.startswith(base_path + "/"):
                     reason = f"misses the base path {base_path} of the site; use relative_url"
                 else:
                     reason = f"resolves to {resolved}, outside the base path {base_path} of the site"
-                errors.append((page.file, line, value, reason))
+                errors.append((file, line, value, reason))
                 continue
-            if kind == "absolute":
-                # Only links within the site are left out of the URL check.
-                absolute.add(value)
             target = resolved[len(base_path):]
 
             checked += 1
@@ -280,16 +286,20 @@ def main() -> int:
                     reason = f"'{target_page.file}' has no heading with the id '{fragment}'"
                     if target_page.dynamic:
                         # Liquid can generate headings, which can't be known without building the site.
-                        warnings.append((page.file, line, value, reason + ", unless Liquid generates it"))
+                        warnings.append((file, line, value, reason + ", unless Liquid generates it"))
                     else:
-                        errors.append((page.file, line, value, reason))
+                        errors.append((file, line, value, reason))
             elif posixpath.normpath(path).lstrip("/") not in files:
-                errors.append((page.file, line, value, f"'{posixpath.normpath(path)}' is not a page or file of the site"))
+                errors.append((file, line, value, f"'{posixpath.normpath(path)}' is not a page or file of the site"))
 
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
-            handle.write(f"exclude_urls={','.join(sorted(u for u in absolute if ',' not in u))}\n")
+            # The links that this script reads as absolute links to the site: the host in any case, the base path, and
+            # then the end of the URL or a separator. lychee removes dot segments before it matches, so links that leave
+            # the base path don't match and are checked over HTTP too.
+            pattern = rf"^(?i:https?://{regex_escape(site.netloc.lower())}){regex_escape(base_path)}(?:[/?#]|$)"
+            handle.write(f"exclude_pattern={pattern}\n")
 
     print(f"Checked {checked} links between {len(pages)} pages and {len(files)} files of the site.")
     for file, line, value, reason in sorted(warnings):

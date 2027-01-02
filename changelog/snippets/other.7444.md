@@ -1,0 +1,1 @@
+- The web links of the documentation are now checked with lychee. An invalid URL now fails the check, and links in code blocks are no longer checked (#7444).
