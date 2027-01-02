@@ -1,0 +1,1 @@
+- Fix players with custom faction mods being rejected from lobbies (#7631).

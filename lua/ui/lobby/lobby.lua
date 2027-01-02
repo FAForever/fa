@@ -5226,8 +5226,12 @@ end
 ---@param faction any
 ---@return boolean
 local function IsValidFaction(faction)
-    -- the index after the last faction stands for a random one
-    return FactionData.Factions[faction] ~= nil or faction == table.getn(FactionData.Factions) + 1
+    -- clients with custom faction mods can have more factions than the host;
+    -- `SetSlotInfo` clamps any index past `slot.AvailableFactions` to random
+    return type(faction) == 'number'
+        and faction >= 1
+        and faction < 1 / 0
+        and math.floor(faction) == faction
 end
 
 --- Checks of the options that players can change in their own slot. The color has a separate request, the other options are
@@ -5269,10 +5273,17 @@ local MessageHandlers = {
                 gameInfo.PlayerOptions[data.Slot][key] = val
                 if lobbyComm:IsHost() then
                     local playerInfo = gameInfo.PlayerOptions[data.Slot]
+                    local sentVal = val
+                    if key == 'Faction' then
+                        local numFactions = table.getn(GUI.slots[data.Slot].AvailableFactions)
+                        if sentVal > numFactions then
+                            sentVal = numFactions
+                        end
+                    end
                     if playerInfo.Human then
-                        GpgNetSend('PlayerOption', playerInfo.OwnerID, key, val)
+                        GpgNetSend('PlayerOption', playerInfo.OwnerID, key, sentVal)
                     else
-                        GpgNetSend('AIOption', playerInfo.PlayerName, key, val)
+                        GpgNetSend('AIOption', playerInfo.PlayerName, key, sentVal)
                     end
 
                     -- TODO: This should be a global listener on PlayerData objects, but I'm in too
