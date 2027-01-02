@@ -1,0 +1,1 @@
+- Fix mods of a loaded lobby preset starting with their default options, and the mod manager showing the mods from before the preset (#7630).
