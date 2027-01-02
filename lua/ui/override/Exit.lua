@@ -37,6 +37,8 @@ end
 
 --- Exits the game, returning you to the main menu
 _G.ExitGame = function()
+    -- for tooling that reads the log
+    LOG("Session end: menu")
     RunOnExitCallbacks('ExitGame')
     GlobalExitGame()
 end
@@ -49,6 +51,8 @@ end
 
 --- Restarts the session
 _G.RestartSession = function()
+    -- for tooling that reads the log
+    LOG("Session end: restart")
     RunOnExitCallbacks('RestartSession')
     GlobalRestartSession()
 end

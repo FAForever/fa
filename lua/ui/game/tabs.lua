@@ -349,6 +349,10 @@ function RehostGame()
 end
 
 function EndGame()
+    -- quitting from the menu ends the game here, before `SafeQuit` or `ExitGame` runs
+    if not SessionIsGameOver() then
+        LOG("Session end: quit")
+    end
     if import("/lua/ui/campaign/campaignmanager.lua").campaignMode then
         SetFrontEndData('NextOpBriefing', nil)
         import("/lua/ui/dialogs/score.lua").CreateDialog(nil, nil, nil, true)
@@ -382,6 +386,9 @@ function ExitGameSaveWindow()
     end
     function SaveKillBehavior(cancelled)
         if not cancelled then
+            if not SessionIsGameOver() then
+                LOG("Session end: quit")
+            end
             ExitApplication()
         end
     end

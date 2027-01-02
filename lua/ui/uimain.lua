@@ -52,6 +52,11 @@ function StartFrontEndUI()
         IN_RemoveKeyMapTable(keyMap.debugKeyMap)                
     end    
     
+    -- the autorun module is only loaded when the game was started with `/autorun`
+    if HasCommandLineArg('/autorun') and import("/lua/AutorunSession.lua").StartFromFrontEnd() then
+        return
+    end
+
     -- if there is an auto continue state, then launch op immediately
     if GetFrontEndData('NextOpBriefing') then
         CampaignManager.LaunchBriefing(GetFrontEndData('NextOpBriefing'))
@@ -183,6 +188,18 @@ function NoteGameSpeedChanged(clientIndex, newSpeed)
 end
 
 function NoteGameOver()
+    -- for tooling that reads the log
+    LOG("Session end: gameOver")
+    -- exit here rather than at an army result: the match can go on after one. The autorun module is
+    -- only loaded when the game was started with `/autorun`. Only an autorun session carries
+    -- `autorun` data, so a game played from the menu after a failed launch doesn't exit
+    if HasCommandLineArg('/autorun') and SessionGetScenarioInfo().autorun
+        and import("/lua/AutorunSession.lua").ExitOnEnd()
+    then
+        LOG("Autorun session over, exiting")
+        ExitApplication()
+        return
+    end
     SetFocusArmy(-1)
     if not import("/lua/ui/dialogs/score.lua").scoreScreenActive then
         GetCursor():Show()

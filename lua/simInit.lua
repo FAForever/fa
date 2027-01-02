@@ -366,6 +366,11 @@ function BeginSession()
     for k, brain in ArmyBrains do
         brain:OnBeginSession()
     end
+
+    -- sessions started with `/autorun` run their config's script. Other games don't load the module
+    if ScenarioInfo.autorun then
+        import("/lua/sim/autorun.lua").RunScript(ScenarioInfo)
+    end
 end
 
 function GameOverListenerThread()

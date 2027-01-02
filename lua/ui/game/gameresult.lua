@@ -37,6 +37,8 @@ function DoGameResult(armyIndex, result)
 
     local armies = GetArmiesTable().armiesTable
     announced[armyIndex] = true
+    -- for tooling that reads the log
+    LOG("Army result: " .. armyIndex .. " " .. result .. " " .. armies[armyIndex].nickname)
 
     -- If it's someone else, announce it and stop.
     if armyIndex ~= GetFocusArmy() then

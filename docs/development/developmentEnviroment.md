@@ -211,6 +211,46 @@ You can start a singleplayer session quickly by adding the following command lin
 - `/map <pathOrFolder>`: the local path to the scenario file of the map you want to launch (ex: `"/maps/scmp_001/scmp_001_scenario.lua"`), or the folder name (ex: `"scmp_001"`). It is case insensitive.
 - `/noAi`: removes the AI that fill the map by default.
 
+### Launching from a config file
+
+`/autorun <configPath>` starts a single-player session from a Lua file instead of opening the main menu. Use a path the game has mounted, such as `/mods/my_ai/test/quick_match.lua`. The file sets a global `config` table. Its fields are annotated as `AutorunConfig` in [lua/AutorunSession.lua](https://github.com/FAForever/fa/blob/develop/lua/AutorunSession.lua).
+
+```lua
+config = {
+    mapName = "SCMP_007",
+    -- game options to change. The rest are the lobby's defaults, except that cheats are on and
+    -- there is no timeout limit
+    options = { Victory = "demoralization" },
+    armies = {
+        -- the army without `aiKey` is the human player
+        { spawn = 1, faction = 1, team = 1 },
+        { spawn = 2, aiKey = "rush", faction = 2, team = 2, data = { difficulty = "hard" } },
+    },
+    -- run at game speed +10 and end the session after 15 minutes of game time
+    session = { targetSpeed = 10, maxGameSeconds = 900 },
+    -- sim module that can define `OnBeginSession(ScenarioInfo)`, which runs once the armies and their starting units exist
+    script = "/mods/my_ai/test/quick_match_hooks.lua",
+    -- read in the sim with `GetGlobalData()` from `/lua/sim/autorun.lua`. Per-army `data` is read with its `GetAIBrainData(brain)`
+    data = { logLevel = "verbose" },
+    -- close the game when the session ends, instead of leaving the ended session open
+    exitOnEnd = true,
+}
+```
+
+Add `/nomovie` to skip the intro movies. When a time limit ends the session, the game stays on the ended session until you leave it, unless `exitOnEnd` is set. A replay of the session runs `script` again, so keep it at the same path, such as in a mod folder.
+
+The log records how any session goes, autorun or not:
+
+| Log line | When |
+|---|---|
+| `Army result: <army index> <result> <name>` | an army wins, loses, or draws |
+| `Session end: maxGameTime` or `maxRealTime` | an autorun time limit ends the session, followed by `gameOver` |
+| `Session end: quit` | someone quits before the game is over |
+| `Session end: gameOver` | the game is over, including after `quit` or when a replay runs out |
+| `Session end: menu` | the game is left for the main menu |
+| `Session end: restart` | the session is restarted |
+| `Session end: launchFailed` | an autorun session fails to launch |
+
 ## Multiple instances
 
 You can start several processes at once when the debug facilities are enabled. You can do this by adding the following line to your preference file:

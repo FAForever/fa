@@ -15,6 +15,11 @@ local quickDialog = false
 -- Terminate the game in a vaguely graceful fashion. This may or may not reduce the amount of times
 -- sudden quits lead to players having to wait for a timeout.
 function SafeQuit()
+    -- logged before `SessionEndGame` makes the game over, so tooling can tell quitting from a
+    -- normal end
+    if SessionIsActive() and not SessionIsGameOver() then
+        LOG("Session end: quit")
+    end
     if SessionIsActive() and not SessionIsReplay() then
         ForkThread(function ()
             ConExecute('ren_oblivion true')

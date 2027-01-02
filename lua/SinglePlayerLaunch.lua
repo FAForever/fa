@@ -128,13 +128,18 @@ end
 
 
 --- Gets the scenario file from a map name if it isn't a scenario file already.
+---
+--- Pass quiet=true to get nil instead of an error when it doesn't resolve.
 ---@param mapName FileName | string
----@return FileName
-function FixupMapName(mapName)
+---@param quiet? boolean
+---@return FileName?
+function FixupMapName(mapName, quiet)
     if (not string.find(mapName, "/")) and (not string.find(mapName, "\\")) then
         local files = DiskFindFiles('/maps', mapName .. '_scenario.lua')
         if files[1] then
             mapName = files[1]
+        elseif quiet then
+            return nil
         else
             error('Could not find scenario file for map name "' .. mapName .. '"')
         end
@@ -148,6 +153,9 @@ function FixupMapName(mapName)
         mapName = string.gsub(mapName, ".v%d%d%d%d_scenario.lua", "_scenario.lua")
         local info = DiskGetFileInfo(mapName)
         if not info then
+            if quiet then
+                return nil
+            end
             error('Map scenario file does not exist at location "' .. mapName .. '"')
         end
     end
@@ -171,6 +179,12 @@ local defaultOptions = {
     TeamShareOverflow = 'enabled',
     Share = 'ShareUntilDeath',
 }
+
+--- Returns a copy of the game options a `/map` session starts from
+---@return GameOptions
+function GetDefaultGameOptions()
+    return table.copy(defaultOptions)
+end
 
 --- Gets the game options with changes from the command line args:
 --- - `/nofog`
@@ -363,6 +377,14 @@ end
 ---@param mapName FileName
 ---@param isPerfTest any
 function StartCommandLineSession(mapName, isPerfTest)
+    -- Fully divert into a lua scripted session on `/autorun <config>`. All
+    -- other command line arguments are disregarded, `mapName` is only used
+    -- when the config has no `mapName`. Without `/map` the session starts
+    -- from `StartFrontEndUI` instead
+    if HasCommandLineArg('/autorun') then
+        return import("/lua/AutorunSession.lua").StartConfiguredSession(mapName)
+    end
+
     if not mapName then
         error("SetupCommandLineSession - mapName required")
     end
