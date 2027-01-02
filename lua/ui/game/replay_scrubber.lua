@@ -8,6 +8,8 @@ local Group = import('/lua/maui/group.lua').Group
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local FlatPanel = import('/lua/ui/controls/flat_panel.lua')
+local Look = import('/lua/ui/game/replay_timeline_look.lua')
+local Prefs = import('/lua/user/prefs.lua')
 
 local kGroove = 'ff26323a'
 local kPending = '7036505c'
@@ -20,6 +22,8 @@ local kKeyframeSnap = 3
 local kGrooveHeight = 4
 local kGrooveHeightOver = 6
 local kPlayheadHeight = 18
+local kAheadHeight = 15       -- between the playhead and the keyframe lines
+local kSweepSeconds = 2.4
 local kBubbleLift = 10
 -- What a click at the time under the mouse would do, by what `SeekKind` returns.
 local kSeekLooks = {
@@ -28,6 +32,7 @@ local kSeekLooks = {
 }
 
 ---@class UIReplayScrubber : Group
+---@field mCatcher Bitmap              # what takes the mouse
 ---@field mTotal number                 # the replay's length in ticks
 ---@field mFormat fun(ticks: number): string
 ---@field mEnabled boolean
@@ -35,7 +40,7 @@ local kSeekLooks = {
 ---@field mMouseX number
 ---@field mDragTick number | false
 ---@field mShownLook table | false | nil
----@field mConcealed boolean            # whether the groove spans the replay so far, so it doesn't tell its length
+---@field mConcealed boolean            # whether the groove spans only what was watched, so it doesn't tell the length
 ---@field mNow number                   # the furthest tick played
 ---@field mGroove Bitmap
 ---@field mPending Bitmap
@@ -43,7 +48,9 @@ local kSeekLooks = {
 ---@field mActual Bitmap
 ---@field mHover Bitmap
 ---@field mPlayhead Bitmap
----@field mSweep? Bitmap                # the light along a concealed groove
+---@field mAheadTick number | false     # how far the replay was read ahead, while that goes on
+---@field mAhead Bitmap                 # the mark there
+---@field mSweep Bitmap                 # the light from there on, into what is not read yet
 ---@field mKeyframeLines Bitmap[]
 ---@field mKeyframeTicks number[]
 ---@field mBubble FlatPanel
@@ -63,13 +70,14 @@ Scrubber = ClassUI(Group) {
         self.mMouseX = 0
         self.mDragTick = false
         self.mShownLook = false
-        -- Concealed (the replay's length hidden): the groove spans the replay so far, not to its end, a light sweeps
-        -- along it in place of the played part and the playhead, and a click goes back within what was played
+        -- Concealed (the replay's length hidden): the groove spans what was watched, not the whole replay, and a click goes
+        -- to a time within that
         self.mConcealed = false
         self.mNow = 0
 
         -- Takes the events, and is the only part here that does.
         local catcher = Bitmap(self)
+        self.mCatcher = catcher
         catcher:SetSolidColor('00000000')
         LayoutHelpers.FillParent(catcher, self)
         catcher.Depth:Set(function() return self.Depth() + 8 end)
@@ -98,13 +106,30 @@ Scrubber = ClassUI(Group) {
         self.mPlayhead = Line(kPlayhead, 6)
         self.mPlayhead.Width:Set(function() return LayoutHelpers.ScaleNumber(3) end)
         self.mPlayhead.Height:Set(function() return LayoutHelpers.ScaleNumber(kPlayheadHeight) end)
-        -- at the start until the first update places it: the bar's knob follows it from its first frame
-        self.mPlayhead.Left:Set(self.Left)
+        -- At the start until the first update places them. A frame drawn before that would read an edge that depends on
+        -- itself, and `Right` then stays 0: the played part reached from the screen's edge to the groove
+        for _, line in {self.mPending, self.mPlayed, self.mActual, self.mHover, self.mPlayhead} do
+            line.Left:Set(self.Left)
+        end
+        self.mPending.Width:Set(0)
+        self.mPlayed.Width:Set(0)
+
+        self.mAheadTick = false
+        self.mAhead = Line(kPlayhead, 4)
+        self.mAhead.Left:Set(self.Left)
+        self.mAhead.Width:Set(function() return LayoutHelpers.ScaleNumber(2) end)
+        self.mAhead.Height:Set(function() return LayoutHelpers.ScaleNumber(kAheadHeight) end)
+        self.mSweep = Look.Picture(self, 'sweep', kPlayhead, 3)
+        self.mSweep.Left:Set(self.Left)
+        self.mSweep.Width:Set(0)
+        self.mSweep.Height:Set(function() return LayoutHelpers.ScaleNumber(kGrooveHeight) end)
+        self.mSweep.Top:Set(function() return math.floor(self.Top() + (self.Height() - self.mSweep.Height()) / 2) end)
 
         self.mKeyframeLines = {}
         self.mKeyframeTicks = {}
 
-        self.mBubble = FlatPanel.FlatPanel(self, "ReplayScrubberBubble")
+        self.mBubble = FlatPanel.FlatPanel(self, "ReplayScrubberBubble", true)
+        Look.Box(self.mBubble)
         self.mBubble.Depth:Set(function() return self.Depth() + 20 end)
         self.mBubble:DisableHitTest(true)
         self.mBubbleText = UIUtil.CreateText(self.mBubble, "", 12, UIUtil.bodyFont)
@@ -118,7 +143,7 @@ Scrubber = ClassUI(Group) {
         self.mBubble.Left:Set(self.Left)
     end,
 
-    --- The ticks the groove spans: the replay's length, or while concealed the part played so far.
+    --- The ticks the groove spans: the replay's length, or while concealed the part watched so far.
     ---@param self UIReplayScrubber
     ---@return number
     Span = function(self)
@@ -141,7 +166,7 @@ Scrubber = ClassUI(Group) {
         return math.floor(share * self:Span())
     end,
 
-    --- Hides (or shows again) where the playhead stands on the replay's length: see mConcealed.
+    --- Hides (or shows again) the replay's length: see mConcealed.
     ---@param self UIReplayScrubber
     ---@param concealed boolean
     SetConcealed = function(self, concealed)
@@ -150,17 +175,23 @@ Scrubber = ClassUI(Group) {
             return
         end
         self.mConcealed = concealed
-        if concealed and not self.mSweep then
-            self.mSweep = FlatPanel.Rectangle(self, kPlayhead, 3)
-            self.mSweep.Left:Set(self.Left) -- placed from the start, the frame's update moves it
-            self.mSweep.Width:Set(0)
-            self.mSweep.Height:Set(1)
-            self.mSweep.Top:Set(function() return math.floor(self.Top() + (self.Height() - self.mSweep.Height()) / 2) end)
-        end
-        if self.mSweep then
-            FlatPanel.SetVisible(self.mSweep, concealed)
-        end
-        self:SetKeyframes(self.mKeyframeTicks or {})
+        self:SetKeyframes(self.mKeyframeTicks)
+    end,
+
+    --- Forgets what was watched after a tick, so a concealed groove ends there.
+    ---@param self UIReplayScrubber
+    ---@param tick number
+    ForgetAfter = function(self, tick)
+        self.mNow = tick
+        self:SetKeyframes(self.mKeyframeTicks)
+    end,
+
+    --- Whether a keyframe line shows: while concealed, one further on would say how far the replay was read.
+    ---@param self UIReplayScrubber
+    ---@param tick number
+    ---@return boolean
+    ShowsKeyframe = function(self, tick)
+        return not self.mConcealed or tick <= self.mNow
     end,
 
     --- The tick a click here would go to: a keyframe line this close, as nothing is quicker to reach.
@@ -170,12 +201,9 @@ Scrubber = ClassUI(Group) {
     TargetAt = function(self, x)
         local reach = LayoutHelpers.ScaleNumber(kKeyframeSnap)
         local target = self:TickAt(x)
-        if self.mConcealed then
-            return target -- within what was played; a saved position further on would jump ahead
-        end
         for _, tick in self.mKeyframeTicks do
             local distance = math.abs(self:XOf(tick) - x)
-            if distance <= reach then
+            if distance <= reach and self:ShowsKeyframe(tick) then
                 reach = distance
                 target = tick
             end
@@ -246,8 +274,7 @@ Scrubber = ClassUI(Group) {
         end
         for index, line in self.mKeyframeLines do
             local tick = ticks[index]
-            -- concealed, they would say how far the replay was read
-            FlatPanel.SetVisible(line, tick ~= nil and not self.mConcealed)
+            FlatPanel.SetVisible(line, tick ~= nil and self:ShowsKeyframe(tick))
             if tick then
                 line.Left:Set(self:XOf(tick))
             end
@@ -278,21 +305,19 @@ Scrubber = ClassUI(Group) {
         self.mPlayed.Left:Set(left)
         self.mPlayed.Width:Set(playedEnd - left)
 
-        FlatPanel.SetVisible(self.mPlayed, not self.mConcealed)
-        FlatPanel.SetVisible(self.mPlayhead, not self.mConcealed)
-        if self.mSweep then
-            FlatPanel.SetVisible(self.mSweep, self.mConcealed)
-        end
-        if self.mConcealed then
-            -- a light a fifth of the groove long, going left to right every 2.4 s, cut at the groove's ends
-            moving = false
-            local width = self.Width()
-            local length = math.max(1, math.floor(width / 5))
-            local phase = math.mod(GetSystemTimeSeconds(), 2.4) / 2.4
-            local from = left - length + phase * (width + length)
-            local x0 = math.max(left, math.floor(from))
-            local x1 = math.min(left + width, math.floor(from + length))
-            self.mSweep.Height:Set(thick)
+        -- how far the replay was read ahead, and a light that runs from there into what is not read yet
+        local reading = self.mAheadTick ~= false and not self.mConcealed
+        FlatPanel.SetVisible(self.mAhead, reading)
+        FlatPanel.SetVisible(self.mSweep, reading and not Prefs.GetOption('scfa_reduce_motion'))
+        if reading then
+            local aheadX = self:XOf(self.mAheadTick)
+            local width = left + self.Width() - aheadX
+            local length = math.max(1, math.floor(width / 3))
+            local phase = math.mod(GetSystemTimeSeconds(), kSweepSeconds) / kSweepSeconds
+            local from = aheadX - length + phase * (width + length)
+            local x0 = math.max(aheadX, math.floor(from))
+            local x1 = math.min(aheadX + width, math.floor(from + length))
+            self.mAhead.Left:Set(aheadX - math.floor(self.mAhead.Width() / 2))
             self.mSweep.Left:Set(x0)
             self.mSweep.Width:Set(math.max(0, x1 - x0))
         end

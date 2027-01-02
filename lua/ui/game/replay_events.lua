@@ -19,7 +19,7 @@
 --   n  nuclear launch (hidden process only)
 --   t  an army's first factory of Tech 2 or Tech 3 (hidden process only; `lv` is the level)
 --
--- Each army's value (mass built less mass lost) is kept every few seconds of game time for the army graph, and the
+-- Each army's value (mass built less mass lost, see `Value`) is kept every few seconds of game time for the army graph, and the
 -- mass all armies lost in each stretch of game time for the wave.
 --
 -- A jump of the replay (a keyframe loaded, back or forward) leaves a gap the counts can't place in time, so the
@@ -43,14 +43,16 @@
 ---@field cdrKills number
 ---@field expBuilt number
 ---@field expLost number
----@field value number                  # mass built less mass lost
+---@field value number                  # mass built less mass lost, see `Value`
 ---@field lost number                   # mass lost
 
 local kGapTicks = 60          -- scores further apart than this (game ticks, 10 a second) don't make moments
-local kValueEvery = 50        -- ticks between army value samples
+local kValueEvery = 50        -- ticks between mass value samples
 local kKillerTicks = 60       -- a commander kill this close to a commander loss is taken as the one that caused it
 local kHeatEvery = 100        -- ticks in one stretch of the wave
 local kPollSeconds = 0.5      -- how often the hidden process's new lines are taken
+local kCommanderMass = 2000   -- what the score takes off for a lost commander
+local kAliveGap = 30          -- ticks: an army last seen alive longer ago than this was defeated at an unknown time
 
 ---@type UIReplayMoment[]
 local moments = {}            -- in time order
@@ -69,6 +71,8 @@ local stoppedAt = false       -- when the hidden process was first seen stopped 
 local kStoppedSeconds = 2.5   -- its last lines reach the engine up to a second after it ends: wait that out
 local ended = false           -- its last line, the replay's end, is in
 local liveFrom = false        -- the tick from which the score took over after the hidden process stopped
+local aliveAt = {}            -- [army] = the last tick it was seen in the game
+local defeatedAt = {}         -- [army] = the tick it was defeated
 
 ---@param score table
 ---@param category string
@@ -80,18 +84,29 @@ local function Count(score, category, field)
     return entry and tonumber(entry[field]) or 0
 end
 
+--- Returns an army's value. The units it started with never count as built, so a lost commander would take off mass that was
+--- never added
+---@param built number mass
+---@param lost number mass
+---@param commandersLost number
+---@return number
+local function Value(built, lost, commandersLost)
+    return built - lost + kCommanderMass * commandersLost
+end
+
 ---@param score table one army's entry in `Sync.Score`
 ---@return UIReplayArmyCounts
 local function Counts(score)
     local general = score.general or {}
     local built = general.built or {}
     local lost = general.lost or {}
+    local cdrLost = Count(score, 'cdr', 'lost')
     return {
-        cdrLost = Count(score, 'cdr', 'lost'),
+        cdrLost = cdrLost,
         cdrKills = Count(score, 'cdr', 'kills'),
         expBuilt = Count(score, 'experimental', 'built'),
         expLost = Count(score, 'experimental', 'lost'),
-        value = (tonumber(built.mass) or 0) - (tonumber(lost.mass) or 0),
+        value = Value(tonumber(built.mass) or 0, tonumber(lost.mass) or 0, cdrLost),
         lost = tonumber(lost.mass) or 0,
     }
 end
@@ -320,7 +335,7 @@ local function TakeLine(line)
             pending.score[army] = {
                 cdrLost = tonumber(w[4]) or 0, cdrKills = tonumber(w[5]) or 0,
                 expBuilt = tonumber(w[6]) or 0, expLost = tonumber(w[7]) or 0,
-                value = (tonumber(w[8]) or 0) - (tonumber(w[9]) or 0), lost = tonumber(w[9]) or 0,
+                value = Value(tonumber(w[8]) or 0, tonumber(w[9]) or 0, tonumber(w[4]) or 0), lost = tonumber(w[9]) or 0,
             }
         end
         return
@@ -378,6 +393,46 @@ function Poll()
     if not more then
         FlushPending()
     end
+end
+
+--- Whether the hidden process is still reading the replay ahead
+---@return boolean
+function Reading()
+    return prepared and not ended and not stoppedAt
+end
+
+--- Takes which armies are still in the game at a tick. The game tells only that an army is defeated, not since when: after a
+--- jump over its defeat, the last commander it lost in between is the best guess
+---@param armies ArmyInfo[]
+---@param tick number
+function NoteArmies(armies, tick)
+    for army, info in armies do
+        local known = defeatedAt[army]
+        if not info.outOfGame then
+            aliveAt[army] = tick
+            if known and known <= tick then
+                defeatedAt[army] = nil
+            end
+        elseif not known or known > tick then
+            local alive = aliveAt[army] or 0
+            local at = tick
+            if alive < tick - kAliveGap then
+                for _, m in moments do
+                    if m.k == 'c' and m.p == army and m.t >= alive and m.t <= tick then
+                        at = m.t
+                    end
+                end
+            end
+            defeatedAt[army] = at
+        end
+    end
+end
+
+--- The tick an army was defeated, as far as it was watched, or nil
+---@param army number
+---@return number?
+function DefeatedAt(army)
+    return defeatedAt[army]
 end
 
 --- Whether the moments come from the hidden process, which knows those still to come
@@ -460,4 +515,6 @@ function Reset()
     stoppedAt = false
     ended = false
     liveFrom = false
+    aliveAt = {}
+    defeatedAt = {}
 end
