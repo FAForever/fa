@@ -52,6 +52,8 @@
 local sub = string.sub
 local gsub = string.gsub
 local lower = string.lower
+local strlen = string.len
+local strfind = string.find
 local getinfo = debug.getinfo
 local TableInsert = table.insert
 local TableFind = table.find
@@ -76,6 +78,14 @@ local loadersPerBpId = {}
 
 local trackDependencies
 local reloadingBlueprint
+
+--- The blueprint file that `LoadBlueprints` is running
+---@type FileName | nil
+local loadingFile
+
+--- The pre game data while `LoadBlueprints` runs, as reading the preference file is slow
+---@type PreGameData | nil
+local loadedPreGameData
 
 --- The projectiles of the last load, for the threat values and weapon stats of units that are
 --- reloaded without their projectiles. A new table each load, so that the tables of a load are
@@ -309,7 +319,7 @@ local function FindCustomStrategicIcons(all_bps)
     -- STRATEGIC ICON REPLACEMENT --
 
     -- try and load in pre game data
-    local preGameData = LoadPreGameData()
+    local preGameData = loadedPreGameData or LoadPreGameData()
     if preGameData and preGameData.IconReplacements then
         for _, info in preGameData.IconReplacements do
             -- data that is set in the lobby
@@ -413,6 +423,13 @@ local function GetSource()
         n = n + 1
     end
     if not there then error('GetSource was not able to find a Lua source outside Blueprints.lua') end
+
+    -- the source is the path on disk, which ends with the mounted path for everything that is mounted at the
+    -- root. `DiskToLocal` compares it with every mounted folder, and each map and mod in the vault is one
+    if loadingFile and gsub(sub(there, -strlen(loadingFile)), '\\', '/') == loadingFile then
+        return loadingFile
+    end
+
     if sub(there, 1, 1) == "@" then
         there = sub(there, 2)
     end
@@ -719,6 +736,69 @@ function ExtractAllMeshBlueprints()
 
     for _, bp in original_blueprints.Prop do
         ExtractWreckageBlueprint(bp)
+    end
+end
+
+--- Texture fields of a level of detail, with the file name endings that the engine uses for empty fields
+---@type table<string, string>
+local lodTextureEndings = {
+    AlbedoName = '_albedo.dds',
+    NormalsName = '_normalsTS.dds',
+    SpecularName = '_SpecTeam.dds',
+    LookupName = '_lookup.dds',
+}
+
+--- Fills in the empty mesh and texture names with the files that the engine would find.
+--- The engine searches every mounted folder for each empty name, and the wreckage and build meshes
+--- repeat the names of the unit's mesh. Listing all files of a folder costs about as much as a
+--- hundred of those searches, out of thousands. Names without a file stay empty, and the engine searches for them as usual
+---@param meshes table<string, MeshBlueprint>
+local function FillMeshFileNames(meshes)
+    ---@type table<string, table<string, true>>
+    local filesPerDirectory = {}
+
+    for _, bp in meshes do
+        -- the engine uses the source up to the last underscore
+        local _, _, prefix = strfind(bp.Source or '', '^(/.*)_[^_]*$')
+        if prefix and bp.LODs then
+            -- the vault folders are listed per mod or map, as they can hold thousands of files on disk
+            local _, _, directory = strfind(lower(prefix), '^(/m[oa][dp]s/[^/]+)/')
+            if not directory then
+                _, _, directory = strfind(lower(prefix), '^(/[^/]+)/')
+            end
+
+            if directory then
+                local files = filesPerDirectory[directory]
+                if not files then
+                    files = {}
+                    for _, pattern in { '*.dds', '*.scm' } do
+                        for _, file in DiskFindFiles(directory, pattern) do
+                            files[lower(file)] = true
+                        end
+                    end
+                    filesPerDirectory[directory] = files
+                end
+
+                for k = 1, TableGetn(bp.LODs) do
+                    local lod = bp.LODs[k]
+                    if not lod.MeshName or lod.MeshName == '' then
+                        local file = prefix .. '_lod' .. (k - 1) .. '.scm'
+                        if files[lower(file)] then
+                            lod.MeshName = file
+                        end
+                    end
+
+                    for field, ending in lodTextureEndings do
+                        if not lod[field] or lod[field] == '' then
+                            local file = prefix .. ending
+                            if files[lower(file)] then
+                                lod[field] = file
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -1259,6 +1339,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
                 if taskNotifier then
                    taskNotifier:Update(task, total, k)
                 end
+                loadingFile = file
                 safecall(task .. ': ' .. file, doscript, file)
             end
         end
@@ -1270,6 +1351,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
 
     -- try and load in pre game data for current map directory
     local preGameData = LoadPreGameData()
+    loadedPreGameData = preGameData
     if preGameData and preGameData.CurrentMapDir then
         task = 'Blueprints Loading: Blueprints from current map'
         files = DiskFindFiles(preGameData.CurrentMapDir, pattern)
@@ -1280,6 +1362,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
                taskNotifier:Update(task, total, k)
             end
 
+            loadingFile = file
             safecall(task .. ': ' .. file, doscript, file)
         end
     end
@@ -1297,16 +1380,22 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
             if taskNotifier then
                taskNotifier:Update(task, total, k)
             end
+            loadingFile = file
             safecall(task .. ': ' .. file, doscript, file)
         end
     end
     stats.UnitsMod = table.getsize(original_blueprints.Unit) - stats.UnitsOrg
     stats.ProjsMod = table.getsize(original_blueprints.Projectile) - stats.ProjsOrg
 
+    loadingFile = nil
+
     if not skipExtraction then
         BlueprintLoaderUpdateProgress()
         LOG('Blueprints Extracting mesh...')
+        -- extracted meshes come from another blueprint, not from a file that a reload can run
+        trackDependencies = false
         ExtractAllMeshBlueprints()
+        trackDependencies = true
     end
 
     BlueprintLoaderUpdateProgress()
@@ -1315,6 +1404,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     ModBlueprints(original_blueprints)
     RunModBlueprintFunctions(original_blueprints)
     PostModBlueprints(original_blueprints, projectiles)
+    loadedPreGameData = nil
 
     stats.UnitsTotal = table.getsize(original_blueprints.Unit)
     stats.UnitsPreset = stats.UnitsTotal - stats.UnitsOrg - stats.UnitsMod
@@ -1334,6 +1424,7 @@ function LoadBlueprints(pattern, directories, mods, skipGameFiles, skipExtractio
     if not skipRegistration then
         BlueprintLoaderUpdateProgress()
         LOG('Blueprints Registering...')
+        FillMeshFileNames(original_blueprints.Mesh)
         RegisterAllBlueprints(original_blueprints)
         original_blueprints = nil
     else

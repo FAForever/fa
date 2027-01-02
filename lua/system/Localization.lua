@@ -84,8 +84,8 @@ end
 
 --- Add localisation strings from every AI mod to location table
 function LocalisationAILobby()
-    -- get all sim mods installed in /mods/
-    local simMods = import("/lua/mods.lua").AllMods()
+    -- searching `/mods` is slow with many installed mods, and only the active ones matter in a session
+    local simMods = rawget(_G, '__active_mods') or import("/lua/mods.lua").AllMods()
     local languageHook = "/hook/loc/" .. __language
     -- loop over all installed mods
     for _, modInfo in simMods do

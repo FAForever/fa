@@ -223,20 +223,20 @@ The preference file can be found here:
 
 ## Hooking
 
-All files in the `schook` directory hook files in the `lua` folder. A mod applies a similar hooking strategy. Hooking means concatenating files: one file is appended to the next. This allows you to add code to a file. As an example, say we have this base game file:
+Files in the `hook` folder of a mod hook the game files with the same path. Hooking means concatenating files: one file is appended to the next. This allows you to add code to a file. As an example, say we have this base game file:
 
 - `lua/sim/unit.lua`
 
-And say we are trying to hook it with both:
+And say two mods hook it:
 
-- `schook/lua/unit.lua`
-- `mods/my-mod/hook/lua/unit.lua`
+- `mods/my-mod/hook/lua/sim/unit.lua`
+- `mods/other-mod/hook/lua/sim/unit.lua`
 
 Then what happens is:
 
-- `lua/sim/unit.lua` = `lua/sim/unit.lua` + `schook/lua/unit.lua` + `mods/my-mod/hook/lua/unit.lua`
+- `lua/sim/unit.lua` = `lua/sim/unit.lua` + `mods/my-mod/hook/lua/sim/unit.lua` + `mods/other-mod/hook/lua/sim/unit.lua`
 
-Where the addition operator should be interpreted as appending one text (source) file to the other text (source) file. this extents the unit file. This hooking is done when a file is imported for the first time. The directory that is used for hooks can be configured in the initialization files.
+Where the addition operator should be interpreted as appending one text (source) file to the other text (source) file. this extents the unit file. This hooking is done when a file is imported for the first time. The initialization files can add more hook folders, which apply to every game. FAF used `/schook` for this until 2022.
 
 ## Tips
 

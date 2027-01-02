@@ -93,10 +93,9 @@ local TableGetn = table.getn
 -- read by the engine to determine where to find assets
 path = {}
 
--- read by the engine to determine hook folders
-hook = {
-    '/schook'
-}
+-- read by the engine to determine hook folders. Mods add their own, and each folder in the list makes the
+-- engine search for one more file with every script and blueprint that it loads
+hook = {}
 
 -- read by the engine to determine supported protocols
 protocols = {
