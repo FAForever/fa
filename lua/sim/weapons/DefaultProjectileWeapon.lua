@@ -81,6 +81,7 @@ end
 ---@field StateName string?
 ---@field WeaponWantEnabled boolean?
 ---@field WeaponAimWantEnabled boolean?
+---@field LaunchOrderDuringReload? UnitCommand # Launch order that called `OnFire` during the reload
 DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
     FxRackChargeMuzzleFlash = {},
@@ -341,25 +342,24 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
         end
         if not targetPos then
-            -- put the bomb cluster in free-fall
+            -- put the bomb cluster in free-fall: center it on the point where this bomb would land on its own,
+            -- and keep that point so that the remaining bombs of the salvo form the usual cluster around it
             local GetSurfaceHeight = GetSurfaceHeight
-            local spread = self.AdjustedSalvoDelay * (self.SalvoSpreadStart + self.CurrentSalvoNumber)
-            -- default gravitational acceleration is 4.9; however, bomb clusters adjust the time it takes to land
-            -- so we convert the acceleration to time to add the spread and convert back:
-            -- h = unitY - surfaceY         =>  h2 = 0.5 * (unitY - surfaceHeight(unitX, unitZ))
-            -- t = sqrt(2 h / a) + spread   =>  t = sqrt(4 / 4.9 * h2) + spread
-            -- a = 0.5 h / t^2              =>  a = h2 / t^2
-            local halfHeight = 0.5 * (projPosY - GetSurfaceHeight(projPosX, projPosZ))
-            if halfHeight < 0.01 then return 4.9 end
-            local time = MathSqrt(0.816326530612 * halfHeight) + spread
+            local height = projPosY - GetSurfaceHeight(projPosX, projPosZ)
+            if height < 0.01 then return 4.9 end
+            -- default gravitational acceleration is 4.9, and velocity is per tick instead of per second:
+            -- h = 0.5 * a * t^2  =>  t = 10 * sqrt(2 / 4.9 * h)
+            local time = 10 * MathSqrt(0.408163265306 * height)
 
             -- now that we know roughly when we'll land, we can find a better guess for where
             -- we'll land, and thus guess the true falling height better as well
-            halfHeight = 0.5 * (projPosY - GetSurfaceHeight(projPosX + time * projVelX, projPosX + time * projVelX))
-            if halfHeight < 0.01 then return 4.9 end
-            time = MathSqrt(0.816326530612 * halfHeight) + spread
+            height = projPosY - GetSurfaceHeight(projPosX + time * projVelX, projPosZ + time * projVelZ)
+            if height < 0.01 then return 4.9 end
+            time = 10 * MathSqrt(0.408163265306 * height)
 
-            return halfHeight / (time * time)
+            local landPosX, landPosZ = projPosX + time * projVelX, projPosZ + time * projVelZ
+            targetPos = Vector(landPosX, GetSurfaceHeight(landPosX, landPosZ), landPosZ)
+            data.targetPos = targetPos
         end
 
         -- calculate flat (exclude y-axis) distance and velocity between projectile and target
@@ -842,7 +842,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
 
             local bp = self.Blueprint
-            if not bp.WeaponUnpackLockMotion or (bp.WeaponUnpackLocksMotion and not self.unit:IsUnitState('Moving')) then
+            if not bp.WeaponUnpackLocksMotion or (bp.WeaponUnpackLocksMotion and not self.unit:IsUnitState('Moving')) then
                 if bp.CountedProjectile and not self:CanFire() then
                     return
                 end
@@ -937,6 +937,11 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             -- they need a RackSalvoReloadTime that's 1/RateOfFire set to avoid firing twice on the first shot
             local unit = self.unit
             local bp = self.Blueprint
+
+            -- The engine doesn't fire while the unit is busy. Its fire task runs in the army tick, before
+            -- this thread, so if the fire cooldown ended during a busy salvo or reload, the next `OnFire`
+            -- comes one tick after this. `NotExclusive` weapons aren't busy while waiting, so they can fire
+            -- without that tick. `unitviewdetail.lua` adds the tick when it estimates DPS
             if bp.ManualFire and not bp.OverChargeWeapon then
                 self.ManualFireBusy = true
                 UnitSetBusy(unit, true)
@@ -1170,7 +1175,11 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                             unit:NukeCreatedAtUnit()
                             unit:RemoveNukeSiloAmmo(1)
 
-                            -- Generate UI notification for automatic nuke ping
+                            local target = self:GetCurrentTargetPos()
+                            -- forked, so that an error in a ping hook of a mod can't stop the weapon
+                            ForkThread(import("/lua/simping.lua").SpawnNukePing, self.Army, target)
+
+                            -- Notify the UI of the launch, for mods
                             -- Enemies receive the notification without location data to avoid cheats, while still being notified visually instead of only by audio
 
                             local isObsOrAlly = GetFocusArmy() == -1 or IsAlly(self.Army, GetFocusArmy())
@@ -1179,7 +1188,7 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
                             if isObsOrAlly or unit.Blueprint.Audio.NuclearLaunchDetected ~= nil then
                                 local launchData = {
                                     army = self.Army - 1,
-                                    location = isObsOrAlly and self:GetCurrentTargetPos() or nil
+                                    location = isObsOrAlly and target or nil
                                 }
                                 if not Sync.NukeLaunchData then
                                     Sync.NukeLaunchData = {}
@@ -1326,6 +1335,16 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
 
             self:WaitForAndDestroyManips()
 
+            -- launch for the order that fired into the reload, as the idle state would have, unless it ended
+            local launchOrder = self.LaunchOrderDuringReload
+            if launchOrder then
+                self.LaunchOrderDuringReload = nil
+                if launchOrder == unit:GetCommandQueue()[1] then
+                    self.IdleState.OnFire(self)
+                    return
+                end
+            end
+
             local hasTarget = self:WeaponHasTarget()
 
             -- Weapons that fire after charging will ignore the fire rate if we don't send them to the idle state
@@ -1343,8 +1362,17 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
             end
         end,
 
+        --- A launch order calls `OnFire` once, as soon as the unit isn't busy, and then waits for the
+        --- unit to become busy. The reload keeps the unit busy, but ending an order (a new order without
+        --- shift, a stop, or distributing orders) clears the busy state. A launch order with a missile
+        --- ready then fires into the reload, so it is kept for when the reload is done. Otherwise the
+        --- weapon goes idle and the order waits forever for the unit to become busy.
         ---@param self DefaultProjectileWeapon_RackSalvoReloadState
         OnFire = function(self)
+            if self.Blueprint.ManualFire then
+                -- the engine returns the same table for an order each time, so this identifies the order
+                self.LaunchOrderDuringReload = self.unit:GetCommandQueue()[1]
+            end
         end,
 
         ---@param self DefaultProjectileWeapon_RackSalvoReloadState
@@ -1456,6 +1484,12 @@ DefaultProjectileWeapon = ClassWeapon(Weapon) {
     DeadState = State {
 
         StateName = 'DeadState',
+
+        -- A target removed in the same tick can notify us after OnDestroy.
+        -- Do not leave DeadState to pack an already destroyed weapon.
+        ---@param self DefaultProjectileWeapon_DeadState
+        OnLostTarget = function(self)
+        end,
 
         ---@param self DefaultProjectileWeapon_DeadState
         OnEnterState = function(self)

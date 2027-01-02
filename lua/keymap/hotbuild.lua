@@ -561,8 +561,6 @@ function buildActionTemplate(modifier)
 end
 
 function buildActionUnit(name, modifier)
-    LOG("buildActionUnit")
-    LOG(" - " .. name)
     local values = unitkeygroups[name]
     local factoryFlag = true
 

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3706,
     Title = "Hotfix",
     Description = {
-        "# Patch 3706 (14 July, 2019)",
+        "# Game version 3706 (July 14, 2019)",
         "",
         "- Improved the team kill detection",
         "- Increased the team kill report wait time",
@@ -15,7 +15,7 @@ Changelog = {
         "- Fixed Sera ACU PhaseShield mesh",
         "- Pushed the new (fixed) exe after more testing",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- speed2",
         "- PhilipJFry",

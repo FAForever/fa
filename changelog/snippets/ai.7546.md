@@ -1,0 +1,1 @@
+- Fix generated naval area markers that are on land, doubled, or share their name, so that AIs use all of the places (#7546).

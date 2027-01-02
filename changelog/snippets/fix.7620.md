@@ -1,0 +1,1 @@
+- Fix modified clients being able to form alliances in the name of other players (#7620).

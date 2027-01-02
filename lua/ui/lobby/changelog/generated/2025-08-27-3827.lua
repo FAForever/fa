@@ -6,7 +6,7 @@ Changelog = {
     Version = 3827,
     Title = "Hotfix",
     Description = {
-        "# Game version 3827 (28th of August 2025)",
+        "# Game version 3827 (August 27, 2025)",
         "",
         "This patch removes access to a potentially dangerous engine function that was exposed to all Lua environments.",
         "",

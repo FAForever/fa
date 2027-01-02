@@ -1,0 +1,1 @@
+- Fix an error in the lobby of the host when someone asks to become a player who is no observer (#7504).

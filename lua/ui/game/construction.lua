@@ -227,6 +227,10 @@ function CreateTab(parent, id, onCheckFunc)
     -- Happens when people double click super fast to select units
     btn.OnDestroy = function(self)
         btn.disabledGroup.Depth:Set(1)
+        -- it is a child of the tab's parent, so it doesn't go with the tab, and it keeps the tab in memory
+        if not IsDestroyed(btn.disabledGroup) then
+            btn.disabledGroup:Destroy()
+        end
     end
     if onCheckFunc then
         btn.OnCheck = onCheckFunc
@@ -1331,6 +1335,7 @@ function OrderEnhancement(item, clean, destroy)
         local unitSel = {unit}
         SelectUnits(unitSel)
         for _, order in orders do
+            ---@type EnhanceTaskParams
             orderTable = {TaskName = 'EnhanceTask', Enhancement = order}
             IssueCommand("UNITCOMMAND_Script", orderTable, cleanOrder)
             if cleanOrder then
@@ -3008,8 +3013,8 @@ function IsConstructionEnabled()
 end
 
 function ToggleInfinateMode()
-    if controls.infBtn then
-        controls.infBtn:ToggleCheck()
+    if controls.constructionTab:IsChecked() and not controls.extraBtn1:IsDisabled() then
+        controls.extraBtn1:ToggleCheck()
     end
 end
 

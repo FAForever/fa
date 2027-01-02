@@ -1,0 +1,1 @@
+- Construction tabs no longer stay in memory after their tab is gone. The game kept about 35 of them for every 100 selection changes until the end (#7626).

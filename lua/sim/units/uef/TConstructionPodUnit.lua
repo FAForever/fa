@@ -5,7 +5,7 @@ local oldGetGuards = TConstructionUnit.GetGuards
 ---@field Pod string
 ---@field Parent? ConstructionPodUnit # Set by the `ConstructionPodComponent` of the unit that carries the drone
 ---@field guardCache table
----@field rebuildDrone boolean # If true, the parent should rebuild the pod. Caches script bit 1.
+---@field rebuildDrone boolean # Caches script bit 1, the rebuild toggle. Mods' units, which don't use the component, read it too
 TConstructionPodUnit = ClassUnit(TConstructionUnit) {
     Parent = nil,
 
@@ -176,6 +176,18 @@ TConstructionPodUnit = ClassUnit(TConstructionUnit) {
             self.Parent = nil
         end
         TConstructionUnit.OnKilled(self, instigator, type, overkillRatio)
+    end,
+
+    ---@param self TConstructionPodUnit
+    OnDestroy = function(self)
+        TConstructionUnit.OnDestroy(self)
+        -- a reclaimed drone is destroyed without `OnKilled`. It isn't rebuilt by itself, but the orders panel must show
+        -- its rebuild button
+        local parent = self.Parent
+        if parent.PodSlots then
+            parent:GetPodSlot(self.Pod).AutoRebuild = self.rebuildDrone
+            parent:SyncPods()
+        end
     end,
 
     CreateWreckage = function (self, overkillRatio)

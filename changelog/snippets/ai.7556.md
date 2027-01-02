@@ -1,0 +1,1 @@
+- Fix AIs looking for reclaim outside of the playable area (#7556).

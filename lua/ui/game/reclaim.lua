@@ -523,7 +523,7 @@ function UpdateLabels()
     local labelIndex = 1
     if size then
         for i = 1, size do
-            recl = reclaimDataPool[i]
+            local recl = reclaimDataPool[i]
             if labelIndex > MaxLabels then
                 break
             end

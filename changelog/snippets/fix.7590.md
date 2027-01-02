@@ -1,0 +1,1 @@
+- Fix UI mods switching on a toggle of a unit, such as the automatic deployment of carriers, when they send something other than on or off, such as 0. Such values are now ignored with a warning in the log (#7590).

@@ -6,7 +6,7 @@ Changelog = {
     Version = 3755,
     Title = "Hotfix",
     Description = {
-        "# Game version 3755 (5th of March, 2023)",
+        "# Game version 3755 (March 5, 2023)",
         "",
         "## Bug fixes",
         "",
@@ -14,6 +14,6 @@ Changelog = {
         "",
         "## Contributors",
         "",
-        "Jip (#4786)"
+        "- Jip (#4786)"
     }
 }

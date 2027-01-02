@@ -6,14 +6,14 @@ Changelog = {
     Version = 3695,
     Title = "Hotfix",
     Description = {
-        "# Patch 3695 (25th December, 2017)",
+        "# Game version 3695 (December 25, 2017)",
         "",
-        "### Other",
+        "## Other",
         "",
         "- Reverted 3694's changes",
         "- This patch is identical to patch 3693",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Ozonex",
         "- CookieNoob"

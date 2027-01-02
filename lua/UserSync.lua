@@ -100,12 +100,14 @@ function OnSync()
         -- Send potential team kill events to the server
         if Sync.Teamkill then
             local armies, clients = GetArmiesTable().armiesTable, GetSessionClients()
+            local armiesOfClients = import("/lua/ui/game/clientutils.lua").GetArmiesOfClients()
             local victim, instigator = Sync.Teamkill.victim, Sync.Teamkill.instigator
             local data = {time=Sync.Teamkill.killTime, victim={}, instigator={}}
 
             for k, army in {victim=victim, instigator=instigator} do
                 data[k].name = armies[army] and armies[army].nickname or "-"
-                data[k].id = clients[army] and clients[army].uid or 0
+                local client = clients[table.find(armiesOfClients, army)]
+                data[k].id = client and client.uid or 0
             end
 
             GpgNetSend('TeamkillHappened', data.time, data.victim.id, data.victim.name,  data.instigator.id, data.instigator.name)
@@ -119,6 +121,11 @@ function OnSync()
         -- Informs the server to enforce the rating of the game
         if Sync.EnforceRating then
             GpgNetSend('EnforceRating')
+        end
+
+        -- Informs the server that the campaign operation is complete. Keep it above `GameEnded`: both arrive in the same sync
+        if Sync.OperationComplete.success then
+            GpgNetSend('OperationComplete', Sync.OperationComplete.allPrimary, Sync.OperationComplete.allSecondary, GetGameTime())
         end
 
         -- Informs the server that the game has ended
@@ -414,9 +421,6 @@ function OnSync()
     end
 
     if Sync.OperationComplete then
-        if Sync.OperationComplete.success then
-            GpgNetSend('OperationComplete', Sync.OperationComplete.allPrimary, Sync.OperationComplete.allSecondary, GetGameTime())
-        end
         import("/lua/ui/campaign/campaignmanager.lua").OperationVictory(Sync.OperationComplete)
     end
 

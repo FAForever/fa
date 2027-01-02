@@ -6,7 +6,7 @@ Changelog = {
     Version = 3819,
     Title = "Hotfix",
     Description = {
-        "# Game version 3819 (14th of February 2025)",
+        "# Game version 3819 (February 14, 2025)",
         "",
         "This hotfix removes the newly added textures that were causing problems when rolling out the new patch.",
         "",

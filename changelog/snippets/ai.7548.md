@@ -1,0 +1,1 @@
+- Fix the Tempest of AIs not building, leading, and replacing the ships of its escort (#7548).

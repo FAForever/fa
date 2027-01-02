@@ -6,7 +6,6 @@
 local CStructureUnit = import("/lua/cybranunits.lua").CStructureUnit
 local CAMEMPMissileWeapon = import("/lua/cybranweapons.lua").CAMEMPMissileWeapon
 local EffectTemplate = import("/lua/effecttemplates.lua")
-local nukeFiredOnGotTarget = false
 
 ---@class URB4302 : CStructureUnit
 URB4302 = ClassUnit(CStructureUnit) {
@@ -19,17 +18,17 @@ URB4302 = ClassUnit(CStructureUnit) {
                     local bp = self.Blueprint
                     if (bp.WeaponUnpackLockMotion != true or (bp.WeaponUnpackLocksMotion == true and not self.unit:IsUnitState('Moving'))) then
                         if (bp.CountedProjectile == false) or self:CanFire() then
-                             nukeFiredOnGotTarget = true
+                             self.NukeFiredOnGotTarget = true
                         end
                     end
                     CAMEMPMissileWeapon.IdleState.OnGotTarget(self)
                 end,
 
                 OnFire = function(self)
-                    if not nukeFiredOnGotTarget then
+                    if not self.NukeFiredOnGotTarget then
                         CAMEMPMissileWeapon.IdleState.OnFire(self)
                     end
-                    nukeFiredOnGotTarget = false
+                    self.NukeFiredOnGotTarget = false
 
                     self.Trash:Add(ForkThread(function()
                         self.unit:SetBusy(true)

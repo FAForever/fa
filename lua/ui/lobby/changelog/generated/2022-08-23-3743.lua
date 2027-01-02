@@ -6,7 +6,7 @@ Changelog = {
     Version = 3743,
     Title = "Hotfix",
     Description = {
-        "# Game version 3743 (23rd of August, 2022)",
+        "# Game version 3743 (August 23, 2022)",
         "",
         "There's an issue with tactical and strategic defenses not working when Nomads is enabled. This is due to changes to the base game done by",
         "patch 3741 that guarantees SMDs to function properly when there are multiple strategic missiles on top of each other. We can't revert this",

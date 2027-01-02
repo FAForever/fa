@@ -160,6 +160,11 @@ end
 ---@field ShieldRechargeTime number
 ---@field ShieldEnergyDrainRechargeTime number
 ---@field ShieldVerticalOffset number
+--- Health regenerated per second. The engine reads it by name when a builder repairs or assists the shield's unit,
+--- and adds `RegenRate * BuildRate / Defense.Shield.RegenAssistMult` health per second to the shield.
+--- The divisor doubles while the unit is damaged, and the shield gets nothing when `RegenAssistMult` is 0.
+--- Repairing an undamaged unit ends when `ShieldIsOn` returns false.
+--- FA-Binary-Patches#175 also scales it by the builder's `ResourceConsumed`, and stops it while the shield is off
 ---@field RegenRate number
 ---@field RegenStartTime number
 ---@field PassOverkillDamage boolean
@@ -595,6 +600,16 @@ Shield = ClassShield(moho.shield_methods, Entity) {
 
             local instigatorId = (instigator and instigator.EntityId) or false
             if instigatorId then
+
+                -- the records only matter within a tick, otherwise we'd keep them for every unit that ever hit us
+                if self.DamagedRecordsTick ~= tick then
+                    self.DamagedRecordsTick = tick
+                    for id in self.DamagedTick do
+                        self.DamagedTick[id] = nil
+                        self.DamagedRegular[id] = nil
+                        self.DamagedOverspill[id] = nil
+                    end
+                end
 
                 -- reset our status quo for this instigator
                 if self.DamagedTick[instigatorId] ~= tick then
@@ -1310,7 +1325,7 @@ PersonalShield = ClassShield(Shield) {
         self.ShieldType = 'Personal'
 
         -- cache our shield effect entity
-        self.ShieldEffectEntity = Entity(self.ImpactEntitySpecs)
+        self.ShieldEffectEntity = TrashAdd(self.Trash, Entity(self.ImpactEntitySpecs))
     end,
 
     ApplyDamage = function(self, instigator, amount, vector, dmgType, doOverspill)

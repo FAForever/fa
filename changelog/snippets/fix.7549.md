@@ -1,0 +1,1 @@
+- Fix the search for maps, mods, units, and key bindings failing on characters such as `[`, `(`, or `-` (#7549).

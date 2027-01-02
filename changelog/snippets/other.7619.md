@@ -1,0 +1,1 @@
+- Add the `ModifyAltOrders` hook to `/lua/ui/game/orders.lua`, which lets mods add, change, or remove buttons in the orders panel, except the common ones such as Move and Stop, without replacing `CreateAltOrders` (#7619).

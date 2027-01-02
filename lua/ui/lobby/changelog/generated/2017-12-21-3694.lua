@@ -6,14 +6,14 @@ Changelog = {
     Version = 3694,
     Title = "Hotfix",
     Description = {
-        "# Patch 3694 (21st December, 2017)",
+        "# Game version 3694 (December 21, 2017)",
         "",
-        "### Other",
+        "## Other",
         "",
         "- Added christmas-related content, like reclaimable gifts.",
         "- Renamed the Galactic Colossus accordingly",
         "",
-        "### Contributors",
+        "## Contributors",
         "",
         "- Ozonex",
         "- CookieNoob"

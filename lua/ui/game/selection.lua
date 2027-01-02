@@ -244,6 +244,22 @@ function AddUnitToSelectionSet(name, unit)
     end
 end
 
+--- Fills the selection sets of a loaded game, called by the engine on its first beat
+---@param newSets table<string, UserUnit[]>
+function ResetSelectionSets(newSets)
+    selectionSets = {}
+    for name, units in newSets do
+        selectionSets[name] = ToHash(units, {})
+    end
+
+    -- perform selection set callbacks
+    for name, units in newSets do
+        for _, callback in selectionSetCallbacks do
+            callback(name, units, false)
+        end
+    end
+end
+
 --- Replaces the selection set with the provided units
 ---@param name string | number
 ---@param unitArray UserUnit[]
@@ -366,7 +382,7 @@ function AppendSetToSelection(name)
 
         -- select them together
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -390,7 +406,7 @@ function AppendSelectionToSet(name)
 
         -- turn that into the new selection set
         AddSelectionSet(name, aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 
@@ -415,7 +431,7 @@ function CombineSelectionAndSet(name)
         -- turn that into the new selection set and select it
         AddSelectionSet(name, aSelectedUnits)
         SelectUnits(aSelectedUnits)
-        DoubleTapBehavior(aSelectedUnits)
+        DoubleTapBehavior(name, aSelectedUnits)
     end
 end
 

@@ -1,0 +1,1 @@
+- Fix the torpedoes of the Valiant hitting the seabed in shallow water (#7514).

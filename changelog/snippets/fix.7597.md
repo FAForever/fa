@@ -1,0 +1,1 @@
+- Fix the game freezing when factories assist each other in a circle, and the interface freezing when you hover over one of them (#7597).

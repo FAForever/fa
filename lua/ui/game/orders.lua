@@ -429,6 +429,7 @@ local function DiveOrderBehavior(self, modifiers)
             self._curHelpText = self._data.helpText
             if self.autoBuildEffect then
                 self.autoBuildEffect:Destroy()
+                self.autoBuildEffect = nil
             end
             self.autoModeIcon:SetAlpha(0)
             self._isAutoMode = false
@@ -720,6 +721,22 @@ local function DroneInit(self, selection)
 
 end
 
+--- Rebuilds a dead drone of the selected unit. A rebuild is an economy event that can't be paused, so clicking the
+--- button again does nothing
+---@see ConstructionPodComponent.RebuildPod
+local function DroneRebuildBehavior(self, modifiers)
+    if self:IsChecked() then
+        return
+    end
+    local data = self._podRebuild
+    SimCallback({ Func = 'RebuildConstructionPod', Args = { Unit = data.Parent, Pod = data.Name } })
+    self:SetCheck(true)
+end
+
+local function DroneRebuildInit(self, selection)
+    self:SetCheck(self._podRebuild.Rebuilding)
+end
+
 local function ExternalFactoryBehavior(self, modifiers)
     if modifiers.Left then
         SelectUnits(self._unit)
@@ -933,7 +950,7 @@ local function TacticalBtnText(button)
         return '?'
     else
         local info = currentSelection[1]:GetMissileInfo()
-        if info.nukeSiloStorageCount == 0 then
+        if info.tacticalSiloStorageCount == 0 then
             button.buttonText:SetColor('ffff7f00')
         else
             button.buttonText:SetColor('ffffffff')
@@ -1033,6 +1050,12 @@ end
 local function OverchargeFrame(self, deltaTime)
     local unit = currentSelection[1]
     if not unit or IsDestroyed(unit) then return end
+    -- once a tick is enough: the stored energy and the unit's overcharge pause hardly change in between. The
+    -- economy is the focus army's, which can change while the game is paused. Another selection makes a new button
+    local tick, army = GameTick(), GetFocusArmy()
+    if self._overchargeTick == tick and self._overchargeArmy == army then return end
+    self._overchargeTick = tick
+    self._overchargeArmy = army
     local weapon = FindOCWeapon(unit:GetBlueprint())
     if not weapon then
         self:SetNeedsFrameUpdate(false)
@@ -1104,6 +1127,9 @@ end
 
 ---@alias ToggleCap EngineToggleCap
 
+--- The fields to set on the button of each order
+---@alias UIAltOrderFields table<CommandCap | ToggleCap, table<string, any>>
+
 ---@class OrderInfo
 ---@field helpText string
 ---@field bitmapId string
@@ -1113,6 +1139,8 @@ end
 ---@field onframe? fun(control: Control, delta: number)
 ---@field ButtonTextFunc? fun(button: Button): string
 ---@field extraInfo? any
+---@field script? string
+---@field cursor? string
 
 ---@class UIOrderButton : Checkbox
 ---@field _data OrderInfo
@@ -1127,6 +1155,7 @@ end
 ---@field _cursor? string
 ---@field _unit? UserUnit[]
 ---@field _pod? UserUnit[]
+---@field _podRebuild? { Parent: EntityId, Name: string, Rebuilding: boolean }
 ---@field toggleModeIcon? Bitmap
 ---@field mixedModeIcon? Bitmap
 
@@ -1204,6 +1233,17 @@ local overrideFunctionTable = {
     AutoDeployBehavior = AutoDeployBehavior,
 }
 
+-- Replaces the button of a dead drone of a `ConstructionPodComponent` unit
+local droneRebuildOrder = {
+    bitmapId = 'dronerebuild',
+    helpText = 'drone_rebuild_paused',
+    behavior = DroneRebuildBehavior,
+    initialStateFunc = DroneRebuildInit,
+}
+
+-- The buttons of a `ConstructionPodComponent` unit's drones, whose names are sorted (`LeftPod`, `RightPod`)
+local droneOrders = { 'DroneL', 'DroneR' }
+
 --- Ends the hover of an order button: its tooltip and its glow
 ---@param checkbox UIOrderButton
 local function EndHover(checkbox)
@@ -1238,6 +1278,7 @@ local function SetOrder(checkbox, orderInfo)
     checkbox._cursor = nil
     checkbox._unit = nil
     checkbox._pod = nil
+    checkbox._podRebuild = nil
 
     if checkbox:IsChecked() then
         checkbox:SetCheck(false, true)
@@ -1481,114 +1522,195 @@ function AddAbilityButtons(standardOrdersTable, availableOrders, units)
     end
 end
 
--- Creates the buttons for the alt orders, placing them as possible
-local function CreateAltOrders(availableOrders, availableToggles, units)
-    -- TODO? it would indeed be easier if the alt orders slot was in the blueprint, but for now try
-    -- to determine where they go by using preferred slots
-    AddAbilityButtons(standardOrdersTable, availableOrders, units)
+--- Adds the orders that select the drones of the selected units, or the parents of selected drones. A single unit with
+--- `ConstructionPods` data also gets orders for its dead drones
+---@param availableOrders CommandCap[]
+---@param units UserUnit[]
+---@param buttonFields UIAltOrderFields
+local function AddDroneOrders(availableOrders, units, buttonFields)
+    local parentId = table.getn(units) == 1 and units[1]:GetEntityId()
+    local podSlots = parentId and UnitData[parentId].ConstructionPods
+    local podNames = {}
+    if podSlots then
+        for name, slot in podSlots do
+            if slot.Enabled then
+                table.insert(podNames, name)
+            end
+        end
+        table.sort(podNames)
+    end
+    -- mods' units can inherit `ConstructionPodComponent` and still create their drones themselves, without a slot
+    if podNames[1] then
+        -- a `ConstructionPodComponent` unit shows its dead drones too
+        for i, name in podNames do
+            local order = droneOrders[i]
+            if not order then
+                break
+            end
+            local slot = podSlots[name]
+            local pod = slot.Pod and GetUnitById(slot.Pod)
+            if pod then
+                table.insert(availableOrders, order)
+                buttonFields[order] = { _unit = { pod }, _pod = { pod } }
+            elseif not slot.Pod and standardOrdersTable[order] then
+                -- a blueprint can remove the order with `OrderOverrides`
+                table.insert(availableOrders, order)
+                standardOrdersTable[order] = table.merged(standardOrdersTable[order], droneRebuildOrder)
+                if slot.Rebuilding then
+                    standardOrdersTable[order].helpText = 'drone_rebuilding'
+                end
+                buttonFields[order] = {
+                    _podRebuild = { Parent = parentId, Name = name, Rebuilding = slot.Rebuilding },
+                }
+            end
+        end
+        return
+    end
 
-    local assistingUnitList = {}
-
-    --- Pods
-    local podUnits = {}
-    local podStagingPlatforms = EntityCategoryFilterDown(categories.PODSTAGINGPLATFORM, units)
     local pods = EntityCategoryFilterDown(categories.POD, units)
-    if not table.empty(units) and (not table.empty(podStagingPlatforms) or not table.empty(pods)) then
-        local assistingUnits = {}
-        if not table.empty(pods) then
-            for _, pod in pods do
-                table.insert(assistingUnits, pod:GetCreator())
-            end
-            podUnits['DroneL'] = pods
-        elseif not table.empty(podStagingPlatforms) then
-            assistingUnits = GetAssistingUnitsList(podStagingPlatforms)
-            podUnits['DroneL'] = assistingUnits
+    if not table.empty(pods) then
+        local parents = {}
+        for _, pod in pods do
+            table.insert(parents, pod:GetCreator())
         end
-
-        
-        if not table.empty(assistingUnits) then
-            if table.getn(podStagingPlatforms) == 1 and table.empty(pods) then
-                table.insert(availableOrders, 'DroneL')
-                assistingUnitList['DroneL'] = {assistingUnits[1]}
-                if table.getn(assistingUnits) > 1 then
-                    table.insert(availableOrders, 'DroneR')
-                    assistingUnitList['DroneR'] = {assistingUnits[2]}
-                    podUnits['DroneL'] = {assistingUnits[1]}
-                    podUnits['DroneR'] = {assistingUnits[2]}
-                end
-            else
-                table.insert(availableOrders, 'DroneL')
-                assistingUnitList['DroneL'] = assistingUnits
-            end
+        if not table.empty(parents) then
+            table.insert(availableOrders, 'DroneL')
+            buttonFields['DroneL'] = { _unit = parents, _pod = pods }
         end
+        return
     end
 
-    --- External factories
+    local podStagingPlatforms = EntityCategoryFilterDown(categories.PODSTAGINGPLATFORM, units)
+    if table.empty(podStagingPlatforms) then
+        return
+    end
+
+    local drones = GetAssistingUnitsList(podStagingPlatforms)
+    if table.empty(drones) then
+        return
+    end
+
+    table.insert(availableOrders, 'DroneL')
+    if table.getn(podStagingPlatforms) == 1 and table.getn(drones) > 1 then
+        table.insert(availableOrders, 'DroneR')
+        buttonFields['DroneL'] = { _unit = { drones[1] }, _pod = { drones[1] } }
+        buttonFields['DroneR'] = { _unit = { drones[2] }, _pod = { drones[2] } }
+    else
+        buttonFields['DroneL'] = { _unit = drones, _pod = drones }
+    end
+end
+
+--- Adds the order that selects the other half of external factories: the factory of a unit, or the unit of a factory
+---@param availableOrders CommandCap[]
+---@param units UserUnit[]
+---@param buttonFields UIAltOrderFields
+local function AddExternalFactoryOrder(availableOrders, units, buttonFields)
     local exFacs = EntityCategoryFilterDown(categories.EXTERNALFACTORY + categories.EXTERNALFACTORYUNIT, units)
-    if not table.empty(exFacs) and table.getn(exFacs) == table.getn(units) then
-        -- make sure we've selected all external factories, or all external factory units
-        if table.getn(EntityCategoryFilterDown(categories.EXTERNALFACTORY, exFacs)) == table.getn(units) or
-           table.getn(EntityCategoryFilterDown(categories.EXTERNALFACTORYUNIT, exFacs)) == table.getn(units) then
-            assistingUnitList['ExFac'] = {}
-            -- finally, make sure our units are all of the same type
-            local bp = exFacs[1]:GetUnitId()
-            if table.getn(EntityCategoryFilterDown(categories[bp], exFacs)) == table.getn(exFacs) then
-                local inserted = false
-                for _, exFac in exFacs do
-                    if exFac:GetFractionComplete() == 1 then
-                        table.insert(assistingUnitList['ExFac'], exFac:GetCreator())
-                        inserted = true
-                    end
-                end
-                if inserted then
-                    table.insert(availableOrders, 'ExFac')
-                end
+    local count = table.getn(exFacs)
+    if count == 0 or count ~= table.getn(units) then
+        return
+    end
+
+    -- make sure we've selected all external factories, or all external factory units
+    if table.getn(EntityCategoryFilterDown(categories.EXTERNALFACTORY, exFacs)) ~= count and
+        table.getn(EntityCategoryFilterDown(categories.EXTERNALFACTORYUNIT, exFacs)) ~= count then
+        return
+    end
+
+    -- finally, make sure our units are all of the same type
+    if table.getn(EntityCategoryFilterDown(categories[exFacs[1]:GetUnitId()], exFacs)) ~= count then
+        return
+    end
+
+    local creators = {}
+    local inserted = false
+    for _, exFac in exFacs do
+        if exFac:GetFractionComplete() == 1 then
+            table.insert(creators, exFac:GetCreator())
+            inserted = true
+        end
+    end
+    if inserted then
+        table.insert(availableOrders, 'ExFac')
+        buttonFields['ExFac'] = { _unit = creators }
+    end
+end
+
+--- Does nothing by itself. Mods wrap this function to add, change, or remove the order buttons of the selected units. It
+--- runs after the game has collected the orders, and before they get a slot and a button
+---
+--- - Add: put an `OrderInfo` in `standardOrdersTable`, and its name in `availableOrders`
+--- - Change: put a changed copy of the entry in `standardOrdersTable`. The entries are shared between selections
+--- - Remove: set the entry in `standardOrdersTable` to `nil`
+---
+--- The orders in `commonOrders`, such as `RULEUCC_Move`, already have their button and can't be changed here
+---
+--- ```lua
+--- -- hook/lua/ui/game/orders.lua
+--- local oldModifyAltOrders = ModifyAltOrders
+--- function ModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
+---     oldModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
+---     if not table.empty(EntityCategoryFilterDown(categories.COMMAND, units)) then
+---         standardOrdersTable.MyOrder = {
+---             helpText = 'overcharge', -- key in `/lua/ui/help/tooltips.lua`
+---             bitmapId = 'overcharge',
+---             preferredSlot = 10,
+---             behavior = function(self, modifiers) LOG('MyOrder clicked') end,
+---         }
+---         table.insert(availableOrders, 'MyOrder')
+---     end
+--- end
+--- ```
+---@see AddAbilityButtons  # for the orders in a unit's `Abilities`
+---@param standardOrdersTable table<string, OrderInfo>
+---@param availableOrders string[]
+---@param availableToggles string[]
+---@param units UserUnit[]  # empty when nothing is selected
+function ModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
+end
+
+--- Runs the behavior of the orders that have no button of their own, such as `RULEUCC_Pause`
+---@param availableOrders CommandCap[]
+---@param availableToggles ToggleCap[]
+local function UpdateSpecialOrders(availableOrders, availableToggles)
+    local usedSpecials = {}
+    for _, names in { availableOrders, availableToggles } do
+        for _, name in names do
+            if not standardOrdersTable[name] and specialOrdersTable[name] then
+                specialOrdersTable[name].behavior()
+                usedSpecials[name] = true
             end
         end
     end
 
-    -- Determine what slots to put alt orders
+    for name, specialOrder in specialOrdersTable do
+        if not usedSpecials[name] and specialOrder.notAvailableBehavior then
+            specialOrder.notAvailableBehavior()
+        end
+    end
+end
+
+--- Gives each alt order its preferred slot, or a free one when another order has it
+---@param availableOrders CommandCap[]
+---@param availableToggles ToggleCap[]
+---@return table<CommandCap | ToggleCap, integer> slotForOrder  # orders that don't fit are left out
+local function AssignAltOrderSlots(availableOrders, availableToggles)
     -- We first want a table of slots we want to fill, and what orders want to fill them
     local desiredSlot = {}
-    local usedSpecials = {}
-    for index, availOrder in availableOrders do
-        if standardOrdersTable[availOrder] then
-            local preferredSlot = standardOrdersTable[availOrder].preferredSlot
-            if not desiredSlot[preferredSlot] then
-                desiredSlot[preferredSlot] = {}
+    for _, names in { availableOrders, availableToggles } do
+        for _, name in names do
+            if standardOrdersTable[name] then
+                local preferredSlot = standardOrdersTable[name].preferredSlot
+                if not desiredSlot[preferredSlot] then
+                    desiredSlot[preferredSlot] = {}
+                end
+                table.insert(desiredSlot[preferredSlot], name)
             end
-            table.insert(desiredSlot[preferredSlot], availOrder)
-        else
-            if specialOrdersTable[availOrder] ~= nil then
-                specialOrdersTable[availOrder].behavior()
-                usedSpecials[availOrder] = true
-            end
-        end
-    end
-
-    for index, availToggle in availableToggles do
-        if standardOrdersTable[availToggle] then
-            local preferredSlot = standardOrdersTable[availToggle].preferredSlot
-            if not desiredSlot[preferredSlot] then
-                desiredSlot[preferredSlot] = {}
-            end
-            table.insert(desiredSlot[preferredSlot], availToggle)
-        else
-            if specialOrdersTable[availToggle] ~= nil then
-                specialOrdersTable[availToggle].behavior()
-                usedSpecials[availToggle] = true
-            end
-        end
-    end
-
-    for i, specialOrder in specialOrdersTable do
-        if not usedSpecials[i] and specialOrder.notAvailableBehavior then
-            specialOrder.notAvailableBehavior()
         end
     end
 
     -- Now go through that table and determine what doesn't fit and look for slots that are empty
-    -- Since this is only alt orders, just deal with slots 7-12
+    -- Since this is only alt orders, just deal with the slots from `firstAltSlot`
     local orderInSlot = {}
 
     -- Go through first time and add all the first entries to their preferred slot
@@ -1625,63 +1747,58 @@ local function CreateAltOrders(availableOrders, availableToggles, units)
     for slot, order in orderInSlot do
         slotForOrder[order] = slot
     end
+    return slotForOrder
+end
 
-    -- Create the alt order buttons
-    for index, availOrder in availableOrders do
-        if not standardOrdersTable[availOrder] then continue end -- Skip any orders we don't have in our table
-        if not commonOrders[availOrder] and slotForOrder[availOrder] ~= nil then
-            local orderInfo = standardOrdersTable[availOrder] or AbilityInformation[availOrder]
-            local orderCheckbox = AddOrder(orderInfo, slotForOrder[availOrder], true)
+--- Creates the buttons of the orders or toggles that have a slot
+---@param names (CommandCap | ToggleCap)[]
+---@param slotForOrder table<CommandCap | ToggleCap, integer>
+---@param buttonFields UIAltOrderFields
+local function CreateAltOrderButtons(names, slotForOrder, buttonFields)
+    for _, name in names do
+        local orderInfo = standardOrdersTable[name]
+        local slot = slotForOrder[name]
+        if orderInfo and slot and not commonOrders[name] then
+            local orderCheckbox = AddOrder(orderInfo, slot, true)
 
-            orderCheckbox._order = availOrder
+            orderCheckbox._order = name
+            orderCheckbox._script = orderInfo.script
+            orderCheckbox._cursor = orderInfo.cursor
 
-            if standardOrdersTable[availOrder].script then
-                orderCheckbox._script = standardOrdersTable[availOrder].script
-            end
-
-            if standardOrdersTable[availOrder].cursor then
-                orderCheckbox._cursor = standardOrdersTable[availOrder].cursor
-            end
-
-            if assistingUnitList[availOrder] then
-                orderCheckbox._unit = assistingUnitList[availOrder]
-            end
-
-            if podUnits[availOrder] then
-                orderCheckbox._pod = podUnits[availOrder]
-            end
-
-            if orderInfo.initialStateFunc then
-                orderInfo.initialStateFunc(orderCheckbox, currentSelection)
-            end
-
-            orderCheckboxMap[availOrder] = orderCheckbox
-        end
-    end
-
-    for index, availToggle in availableToggles do
-        if not standardOrdersTable[availToggle] then continue end -- Skip any orders we don't have in our table
-        if not commonOrders[availToggle] and slotForOrder[availToggle] ~= nil then
-            local orderInfo = standardOrdersTable[availToggle] or AbilityInformation[availToggle]
-            local orderCheckbox = AddOrder(orderInfo, slotForOrder[availToggle], true)
-
-            orderCheckbox._order = availToggle
-
-            if standardOrdersTable[availToggle].script then
-                orderCheckbox._script = standardOrdersTable[availToggle].script
-            end
-
-            if assistingUnitList[availToggle] then
-                orderCheckbox._unit = assistingUnitList[availToggle]
+            if buttonFields[name] then
+                for field, value in buttonFields[name] do
+                    orderCheckbox[field] = value
+                end
             end
 
             if orderInfo.initialStateFunc then
                 orderInfo.initialStateFunc(orderCheckbox, currentSelection)
             end
 
-            orderCheckboxMap[availToggle] = orderCheckbox
+            orderCheckboxMap[name] = orderCheckbox
         end
     end
+end
+
+--- Creates the buttons for the alt orders, placing them as possible
+---@param availableOrders CommandCap[]
+---@param availableToggles ToggleCap[]
+---@param units UserUnit[]
+local function CreateAltOrders(availableOrders, availableToggles, units)
+    -- TODO? it would indeed be easier if the alt orders slot was in the blueprint, but for now try
+    -- to determine where they go by using preferred slots
+    AddAbilityButtons(standardOrdersTable, availableOrders, units)
+
+    ---@type UIAltOrderFields
+    local buttonFields = {}
+    AddDroneOrders(availableOrders, units, buttonFields)
+    AddExternalFactoryOrder(availableOrders, units, buttonFields)
+    ModifyAltOrders(standardOrdersTable, availableOrders, availableToggles, units)
+
+    UpdateSpecialOrders(availableOrders, availableToggles)
+    local slotForOrder = AssignAltOrderSlots(availableOrders, availableToggles)
+    CreateAltOrderButtons(availableOrders, slotForOrder, buttonFields)
+    CreateAltOrderButtons(availableToggles, slotForOrder, buttonFields)
 end
 
 function ApplyOverrides(standardOrdersTable, newSelection)

@@ -29,9 +29,9 @@ Overview = {
         {
             Version = 3838,
             Name = "3838 - Hotfix",
-            Date = "2026-08-23",
+            Date = "2026-08-25",
             URL = "http://faforever.github.io/fa/changelog/3838",
-            Path = "/lua/ui/lobby/changelog/generated/2026-08-23-3838.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2026-08-25-3838.lua"
         },
         {
             Version = 3837,
@@ -351,9 +351,9 @@ Overview = {
         {
             Version = 3773,
             Name = "3773 - Hotfix",
-            Date = "2023-11-02",
+            Date = "2023-11-04",
             URL = "http://faforever.github.io/fa/changelog/3773",
-            Path = "/lua/ui/lobby/changelog/generated/2023-11-02-3773.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2023-11-04-3773.lua"
         },
         {
             Version = 3772,
@@ -428,9 +428,9 @@ Overview = {
         {
             Version = 3761,
             Name = "3761 - Game Patch",
-            Date = "2023-06-27",
+            Date = "2023-07-15",
             URL = "http://faforever.github.io/fa/changelog/3761",
-            Path = "/lua/ui/lobby/changelog/generated/2023-06-27-3761.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2023-07-15-3761.lua"
         },
         {
             Version = 3760,
@@ -456,9 +456,9 @@ Overview = {
         {
             Version = 3756,
             Name = "3756 - Hotfix",
-            Date = "2023-03-18",
+            Date = "2023-03-15",
             URL = "http://faforever.github.io/fa/changelog/3756",
-            Path = "/lua/ui/lobby/changelog/generated/2023-03-18-3756.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2023-03-15-3756.lua"
         },
         {
             Version = 3755,
@@ -505,9 +505,9 @@ Overview = {
         {
             Version = 3749,
             Name = "3749 - Game Patch",
-            Date = "2023-01-24",
+            Date = "2022-12-25",
             URL = "http://faforever.github.io/fa/changelog/3749",
-            Path = "/lua/ui/lobby/changelog/generated/2023-01-24-3749.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2022-12-25-3749.lua"
         },
         {
             Version = 3748,
@@ -561,9 +561,9 @@ Overview = {
         {
             Version = 3741,
             Name = "3741 - Game Patch",
-            Date = "2022-07-21",
+            Date = "2022-08-21",
             URL = "http://faforever.github.io/fa/changelog/3741",
-            Path = "/lua/ui/lobby/changelog/generated/2022-07-21-3741.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2022-08-21-3741.lua"
         },
         {
             Version = 3740,
@@ -1149,44 +1149,44 @@ Overview = {
         {
             Version = 3644,
             Name = "3644 - Game Patch",
-            Date = "2015-06-27",
+            Date = "2015-07-27",
             URL = "http://faforever.github.io/fa/changelog/3644",
-            Path = "/lua/ui/lobby/changelog/generated/2015-06-27-3644.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2015-07-27-3644.lua"
         },
         {
             Version = 3643,
             Name = "3643 - Game Patch",
-            Date = "2015-06-24",
+            Date = "2015-07-24",
             URL = "http://faforever.github.io/fa/changelog/3643",
-            Path = "/lua/ui/lobby/changelog/generated/2015-06-24-3643.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2015-07-24-3643.lua"
         },
         {
             Version = 3642,
             Name = "3642 - Hotfix",
-            Date = "2015-06-13",
+            Date = "2015-07-13",
             URL = "http://faforever.github.io/fa/changelog/3642",
-            Path = "/lua/ui/lobby/changelog/generated/2015-06-13-3642.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2015-07-13-3642.lua"
         },
         {
             Version = 3641,
             Name = "3641 - Game Patch",
-            Date = "2015-06-12",
+            Date = "2015-07-12",
             URL = "http://faforever.github.io/fa/changelog/3641",
-            Path = "/lua/ui/lobby/changelog/generated/2015-06-12-3641.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2015-07-12-3641.lua"
         },
         {
             Version = 3640,
             Name = "3640 - Hotfix",
-            Date = "2015-02-06",
+            Date = "2015-01-06",
             URL = "http://faforever.github.io/fa/changelog/3640",
-            Path = "/lua/ui/lobby/changelog/generated/2015-02-06-3640.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2015-01-06-3640.lua"
         },
         {
             Version = 3639,
             Name = "3639 - Game Patch",
-            Date = "2015-02-05",
+            Date = "2015-01-05",
             URL = "http://faforever.github.io/fa/changelog/3639",
-            Path = "/lua/ui/lobby/changelog/generated/2015-02-05-3639.lua"
+            Path = "/lua/ui/lobby/changelog/generated/2015-01-05-3639.lua"
         },
         {
             Version = 3638,
