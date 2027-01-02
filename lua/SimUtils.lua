@@ -18,6 +18,42 @@ local transferUnitsCategory = categories.ALLUNITS - categories.INSIGNIFICANTUNIT
 local buildersCategory = categories.ALLUNITS - categories.CONSTRUCTION - categories.ENGINEER
 local engineersCategory = categories.ENGINEER - categories.SUBCOMMANDER - categories.COMMAND
 
+--- Recreates the enhancements a unit had before it was transferred. Each enhancement is created after
+--- its prerequisites, like when it is built manually, because enhancement scripts rely on the effects
+--- of the prerequisites (such as the stealth of the Cybran SACU's cloak).
+---@param unit Unit
+---@param activeEnhancements table<EnhancementSlot, Enhancement>
+local function CreateTransferredEnhancementsThread(unit, activeEnhancements)
+    -- Delayed by a tick like the preset enhancements, since cloak and stealth enhancements don't work otherwise
+    WaitTicks(1)
+    if unit.Dead or IsDestroyed(unit) then return end
+
+    local enhancements = unit.Blueprint.Enhancements
+    -- the unit already has the health of the enhancements, prevent them from adding it once more
+    unit.IsBeingTransferred = true
+    for _, enh in activeEnhancements do
+        local chain = {}
+        local name = enh
+        -- skip a prerequisite that doesn't exist (e.g. removed by a mod), since `CreateEnhancement` errors on it
+        while enhancements[name] do
+            table.insert(chain, 1, name)
+            name = enhancements[name].Prerequisite
+        end
+        for _, chainEnh in chain do
+            unit:CreateEnhancement(chainEnh)
+        end
+    end
+    unit.IsBeingTransferred = nil
+
+    local missingHealth = unit.TransferredMissingHealth
+    if missingHealth then
+        unit:AdjustHealth(unit, missingHealth)
+        unit.TransferredMissingHealth = nil
+    end
+    unit.TransferredEnhancements = nil
+    unit.OnStopBeingBuiltEnhancementsThread = nil
+end
+
 ---@class FactoryRebuildData
 ---@field FacRebuild_Progress number # progress -- save current progress for some later checks
 ---@field FacRebuild_BuildTime number # progress * bp.Economy.BuildTime
@@ -403,7 +439,8 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local numNukes = unit:GetNukeSiloAmmoCount() -- nuclear missiles; SML or SMD
         local numTacMsl = unit:GetTacticalSiloAmmoCount()
         local massKilled = unit.VetExperience
-        local unitHealth = unit:GetHealth()
+        -- includes the health that a previous transfer in the same tick could not fit in yet
+        local unitHealth = unit:GetHealth() + (unit.TransferredMissingHealth or 0)
         local tarmacs = unit--[[@as StructureUnit]].TarmacBag
         local shieldIsOn = false
         local shieldHealth = 0
@@ -434,11 +471,20 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         end
         local enhancements = bp.Enhancements
         if enhancements then
-            local unitEnh = SimUnitEnhancements[unit.EntityId]
-            if unitEnh then
+            if unit.OnStopBeingBuiltEnhancementsThread then
+                -- The enhancements are not created yet: either the preset enhancements of a unit that
+                -- just finished building (nil, so the new unit creates its own preset), or the
+                -- enhancements of a previous transfer in the same tick
+                activeEnhancements = unit.TransferredEnhancements
+            else
+                -- An empty table is kept as well, so that a preset unit whose preset enhancements
+                -- were all removed does not get them back for free
                 activeEnhancements = {}
-                for slot, enh in unitEnh do
-                    activeEnhancements[slot] = enh
+                local unitEnh = SimUnitEnhancements[unit.EntityId]
+                if unitEnh then
+                    for slot, enh in unitEnh do
+                        activeEnhancements[slot] = enh
+                    end
                 end
             end
         end
@@ -550,37 +596,22 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true)
         end
 
-        -- the health that does not fit in until the enhancements are back
-        local missingHealth = 0
-
         if activeEnhancements then
             local thread = newUnit.OnStopBeingBuiltEnhancementsThread
             if thread then KillThread(thread) end
             if TableEmpty(activeEnhancements) then
                 newUnit.OnStopBeingBuiltEnhancementsThread = nil
             else
-                newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(function()
-                    WaitTicks(1)
-                    if newUnit and not newUnit.Dead and not IsDestroyed(newUnit) then
-                        -- the unit already has the health of the enhancements, prevent them from adding it once more
-                        newUnit.IsBeingTransferred = true
-                        for _, enh in activeEnhancements do
-                            newUnit:CreateEnhancement(enh)
-                        end
-                        newUnit.IsBeingTransferred = nil
-
-                        if missingHealth > 0 then
-                            newUnit:AdjustHealth(newUnit, missingHealth)
-                        end
-                    end
-                    newUnit.OnStopBeingBuiltEnhancementsThread = nil
-                end)
+                newUnit.TransferredEnhancements = activeEnhancements
+                newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(CreateTransferredEnhancementsThread, activeEnhancements)
             end
         end
 
         local maxHealth = newUnit:GetMaxHealth()
         if unitHealth > maxHealth then
-            missingHealth = unitHealth - maxHealth
+            if newUnit.TransferredEnhancements then
+                newUnit.TransferredMissingHealth = unitHealth - maxHealth
+            end
             unitHealth = maxHealth
         end
         newUnit:SetHealth(newUnit, unitHealth)
