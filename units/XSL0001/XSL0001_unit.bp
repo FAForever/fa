@@ -312,8 +312,12 @@ UnitBlueprint{
             Icon = "cba",
             Name = "<LOC enhancements_0129>Refracting Chronotron Amplifier",
             NewDamageRadius = 2.7,
-            ShowBones = { "Left_Upgrade_Amplifier" },
-            Slot = "LCH",
+            Prerequisite = "RateOfFire",
+            ShowBones = {
+                "Left_Upgrade_Amplifier",
+                "Right_Upgrade",
+            },
+            Slot = "RCH",
             UpgradeEffectBones = {
                 "Left_Upgrade_Amplifier",
                 "Left_Upgrade_Muzzle",
@@ -324,15 +328,19 @@ UnitBlueprint{
             BuildCostEnergy = 1,
             BuildCostMass = 1,
             BuildTime = 0.1,
-            HideBones = { "Left_Upgrade_Amplifier" },
+            HideBones = {
+                "Left_Upgrade_Amplifier",
+                "Right_Upgrade",
+            },
             Icon = "cba",
             Name = "<LOC enhancements_0130>Remove Refracting Chronotron Amplifier",
             Prerequisite = "BlastAttack",
             RemoveEnhancements = {
                 "BlastAttack",
                 "BlastAttackRemove",
+                "RateOfFire",
             },
-            Slot = "LCH",
+            Slot = "RCH",
         },
         DamageStabilization = {
             BuildCostEnergy = 56000,
