@@ -1,0 +1,1 @@
+- Fix the unit view and the lobby's unit tooltips showing 0 damage per second for the Tractor Claws of the Galactic Colossus. They now show the 240 that each claw already dealt, and AIs now count the claws in the threat of the Galactic Colossus (#7628).

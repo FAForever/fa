@@ -485,8 +485,8 @@ function GetWeaponDamage(weapon)
     if weapon.NukeWeapon then -- Stack nuke damages
         damage = (weapon.NukeInnerRingDamage or 0)
         damage = (weapon.NukeOuterRingDamage or 0) + damage
-    else -- Normal weapon
-        damage = (weapon.Damage or 0)
+    else -- Normal weapon, or a tractor claw
+        damage = (weapon.TractorDamage or weapon.Damage or 0)
     end
 
     return damage
